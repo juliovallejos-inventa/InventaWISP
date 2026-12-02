@@ -124,41 +124,55 @@ def inicio(request: Request):
     return pagina(request, "inicio.html", r=r, ultimos=ultimos, por_pop=por_pop)
 
 
+# columnas de la lista de usuarios: clave -> (expresión para filtrar, expresión para ordenar, ¿agregada?)
+COLS_CLIENTES = {
+    "nombre": ("u.nombre", "u.nombre", False), "ip": ("s.ip", "MIN(INET_ATON(s.ip))", False),
+    "fsusp": ("a.fecha_suspendido", "a.fecha_suspendido", False), "deuda": ("deuda", "deuda", True),
+    "movil": ("u.movil", "u.movil", False), "router": ("sv.nodo", "pops", False),
+    "instalado": ("DATE_FORMAT(s.instalado,'%d/%m/%Y')", "MIN(s.instalado)", False), "cedula": ("u.cedula", "u.cedula", False),
+    "ppp": ("s.pppuser", "pppuser", False), "total": ("total_cobrar", "total_cobrar", True), "zona": ("z.zona", "z.zona", False),
+    "vendedor": ("u.Vendedor", "u.Vendedor", False),
+}
+
+
 @app.get("/clientes", response_class=HTMLResponse)
 def clientes(request: Request, q: str = "", estado: str = "ACTIVO", pagina_n: int = 1, n: int = 15,
-             c_nombre: str = "", c_ip: str = "", c_movil: str = "", c_router: str = "", c_cedula: str = "",
-             c_ppp: str = "", c_zona: str = ""):
-    cond, p = ["1=1"], {}
+             orden: str = "nombre", dir: str = "asc"):
+    cond, having, p = ["1=1"], [], {}
     if q:
         cond.append("(u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR s.pppuser LIKE :q OR s.ip LIKE :q OR u.movil LIKE :q)")
         p.update(q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
-    for campo, col in [("c_nombre", "u.nombre"), ("c_ip", "s.ip"), ("c_movil", "u.movil"), ("c_router", "sv.nodo"),
-                       ("c_cedula", "u.cedula"), ("c_ppp", "s.pppuser"), ("c_zona", "z.zona")]:
-        v = locals()[campo]
-        if v:
-            cond.append(f"{col} LIKE :{campo}")
-            p[campo] = f"%{v}%"
+    filtros_col = {}
+    for k, (col, _, agregada) in COLS_CLIENTES.items():
+        v = (request.query_params.get("c_" + k) or "").strip()
+        if not v:
+            continue
+        filtros_col["c_" + k] = v
+        (having if agregada else cond).append(f"{col} LIKE :c_{k}")
+        p["c_" + k] = f"%{v}%"
     if estado:
         cond.append("u.estado = :e")
         p["e"] = estado
     where = " AND ".join(cond)
+    hav = (" HAVING " + " AND ".join(having)) if having else ""
     base = ("FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
             "LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona")
-    total = valor(f"SELECT COUNT(DISTINCT u.id) {base} WHERE {where}", **p)
+    campos = ("SELECT u.id, u.nombre, u.cedula, u.estado, u.movil, a.fecha_suspendido, z.zona, u.Vendedor vendedor, "
+              " GROUP_CONCAT(DISTINCT s.ip SEPARATOR ', ') ip, GROUP_CONCAT(DISTINCT s.pppuser SEPARATOR ', ') pppuser, "
+              " GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR ', ') pops, MIN(s.instalado) instalado, SUM(s.costo) total_cobrar, "
+              " (SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda, "
+              " (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') n_deuda ")
+    if having:
+        total = valor(f"SELECT COUNT(*) FROM ({campos}{base} WHERE {where} GROUP BY u.id{hav}) x", **p)
+    else:
+        total = valor(f"SELECT COUNT(DISTINCT u.id) {base} WHERE {where}", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
-    lista = filas(
-        f"SELECT u.id, u.nombre, u.cedula, u.estado, u.movil, a.fecha_suspendido, z.zona, u.Vendedor vendedor, "
-        f" GROUP_CONCAT(DISTINCT s.ip SEPARATOR ', ') ip, GROUP_CONCAT(DISTINCT s.pppuser SEPARATOR ', ') pppuser, "
-        f" GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR ', ') pops, MIN(s.instalado) instalado, SUM(s.costo) total_cobrar, "
-        f" (SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda, "
-        f" (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') n_deuda "
-        f"{base} WHERE {where} GROUP BY u.id ORDER BY u.nombre LIMIT :lim OFFSET :off",
-        lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p,
-    )
-    filtros_col = {k: v for k, v in [("c_nombre", c_nombre), ("c_ip", c_ip), ("c_movil", c_movil), ("c_router", c_router),
-                                      ("c_cedula", c_cedula), ("c_ppp", c_ppp), ("c_zona", c_zona)]}
+    orden = orden if orden in COLS_CLIENTES else "nombre"
+    dir = "desc" if dir == "desc" else "asc"
+    lista = filas(f"{campos}{base} WHERE {where} GROUP BY u.id{hav} ORDER BY {COLS_CLIENTES[orden][1]} {dir}, u.nombre "
+                  f"LIMIT :lim OFFSET :off", lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     return pagina(request, "clientes.html", lista=lista, total=total, total_filas=total, q=q, estado=estado,
-                  fc=filtros_col, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
+                  fc=filtros_col, orden=orden, dir=dir, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
                   pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(total + por_pag - 1) // por_pag)
 
 
@@ -241,6 +255,18 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
                   ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 
+from . import tabla as _tabla  # noqa: E402
+
+COLS_FACTURAS = {"id": ("f.id", "f.id"), "legal": ("f.legal", "f.legal"), "tipo": ("f.tipo", "f.tipo"), "cliente": ("u.nombre", "u.nombre"),
+                 "emitido": ("DATE_FORMAT(f.emitido,'%d/%m/%Y')", "f.emitido"), "vencimiento": ("DATE_FORMAT(f.vencimiento,'%d/%m/%Y')", "f.vencimiento"),
+                 "total": ("f.total", "f.total"), "saldo": ("f.saldo", "f.saldo"), "forma": ("f.forma", "f.forma"),
+                 "cedula": ("u.cedula", "u.cedula"), "estado": ("f.estado", "f.estado")}
+COLS_TRANS = {"id": ("o.id", "o.id"), "cliente": ("u.nombre", "u.nombre"), "factura": ("o.nfactura", "o.nfactura"), "legal": ("f.legal", "f.legal"),
+              "transaccion": ("o.transaccion", "o.transaccion"), "tipo": ("o.forma_pago", "o.forma_pago"),
+              "fecha": ("DATE_FORMAT(o.fecha_pago,'%d/%m/%Y %H:%i')", "o.fecha_pago"), "operador": ("l.username", "l.username"),
+              "cobrado": ("o.cobrado", "o.cobrado")}
+
+
 @app.get("/facturas", response_class=HTMLResponse)
 def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "vencimiento", desde: str = "",
              hasta: str = "", q: str = "", pagina_n: int = 1, n: int = 15):
@@ -265,19 +291,23 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
     if estado:
         where += " AND f.estado = :e"
         p["e"] = estado
+    cc, cp, orden_sql, dt = _tabla.servidor(request, COLS_FACTURAS, "id")
+    if cc:
+        where += " AND " + " AND ".join(cc)
+        p.update(cp)
     tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(f.total),0) monto FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE {where}", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
     lista = filas(
         f"SELECT f.id, f.legal, f.tipo, f.emitido, f.vencimiento, f.pago, f.total, f.saldo, f.estado, f.forma, u.id uid, u.nombre, u.cedula "
         f"FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE {where} "
-        f"ORDER BY f.id DESC LIMIT :lim OFFSET :off",
+        f"ORDER BY {orden_sql}, f.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
     orden = {"Pagadas": 0, "No pagadas": 1, "Vencidas": 2, "Anuladas": 3}
     return pagina(request, "facturas.html", lista=lista, tot=tot, total_filas=tot["n"], estado=estado, pop=pop,
                   pops=pops, campo=campo, desde=desde, hasta=hasta, q=q, pagina_n=max(pagina_n, 1),
                   resumen=sorted(resumen, key=lambda x: orden.get(x["grupo"], 9)),
-                  por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag)
+                  por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag, dt=dt)
 
 
 @app.get("/facturas/{fid:int}", response_class=HTMLResponse)
@@ -353,17 +383,22 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
     if zona:
         cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=o.idcliente AND a.zona=:zona)")
         p["zona"] = zona
+    cc, cp, orden_sql, dt = _tabla.servidor(request, COLS_TRANS, "fecha")
+    cond += cc
+    p.update(cp)
     where = " AND ".join(cond)
+    uniones = ("JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura "
+               "LEFT JOIN login l ON l.id=o.operador") if cc else ""
     tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(o.cobrado),0) monto, COALESCE(SUM(o.comision),0) comision "
-               f"FROM operaciones o WHERE {where}", **p)
-    por_forma = filas(f"SELECT o.forma_pago, COUNT(*) n, SUM(o.cobrado) monto FROM operaciones o WHERE {where} "
+               f"FROM operaciones o {uniones} WHERE {where}", **p)
+    por_forma = filas(f"SELECT o.forma_pago, COUNT(*) n, SUM(o.cobrado) monto FROM operaciones o {uniones} WHERE {where} "
                       f"GROUP BY o.forma_pago ORDER BY monto DESC", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
     lista = filas(
         f"SELECT o.id, o.fecha_pago, o.nfactura, f.legal, o.transaccion, o.forma_pago, o.cobrado, "
         f" u.id uid, u.nombre, l.username operador FROM operaciones o "
         f"JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura "
-        f"LEFT JOIN login l ON l.id=o.operador WHERE {where} ORDER BY o.fecha_pago DESC LIMIT :lim OFFSET :off",
+        f"LEFT JOIN login l ON l.id=o.operador WHERE {where} ORDER BY {orden_sql}, o.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     formas = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
     operadores = filas("SELECT id, username FROM login ORDER BY username")
@@ -371,7 +406,7 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
     zonas = filas("SELECT id, zona FROM zonas ORDER BY zona")
     return pagina(request, "transacciones.html", zonas=zonas, zona=zona, lista=lista, tot=tot, total_filas=tot["n"], por_forma=por_forma, desde=desde,
                   hasta=hasta, forma=forma, operador=operador, pop=pop, formas=formas, operadores=operadores,
-                  pops=pops, pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag)
+                  pops=pops, pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag, dt=dt)
 
 
 # ---------------- BCP ----------------
