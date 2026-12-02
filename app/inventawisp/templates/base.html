@@ -2,10 +2,10 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=11"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=12"></head><body>
 {% if op %}
 <div id="cab"><div class="logo"><a href="/"><img src="/static/logo.png" alt="Inventa"></a></div>
-<form class="buscar" action="/clientes"><input name="q" placeholder="Buscar cliente..."><i class="fa-solid fa-magnifying-glass"></i></form>
+<form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
 <div class="cab-ic">
 <a class="ci" title="Telegram (próximamente)" style="opacity:.45;cursor:default"><i class="fa-solid fa-paper-plane"></i></a>
 <a class="ci" href="/pagos/nuevo" title="Registrar pago"><i class="fa-solid fa-dollar-sign"></i></a>
@@ -99,23 +99,38 @@ notiCargar();setInterval(notiCargar,120000);
 </script>
 <script>
 /* Ordenar (asc/desc) y filtrar por columna en todas las tablas con contenido */
-(function(){
+/* Búsqueda en servidor mientras se escribe: recarga solo el cuerpo del panel de la tabla */
+let _bsT=null,_bsC=null;
+function buscarServidor(el,url,inmediato){clearTimeout(_bsT);_bsT=setTimeout(async()=>{
+ const cu=el.closest('.panel-cuerpo')||document.getElementById('cont');const todos=[...document.querySelectorAll('#cont .panel-cuerpo')];const idx=todos.indexOf(cu);
+ const sel=el.dataset.k?'[data-k="'+el.dataset.k+'"]':(el.name?'[name="'+el.name+'"]':null);const pos=el.selectionStart;
+ if(_bsC)_bsC.abort();_bsC=new AbortController();cu.classList.add('buscando');
+ try{const t=await (await fetch(url,{signal:_bsC.signal})).text();const d=new DOMParser().parseFromString(t,'text/html');
+  const nu=idx>=0?d.querySelectorAll('#cont .panel-cuerpo')[idx]:d.getElementById('cont');if(!nu)return;
+  cu.innerHTML=nu.innerHTML;history.replaceState(null,'',url);iniciarTablas(cu);document.dispatchEvent(new Event('iw:recarga'));
+  const f=sel&&cu.querySelector(sel);if(f){f.focus();try{f.setSelectionRange(pos,pos)}catch(e){}}
+ }catch(e){}finally{cu.classList.remove('buscando')}},inmediato?0:450)}
+window.iniciarTablas=function(raiz){
  const num=t=>{const s=t.replace(/S\/\.?|\s|,/g,'');return /^-?\d+(\.\d+)?$/.test(s)?parseFloat(s):null};
  const fec=t=>{let m=t.match(/^(\d{2})\/(\d{2})\/(\d{4})(.*)$/);if(m)return m[3]+'-'+m[2]+'-'+m[1]+m[4];m=t.match(/^\d{4}-\d{2}-\d{2}/);return m?t:null};
  const clave=t=>{t=t.trim();const n=num(t);if(n!==null)return [0,n];const f=fec(t);if(f)return [1,f];return [2,t.toLowerCase()]};
- document.querySelectorAll('#cont table.t:not(.no-dt)').forEach(tb=>{
+ raiz.querySelectorAll('table.t:not(.no-dt)').forEach(tb=>{
+  if(tb.dataset.dtOk)return;tb.dataset.dtOk=1;
   const filas=[...tb.rows];const cab=filas.find(r=>r.querySelector('th'));if(!cab)return;
   const ths=[...cab.cells];if(ths.length<2)return;
   const tieneFiltro=!!tb.querySelector('tr.filtro');
   const datos=()=>[...tb.rows].filter(r=>r!==cab&&!r.classList.contains('filtro')&&!r.classList.contains('dt-filtro')&&!r.classList.contains('detalle')&&r.querySelector('td')&&!(r.cells.length==1&&r.cells[0].colSpan>1));
-  if(datos().length<1)return;
+  if(datos().length<1&&!tb.dataset.orden)return;
   const grupo=r=>{const g=[r];let n=r.nextElementSibling;while(n&&n.classList.contains('detalle')){g.push(n);n=n.nextElementSibling}return g};
+  if(tb.querySelector('tr.filtro')){const ff=document.getElementById('ff');if(ff){const ir=(el,inm)=>{const u=new URL(ff.action||location.href,location.href);const fd=new URLSearchParams();for(const [k,v] of new FormData(ff))if(String(v).trim())fd.set(k,v);u.search=fd.toString();u.searchParams.set('pagina_n',1);buscarServidor(el,u.toString(),inm)};
+   document.querySelectorAll('#ff input[name], input[form="ff"]').forEach(i=>{if(i.type=='hidden'||i.dataset.vivo)return;i.dataset.vivo=1;i.addEventListener('input',()=>ir(i,false));i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ir(i,true)}})})}}
   if(tb.dataset.orden){ths.forEach(th=>{const k=th.dataset.sort;if(!k)return;th.classList.add('ord');if(k==tb.dataset.orden)th.classList.add(tb.dataset.dir);
    th.addEventListener('click',()=>{const u=new URL(location.href);u.searchParams.set('orden',k);u.searchParams.set('dir',k==tb.dataset.orden&&tb.dataset.dir=='asc'?'desc':'asc');u.searchParams.set('pagina_n',1);location=u})});
    if(tb.dataset.servidor&&!tb.querySelector('tr.filtro')){const fc=JSON.parse(tb.dataset.fc||'{}');const fr=document.createElement('tr');fr.className='dt-filtro';
     ths.forEach(th=>{const c=document.createElement('th');const k=th.dataset.sort;if(k){const inp=document.createElement('input');inp.placeholder='Buscar';inp.value=fc[k]||'';inp.dataset.k=k;
-     inp.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const u=new URL(location.href);fr.querySelectorAll('input').forEach(x=>{if(x.value.trim())u.searchParams.set('c_'+x.dataset.k,x.value.trim());else u.searchParams.delete('c_'+x.dataset.k)});u.searchParams.set('pagina_n',1);location=u});c.append(inp)}fr.append(c)});
-    cab.after(fr);const n=document.createElement('div');n.className='dt-nota';n.textContent='Escribe y presiona Enter para filtrar en toda la lista';tb.before(n)}
+     const ir=inm=>{const u=new URL(location.href);fr.querySelectorAll('input').forEach(x=>{if(x.value.trim())u.searchParams.set('c_'+x.dataset.k,x.value.trim());else u.searchParams.delete('c_'+x.dataset.k)});u.searchParams.set('pagina_n',1);buscarServidor(inp,u.toString(),inm)};
+     inp.addEventListener('input',()=>ir(false));inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ir(true)}});c.append(inp)}fr.append(c)});
+    cab.after(fr);const n=document.createElement('div');n.className='dt-nota';n.textContent='Busca en toda la lista mientras escribes';tb.before(n)}
    return}
   ths.forEach((th,i)=>{if(!th.textContent.trim()||th.querySelector('input'))return;th.classList.add('ord');
    th.addEventListener('click',()=>{const dir=th.classList.contains('asc')?'desc':'asc';ths.forEach(x=>x.classList.remove('asc','desc'));th.classList.add(dir);
@@ -130,6 +145,19 @@ notiCargar();setInterval(notiCargar,120000);
   function aplicar(){const fs=[...fr.cells].map(c=>(c.querySelector('input')||{}).value?.toLowerCase().trim()||'');
    datos().forEach(r=>{const ok=fs.every((f,i)=>!f||((r.cells[i]||{}).innerText||'').toLowerCase().includes(f));grupo(r).forEach((x,j)=>{if(j==0)x.style.display=ok?'':'none';else if(!ok)x.style.display='none'})})}
  });
-})();
+};
+iniciarTablas(document.getElementById('cont')||document);
+</script>
+<script>
+/* Buscador de clientes del encabezado con sugerencias */
+(function(){const i=document.getElementById('bq'),dd=document.getElementById('bq-dd');if(!i)return;let t,sel=-1,res=[];
+ const COL=['#2d4a6b','#4a90d9','#a8453a','#3d8b6e','#8a5cb8','#c27c2c','#357a9e','#6b7c3a'];
+ const ini=n=>n.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+ const pintar=()=>{dd.innerHTML=res.map((r,k)=>`<a href="/clientes/${r.id}" class="${k==sel?'sel':''}"><span class="bq-av" style="background:${COL[r.id%COL.length]}">${esc(ini(r.nombre))}</span><span><b>${esc(r.nombre)}</b><small>${esc(r.router||'Sin router')}${r.estado&&r.estado!='ACTIVO'?' · '+esc(r.estado):''}</small></span></a>`).join('')||'<div class="bq-no">Sin resultados</div>';dd.classList.add('on')};
+ i.addEventListener('input',()=>{clearTimeout(t);const q=i.value.trim();if(q.length<2){dd.classList.remove('on');return}
+  t=setTimeout(async()=>{try{res=await (await fetch('/clientes/buscar.json?q='+encodeURIComponent(q))).json();sel=-1;pintar()}catch(e){}},250)});
+ i.addEventListener('keydown',e=>{if(!dd.classList.contains('on'))return;if(e.key=='ArrowDown'){sel=Math.min(sel+1,res.length-1);pintar();e.preventDefault()}
+  else if(e.key=='ArrowUp'){sel=Math.max(sel-1,0);pintar();e.preventDefault()}else if(e.key=='Enter'&&sel>=0&&res[sel]){e.preventDefault();location='/clientes/'+res[sel].id}else if(e.key=='Escape')dd.classList.remove('on')});
+ document.addEventListener('click',e=>{if(!e.target.closest('.buscar'))dd.classList.remove('on')});})();
 </script>
 </body></html>

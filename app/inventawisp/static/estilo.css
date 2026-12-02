@@ -135,3 +135,8 @@ table.t tr.dt-filtro th{padding:6px 5px;border-bottom:1px solid var(--borde);bac
 table.t tr.dt-filtro input{width:100%;min-width:60px;height:30px;border:1px solid #d5dbe1;border-radius:4px;padding:0 8px;font-size:12px;font-family:inherit;box-sizing:border-box}
 table.t tr.dt-filtro input:focus{outline:0;border-color:#2f6fd6}.dt-vacio td{text-align:center;color:#888}
 .dt-nota{font-size:11px;color:#8a96a3;margin:0 0 4px}
+.panel-cuerpo.buscando{opacity:.6;transition:opacity .15s}
+#bq-dd{display:none;position:absolute;top:calc(100% + 4px);left:0;width:340px;background:#fff;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:70;padding:4px 0;max-height:70vh;overflow:auto}
+#bq-dd.on{display:block}#bq-dd a{display:flex;gap:12px;align-items:center;padding:7px 12px;color:#333}#bq-dd a:hover,#bq-dd a.sel{background:#f2f4f7;text-decoration:none}
+.bq-av{width:38px;height:38px;flex:none;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+#bq-dd b{display:block;font-weight:600;font-size:13px}#bq-dd small{color:#707478}.bq-no{padding:12px;color:#888;text-align:center}

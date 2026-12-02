@@ -176,6 +176,22 @@ def clientes(request: Request, q: str = "", estado: str = "ACTIVO", pagina_n: in
                   pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(total + por_pag - 1) // por_pag)
 
 
+@app.get("/clientes/buscar.json")
+def clientes_buscar(q: str = ""):
+    """Buscador del encabezado: sugerencias mientras se escribe (nombre, DNI/RUC, ID, IP, usuario PPP o móvil)."""
+    from fastapi.responses import JSONResponse
+    q = q.strip()
+    if len(q) < 2:
+        return JSONResponse([])
+    lista = filas("SELECT u.id, u.nombre, u.estado, GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR ', ') pops FROM usuarios u "
+                  "LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
+                  "WHERE u.nombre LIKE :q OR u.cedula LIKE :q OR u.id=:qi OR s.ip LIKE :q OR s.pppuser LIKE :q OR u.movil LIKE :q "
+                  "GROUP BY u.id ORDER BY (u.id=:qi) DESC, (u.estado='ACTIVO') DESC, u.nombre LIMIT 8",
+                  q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
+    return JSONResponse([{"id": int(x["id"]), "nombre": x["nombre"] or "", "router": x["pops"] or "", "estado": x["estado"] or ""}
+                         for x in lista])
+
+
 @app.get("/clientes/{cid:int}", response_class=HTMLResponse)
 def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "facturas"):
     c = fila("SELECT * FROM usuarios WHERE id=:i", i=cid)
