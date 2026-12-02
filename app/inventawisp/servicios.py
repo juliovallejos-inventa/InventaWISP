@@ -191,44 +191,42 @@ def otros(request: Request):
 
 @r.get("/planes/otros/{pid:int}/masivo")
 def otros_masivo(request: Request, pid: int):
+    """«Agregar servicio de forma masiva» como MikroWISP: queda como cargo recurrente que se cobra en la próxima factura."""
     pr = fila("SELECT id, producto, costo FROM productos WHERE id=:i", i=pid)
-    pops = [("0", "Todos")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
-    zonas = [("0", "Todas")] + [(str(x["id"]), x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY zona")]
-    g = [(f"Agregar '{pr['producto'] if pr else ''}' de forma masiva", [
-        Campo("nodo", "Router", "select", pops), Campo("zona", "Ubicación", "select", zonas),
-        Campo("estado", "Clientes", "select", [("ACTIVO", "Activos"), ("SUSPENDIDO", "Suspendidos"), ("", "Activos y suspendidos")]),
-        Campo("costo", "Costo", "numero")])]
-    return _pagina(request, "form.html", titulo="Agregar servicio de forma masiva", grupos=g,
-                   valores={"costo": pr["costo"] if pr else "", "estado": "ACTIVO"}, volver="/planes/otros", boton="Agregar",
-                   nota="Se agregará este servicio personalizado a cada cliente que cumpla el filtro (solo en la copia de la base).")
+    pops = [("0", "Cualquiera")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    perfiles = [("0", "Cualquiera")] + [(str(x["id"]), x["plan"]) for x in filas("SELECT id, plan FROM perfiles ORDER BY id")]
+    from .clientes import TIPOS_PAGO
+    g = [("", [
+        Campo("nodo", "Router", "select", pops), Campo("perfil", "Servicio Internet", "select", perfiles),
+        Campo("estado", "Estado del cliente", "select", [("ACTIVO", "Activos"), ("SUSPENDIDO", "Suspendidos")]),
+        Campo("totalcuota", "Tipo de pago", "select", TIPOS_PAGO), Campo("monto", "Monto", "numero", requerido=True, placeholder="100")])]
+    return _pagina(request, "form.html", titulo="Agregar servicio de forma masiva", grupos=g, apilado=True, nota_plana=True,
+                   valores={"monto": pr["costo"] if pr else "", "estado": "ACTIVO"}, volver="/planes/otros", boton="Agregar servicio",
+                   nota="<b>Notas:</b> Se va agregar un servicio de forma masiva a los clientes según el filtro utilizado, el servicio Agregado "
+                        "será facturado en la próxima factura del cliente(Nueva factura).")
 
 
 @r.post("/planes/otros/{pid:int}/masivo")
 async def otros_masivo_guardar(request: Request, pid: int):
-    from sqlalchemy import text as _t
-    from .db import engine
+    from datetime import date as _d
+    from . import crud as _crud
     f = await request.form()
     pr = fila("SELECT id, producto, costo FROM productos WHERE id=:i", i=pid)
     if not pr:
         return _ir("/planes/otros", error="Servicio no encontrado")
-    cond, p = ["u.estado<>'RETIRADO'"], {}
-    if f.get("estado"):
-        cond.append("u.estado=:e"); p["e"] = f.get("estado")
+    cond, p = ["u.estado=:e"], {"e": f.get("estado") or "ACTIVO"}
     if int(f.get("nodo") or 0):
         cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.nodo=:n)"); p["n"] = int(f.get("nodo"))
-    if int(f.get("zona") or 0):
-        cond.append("a.zona=:z"); p["z"] = int(f.get("zona"))
-    ids = [x["id"] for x in filas(f"SELECT u.id FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE {' AND '.join(cond)}", **p)]
-    costo = f.get("costo") or pr["costo"]
-    with engine.begin() as c:
-        for cid in ids:
-            c.execute(_t("INSERT INTO tblservicios (idcliente, idperfil, nodo, descripcion, costo, tiposervicio, status_user, instalado, ip, pppuser, "
-                         "ppppass, mac, ipap, antena, emisor, user_ubnt, pass_ubnt, redipv4, coordenadas, direccion, snmp_comunidad, firewall_state, "
-                         "smartolt, limitado, ppp_routes, ppp_localaddress, idnap, portnap, onu_sn, onu_ssid_wifi, onu_password_wifi, personalizados, "
-                         "smartolt_catv, ipv6, ipv6_duid, trapemn_id, trapemn_data, tipoipv4) VALUES (:c, :p, 0, :d, :co, 'otro', 'OFFLINE', CURDATE(), '', '', "
-                         "'', '', '', 0, 0, '', '', 0, '', '', '', '', '', 0, '', '', 0, 0, '', '', '', '', 0, '', '', 0, '', 0)"),
-                      {"c": cid, "p": pid, "d": pr["producto"], "co": costo})
-    return _ir("/planes/otros", ok=f"Servicio '{pr['producto']}' agregado a {len(ids)} clientes")
+    if int(f.get("perfil") or 0):
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.idperfil=:pf AND s.tiposervicio='internet')"); p["pf"] = int(f.get("perfil"))
+    ids = [x["id"] for x in filas(f"SELECT u.id FROM usuarios u WHERE {' AND '.join(cond)}", **p)]
+    tc = int(f.get("totalcuota") or 1)
+    hoy = _d.today().isoformat()
+    for cid in ids:
+        _crud.guardar("alquileres", "id", 0, _crud.completar("alquileres", {
+            "userid": cid, "fechaingreso": hoy, "fechaproxima": hoy, "productoid": pid, "ciclo": 0, "tipoa": "mensual" if tc == 0 else "cuotas",
+            "totalcuota": tc, "ncuota": 0, "monto": f.get("monto") or pr["costo"] or 0, "state": "activo", "idinstall": 0}))
+    return _ir("/planes/otros", ok=f"Servicio '{pr['producto']}' agregado a {len(ids)} clientes. Se cobrará en su próxima factura.")
 
 
 def _crud_simple(slug, tabla, grupos, titulo, extra=None, titulo_edit=None, al_guardar=None):

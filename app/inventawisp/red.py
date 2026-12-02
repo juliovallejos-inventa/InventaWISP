@@ -503,8 +503,8 @@ CAMPOS_EMISOR = [("", [
     Campo("snmp_comunidad", "Comunidad SNMP", placeholder="public"), Campo("snmp_version", "Versión SNMP", "select", [("1", "Versión 1"), ("2", "Versión 2")]),
 ])]
 CAMPOS_NAP = [("", [
-    Campo("descripcion", "Nombre", requerido=True, placeholder="Caja N1"), Campo("coordenadas", "Coordenadas", placeholder="Lg,Lt"),
-    Campo("ubicacion", "Ubicacion", placeholder="Av xxx 123"), Campo("puertos", "Puertos", "numero", placeholder="16"),
+    Campo("descripcion", "Nombre", requerido=True, placeholder="Caja N1"), Campo("coordenadas", "Coordenadas", placeholder="Lg,Lt", requerido=True),
+    Campo("ubicacion", "Ubicacion", placeholder="Av xxx 123", requerido=True), Campo("puertos", "Puertos", "numero", placeholder="16", requerido=True),
     Campo("detalles", "Detalles", "area", placeholder="Poste 5"),
 ])]
 
@@ -534,14 +534,14 @@ def naps(request: Request):
                    url_nuevo="/red/nap/nuevo", url_editar="/red/nap/{id}", url_eliminar="/red/nap/{id}/eliminar")
 
 
-for _ruta, _tabla, _campos, _tit in [("monitoreo", "emisores", CAMPOS_EMISOR, "equipo de monitoreo"),
-                                     ("nap", "nap", CAMPOS_NAP, "caja NAP")]:
+for _ruta, _tabla, _campos, _tit in [("monitoreo", "emisores", CAMPOS_EMISOR, ("Nuevo Equipo", "Editar Equipo")),
+                                     ("nap", "nap", CAMPOS_NAP, ("Nueva Caja NAP", "Editar Caja NAP"))]:
     def _hacer(ruta=_ruta, tabla=_tabla, campos=_campos, tit=_tit):
         @r.get(f"/red/{ruta}/{{iid:int}}")
         @r.get(f"/red/{ruta}/nuevo")
         def _form(request: Request, iid: int = 0):
             v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {}
-            return _pagina(request, "form.html", titulo=("Editar " if iid else "Nuevo ") + tit, grupos=campos,
+            return _pagina(request, "form.html", titulo=tit[1] if iid else tit[0], grupos=campos,
                            valores=v, volver=f"/red/{ruta}")
 
         @r.post(f"/red/{ruta}/{{iid:int}}")

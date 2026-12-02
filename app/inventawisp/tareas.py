@@ -41,7 +41,7 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vi
         x["estado"], x["estado_color"] = dict(ESTADOS).get(e, e), COLORES.get(e)
         x["duracion"] = f"{int(x['horas'] or 0)}h {int(x['minutos'] or 0)}m"
     q = lambda **k: "/tareas?" + "&".join(f"{a}={b}" for a, b in {"fecha": fecha, "mias": mias, "vista": vista, "estado": estado, **k}.items() if b not in ("", 0, None))  # noqa: E731
-    antes = (f'<div class="ta-top"><a class="btn" href="/tareas/nueva" data-modal="md"><i class="fa-solid fa-plus"></i> Agregar Tarea</a>'
+    antes = (f'<div class="ta-top"><a class="btn" href="/tareas/nueva"><i class="fa-solid fa-plus"></i> Agregar Tarea</a>'
              f'<span class="ta-der"><span class="grupo"><a class="btn {"prim" if not mias else ""}" href="{q(mias=0)}">Todas las tareas</a>'
              f'<a class="btn {"prim" if mias else ""}" href="{q(mias=1)}">Mis Tareas</a></span>'
              f'<span class="grupo"><a class="btn {"prim" if vista == "crono" else ""}" href="{q(vista="crono")}">Cronología</a>'

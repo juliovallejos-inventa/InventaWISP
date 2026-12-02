@@ -35,35 +35,31 @@ MEDIDAS = [("unidades", "Unidades"), ("metros", "Metros"), ("kg", "Kilogramos"),
 
 def _g_tipo(nuevo: bool):
     """Ventana «Editar Categoría» de MikroWISP (etiquetas arriba)."""
-    return [("", ([Campo("tipo", "Tipo", "select", TIPOS_PROD)] if nuevo else []) + [
-        Campo("producto", "Nombre Producto", requerido=True), Campo("impuesto", "Valor Impuesto (%)", "numero"),
+    return [("", ([Campo("tipo", "Categoría", "select", TIPOS_PROD, requerido=True)] if nuevo else []) + [
+        Campo("producto", "Nombre Producto", requerido=True), Campo("impuesto", "Valor Impuesto (%)", "numero", requerido=True),
         Campo("clave_invoice", "Clave/Código SAT,SUNAT,etc", nota="*Esto código es utilizado para Facturación Electrónica"),
         Campo("medida", "Unidad de medida", "select", MEDIDAS),
         Campo("descripcion", "Descripción", "area", tip="* Texto para factura")])]
-G_PROV = [("Proveedor", [Campo("proveedor", "Proveedor", requerido=True), Campo("mail", "Email", "correo"),
+G_PROV = [("", [Campo("proveedor", "Proveedor", requerido=True, placeholder="Sytem SAC"), Campo("mail", "Email", "correo"),
                          Campo("telefono", "Teléfono"), Campo("direccion", "Dirección", "area")])]
 
 
 def _g_prod():
     cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo='producto' ORDER BY producto")]
     provs = [("0", "Ninguno")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
-    return [("", [Campo("productoid", "Categoría", "select", cats), Campo("idproveedor", "Proveedor", "select", provs),
-                          Campo("costo", "Precio de Venta o Alquiler", "numero", placeholder="Precio de venta"),
-                          Campo("mac_producto", "Nº Mac", placeholder="00:23:12:34:12:10"),
-                          Campo("serial_producto", "Nº Serial /código", placeholder="SN983763527137"),
-                          Campo("cantidad", "Cantidad", "numero"), Campo("fecha_ingreso", "Ingreso", "fecha"),
-                          Campo("estado", "Estado", "select", [("disponible", "Disponible"), ("no disponible", "No disponible"), ("comodato", "Comodato")]),
-                          Campo("userid", "Cliente (ID)", "numero", ayuda="0 = en almacén")])]
+    return [("", [Campo("productoid", "Categoría", "select", [("", "Seleccionar categoría")] + cats, requerido=True),
+                  Campo("idproveedor", "Proveedor", "select", provs, requerido=True),
+                  Campo("costo", "Precio de Venta o Alquiler", "numero", placeholder="Precio de venta", requerido=True),
+                  Campo("mac_producto", "Nº Mac", placeholder="00:23:12:34:12:10"),
+                  Campo("serial_producto", "Nº Serial /código", placeholder="SN983763527137")])]
 
 
-def _g_acc():
+def _g_acc(nuevo: bool = True):
     cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo='accesorio' ORDER BY producto")]
     provs = [("0", "Ninguno")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
-    return [("", [Campo("productoid", "Categoría", "select", cats),
-                           Campo("costo", "Precio Unitario", "numero", placeholder="Precio de venta"),
-                           Campo("cantidad", "Unidades o Metros", "numero", requerido=True, placeholder="10"),
-                           Campo("idproveedor", "Proveedor", "select", provs),
-                           Campo("fecha_ingreso", "Ingreso", "fecha")])]
+    return [("", ([Campo("productoid", "Categoría", "select", [("", "Seleccionar categoría")] + cats, requerido=True)] if nuevo else []) + [
+                  Campo("costo", "Precio Unitario", "numero", placeholder="Precio de venta", requerido=True),
+                  Campo("cantidad", "Unidades o Metros", "numero", requerido=True, placeholder="10")])]
 
 
 @r.get("/almacen/tipos")
@@ -78,7 +74,7 @@ def tipos(request: Request):
     return _pagina(request, "lista.html", titulo="Categorías", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("producto", "Producto", ""), ("descripcion", "Descripción", ""), ("tipo", "Tipo", ""),
                              ("imp", "Impuesto (%)", "c"), ("disp", "Disponibles", "html")],
-                   url_nuevo="/almacen/tipos/nuevo", url_editar="/almacen/tipos/{id}", url_eliminar="/almacen/tipos/{id}/eliminar", modal_tam="sm")
+                   url_nuevo="/almacen/tipos/nuevo", url_editar="/almacen/tipos/{id}", url_eliminar="/almacen/tipos/{id}/eliminar", modal_tam="md", modal_tam_editar="sm")
 
 
 @r.get("/almacen/proveedores")
@@ -87,7 +83,7 @@ def proveedores(request: Request):
     return _pagina(request, "lista.html", titulo="Lista de Proveedores", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("proveedor", "Proveedor", "link"), ("mail", "Email", ""), ("telefono", "Teléfono", ""),
                              ("direccion", "Dirección", "")],
-                   url_nuevo="/almacen/proveedores/nuevo", url_editar="/almacen/proveedores/{id}", url_eliminar="/almacen/proveedores/{id}/eliminar")
+                   url_nuevo="/almacen/proveedores/nuevo", url_editar="/almacen/proveedores/{id}", url_eliminar="/almacen/proveedores/{id}/eliminar", modal_tam_editar="sm")
 
 
 @r.get("/almacen")
@@ -121,15 +117,20 @@ def _crud(ruta, tabla, grupos_fn, volver, extra=None, titulos=None, apilado=Fals
         g = _gf(not iid)
         tit = (titulos[1] if iid else titulos[0]) if titulos else g[0][0]
         return _pagina(request, "form.html", titulo=tit, grupos=g, valores=v or {}, volver=volver,
-                       **({"apilado": True, "boton": "Registrar"} if apilado else {}))
+                       **({"apilado": True, "pie_azul": True, "boton": "Guardar" if iid else "Registrar"} if apilado else {}))
 
     @r.post(f"{ruta}/nuevo")
     @r.post(f"{ruta}/{{iid:int}}")
     async def _g(request: Request, iid: int = 0):
         try:
             d = crud.valores_form([c for _, cs in _gf(not iid) for c in cs], await request.form())
-            if tabla == "almacen":
+            if tabla == "almacen" and d.get("productoid"):
                 d["catid"] = valor("SELECT tipo FROM productos WHERE id=:i", i=d.get("productoid") or 0) or "producto"
+            if tabla == "almacen" and not iid:
+                d.setdefault("cantidad", 1)
+                d.setdefault("fecha_ingreso", datetime.now().date().isoformat())
+                d.setdefault("estado", "disponible")
+                d.setdefault("userid", 0)
             crud.guardar(tabla, "id", iid, d if iid else crud.completar(tabla, {**d, **(extra or {})}))
         except Exception as e:  # noqa: BLE001
             return _ir(f"{ruta}/{iid or 'nuevo'}", error=str(e))
@@ -141,10 +142,10 @@ def _crud(ruta, tabla, grupos_fn, volver, extra=None, titulos=None, apilado=Fals
         return _ir(volver, ok="Eliminado")
 
 
-_crud("/almacen/tipos", "productos", _g_tipo, "/almacen/tipos", titulos=("Nueva Categoría", "Editar Categoría"), apilado=True)
-_crud("/almacen/proveedores", "proveedores", lambda: G_PROV, "/almacen/proveedores", titulos=("Nuevo Proveedor", "Editar Proveedor"))
-_crud("/almacen/accesorios", "almacen", _g_acc, "/almacen", extra={"estado": "disponible", "userid": 0}, titulos=("Nuevo Accesorio", "Editar Accesorio"))
-_crud("/almacen", "almacen", _g_prod, "/almacen", titulos=("Nuevo Producto", "Editar Producto"))
+_crud("/almacen/tipos", "productos", _g_tipo, "/almacen/tipos", titulos=("Nueva categoría", "Editar Categoría"), apilado=True)
+_crud("/almacen/proveedores", "proveedores", lambda: G_PROV, "/almacen/proveedores", titulos=("Nuevo proveedor", "Editar Proveedor"), apilado=True)
+_crud("/almacen/accesorios", "almacen", _g_acc, "/almacen", extra={"estado": "disponible", "userid": 0}, titulos=("Nuevo Accesorio", "Editar Accesorio"), apilado=True)
+_crud("/almacen", "almacen", _g_prod, "/almacen", titulos=("Nuevo Producto", "Editar Producto"), apilado=True)
 
 
 # ================================================================ TICKETS

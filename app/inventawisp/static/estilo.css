@@ -226,7 +226,7 @@ body.en-modal .form-h{max-width:none!important}body.en-modal .modal-pie{margin:2
 .tit-pag2{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}.tit-pag2 h1{font-size:24px;font-weight:400;margin:0}.tit-pag2 .miga{font-size:13px;color:#555}.tit-pag2 .miga a{color:#2f6fd6}
 .lbl-o{display:inline-block;border:1px solid;border-radius:3px;padding:1px 6px;font-size:9px;font-weight:700;text-transform:uppercase}
 .form-v2.v1{grid-template-columns:1fr;gap:4px}.form-v2.v1 .fv2-c>label{margin:6px 0 5px}.tip-n{color:#f59c1a;font-size:10px}
-body.en-modal .form-v2.v1 ~ .modal-pie .btn,body.en-modal .form-v2.v1+.modal-pie .btn{border-radius:20px;padding:0 22px}
+
 
 /* «Diseño y Colores» (panel lateral por usuario, como MikroWISP) */
 #tm-btn{position:fixed;right:0;top:50%;z-index:60;background:#fff;color:#111;width:32px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:4px 0 0 4px;box-shadow:0 1px 6px rgba(0,0,0,.2);font-size:16px}
@@ -284,3 +284,12 @@ body.menu-min #lat-min{width:44px;margin-right:8px}body.menu-min #lat-min i{tran
 .jc-c{font-size:12px;line-height:1.55;margin-bottom:16px}.jc-c b.jc-res,.jc-c .text-warning{color:#f59c1a;font-weight:700}
 .jc-btn{background:#303f53;color:#fff;border:0;border-radius:3px;font:inherit;font-size:16px;font-weight:600;padding:9px 14px;cursor:pointer}.jc-btn:hover{background:#26334a}.jc-btn:disabled{opacity:.8;cursor:wait}
 .jc-sw{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-weight:700}
+/* Ventanas como MikroWISP (medidas tomadas del original) */
+.mod-h{background:#e8e9eb;padding:12px 15px;font-size:15px;align-items:center}
+body.en-modal .modal-pie{background:#e8e9eb;border-top:0;padding:12px 14px 10px}
+body.en-modal .modal-pie .btn{height:29px;font-size:12px;padding:0 10px;border-radius:3px}
+body.en-modal .modal-pie .btn:not(.prim):not(.borde-redondo){background:#fff;border:1px solid #d5dbe0;color:#212529}
+body.en-modal .modal-pie .btn.prim{background:#2296f3;border-color:#2296f3;color:#fff}
+.btn.borde-redondo,body.en-modal .modal-pie .btn.borde-redondo,body.en-modal .modal-pie.azul .btn{background:transparent!important;border:1px solid #0070ba!important;color:#0070ba!important;border-radius:24px!important;height:37px;padding:0 14px!important;font-size:12px}
+.btn.borde-redondo:hover,body.en-modal .modal-pie.azul .btn:hover{background:#0070ba!important;color:#fff!important}
+.mod{align-items:center;padding-top:0;background:rgba(0,0,0,.5)}

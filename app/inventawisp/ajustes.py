@@ -310,17 +310,17 @@ def operador_eliminar(request: Request, oid: int):
 # ---------------------------------------------------------------- tablas simples (CRUD)
 TABLAS = {
     "pasarelas": ("Pasarelas de pago (formas de pago)", "pasarelaotros",
-                  [("Forma de pago", [Campo("pasarela", "Nombre", requerido=True), Campo("dsp1", "Descripción 1"),
+                  [("", [Campo("pasarela", "Nombre", requerido=True), Campo("dsp1", "Descripción 1"),
                                       Campo("dsp2", "Descripción 2"), Campo("dsp3", "Descripción 3"),
                                       Campo("dsp4", "Descripción 4")])],
                   [("id", "ID", ""), ("pasarela", "Tipo", "link"), ("dsp1", "Descrip. 1", ""), ("dsp2", "Descrip. 2", ""),
                    ("dsp3", "Descrip. 3", ""), ("dsp4", "Descrip. 4", "")]),
     "tickets": ("Departamentos", "departamentos",
-                [("Departamento", [Campo("dp", "Nombre departamento", requerido=True), Campo("dsp", "Descripción", "area"),
-                                   Campo("maildp", "Correo", "correo"), Campo("color", "Color", "color"),
-                                   Campo("portal", "Visible en portal", "check")])],
+                [("", [Campo("dp", "Nombre Departamento", requerido=True), Campo("dsp", "Descripción", "area", requerido=True),
+                     Campo("maildp", "Correo", "correo", requerido=True), Campo("color", "Color Etiqueta", "color", ayuda="Ejm: #00e6ac"),
+                     Campo("portal", "Mostrar en portal cliente", "switch")])],
                 [("id", "ID", ""), ("dp", "Nombre departamento", "link"), ("dsp", "Descripción", "html"), ("maildp", "Correo", "")]),
-    "zonas": ("Lista Ubicaciones", "zonas", [("Ubicación", [Campo("zona", "Ubicación", requerido=True)])],
+    "zonas": ("Lista Ubicaciones", "zonas", [("", [Campo("zona", "Nombre Ubicación", requerido=True)])],
               [("id", "ID", ""), ("zona", "Ubicación", "link"), ("activos", "Activos", "badge"), ("suspendidos", "Suspendidos", "")]),
     "mensajes-factura": ("Mensajes en factura", "notificaciones_factura", None, None),
     "campos": ("Campos personalizados", "campos_personalizados", None, None),
@@ -373,8 +373,24 @@ async def pasarela_guardar(request: Request, pid: int):
     return _ir("/ajustes/pasarelas-online", ok="Pasarela guardada")
 
 
+def _grupos_de(slug, grupos, iid):
+    """Departamentos: al editar, MikroWISP agrega «Asuntos predeterminados» (uno por línea)."""
+    if slug == "tickets" and iid:
+        cs = list(grupos[0][1])
+        cs.insert(2, Campo("asuntos", "Asuntos predeterminados", "area", nota="Un asunto por línea."))
+        return [("", cs)]
+    return grupos
+
+
+# títulos y tamaño de ventana (nuevo, editar) medidos en MikroWISP
+VENTANAS = {"pasarelas": ("Nueva forma de pago", "Editar Forma de pago", "md", "md"),
+            "tickets": ("Nuevo departamento", "Editar departamento", "md", "lg"),
+            "zonas": ("Nueva Ubicación", "Editar Zona", "sm", "sm")}
+
+
 def _tabla(slug):
     titulo, tabla, grupos, cols = TABLAS[slug]
+    t_nuevo, t_editar, tam_n, tam_e = VENTANAS.get(slug, (titulo, titulo, "md", "md"))
 
     @r.get(f"/ajustes/{slug}")
     def _lista(request: Request):
@@ -390,7 +406,7 @@ def _tabla(slug):
         return _pagina(request, "lista.html", titulo=titulo, pk="id", filas=lista, columnas=columnas,
                        url_nuevo=f"/ajustes/{slug}/nuevo" if grupos else None,
                        url_editar=f"/ajustes/{slug}/{{id}}" if grupos else None,
-                       url_eliminar=f"/ajustes/{slug}/{{id}}/eliminar" if grupos else None,
+                       url_eliminar=f"/ajustes/{slug}/{{id}}/eliminar" if grupos else None, modal_tam=tam_n, modal_tam_editar=tam_e,
                        **(PESTANAS_PASARELA | {"pestana": "otras"} if slug == "pasarelas" else {}))
 
     if not grupos:
@@ -400,13 +416,14 @@ def _tabla(slug):
     @r.get(f"/ajustes/{slug}/nuevo")
     def _form(request: Request, iid: int = 0):
         v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {}
-        return _pagina(request, "form.html", titulo=titulo, grupos=grupos, valores=v, volver=f"/ajustes/{slug}")
+        return _pagina(request, "form.html", titulo=t_editar if iid else t_nuevo, grupos=_grupos_de(slug, grupos, iid), valores=v,
+                       volver=f"/ajustes/{slug}")
 
     @r.post(f"/ajustes/{slug}/{{iid:int}}")
     @r.post(f"/ajustes/{slug}/nuevo")
     async def _guardar(request: Request, iid: int = 0):
         try:
-            datos = crud.valores_form(_todos(grupos), await request.form())
+            datos = crud.valores_form(_todos(_grupos_de(slug, grupos, iid)), await request.form())
             if slug == "tickets" and not iid:
                 datos.setdefault("asuntos", "")
             crud.guardar(tabla, "id", iid, datos)

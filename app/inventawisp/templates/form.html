@@ -23,7 +23,7 @@
 {% if c.prefijo or c.sufijo %}{% if c.sufijo %}<span class="ig-ad">{{ c.sufijo }}</span>{% endif %}</div>{% endif %}
 {% if c.nota %}<small class="nota-n">{{ c.nota }}</small>{% endif %}
 {% if c.ayuda and c.tipo != 'editor' %}<small style="color:#707478">{{ c.ayuda }}</small>{% endif %}</div>{% if dos_col or apilado %}</div>{% endif %}{% endfor %}</div>{% endfor %}
-{% if request.query_params.get('modal') == '1' %}<div class="modal-pie">{% if not sin_cerrar %}<button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button> {% endif %}<button class="btn {{ 'borde-redondo' if boton_borde else 'prim' }}">{{ boton or ('Registrar' if (titulo or '').startswith('Nuev') else 'Guardar Cambios') }}</button></div>
+{% if request.query_params.get('modal') == '1' %}<div class="modal-pie{{ ' azul' if pie_azul }}">{% if not sin_cerrar %}<button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button> {% endif %}<button class="btn {{ 'borde-redondo' if boton_borde else 'prim' }}">{{ boton or ('Registrar' if (titulo or '').startswith('Nuev') else 'Guardar cambios') }}</button></div>
 {% else %}<div style="max-width:820px;text-align:center"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> {{ boton or 'Guardar cambios' }}</button> {% if volver %}<a class="btn" href="{{ volver }}">Volver</a>{% endif %}</div>{% endif %}</form>
 {% if extra %}{{ extra|safe }}{% endif %}
 {% set ns2 = namespace(ed=false) %}{% for g, cs in grupos %}{% for c in cs %}{% if c.tipo == 'editor' %}{% set ns2.ed = true %}{% endif %}{% endfor %}{% endfor %}

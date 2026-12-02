@@ -412,16 +412,21 @@ def servicio_eliminar(request: Request, cid: int, sid: int):
 ESTADOS_INST = ["PENDIENTE", "INSTALADO", "NO INSTALADO", "RETIRADO"]
 
 
-def _campos_inst():
+def _campos_inst(nuevo: bool = True):
+    """Como «Nuevo Registro» / «Editar Registro» de MikroWISP (etiquetas arriba)."""
     tecnicos = [("0", "")] + [(str(x["id"]), f"{x['nombre']} ({x['username']})")
                               for x in filas("SELECT id, nombre, username FROM login WHERE estado=1 ORDER BY nombre")]
-    return [Campo("cedula", "Nº Identificación"), Campo("cliente", "Nombres y Apellidos", requerido=True),
-            Campo("direccion", "Dirección"), Campo("tipo_estrato", "Tipo estrato", "select", ESTRATO),
-            Campo("telefono", "Telefono Casa"), Campo("movil", "Telefono Móvil"), Campo("email", "Correo"),
-            Campo("Vendedor", "Vendedor"), Campo("Telefonos", "Telefonos"), Campo("origen", "origen"),
-            Campo("fecha_instalacion", "Fecha y Hora de instalación", ayuda="AAAA-MM-DD HH:MM"),
-            Campo("zona", "Ubicación", "select", _zonas()), Campo("idtecnico", "Asignar técnico", "select", tecnicos),
-            Campo("estate", "Estado", "select", [(e, e) for e in ESTADOS_INST]), Campo("notas", "Observaciones", "area")]
+    cs = [Campo("cedula", "Nº Identificación", requerido=True, placeholder="cedula cliente", nota="CEDULA,DNI,RUC,CUIT,NIT,SAT,RUT,RTN,ETC."),
+          Campo("cliente", "Nombres y Apellidos", requerido=True, placeholder="nombre del cliente"),
+          Campo("direccion", "Dirección", requerido=True, placeholder="domicilio del cliente"),
+          Campo("telefono", "Telefono Casa", placeholder="telefono casa"), Campo("movil", "Telefono Móvil", placeholder="telefono celular"),
+          Campo("email", "Correo", "correo", placeholder="correo cliente"), Campo("Vendedor", "Vendedor", placeholder="Vendedor"),
+          Campo("Telefonos", "Telefonos", placeholder="Telefonos"), Campo("origen", "origen", placeholder="origen"),
+          Campo("fecha_instalacion", "Fecha y Hora de instalación", requerido=nuevo, placeholder="AAAA-MM-DD HH:MM"),
+          Campo("zona", "Ubicación", "select", _zonas()), Campo("idtecnico", "Asignar técnico", "select", tecnicos)]
+    if not nuevo:  # en InventaWISP se puede cambiar el estado desde aquí
+        cs.append(Campo("estate", "Estado", "select", [(e, e) for e in ESTADOS_INST]))
+    return cs + [Campo("notas", "Observaciones", "area", placeholder="notas ...")]
 
 
 @r.get("/instalaciones")
@@ -504,17 +509,19 @@ def hoja_instalacion(iid: int):
 @r.get("/instalaciones/nuevo")
 @r.get("/instalaciones/{iid:int}")
 def instalacion_form(request: Request, iid: int = 0):
-    v = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) if iid else {"estate": "PENDIENTE", "tipo_estrato": "4"}
-    return _pagina(request, "form.html", titulo="Editar instalación" if iid else "Nuevo pre registro", valores=v,
-                   volver="/instalaciones", grupos=[("Pre registro", _campos_inst())])
+    v = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) if iid else {}
+    return _pagina(request, "form.html", titulo="Editar Registro" if iid else "Nuevo Registro", valores=v, apilado=True,
+                   volver="/instalaciones", grupos=[("", _campos_inst(not iid))], boton="Guardar" if iid else "Registrar")
 
 
 @r.post("/instalaciones/nuevo")
 @r.post("/instalaciones/{iid:int}")
 async def instalacion_guardar(request: Request, iid: int = 0):
     try:
-        d = crud.valores_form(_campos_inst(), await request.form())
+        d = crud.valores_form(_campos_inst(not iid), await request.form())
         if not iid:
+            d.setdefault("estate", "PENDIENTE")
+            d.setdefault("tipo_estrato", "4")
             d["fecha_ingreso"] = date.today().isoformat()
             d["idnodo"] = 0
             d["idvendedor"] = _op(request)
@@ -684,7 +691,7 @@ def correo_ver(request: Request, mid: int):
            f'<b>Asunto:</b> {_h.escape(m["asunto"] or "")}<br><b>Para:</b> {_h.escape(m["maildestino"] or "")} ({_h.escape(m["nombre"] or "")})'
            f'<br><b>Fecha:</b> {m["enviado"]} · <b>Estado:</b> {_h.escape(m["estado"] or "")}</div>')
     cuerpo = (m["cuerpo"] or "").replace('src="images/', 'src="/static/images/')
-    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>Ver correo</title></head><body style='margin:0'>{cab}<div style='padding:10px'>{cuerpo}</div></body></html>")
+    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>Visor de correos</title></head><body style='margin:0'>{cab}<div style='padding:10px'>{cuerpo}</div></body></html>")
 
 
 @r.post("/correos/{mid:int}/reenviar")
