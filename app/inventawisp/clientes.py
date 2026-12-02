@@ -525,14 +525,15 @@ def mapa(request: Request, pop: int = 0):
 
 @r.get("/correos")
 def correos(request: Request):
-    lista = filas("SELECT m.id, u.nombre cliente, m.asunto, m.enviado fecha, m.mailremitente, m.maildestino, m.estado "
+    lista = filas("SELECT m.id, u.nombre cliente, m.asunto, m.enviado fecha, m.mailremitente, m.maildestino, m.estado, m.log "
                   "FROM mail m LEFT JOIN usuarios u ON u.id=m.userid ORDER BY m.id DESC LIMIT 300")
     for x in lista:
         st = (x["estado"] or "").lower()
         x["estado_color"] = "#43a047" if st in ("enviado", "ok", "1") else ("#e69a28" if st == "pendiente" else "#e05545")
     return _pagina(request, "lista.html", titulo="Correos Enviados", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("asunto", "Asunto", ""), ("fecha", "Fecha", ""),
-                             ("mailremitente", "Remitente", ""), ("maildestino", "Destinatario", ""), ("estado", "Estado", "lbl")],
+                             ("mailremitente", "Remitente", ""), ("maildestino", "Destinatario", ""), ("estado", "Estado", "lbl"),
+                             ("log", "Log Error", "")],
                    acciones=[{"url": "/correos/{id}", "titulo": "Ver correo", "icono": "fa-regular fa-envelope-open", "modal": "lg"},
                              {"post": "/correos/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
                               "confirma": "¿Volver a enviar este correo? Quedará en cola como pendiente."}],
@@ -569,12 +570,18 @@ def contratos(request: Request, tab: str = "resumen"):
     pest = [("resumen", "/contratos", "RESUMEN"), ("contratos", "/contratos?tab=contratos", "CONTRATOS")]
     lista = filas("SELECT c.id, u.nombre cliente, c.fin, c.id numero, c.numero_externo, c.titulo, c.fecha, c.inicio, "
                   "c.meses, c.firmado, c.estado FROM contratos c LEFT JOIN usuarios u ON u.id=c.idcliente ORDER BY c.id DESC")
+    _est = {0: ("espera", "Esperar Aprobación", "#e69a28"), 1: ("activo", "Activo", "#43a047"), 2: ("anulado", "Anulado", "#e05545"),
+            3: ("finalizado", "Finalizado", "#2f6fd6")}
+    for x in lista:
+        k, t, col = _est.get(int(x["estado"] or 0), ("espera", "Esperar Aprobación", "#e69a28"))
+        x["clave"], x["estado"], x["estado_color"] = k, t, col
+        x["meses"] = f"{x['meses']} Meses" if int(x["meses"] or 0) else "Indefinido"
     if tab == "contratos":
         return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=lista, pestanas=pest, pestana="contratos",
                        columnas=[("id", "Nº", ""), ("numero_externo", "Nº Externo", ""), ("cliente", "Cliente", ""), ("titulo", "Título", ""),
                                  ("fecha", "Creado", ""), ("inicio", "Inicio", ""), ("fin", "Finaliza", ""),
-                                 ("meses", "Duración", ""), ("firmado", "Firmado", ""), ("estado", "Estado", "")])
-    cuenta = {k: sum(1 for x in lista if str(x["estado"] or "").lower().startswith(k)) for k in ("espera", "activo", "anulado", "finalizado")}
+                                 ("meses", "Duración", ""), ("firmado", "Firmado", ""), ("estado", "Estado", "lbl")])
+    cuenta = {k: sum(1 for x in lista if x["clave"] == k) for k in ("espera", "activo", "anulado", "finalizado")}
     cajas = "".join(f'<div class="ccaja" style="background:{c}"><b>{t}</b><span>{cuenta[k]}</span><small>{s_}</small></div>' for k, t, s_, c in [
         ("espera", "EN ESPERA", "Esperando firma del cliente", "#e69a28"), ("activo", "ACTIVOS", "Contratos Firmados", "#43a047"),
         ("anulado", "ANULADOS", "Contratos anulados", "#e05545"), ("finalizado", "FINALIZADOS", "Contratos finalizados", "#2f6fd6")])

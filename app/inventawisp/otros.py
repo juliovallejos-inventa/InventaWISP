@@ -161,6 +161,8 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
     if mios:
         cond.append("s.operador=:op"); p["op"] = request.state.op["usuario"]
     lista = filas(f"SELECT s.id, d.dp departamento, d.color, u.nombre remitente, u.id uid, s.asunto, s.operador tecnico, s.fecha_soporte fecha, "
+                  f"s.fechavisita, s.turno, s.estado, s.prioridad, s.fecha_cerrado, u.direccion_principal direccion, u.movil, u.telefono, "
+                  f"(SELECT sv.coordenadas FROM tblservicios sv WHERE sv.idcliente=u.id AND sv.coordenadas<>'' LIMIT 1) coordenadas, "
                   f"z.zona ubicacion, s.solicitante abierto_por, s.lastdate ultima FROM soporte s LEFT JOIN departamentos d ON d.id=s.dp "
                   f"LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona "
                   f"WHERE {' AND '.join(cond)} ORDER BY s.id DESC LIMIT 500", **p)
@@ -168,6 +170,14 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
         x["dep"] = f'<span class="lbl" style="background:{x["color"] or "#2f6fd6"}">{_html.escape(x["departamento"] or "")}</span>'
         x["rem"] = f'<a href="/clientes/{x["uid"]}">{_html.escape(x["remitente"] or "")}</a>' if x["uid"] else ""
         x["n"] = f'<a href="/tickets/{int(x["id"])}">#{int(x["id"])}</a>'
+        fv = str(x["fechavisita"] or "")
+        x["visita"] = "" if not fv or fv.startswith("0000") else f'{fv} {x["turno"] or ""}'.strip()
+        fc = str(x["fecha_cerrado"] or "")
+        x["cerrado"] = "" if not fc or fc.startswith("0000") else fc
+        e = (x["estado"] or "").lower()
+        x["est"] = f'<span class="badge {"b-naranja" if e == "abierto" else ("b-azul" if e == "respondido" else "b-gris")}" style="font-size:9px">{e.upper()}</span>'
+        pr = (x["prioridad"] or "").lower()
+        x["prio"] = f'<span class="badge {"b-rojo" if pr in ("alta", "urgente") else ("b-naranja" if pr == "media" else "b-teal")}" style="font-size:9px">{pr.upper()}</span>' if pr else ""
     dps = filas("SELECT id, dp FROM departamentos ORDER BY id")
     filtros = (f'<input type="hidden" name="action" value="{action}"><select class="f" name="mios"><option value="0">Todos Tickets</option>'
                f'<option value="1" {"selected" if mios else ""}>Mis Tickets</option></select><select class="f" name="dp"><option value="0">Todos departamentos</option>' +
@@ -176,8 +186,10 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
             ("close", "/tickets?action=close", "Cerrados")]
     return _pagina(request, "lista.html", titulo=f"Lista de {titulo}", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana=action,
                    columnas=[("n", "Nº", "html"), ("dep", "Departamento", "html"), ("rem", "Remitente", "html"), ("asunto", "Asunto", ""),
-                             ("tecnico", "Técnico", ""), ("fecha", "Fecha", ""), ("ubicacion", "Ubicación", ""), ("abierto_por", "Abierto por", ""),
-                             ("ultima", "Última Rspta.", "")],
+                             ("tecnico", "Técnico", ""), ("fecha", "Fecha", ""), ("visita", "Fecha visita", ""), ("coordenadas", "Coordenadas", ""),
+                             ("est", "Estado", "html"), ("prio", "Prioridad", "html"), ("ubicacion", "Ubicación", ""), ("direccion", "Dirección", ""),
+                             ("movil", "Movil", ""), ("telefono", "Teléfono", ""), ("cerrado", "F. Cerrado", ""),
+                             ("abierto_por", "Abierto por", ""), ("ultima", "Última Rspta.", "")],
                    url_nuevo="/tickets/nuevo", modal_tam="lg",
                    acciones=[{"url": "/tickets/{id}", "titulo": "Ver ticket", "icono": "fa-regular fa-eye"},
                              {"url": "/tickets/{id}", "titulo": "Vista previa", "icono": "fa-solid fa-magnifying-glass", "modal": "lg"}] +
@@ -282,7 +294,7 @@ async def ticket_crear(request: Request):
 # ================================================================ MENSAJERÍA
 @r.get("/mensajeria/enviados")
 def sms_enviados(request: Request):
-    lista = filas("SELECT m.id, u.nombre cliente, m.enviado fecha, m.ndestino, m.stado, m.proveedor gateway, m.mensaje FROM smsmensajes m "
+    lista = filas("SELECT m.id, u.nombre cliente, m.enviado fecha, m.ndestino, m.stado, m.proveedor gateway, m.mensaje, m.error log FROM smsmensajes m "
                   "LEFT JOIN usuarios u ON u.id=m.user ORDER BY m.id DESC LIMIT 300")
     for x in lista:
         st = (x["stado"] or "").lower()
@@ -290,7 +302,7 @@ def sms_enviados(request: Request):
         x["stado"] = st.upper()
     return _pagina(request, "lista.html", titulo="SMS ENVIADOS", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("ndestino", "Nº Destino", ""),
-                             ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", "")],
+                             ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", ""), ("log", "Log", "")],
                    acciones=[{"post": "/mensajeria/enviados/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
                               "confirma": "¿Volver a enviar este SMS? Quedará en cola como pendiente."}],
                    nota="Los SMS nuevos o reenviados quedan como <b>pendiente</b> hasta activar el envío real.")

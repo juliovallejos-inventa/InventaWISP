@@ -77,7 +77,7 @@ def _subtitulo(seg, vel):
 @r.get("/red/routers")
 def routers(request: Request):
     lista = filas(
-        "SELECT sv.id, sv.nodo, sv.ip, sv.modelo, sv.version, sv.estado, sv.mantenimiento, sv.seguridad, sv.velocidad, "
+        "SELECT sv.id, sv.nodo, sv.ip, sv.port_web, sv.modelo, sv.version, sv.estado, sv.mantenimiento, sv.seguridad, sv.velocidad, "
         " (SELECT COUNT(*) FROM tblservicios s WHERE s.nodo=sv.id) clientes FROM server sv ORDER BY sv.nodo")
     for x in lista:
         x["nombre_html"] = (f'<a href="/red/routers/{x["id"]}">{x["nodo"]}</a><br>'
@@ -86,7 +86,7 @@ def routers(request: Request):
         if int(x["mantenimiento"] or 0):
             x["estado"], x["estado_color"] = "MANTENIMIENTO", "#e69a28"
     return _pagina(request, "lista.html", titulo="Lista de Router", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("nombre_html", "Nombre", "html"), ("ip", "IP", ""), ("modelo", "Modelo", ""),
+                   columnas=[("id", "ID", ""), ("nombre_html", "Nombre", "html"), ("ip", "IP", ""), ("port_web", "Puerto web", ""), ("modelo", "Modelo", ""),
                              ("version", "Versión", ""), ("clientes", "Clientes", "badge"), ("estado", "Estado", "lbl")],
                    url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}", sin_modal_editar=True, url_eliminar="/red/routers/{id}/eliminar",
                    acciones=[{"js": "accionRouter('reparar',{id})", "titulo": "Reparar Router", "icono": "fa-solid fa-wrench"},
