@@ -185,6 +185,14 @@ iniciarTablas(document.getElementById('cont')||document);
  document.addEventListener('click',e=>{if(!e.target.closest('.buscar'))dd.classList.remove('on')});})();
 </script>
 <script>
+/* Esc cierra la ventana abierta (como MikroWISP): modal en iframe, ventanas .mod y diálogos .dlg-osc */
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
+ if(window.top!==window&&window.parent.iwModalCerrar&&document.body.classList.contains('en-modal')){window.parent.iwModalCerrar();return}
+ const d=[...document.querySelectorAll('.dlg-osc:not([hidden])')].pop();if(d){d.hidden=true;return}
+ if(window.iwModalCerrar&&document.querySelector('#iw-modal.on')){window.iwModalCerrar();return}
+ const m=[...document.querySelectorAll('.mod.on')].pop();if(m){const x=m.querySelector('.mod-h a');x?x.click():m.classList.remove('on')}});
+</script>
+<script>
 /* Ojito para ver/ocultar contraseñas (como MikroWISP), en todos los campos de clave */
 document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=>{if(i.closest('.campo'))return;
  const b=document.createElement('button');b.type='button';b.className='ig-ad';b.title='Mostrar/ocultar contraseña';b.innerHTML='<i class="fa-regular fa-eye"></i>';
