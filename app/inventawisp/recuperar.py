@@ -48,10 +48,10 @@ def captcha():
     return JSONResponse({"pregunta": f"¿Cuánto es {a} + {b}?", "token": _captcha.dumps(a + b)})
 
 
-def _enviar(para: str, asunto: str, cuerpo: str) -> str:
+def _enviar(para: str, asunto: str, cuerpo: str, forzar: bool = False) -> str:
     """Envía por SMTP si está habilitado; si no, queda como pendiente. Devuelve el estado."""
     _tabla()
-    real = (valor("SELECT valor FROM iw_ajustes WHERE clave='correo_recuperar_real'") or "") == "on"
+    real = forzar or (valor("SELECT valor FROM iw_ajustes WHERE clave='correo_recuperar_real'") or "") == "on"
     estado, detalle = "pendiente", "Envío real desactivado (Ajustes: correo_recuperar_real)"
     if real:
         import smtplib
