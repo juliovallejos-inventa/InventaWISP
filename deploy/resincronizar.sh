@@ -45,6 +45,9 @@ docker compose stop app
 LEER | SQL
 echo "4/5 Devolviendo las tablas iw_..."
 zcat "$DIR/iw_tablas_$F.sql.gz" | SQL
+# Los objetos creados por InventaWISP en los MikroTik apuntan a ids de servicio de la base vieja: con los datos nuevos esos ids
+# pueden ser de otros clientes. Se guardan aparte (para revisar/limpiar a mano) y se vacía el registro.
+SQL -e "CREATE TABLE IF NOT EXISTS iw_mk_objetos_previos LIKE iw_mk_objetos; INSERT INTO iw_mk_objetos_previos SELECT * FROM iw_mk_objetos; DELETE FROM iw_mk_objetos;" 2>/dev/null || true
 echo "5/5 Levantando la app..."
 docker compose start app
 DESPUES=$(SQL -N -e "SELECT CONCAT((SELECT COUNT(*) FROM usuarios),' clientes, ',(SELECT COUNT(*) FROM facturas),' facturas, última factura ',(SELECT MAX(id) FROM facturas))")
