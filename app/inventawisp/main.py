@@ -230,10 +230,11 @@ def factura(request: Request, fid: int):
     if not f:
         return pagina(request, "error.html", mensaje="Factura no encontrada")
     items = filas("SELECT descripcion, cantidad, impuesto, montodescuento FROM facturaitems WHERE idfactura=:i", i=fid)
-    pagos = filas("SELECT fecha_pago, cobrado, forma_pago, transaccion FROM operaciones WHERE nfactura=:i", i=fid)
+    pagos = filas("SELECT id, fecha_pago, cobrado, forma_pago, transaccion FROM operaciones WHERE nfactura=:i", i=fid)
     sunat = fila("SELECT tipodoc, ruc, razon, total, aceptada_por_sunat, sunat_description, fecha "
                  "FROM factura_electronica_peru WHERE idfactura=:i ORDER BY id DESC LIMIT 1", i=fid)
-    return pagina(request, "factura.html", f=f, items=items, pagos=pagos, sunat=sunat)
+    return pagina(request, "factura.html", f=f, items=items, pagos=pagos, sunat=sunat,
+                  ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 
 # ---------------- Pagos ----------------
@@ -476,8 +477,9 @@ def planes(request: Request):
     return pagina(request, "planes.html", lista=lista)
 
 
-from . import ajustes as _ajustes, clientes as _clientes, red as _red  # noqa: E402
+from . import ajustes as _ajustes, clientes as _clientes, finanzas as _finanzas, red as _red  # noqa: E402
 
 app.include_router(_red.r)
+app.include_router(_finanzas.r)
 app.include_router(_clientes.r)
 app.include_router(_ajustes.r)
