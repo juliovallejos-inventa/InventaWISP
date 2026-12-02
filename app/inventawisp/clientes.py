@@ -242,25 +242,57 @@ def _campos_inst():
 
 
 @r.get("/instalaciones")
-def instalaciones(request: Request, estado: str = "PENDIENTE"):
-    cond, p = ("i.estate=:e", {"e": estado}) if estado else ("1=1", {})
-    lista = filas(f"SELECT i.id, i.cliente, z.zona, i.fecha_ingreso, i.cedula, i.fecha_instalacion, i.movil, "
-                  f"i.direccion, i.Vendedor, l.username tecnico, i.estate, i.userid FROM instalaciones i "
-                  f"LEFT JOIN zonas z ON z.id=i.zona LEFT JOIN login l ON l.id=i.idtecnico WHERE {cond} "
-                  f"ORDER BY i.id DESC LIMIT 500", **p)
-    colores = {"PENDIENTE": "#f59c1a", "INSTALADO": "#00acac", "NO INSTALADO": "#ff5b57", "RETIRADO": "#b6c2c9"}
-    for x in lista:
-        x["estate_color"] = colores.get(x["estate"])
-    filtros = ('<label>Estado <select class="f" name="estado"><option value="">Todos</option>' +
-               "".join(f'<option {"selected" if e == estado else ""}>{e}</option>' for e in ESTADOS_INST) + "</select></label>")
-    return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, filtros=filtros,
-                   columnas=[("id", "ID", ""), ("cliente", "Cliente", "link"), ("zona", "Ubicación", ""),
-                             ("fecha_ingreso", "Fecha", "fecha"), ("cedula", "Nº Cedula", ""),
-                             ("fecha_instalacion", "Fecha Instalación", ""), ("movil", "Móvil", ""),
-                             ("Vendedor", "Vendedor", ""), ("tecnico", "Técnico", ""), ("estate", "Estado", "lbl")],
+def instalaciones(request: Request, tab: str = "registro", desde: str = "", hasta: str = ""):
+    from datetime import timedelta
+    hoy = date.today()
+    desde = desde or (hoy - timedelta(days=30)).isoformat()
+    hasta = hasta or hoy.isoformat()
+    pest = [("registro", f"/instalaciones?desde={desde}&hasta={hasta}", "Registro"),
+            ("instalaciones", f"/instalaciones?tab=instalaciones&desde={desde}&hasta={hasta}", "Instalaciones")]
+    filtros = (f'<input type="hidden" name="tab" value="{tab}"><span class="grupo"><input class="f" type="date" name="desde" value="{desde}">'
+               f'<span class="al">al</span><input class="f" type="date" name="hasta" value="{hasta}"></span>')
+    base = ("SELECT i.id, i.cliente, z.zona, i.fecha_ingreso, i.cedula, i.fecha_instalacion, i.telefono, i.movil, i.email, "
+            "i.direccion, i.notas, i.Vendedor, i.Telefonos, i.origen, l.username tecnico, i.estate, i.userid FROM instalaciones i "
+            "LEFT JOIN zonas z ON z.id=i.zona LEFT JOIN login l ON l.id=i.idtecnico ")
+    if tab == "instalaciones":
+        lista = filas(base + "WHERE i.estate<>'PENDIENTE' AND i.fecha_ingreso BETWEEN :d AND :h ORDER BY i.id DESC", d=desde, h=hasta)
+        colores = {"INSTALADO": "#43a047", "NO INSTALADO": "#e05545", "RETIRADO": "#b6c2c9"}
+        for x in lista:
+            x["estate_color"] = colores.get(x["estate"])
+        return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana="instalaciones",
+                       columnas=[("id", "ID", ""), ("cliente", "Cliente", "link"), ("tecnico", "Técnico", ""), ("zona", "Ubicación", ""),
+                                 ("fecha_ingreso", "Fecha", "fecha"), ("cedula", "Nº Cedula", ""), ("fecha_instalacion", "Fecha Instalación", ""),
+                                 ("telefono", "Teléfono", ""), ("movil", "Móvil", ""), ("email", "Correo", ""), ("direccion", "Dirección", ""),
+                                 ("notas", "Notas", ""), ("estate", "Estado", "lbl"), ("Vendedor", "Vendedor", ""), ("origen", "origen", "")],
+                       url_editar="/instalaciones/{id}",
+                       acciones=[{"url": "/instalaciones/{id}/hoja", "titulo": "Imprimir hoja de instalación", "icono": "fa-solid fa-print"}])
+    lista = filas(base + "WHERE i.estate='PENDIENTE' AND i.fecha_ingreso BETWEEN :d AND :h ORDER BY i.id DESC", d=desde, h=hasta)
+    return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana="registro",
+                   columnas=[("id", "ID", ""), ("cliente", "Cliente", "link"), ("zona", "Ubicación", ""), ("fecha_ingreso", "Fecha", "fecha"),
+                             ("cedula", "Nº Cedula", ""), ("fecha_instalacion", "Fecha Instalación", ""), ("telefono", "Teléfono", ""),
+                             ("movil", "Móvil", ""), ("email", "Correo", ""), ("direccion", "Dirección", ""), ("notas", "Notas", ""),
+                             ("Vendedor", "Vendedor", ""), ("Telefonos", "Telefonos", ""), ("origen", "origen", "")],
                    url_nuevo="/instalaciones/nuevo", url_editar="/instalaciones/{id}",
                    acciones=[{"url": "/instalaciones/{id}/aceptar", "titulo": "Aceptar instalación (crear cliente)",
                               "icono": "fa-solid fa-user-check"}])
+
+
+@r.get("/instalaciones/{iid:int}/hoja")
+def hoja_instalacion(iid: int):
+    from fastapi.responses import HTMLResponse
+    from .plantillas import render
+    p = fila("SELECT html FROM formatos WHERE tipoaviso='instalacion' LIMIT 1")
+    i = fila("SELECT i.*, z.zona nzona, l.nombre ntecnico FROM instalaciones i LEFT JOIN zonas z ON z.id=i.zona "
+             "LEFT JOIN login l ON l.id=i.idtecnico WHERE i.id=:i", i=iid) or {}
+    emp = crud.ajustes_leer(["nombre_empresa", "direccion_empresa", "telefono_empresa", "ruc_empresa"])
+    datos = {**emp, "nombre_cliente": i.get("cliente", ""), "cedula_cliente": i.get("cedula", ""),
+             "direccion_principal_cliente": i.get("direccion", ""), "telefono_cliente": i.get("telefono", ""),
+             "movil_cliente": i.get("movil", ""), "email_cliente": i.get("email", ""), "ubicacion": i.get("nzona", ""),
+             "tecnico": i.get("ntecnico", ""), "nombre_tecnico": i.get("ntecnico", "") or "", "observaciones": i.get("notas", ""), "barcode": iid, "fecha_instalacion": str(i.get("fecha_instalacion", "")), "notas": i.get("notas", ""),
+             "id_instalacion": iid}
+    barra = ('<div style="position:fixed;top:8px;right:8px"><button onclick="window.print()" style="padding:8px 14px;'
+             'background:#2f6fd6;color:#fff;border:0;border-radius:4px">Imprimir</button></div><style>@media print{button{display:none}}</style>')
+    return HTMLResponse(barra + render((p or {}).get("html", "Sin plantilla 'instalacion'"), datos))
 
 
 @r.get("/instalaciones/nuevo")
