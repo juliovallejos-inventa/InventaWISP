@@ -1,0 +1,34 @@
+<div id="mcl" class="mc-fondo" style="display:none" onclick="if(event.target===this)mcCerrar()"><div class="mc-caja"><a href="javascript:;" class="mc-x" onclick="mcCerrar()">✕</a><div id="mcc"></div></div></div>
+<div id="mhe" class="mc-fondo" style="display:none;align-items:flex-start;padding-top:90px" onclick="if(event.target===this)this.style.display='none'"><div class="modal-caja2"><div class="modal-cab2">Herramientas<a href="javascript:;" onclick="document.getElementById('mhe').style.display='none'" style="margin-left:auto;color:#999;font-size:20px;text-decoration:none">X</a></div><div style="padding:16px" id="mhc"></div></div></div>
+<style>.mc-fondo{position:fixed;inset:0;background:rgba(30,40,60,.82);z-index:200;display:flex;align-items:center;justify-content:center}
+.mc-caja{position:relative;color:#fff;text-align:center;max-width:680px;padding:20px;font-size:15px;line-height:1.6}.mc-x{position:absolute;right:0;top:0;color:#ccc;font-size:22px;text-decoration:none}
+.mc-caja h2{font-weight:400;font-size:34px;margin:0 0 18px}.mc-caja h2 i{color:#4aa3ff}.mc-caja .nom{color:#f0a030;font-weight:700}.mc-caja .adv{color:#f0a030;font-weight:700}
+.mc-caja .bt{margin-top:26px;background:#2d3a4e;border:0;color:#fff;font-size:18px;padding:14px 22px;border-radius:3px;cursor:pointer}
+.mc-tg{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:18px;font-weight:700}
+.modal-caja2{background:#fff;border-radius:6px;width:520px;max-width:95vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}.modal-cab2{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e7eb;font-size:16px;background:#f5f7fa;border-radius:6px 6px 0 0}
+.hg2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hg2 .btn{justify-content:center;height:44px;width:100%}.hg2 form{margin:0}</style>
+<script>
+function mcCerrar(){document.getElementById('mcl').style.display='none'}
+function sw(n){return '<label class="sw"><input type="checkbox" name="'+n+'"><span></span></label>'}
+function accionCliente(tipo,id,nombre){const n='<span class="nom">'+nombre+'</span>';let h='';
+ if(tipo=='eliminar')h='<h2><i class="fa-regular fa-circle-question"></i> ELIMINAR</h2>Esta seguro que desea eliminar al cliente<br>'+n+'<br>Los datos del clientes serán eliminados junto a todos sus servicios registrados(mikrotik).<br>Datos como facturas,pagos,trafico,ticket de soporte,etc serán conservados.<br><span class="adv">Si el servicio del cliente presenta ONU asociada será eliminada.</span><div class="mc-tg">Eliminar todos los datos '+sw('todo')+'</div><button class="bt"><i class="fa-regular fa-trash-can"></i> Si, eliminar</button>';
+ if(tipo=='suspender')h='<h2><i class="fa-regular fa-circle-question"></i> SUSPENDER</h2>Esta seguro que desea suspender al cliente<br>'+n+'<br><button class="bt"><i class="fa-solid fa-ban"></i> Si, suspender</button>';
+ if(tipo=='activar')h='<h2><i class="fa-regular fa-circle-question"></i> ACTIVAR</h2>Esta seguro que desea activar al cliente<br>'+n+'<br><button class="bt"><i class="fa-solid fa-power-off"></i> Si, activar</button>';
+ if(tipo=='retirar')h='<h2><i class="fa-regular fa-circle-question"></i> RETIRAR</h2>Esta seguro que desea retirar al cliente<br>'+n+'<br>Todos los servicios del cliente serán eliminados del sistema y del Mikrotik.<br>Los Productos en calidad de comodato serán devueltos a almacén.<br><span class="adv">Si el servicio del cliente presenta ONU asociada será eliminada.</span><div class="mc-tg">Eliminar registro de<br>instalación '+sw('instalacion')+'</div><button class="bt"><i class="fa-regular fa-trash-can"></i> Si, retirar</button>';
+ const accion= tipo=='eliminar' ? '/clientes/'+id+'/eliminar' : '/clientes/'+id+'/estado/'+tipo;
+ document.getElementById('mcc').innerHTML='<form method="post" action="'+accion+'">'+h+'</form>';document.getElementById('mcl').style.display='flex'}
+async function herramientas(id,nombre,estado){const r=await fetch('/clientes/'+id+'/servicios.json');const j=await r.json();
+ const op=j.servicios.map(s=>'<option data-coord="'+(s.coordenadas||'')+'">'+(s.descripcion||s.plan)+' ('+(s.ip||'')+')</option>').join('');
+ const dis='disabled title="Requiere la conexión con los MikroTik"';
+ let h='<label>Seleccionar servicio</label><select class="f" id="hsv2" style="width:100%;margin:6px 0 14px">'+op+'</select><div class="hg2">'+
+ '<button class="btn" '+dis+'><i class="fa-solid fa-wifi"></i> Ver Antena</button><button class="btn" '+dis+'><i class="fa-solid fa-chart-line"></i> Tráfico mikrotik</button>'+
+ '<button class="btn" '+dis+'><i class="fa-solid fa-right-left"></i> Ping Mikrotik</button><button class="btn" '+dis+'><i class="fa-solid fa-chart-column"></i> Gráficos Mikrotik</button>'+
+ '<a class="btn" href="/clientes/'+id+'"><i class="fa-solid fa-list"></i> Resumen</a><a class="btn" href="/clientes/'+id+'?tab=mensajes&nuevo=correo&plantilla=newuser"><i class="fa-regular fa-envelope"></i> Mail Bienvenida</a>'+
+ '<a class="btn" target="_blank" href="'+(j.url_portal||'#')+'"><i class="fa-regular fa-user"></i> Portal cliente</a><a class="btn" href="/clientes/'+id+'?tab=mensajes&nuevo=correo"><i class="fa-regular fa-envelope"></i> Enviar Correo</a>'+
+ '<a class="btn" href="javascript:;" onclick="llegar2('+JSON.stringify(j.direccion||'').replace(/"/g,'&quot;')+')"><i class="fa-solid fa-signs-post"></i> ¿Cómo llegar?</a><a class="btn" href="/clientes/'+id+'?tab=mensajes&nuevo=sms"><i class="fa-regular fa-comments"></i> Enviar SMS</a>';
+ if(estado=='ACTIVO')h+='<button class="btn" style="background:#e69a28;border-color:#e69a28;color:#fff" onclick="document.getElementById(\'mhe\').style.display=\'none\';accionCliente(\'suspender\','+id+',\''+nombre+'\')"><i class="fa-solid fa-power-off"></i> SUSPENDER</button>';
+ else if(estado=='SUSPENDIDO')h+='<button class="btn" style="background:#43a047;border-color:#43a047;color:#fff" onclick="document.getElementById(\'mhe\').style.display=\'none\';accionCliente(\'activar\','+id+',\''+nombre+'\')"><i class="fa-solid fa-power-off"></i> ACTIVAR</button>';
+ if(estado!='RETIRADO')h+='<button class="btn" style="background:#e05545;border-color:#e05545;color:#fff" onclick="document.getElementById(\'mhe\').style.display=\'none\';accionCliente(\'retirar\','+id+',\''+nombre+'\')"><i class="fa-solid fa-user-xmark"></i> RETIRAR cliente</button>';
+ document.getElementById('mhc').innerHTML=h+'</div>';document.getElementById('mhe').style.display='flex'}
+function llegar2(dir){const o=document.getElementById('hsv2').selectedOptions[0];const c=(o&&o.dataset.coord)||'';window.open('https://www.google.com/maps/dir/?api=1&destination='+(c.includes(',')?c:encodeURIComponent(dir)),'_blank')}
+</script>

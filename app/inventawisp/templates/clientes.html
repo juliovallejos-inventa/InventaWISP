@@ -22,15 +22,17 @@
 <td data-col="instalado">{{ c.instalado|fecha }}</td><td data-col="cedula">{{ c.cedula }}</td>
 <td data-col="ppp" title="{{ c.pppuser or '' }}">{{ us[0] }}{% if us|length > 1 %} <span class="badge b-gris">+{{ us|length - 1 }}</span>{% endif %}</td>
 <td data-col="total" class="num">{{ c.total_cobrar|soles if c.total_cobrar is not none else '' }}</td><td data-col="zona">{{ c.zona or '' }}</td><td data-col="vendedor">{{ c.vendedor or '' }}</td>
-<td class="acc"><a href="/clientes/{{ c.id }}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>
-<form method="post" action="/clientes/{{ c.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar al cliente {{ c.nombre|e }} y sus servicios?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form>
-{% if c.estado == 'ACTIVO' %}<form method="post" action="/clientes/{{ c.id }}/estado/suspender" style="display:inline" onsubmit="return confirm('¿Suspender a {{ c.nombre|e }}?')"><button class="ib" title="Suspender"><i class="fa-solid fa-power-off"></i></button></form>{% elif c.estado == 'SUSPENDIDO' %}<form method="post" action="/clientes/{{ c.id }}/estado/activar" style="display:inline" onsubmit="return confirm('¿Activar a {{ c.nombre|e }}?')"><button class="ib" title="Activar" style="color:#43a047"><i class="fa-solid fa-power-off"></i></button></form>{% endif %}
-{% if c.estado != 'RETIRADO' %}<form method="post" action="/clientes/{{ c.id }}/estado/retirar" style="display:inline" onsubmit="return confirm('¿Retirar a {{ c.nombre|e }}?')"><button class="ib" title="Retirar"><i class="fa-solid fa-user-xmark"></i></button></form>{% endif %}
-<a href="/clientes/{{ c.id }}?herr=1" title="Herramientas"><i class="fa-solid fa-wrench"></i></a></td></tr>
+{% set nm = (c.nombre or '')|replace("'", "")|e %}<td class="acc"><a href="/clientes/{{ c.id }}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>
+<a href="javascript:;" title="Eliminar" onclick="accionCliente('eliminar',{{ c.id|int }},'{{ nm }}')"><i class="fa-regular fa-trash-can"></i></a>
+{% if c.estado == 'ACTIVO' %}<a href="javascript:;" title="Suspender" onclick="accionCliente('suspender',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-power-off"></i></a>{% elif c.estado == 'SUSPENDIDO' %}<a href="javascript:;" title="Activar" style="color:#43a047" onclick="accionCliente('activar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-power-off"></i></a>{% endif %}
+{% if c.estado != 'RETIRADO' %}<a href="javascript:;" title="Retirar" onclick="accionCliente('retirar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-user-xmark"></i></a>{% endif %}
+<a href="javascript:;" title="Herramientas" onclick="herramientas({{ c.id|int }},'{{ nm }}','{{ c.estado }}')"><i class="fa-solid fa-wrench"></i></a></td></tr>
 <tr class="detalle" style="display:none"><td colspan="14"><div class="det-ocultas"></div></td></tr>
 {% else %}<tr><td colspan="14" class="c">Ningún registro disponible</td></tr>{% endfor %}</table></div>
 {% include "_paginas.html" %}</div></div>
-<style>.colsel{display:none;position:absolute;z-index:20;background:#fff;border:1px solid var(--borde);border-radius:4px;padding:8px 14px;box-shadow:0 6px 18px rgba(0,0,0,.12)}.colsel.ver{display:block}.colsel label{display:block;padding:3px 0}
+{% include "_modales_cliente.html" %}
+<style>.sw{position:relative;display:inline-block;width:46px;height:24px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:24px;cursor:pointer}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(22px)}
+.colsel{display:none;position:absolute;z-index:20;background:#fff;border:1px solid var(--borde);border-radius:4px;padding:8px 14px;box-shadow:0 6px 18px rgba(0,0,0,.12)}.colsel.ver{display:block}.colsel label{display:block;padding:3px 0}
 .ib{border:0;background:none;cursor:pointer;font-size:13px;color:#333;padding:0 3px}.mas{color:#2f6fd6;font-size:15px}tr.filtro th{background:#fff;padding:4px 6px}
 .det-ocultas div{padding:6px 4px;border-bottom:1px solid var(--borde)}.det-ocultas b{display:block}</style>
 <script>

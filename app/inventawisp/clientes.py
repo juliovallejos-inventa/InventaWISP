@@ -167,7 +167,8 @@ async def editar_guardar(request: Request, cid: int):
 
 
 @r.post("/clientes/{cid:int}/estado/{accion}")
-def cambiar_estado(request: Request, cid: int, accion: str):
+async def cambiar_estado(request: Request, cid: int, accion: str):
+    form = await request.form()
     nuevo = {"suspender": "SUSPENDIDO", "activar": "ACTIVO", "retirar": "RETIRADO"}.get(accion)
     if not nuevo:
         return _ir(f"/clientes/{cid}", error="Acción no válida")
@@ -176,10 +177,26 @@ def cambiar_estado(request: Request, cid: int, accion: str):
         if nuevo == "SUSPENDIDO":
             c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
         if nuevo == "RETIRADO":
-            c.execute(text("UPDATE tblavisouser SET fecha_retirado=CURDATE() WHERE cliente=:i"), {"i": cid})
+            import json as _j
+            servs = [dict(x._mapping) for x in c.execute(text("SELECT id, idperfil, nodo, pppuser, ip, costo, descripcion FROM tblservicios WHERE idcliente=:i"), {"i": cid})]
+            c.execute(text("UPDATE tblavisouser SET fecha_retirado=CURDATE(), data_retirado=:d WHERE cliente=:i"),
+                      {"d": _j.dumps(servs, default=str), "i": cid})
+            c.execute(text("DELETE FROM tblservicios WHERE idcliente=:i"), {"i": cid})
+            c.execute(text("UPDATE almacen SET userid=0, estado='disponible', fecha_salida='0000-00-00' WHERE userid=:i AND estado='comodato'"), {"i": cid})
+            if form.get("instalacion"):
+                c.execute(text("DELETE FROM instalaciones WHERE userid=:i"), {"i": cid})
     texto = {"SUSPENDIDO": "Servicio Suspendido", "ACTIVO": "Servicio Activado", "RETIRADO": "Cliente Retirado"}[nuevo]
     crud.log(cid, _op(request), texto + " (pendiente de aplicar en el MikroTik)")
     return _ir(f"/clientes/{cid}", ok=f"{texto}. Aún no se aplica en el MikroTik.")
+
+
+@r.get("/clientes/{cid:int}/servicios.json")
+def servicios_json(cid: int):
+    from fastapi.responses import JSONResponse
+    sv = filas("SELECT s.descripcion, p.plan, s.ip, s.coordenadas FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=:i", i=cid)
+    u = fila("SELECT direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
+    return JSONResponse({"servicios": sv, "direccion": u.get("direccion_principal", ""),
+                         "url_portal": valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'") or ""})
 
 
 # ---------------------------------------------------------------- servicios
@@ -462,13 +479,21 @@ async def masivo(request: Request):
 
 
 @r.post("/clientes/{cid:int}/eliminar")
-def eliminar_cliente(request: Request, cid: int):
+async def eliminar_cliente(request: Request, cid: int):
+    form = await request.form()
     nombre = valor("SELECT nombre FROM usuarios WHERE id=:i", i=cid)
     with engine.begin() as c:
         c.execute(text("DELETE FROM tblservicios WHERE idcliente=:i"), {"i": cid})
         c.execute(text("DELETE FROM tblavisouser WHERE cliente=:i"), {"i": cid})
         c.execute(text("DELETE FROM usuarios WHERE id=:i"), {"i": cid})
-    crud.log(0, _op(request), f"Cliente eliminado ({nombre}) #{cid}")
+        if form.get("todo"):  # "Eliminar todos los datos": también facturas, pagos, tickets, notas y mensajes
+            c.execute(text("DELETE fi FROM facturaitems fi JOIN facturas f ON f.id=fi.idfactura WHERE f.idcliente=:i"), {"i": cid})
+            for sql in ("DELETE FROM facturas WHERE idcliente=:i", "DELETE FROM operaciones WHERE idcliente=:i",
+                        "DELETE t FROM ticket t JOIN soporte s ON s.id=t.idticket WHERE s.idcliente=:i",
+                        "DELETE FROM soporte WHERE idcliente=:i", "DELETE FROM notas WHERE idcliente=:i",
+                        "DELETE FROM smsmensajes WHERE user=:i", "DELETE FROM mail WHERE userid=:i", "DELETE FROM saldos WHERE iduser=:i"):
+                c.execute(text(sql), {"i": cid})
+    crud.log(0, _op(request), f"Cliente eliminado ({nombre}) #{cid}" + (" con todos sus datos" if form.get("todo") else ""))
     return _ir("/clientes", ok=f"Cliente {nombre} eliminado")
 
 
