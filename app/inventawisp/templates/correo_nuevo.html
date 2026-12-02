@@ -14,7 +14,7 @@
 <button type="button" class="btn prim cn-tot" id="b-tot" onclick="contar()">Total clientes (…)</button>
 <span class="cn-tags"><a href="javascript:;" onclick="this.nextElementSibling.hidden^=1">Insertar datos con Tags <i class="fa-solid fa-tags"></i></a>
 <span class="cn-tl" hidden>{% for t in tags %}<a href="javascript:;" onclick="insTag('{{ t }}')">{{ '{' ~ t ~ '}' }}</a>{% endfor %}</span></span>
-</div><div class="cn-d"><div class="cn-modos"><a href="javascript:;" data-m="v" class="on" onclick="modo('v')"><i class="fa-regular fa-eye"></i> Editor visual</a><a href="javascript:;" data-m="c" onclick="modo('c')"><i class="fa-solid fa-code"></i> Código HTML + vista previa</a></div>
+</div><div class="cn-d"><div class="cn-modos"><a href="javascript:;" data-m="v" class="on" onclick="modo('v')"><i class="fa-regular fa-eye"></i> Vista HTML</a><a href="javascript:;" data-m="c" onclick="modo('c')"><i class="fa-solid fa-code"></i> Vista código</a></div>
 <div id="m-v"><textarea id="jd">{{ html_inicial }}</textarea></div><div id="m-c" hidden><div id="cm"></div><iframe id="cmpv" title="Vista previa"></iframe></div></div></div>
 <div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar?parent.iwModalCerrar():history.back()">Cerrar</button>
 <button class="btn" name="accion" value="plantilla"><i class="fa-regular fa-floppy-disk"></i> Guardar como plantilla</button>
