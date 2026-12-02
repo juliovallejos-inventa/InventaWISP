@@ -95,7 +95,7 @@ def qr_svg(texto: str, escala: int = 3) -> str:
 # Cada formato (recibo, correo recibo disponible, correo confirmación de pago) tiene el diseño Original (archivo del sistema)
 # y las versiones que crea el administrador (tabla iw_plantillas). La versión en uso se guarda en iw_ajustes
 # 'tpl_activa:<clave>' = 0 (original) | id de iw_plantillas | 'mikrowisp' (solo recibo: formatos heredados).
-ARCHIVOS = {"recibo": "recibo_moderno.html", "correo-factura": "correo_recibo.html", "correo-pago": "correo_recibo.html"}
+ARCHIVOS = {"factura": "recibo_moderno.html", "recibo": "recibo_moderno.html", "correo-factura": "correo_recibo.html", "correo-pago": "correo_recibo.html"}
 _TABLA = False
 
 
@@ -118,7 +118,7 @@ def activa(clave: str) -> str:
         x = None
     if x and x["valor"]:
         return x["valor"]
-    if clave == "recibo" and ajustes().get("diseno_documentos") == "mikrowisp":
+    if clave in ("recibo", "factura") and ajustes().get("diseno_documentos") == "mikrowisp":
         return "mikrowisp"
     return "0"
 
@@ -173,15 +173,23 @@ def ctx_recibo(fid: int) -> dict:
     return ctx
 
 
-def recibo(request: Request, fid: int) -> HTMLResponse:
-    return HTMLResponse(render_formato("recibo", {**ctx_recibo(fid), "request": request}))
+def recibo(request: Request, fid: int, clave: str = "recibo") -> HTMLResponse:
+    return HTMLResponse(render_formato(clave, {**ctx_recibo(fid), "request": request}))
 
 
 def correo_html(fid: int, tipo: str = "factura") -> tuple[str, str]:
     """(asunto, html) del correo moderno. tipo: factura (recibo disponible) | pago (confirmación)."""
+    clave = "correo-pago" if tipo == "pago" else "correo-factura"
+    if activa(clave) == "mikrowisp":  # formato heredado de MikroWISP (Ajustes > Editor plantillas)
+        from .plantillas import datos_factura, render
+        p = fila("SELECT html, asuntofactura FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1",
+                 t="confirmacion" if tipo == "pago" else "newfactura")
+        if p:
+            d = datos_factura(fid)
+            return render(p["asuntofactura"] or "", d), render(p["html"] or "", d)
     ctx = contexto(fid)
     ctx["tipo"] = tipo
-    html = render_formato("correo-pago" if tipo == "pago" else "correo-factura", ctx)
+    html = render_formato(clave, ctx)
     asunto = (f"Confirmamos tu pago – Recibo N° {int(ctx['f']['id']):08d}" if tipo == "pago"
               else f"Tu recibo de {ctx['mes'].capitalize()} {ctx['anio']} está disponible")
     return asunto, html

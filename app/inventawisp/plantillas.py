@@ -183,22 +183,22 @@ def _imprimir(tipo: str, fid: int):
     return HTMLResponse(cuerpo.replace("<body>", "<body>" + barra, 1) if "<body>" in cuerpo else barra + cuerpo)
 
 
-def _moderno_activo() -> bool:
+def _moderno_activo(clave: str = "recibo") -> bool:
     from .diseno import activa
-    return activa("recibo") != "mikrowisp"
+    return activa(clave) != "mikrowisp"
 
 
-def _moderno(request) -> bool:
+def _moderno(request, clave: str = "recibo") -> bool:
     if request.query_params.get("plantilla") == "mikrowisp":
         return False
-    return _moderno_activo()
+    return _moderno_activo(clave)
 
 
 @r.get("/facturas/{fid:int}/pdf")
 def factura_pdf(request: Request, fid: int):
-    if _moderno(request):
+    if _moderno(request, "factura"):
         from .diseno import recibo
-        return recibo(request, fid)
+        return recibo(request, fid, "factura")
     return _imprimir("factura", fid)
 
 
@@ -265,26 +265,23 @@ def lista(request: Request):
                            "borrable": True} for x in regs]
             elif regs:
                 cards.append({"id": regs[0]["id"], "titulo": et, "tipo": tipo, "borrable": False})
-        # una tarjeta por formato, con combo de versiones (Original, copias y, en el recibo, los formatos MikroWISP)
-        modernas = []
-        for clave, m in MODERNAS.items():
-            if m["tab"] != k:
+        # las tarjetas de MikroWISP que tienen diseño moderno llevan un combo de versiones (MikroWISP, Moderno y copias)
+        por_mw = {m["mw"]: clave for clave, m in MODERNAS.items()}
+        for i, c in enumerate(cards):
+            clave = por_mw.get(c["tipo"])
+            if not clave:
                 continue
             act = diseno.activa(clave)
-            ops = []
-            for v in [{"id": 0, "nombre": "Original"}] + diseno.versiones(clave):
+            ops = [{"v": "mikrowisp", "nombre": "MikroWISP (original)", "vista": f"/ajustes/plantillas-formatos/{c['id']}/vista",
+                    "editor": f"/ajustes/plantillas-formatos/{c['id']}", "usar": f"/ajustes/plantillas-modernas/{clave}/mikrowisp/usar",
+                    "en_uso": act == "mikrowisp", "borrar": "", "copia": False}]
+            for v in [{"id": 0, "nombre": "Moderno InventaWISP (original)"}] + diseno.versiones(clave):
                 base = f"/ajustes/plantillas-modernas/{clave}/{v['id']}"
                 ops.append({"v": str(v["id"]), "nombre": v["nombre"], "vista": base + "/vista", "editor": base, "accion": base,
                             "usar": base + "/usar", "en_uso": act == str(v["id"]), "borrar": base + "/eliminar" if v["id"] else "",
                             "copia": True})
-            if clave == "recibo":
-                for c in [c for c in cards if c["tipo"] in ("factura", "recibo")]:
-                    ops.append({"v": "mw-" + c["tipo"], "nombre": f"MikroWISP · {c['titulo']}", "vista": f"/ajustes/plantillas-formatos/{c['id']}/vista",
-                                "editor": f"/ajustes/plantillas-formatos/{c['id']}", "usar": "/ajustes/plantillas-modernas/recibo/mikrowisp/usar",
-                                "en_uso": act == "mikrowisp", "borrar": "", "copia": False})
-                cards = [c for c in cards if c["tipo"] not in ("factura", "recibo")]
-            sel = next((o for o in ops if o["en_uso"]), ops[0])
-            modernas.append({"grupo": clave, "titulo": m["titulo"], "opciones": ops, "sel": sel})
+            cards[i] = {"grupo": clave, "titulo": c["titulo"], "opciones": ops, "sel": next((o for o in ops if o["en_uso"]), ops[0])}
+        modernas = []
         tabs.append({"k": k, "icono": ic, "titulo": titulo, "cards": modernas + cards})
     return _pagina(request, "plantillas.html", tabs=tabs, activa=request.query_params.get("tab", "doc"), moderno=moderno)
 
@@ -312,7 +309,7 @@ def vista(pid: int):
     if p["tipoaviso"] == "recibo":
         d["items"] = d.get("items2", "")
     out = render(p["html"], d)
-    if p["tipoaviso"] in ("factura", "recibo") and _moderno_activo():
+    if p["tipoaviso"] in ("factura", "recibo") and _moderno_activo(p["tipoaviso"]):
         out = ('<div style="background:#fff4d6;border:1px solid #f0c36d;color:#7a5600;font:13px Arial;padding:8px 12px">'
                'Formato heredado de MikroWISP (inactivo). Los recibos se imprimen y envían con el <b>diseño moderno</b>: '
                'elige o crea el formato en uso en Ajustes edítalo en la tarjeta «RECIBO MODERNO».gt; Editor plantillas.</div>') + out
@@ -447,10 +444,11 @@ table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ccc;padding
 
 
 # ---------------------------------------------------------------- formatos modernos editables (varias versiones + "en uso")
-MODERNAS = {
-    "recibo": {"titulo": "RECIBO", "tab": "doc", "tipo": ""},
-    "correo-factura": {"titulo": "RECIBO DISPONIBLE", "tab": "correo", "tipo": "factura"},
-    "correo-pago": {"titulo": "CONFIRMACIÓN PAGO", "tab": "correo", "tipo": "pago"},
+MODERNAS = {  # mw = tipoaviso de la plantilla MikroWISP equivalente
+    "factura": {"titulo": "FACTURA", "tab": "doc", "tipo": "", "mw": "factura"},
+    "recibo": {"titulo": "RECIBO", "tab": "doc", "tipo": "", "mw": "recibo"},
+    "correo-factura": {"titulo": "FACTURA GENERADA", "tab": "correo", "tipo": "factura", "mw": "newfactura"},
+    "correo-pago": {"titulo": "CONFIRMACIÓN PAGO", "tab": "correo", "tipo": "pago", "mw": "confirmacion"},
 }
 VARS_MODERNAS = ["f.id", "f.nombre", "f.cedula", "f.correo", "f.direccion_principal", "f.estado", "mes", "anio", "emitido", "venc", "corte",
                  "ini", "fin", "items", "plan", "total", "sub", "igv", "deuda", "pagos", "a_pagar", "pagado", "nombre_corto", "hist",
@@ -561,7 +559,7 @@ async def moderna_guardar(request: Request, clave: str, vid: int):
 @r.post("/ajustes/plantillas-modernas/{clave}/{vid}/usar")
 def moderna_usar(request: Request, clave: str, vid: str):
     from . import diseno
-    if clave not in MODERNAS or not (vid.isdigit() or (vid == "mikrowisp" and clave == "recibo")):
+    if clave not in MODERNAS or not (vid.isdigit() or vid == "mikrowisp"):
         return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
     if vid.isdigit() and int(vid) and not diseno.version(int(vid)):
         return _ir_lista(clave, "Ese formato ya no existe", "error")
