@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}{% if aviso %}<div class="aviso">{{ aviso }}</div>{% endif %}
+<form method="post" id="ffe" action="{{ accion }}" onsubmit="return fe_ok()">{% if not fid %}<input type="hidden" name="cliente" value="{{ cliente.id if cliente else '' }}">{% endif %}
+{% if not cliente and not fid %}<div class="form-h" style="grid-template-columns:150px 260px;margin-bottom:10px"><label>ID cliente</label><input class="f" name="cliente" required></div>{% elif cliente %}<p style="margin:0 0 10px"><b>{{ cliente.nombre }}</b> <small style="color:#707478">#{{ '%06d'|format(cliente.id|int) }}</small></p>{% endif %}
+<div class="fe-top"><label>Vencimiento <input class="f" type="date" name="vencimiento" value="{{ vencimiento }}" required></label><label>Fecha <input class="f" type="date" name="emitido" value="{{ emitido }}" required></label></div>
+<table class="fe-t"><thead><tr><th class="fe-d">Descripción <span class="fe-pw"><button type="button" class="btn" onclick="document.getElementById('fe-pop').classList.toggle('on')"><i class="fa-solid fa-plus"></i> Agregar Productos</button>
+<div class="fe-pop" id="fe-pop"><div class="fe-ph">Productos disponibles <a href="javascript:;" onclick="this.closest('.fe-pop').classList.remove('on')">✕</a></div><div style="padding:12px 16px"><label style="display:block;margin-bottom:6px">Categoria producto</label>
+<select class="f" id="fe-prod" style="width:100%"><option value="">Seleccionar..</option>{% for g, ps in productos %}<optgroup label="{{ g }}">{% for p in ps %}<option data-precio="{{ p.costo }}" data-imp="{{ p.impuesto or 18 }}" data-desc="{{ p.descripcion or p.producto }}">{{ p.producto }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+<button type="button" class="btn" style="margin-top:10px" onclick="fe_prod()">Agregar producto</button></div></div></span></th><th>Precio</th><th>Imp %</th><th>Cant.</th><th>Total</th><th></th></tr></thead><tbody id="fe-b"></tbody></table>
+<button type="button" class="btn" onclick="fe_linea()"><i class="fa-solid fa-plus"></i> Agregar Línea</button>
+<div class="fe-tot"><div class="fe-s"><div><small>SUBTOTAL</small><b id="fe-sub">S/. 0</b></div>{% if completo %}<i class="fa-solid fa-minus"></i><div><small>DESCUENTO</small><b>S/. {{ '%.2f'|format(descuento) if descuento else '0' }}</b></div>{% endif %}<i class="fa-solid fa-plus"></i><div><small>IMPUESTO</small><b id="fe-imp">S/. 0</b></div>
+{% if completo %}<i class="fa-solid fa-plus"></i><div><small>OTROS IMPUESTO{{ 'S' if fid }}</small><b id="fe-otros">S/. 0.00</b></div>{% endif %}</div><div class="fe-T"><small>TOTAL</small><b id="fe-total">S/.0</b></div></div>
+{% if request.query_params.get('modal') == '1' %}<div class="modal-pie"><button class="btn prim-o">{{ boton }}</button></div>{% else %}<div style="text-align:right;margin-top:14px"><button class="btn prim-o">{{ boton }}</button></div>{% endif %}
+</form>
+<style>.fe-top{display:flex;justify-content:space-between;gap:20px;margin-bottom:14px}.fe-top label{display:flex;align-items:center;gap:14px}.fe-top .f{width:170px}
+.fe-t{width:100%;border-collapse:separate;border-spacing:0 6px}.fe-t thead th{background:#f1f3f5;color:#14475e;font-size:15px;padding:12px 8px;text-align:center}.fe-t td{padding:0 4px}
+.fe-t td .f{width:100%;height:40px}.fe-d{width:58%;position:relative}.fe-pw{position:relative;float:right}.fe-pop{display:none;position:absolute;left:100%;top:-8px;margin-left:10px;z-index:30;background:#fff;border:1px solid #ccc;border-radius:5px;width:320px;text-align:left;box-shadow:0 6px 18px rgba(0,0,0,.15);font-size:13px;color:#333;font-weight:400}
+.fe-pop.on{display:block}.fe-ph{display:flex;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #eee;color:#2a9fd6;font-weight:600}.fe-ph a{color:#333}
+.fe-x{width:40px;height:40px;border:1px solid #ccd0d4;background:#fff;border-radius:3px;cursor:pointer}.fe-tl{background:#eceef0!important}
+.fe-tot{display:flex;margin-top:14px;background:#f1f3f5}.fe-s{flex:1;display:flex;align-items:center;gap:30px;padding:14px 30px}.fe-s small,.fe-T small{display:block;font-size:13px}.fe-s b{font-size:20px;font-weight:500;white-space:nowrap}.fe-s small{white-space:nowrap}.fe-s i{font-size:22px}
+.fe-T{background:#2d353c;color:#fff;min-width:300px;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}.fe-T b{font-size:26px;font-weight:500}
+@media(max-width:900px){.fe-top{flex-direction:column}.fe-tot{flex-direction:column}.fe-s{flex-wrap:wrap;gap:10px;padding:10px}.fe-pop{left:auto;right:0;top:100%}.fe-t thead th:not(.fe-d){font-size:11px}}</style>
+<script>
+const FE_INI={{ lineas|tojson }},FE_OTROS={{ otros_pct|default(0) }},FE_DESC={{ descuento|default(0) }};
+function fe_fila(d,p,i,c){const tr=document.createElement('tr');tr.innerHTML='<td><input class="f" name="descripcion" placeholder="Descripción"></td><td style="width:110px"><input class="f" name="precio" type="number" step="any" placeholder="0"></td><td style="width:90px"><input class="f" name="imp" type="number" step="any"></td><td style="width:80px"><input class="f" name="cant" type="number" step="1" min="1"></td><td style="width:180px"><input class="f fe-tl" readonly placeholder="100"></td><td style="width:46px"><button type="button" class="fe-x" title="Quitar" onclick="this.closest(\'tr\').remove();fe_calc()"><i class="fa-solid fa-xmark"></i></button></td>';
+ const q=n=>tr.querySelector('[name='+n+']');q('descripcion').value=d||'';q('precio').value=p??0;q('imp').value=i??0;q('cant').value=c||1;tr.querySelectorAll('input').forEach(x=>x.oninput=fe_calc);document.getElementById('fe-b').append(tr);fe_calc()}
+function fe_linea(){fe_fila('',0,0,1)}
+function fe_prod(){const o=document.getElementById('fe-prod').selectedOptions[0];if(!o||!o.value&&!o.dataset.precio)return;fe_fila(o.dataset.desc,(+o.dataset.precio).toFixed(2),(+o.dataset.imp).toFixed(2),1);document.getElementById('fe-pop').classList.remove('on')}
+function fe_calc(){let sub=0,imp=0,tot=0;document.querySelectorAll('#fe-b tr').forEach(tr=>{const p=+tr.querySelector('[name=precio]').value||0,i=+tr.querySelector('[name=imp]').value||0,c=+tr.querySelector('[name=cant]').value||1,t=p*c;
+ tr.querySelector('.fe-tl').value=t?'S/. '+t.toFixed(2):'';const s=t/(1+i/100);sub+=s;imp+=t-s;tot+=t});
+ const otros=tot*FE_OTROS/100,f=v=>'S/. '+(Math.round(v*100)/100).toFixed(v%1?2:0);document.getElementById('fe-sub').textContent='S/. '+sub.toFixed(sub?2:0);document.getElementById('fe-imp').textContent='S/. '+imp.toFixed(imp?2:0);
+ const o=document.getElementById('fe-otros');if(o)o.textContent='S/. '+otros.toFixed(2);document.getElementById('fe-total').textContent='S/.'+(tot+otros-FE_DESC).toFixed(tot?2:0)}
+function fe_ok(){const n=[...document.querySelectorAll('#fe-b [name=descripcion]')].filter((x,i)=>x.value.trim()||+document.querySelectorAll('#fe-b [name=precio]')[i].value).length;if(!n){alert('Agrega al menos una línea con descripción y precio');return false}return true}
+if(FE_INI.length)FE_INI.forEach(l=>fe_fila(l.d,l.p,l.i,l.c));else fe_linea();
+document.addEventListener('click',e=>{if(!e.target.closest('.fe-pw'))document.getElementById('fe-pop').classList.remove('on')});
+</script>{% endblock %}

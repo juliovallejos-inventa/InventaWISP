@@ -3,7 +3,7 @@ Reportes de pago (portal), Estadísticas, y acciones sobre facturas/pagos (anula
 eliminar pago, factura libre)."""
 import csv
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import quote
 
@@ -307,55 +307,88 @@ def eliminar_pago(request: Request, oid: int):
     return _ir(crud.volver_ref(request, f"/facturas/{int(o['nfactura'])}"), ok="Pago eliminado; la factura vuelve a estar sin pagar")
 
 
+def _productos_factura():
+    prods = filas("SELECT producto, descripcion, costo, impuesto, tipo FROM productos WHERE tipo IN ('producto','otro') ORDER BY tipo DESC, producto")
+    return [(g, [p for p in prods if p["tipo"] == t]) for g, t in (("Productos", "producto"), ("Otros Productos y Servicios", "otro"))
+            if any(p["tipo"] == t for p in prods)]
+
+
+def _siguiente_venc(cid: int) -> date:
+    dia = int(valor("SELECT diapago FROM tblavisouser WHERE cliente=:c", c=cid) or 1)
+    hoy = date.today()
+    sig = (hoy.replace(day=1) + timedelta(days=32)).replace(day=1)
+    return sig.replace(day=min(dia, 28))
+
+
+def _otros_pct(cid: int) -> Decimal:
+    from . import phpser
+    raw = valor("SELECT otros_impuestos FROM tblavisouser WHERE cliente=:c", c=cid) or ""
+    try:
+        d = phpser.loads(raw) if raw else {}
+        return sum((Decimal(str(v or 0)) for v in (d or {}).values()), Decimal(0))
+    except Exception:  # noqa: BLE001
+        return Decimal(0)
+
+
 @r.get("/facturas/nueva")
 def factura_nueva(request: Request, cliente: int = 0, tipo: str = ""):
     c = fila("SELECT id, nombre FROM usuarios WHERE id=:i", i=cliente) if cliente else None
-    if tipo == "servicios":
-        servs = filas("SELECT descripcion, costo FROM tblservicios WHERE idcliente=:i ORDER BY id", i=cliente) if cliente else []
-        grupos = [("Factura de servicios", [Campo("cliente", "ID cliente", "numero", requerido=True),
-                                            Campo("vencimiento", "Vencimiento", "fecha", requerido=True)])]
-        nota = ("<b>Se facturarán los servicios del cliente:</b><br>" + "<br>".join(
-            f"• {s_['descripcion']} — S/. {Decimal(s_['costo'] or 0):,.2f}" for s_ in servs)) if servs else "El cliente no tiene servicios."
-        return _pagina(request, "form.html", titulo="Factura de servicios" + (f" · {c['nombre']}" if c else ""), grupos=grupos, nota=nota,
-                       valores={"cliente": cliente or "", "vencimiento": date.today().isoformat()}, accion="/facturas/nueva?tipo=servicios",
-                       volver=f"/clientes/{cliente}?tab=facturacion" if cliente else "/facturas")
-    grupos = [("Factura libre", [Campo("cliente", "ID cliente", "numero", requerido=True),
-                                 Campo("descripcion", "Descripción", requerido=True), Campo("monto", "Monto (IGV incluido)", "numero", requerido=True),
-                                 Campo("vencimiento", "Vencimiento", "fecha", requerido=True)])]
-    return _pagina(request, "form.html", titulo="Nueva factura" + (f" · {c['nombre']}" if c else ""), grupos=grupos,
-                   valores={"cliente": cliente or "", "vencimiento": date.today().isoformat()},
-                   volver=f"/clientes/{cliente}?tab=facturacion" if cliente else "/facturas")
+    servicios = tipo == "servicios"
+    lineas = []
+    if servicios and c:
+        imp = 18
+        lineas = [{"d": (x["descripcion"] or "").strip(), "p": f"{Decimal(x['costo'] or 0):.2f}", "i": f"{imp:.2f}", "c": 1}
+                  for x in filas("SELECT descripcion, costo FROM tblservicios WHERE idcliente=:i ORDER BY id", i=cliente)]
+    return _pagina(request, "factura_editor.html", titulo="Nueva Factura Servicio" if servicios else "Nueva Factura Libre",
+                   cliente=c, fid=0, lineas=lineas, productos=_productos_factura(), completo=servicios, descuento=0,
+                   otros_pct=float(_otros_pct(cliente)) if (servicios and c) else 0, boton="Crear Factura",
+                   vencimiento=(_siguiente_venc(cliente) if (servicios and c) else date.today()).isoformat(), emitido=date.today().isoformat(),
+                   accion="/facturas/nueva?tipo=servicios" + ("&modal=1" if request.query_params.get("modal") == "1" else "") if servicios else "")
+
+
+def _lineas_form(form):
+    out = []
+    for d_, p_, i_, c_ in zip(form.getlist("descripcion"), form.getlist("precio"), form.getlist("imp"), form.getlist("cant")):
+        precio = Decimal(p_ or "0")
+        if not (d_ or "").strip() and not precio:
+            continue
+        out.append(((d_ or "").strip(), precio, Decimal(i_ or "0"), max(int(Decimal(c_ or "1")), 1)))
+    if not out:
+        raise ValueError("Agrega al menos una línea")
+    return out
+
+
+def _totales(lineas, otros_pct=Decimal(0)):
+    total = sum((p * c for _, p, _, c in lineas), Decimal(0))
+    sub = sum(((p * c) / (1 + i / 100) for _, p, i, c in lineas), Decimal(0)).quantize(Decimal("0.01"))
+    otros = (total * otros_pct / 100).quantize(Decimal("0.01"))
+    return total + otros, sub, total - sub
 
 
 @r.post("/facturas/nueva")
 async def factura_nueva_guardar(request: Request):
     form = await request.form()
+    de_servicios = request.query_params.get("tipo") == "servicios"
+    cid = int(form.get("cliente") or 0)
     try:
-        cid = int(form.get("cliente") or 0)
-        de_servicios = request.query_params.get("tipo") == "servicios"
-        if de_servicios:
-            items = [(x["descripcion"], Decimal(x["costo"] or 0)) for x in
-                     filas("SELECT descripcion, costo FROM tblservicios WHERE idcliente=:i ORDER BY id", i=cid)]
-        else:
-            items = [(form.get("descripcion"), Decimal(form.get("monto") or "0"))]
-        monto = sum((m for _, m in items), Decimal(0))
-        if not valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid) or monto <= 0:
-            raise ValueError("Cliente o monto no válido" + (" (¿el cliente tiene servicios con costo?)" if de_servicios else ""))
-        sub = (monto / Decimal("1.18")).quantize(Decimal("0.01"))
+        if not valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid):
+            raise ValueError("Cliente no encontrado")
+        lineas = _lineas_form(form)
+        total, sub, igv = _totales(lineas, _otros_pct(cid) if de_servicios else Decimal(0))
         with engine.begin() as c:
             fid = c.execute(text(
                 "INSERT INTO facturas (legal, idcliente, emitido, vencimiento, pago, total, forma, estado, tipo, cobrado, "
-                "iva_igv, sub_total, impuesto, saldo, moneda) VALUES (0, :c, CURDATE(), :v, '0000-00-00', :t, '', 'No pagado', :tp, 0, "
-                ":igv, :sub, 'NO', 0, 1)"), {"c": cid, "v": form.get("vencimiento"), "t": monto, "igv": monto - sub, "sub": sub,
-                                              "tp": 2 if de_servicios else 1}).lastrowid
-            for d_, m_ in items:
+                "iva_igv, sub_total, impuesto, saldo, moneda) VALUES (0, :c, :e, :v, '0000-00-00', :t, '', 'No pagado', :tp, 0, "
+                ":igv, :sub, 'NO', 0, 1)"), {"c": cid, "e": form.get("emitido") or date.today(), "v": form.get("vencimiento"),
+                                              "t": total, "igv": igv, "sub": sub, "tp": 2 if de_servicios else 1}).lastrowid
+            for d_, p_, i_, c_ in lineas:
                 c.execute(text("INSERT INTO facturaitems (idfactura, descripcion, cantidad, idalmacen, unidades, impuesto, block, "
-                               "impuesto911, clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :m, 0, 1, 18, 0, 0, '', 0, 0)"),
-                          {"f": fid, "d": d_, "m": m_})
+                               "impuesto911, clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :m, 0, :u, :i, 0, 0, '', 0, 0)"),
+                          {"f": fid, "d": d_, "m": p_, "u": c_, "i": i_})
         crud.log(cid, _op(request), f"Nueva factura {'de servicios' if de_servicios else 'libre'} creada - Nº: {fid}")
     except Exception as e:  # noqa: BLE001
-        return _ir("/facturas/nueva", error=str(e))
-    return _ir(f"/facturas/{fid}", ok="Factura creada")
+        return _ir(f"/facturas/nueva?cliente={cid}" + ("&tipo=servicios" if de_servicios else ""), error=str(e))
+    return _ir(f"/clientes/{cid}?tab=facturacion", ok=f"Factura Nº {fid} creada")
 
 
 # ---------------------------------------------------------------- Editar factura y editar pago
@@ -364,22 +397,13 @@ def factura_editar(request: Request, fid: int):
     f = fila("SELECT id, estado, emitido, vencimiento, idcliente FROM facturas WHERE id=:i", i=fid)
     if not f:
         return _ir("/facturas", error="Factura no encontrada")
-    items = filas("SELECT id, descripcion, cantidad, impuesto, unidades FROM facturaitems WHERE idfactura=:i ORDER BY id", i=fid)
-    filas_html = "".join(
-        f"<tr><td><textarea class='f' name='descripcion' rows='1' style='width:100%;height:auto'>{(i['descripcion'] or '').replace('<', '&lt;')}</textarea></td>"
-        f"<td><input class='f' name='costo' value='{i['cantidad']}' style='width:100px' oninput='tot()'></td>"
-        f"<td><input class='f' name='impuesto' value='{i['impuesto']}' style='width:60px'></td>"
-        f"<td><input class='f' name='unidad' value='{int(i['unidades'] or 1)}' style='width:60px' oninput='tot()'></td><td class='num tl'></td>"
-        f"<td><a href='javascript:;' onclick='this.closest(\"tr\").remove();tot()'><i class='fa-regular fa-trash-can'></i></a></td></tr>" for i in items)
-    html = f"""<form method="post"><div class="form-h" style="max-width:520px"><label>Fecha</label><input class="f" type="date" name="emitido" value="{f['emitido']}">
-<label>Vencimiento</label><input class="f" type="date" name="vencimiento" value="{f['vencimiento']}"></div>
-<table class="t" id="it" style="margin-top:14px"><tr><th>Descripción</th><th>Precio</th><th>Imp %</th><th>Cant.</th><th class="num">Total</th><th></th></tr>{filas_html}</table>
-<p><button type="button" class="btn" onclick="linea()"><i class="fa-solid fa-plus"></i> Agregar Línea</button> <b style="float:right">Total: <span id="tt"></span></b></p>
-<div style="text-align:center"><button class="btn prim" {'disabled' if f['estado'] != 'No pagado' else ''}><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button> <a class="btn" href="/facturas/{fid}">Volver</a></div></form>
-<script>function tot(){{let s=0;document.querySelectorAll('#it tr').forEach(tr=>{{const c=tr.querySelector('[name=costo]'),u=tr.querySelector('[name=unidad]');if(!c)return;const t=(parseFloat(c.value)||0)*(parseInt(u.value)||1);tr.querySelector('.tl').innerText=t.toFixed(2);s+=t}});document.getElementById('tt').innerText='S/. '+s.toFixed(2)}}
-function linea(){{document.getElementById('it').insertAdjacentHTML('beforeend',"<tr><td><textarea class='f' name='descripcion' rows='1' style='width:100%;height:auto'></textarea></td><td><input class='f' name='costo' value='0' style='width:100px' oninput='tot()'></td><td><input class='f' name='impuesto' value='18' style='width:60px'></td><td><input class='f' name='unidad' value='1' style='width:60px' oninput='tot()'></td><td class='num tl'></td><td><a href='javascript:;' onclick='this.closest(\\\"tr\\\").remove();tot()'><i class='fa-regular fa-trash-can'></i></a></td></tr>");tot()}}tot()</script>"""
-    nota = "" if f["estado"] == "No pagado" else "Solo se pueden editar facturas sin pagar."
-    return _pagina(request, "lista.html", titulo=f"Editar factura Nº {int(fid):08d}", pk="x", filas=[], columnas=[], pie=html, nota=nota)
+    items = filas("SELECT descripcion, cantidad, impuesto, unidades FROM facturaitems WHERE idfactura=:i ORDER BY id", i=fid)
+    lineas = [{"d": i["descripcion"] or "", "p": f"{Decimal(i['cantidad'] or 0):.2f}", "i": f"{Decimal(i['impuesto'] or 0):.2f}",
+               "c": int(i["unidades"] or 1)} for i in items]
+    return _pagina(request, "factura_editor.html", titulo="Editar Factura", cliente=None, fid=fid, lineas=lineas,
+                   productos=_productos_factura(), completo=True, descuento=0, otros_pct=0, boton="Guardar cambios",
+                   vencimiento=str(f["vencimiento"]), emitido=str(f["emitido"]), accion="",
+                   aviso="" if f["estado"] == "No pagado" else "Solo se pueden editar facturas sin pagar.")
 
 
 @r.post("/facturas/{fid:int}/editar")
@@ -388,21 +412,19 @@ async def factura_editar_guardar(request: Request, fid: int):
     f = fila("SELECT estado, idcliente FROM facturas WHERE id=:i", i=fid)
     if not f or f["estado"] != "No pagado":
         return _ir(f"/facturas/{fid}", error="Solo se pueden editar facturas sin pagar")
-    descs, costos, imps, unis = form.getlist("descripcion"), form.getlist("costo"), form.getlist("impuesto"), form.getlist("unidad")
-    total = Decimal(0)
+    try:
+        lineas = _lineas_form(form)
+    except ValueError as e:
+        return _ir(f"/facturas/{fid}/editar", error=str(e))
+    total, sub, igv = _totales(lineas)
     with engine.begin() as c:
         c.execute(text("DELETE FROM facturaitems WHERE idfactura=:i"), {"i": fid})
-        for d_, c_, i_, u_ in zip(descs, costos, imps, unis):
-            if not (d_ or "").strip():
-                continue
-            precio, cant = Decimal(c_ or "0"), int(u_ or 1)
-            total += precio * cant
+        for d_, p_, i_, u_ in lineas:
             c.execute(text("INSERT INTO facturaitems (idfactura, descripcion, cantidad, idalmacen, unidades, impuesto, block, "
                            "impuesto911, clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :c, 0, :u, :i, 0, 0, '', 0, 0)"),
-                      {"f": fid, "d": d_.strip(), "c": precio, "u": cant, "i": Decimal(i_ or "0")})
-        sub = (total / Decimal("1.18")).quantize(Decimal("0.01"))
+                      {"f": fid, "d": d_, "c": p_, "u": u_, "i": i_})
         c.execute(text("UPDATE facturas SET emitido=:e, vencimiento=:v, total=:t, sub_total=:s, iva_igv=:g WHERE id=:i"),
-                  {"e": form.get("emitido"), "v": form.get("vencimiento"), "t": total, "s": sub, "g": total - sub, "i": fid})
+                  {"e": form.get("emitido"), "v": form.get("vencimiento"), "t": total, "s": sub, "g": igv, "i": fid})
     crud.log(int(f["idcliente"]), _op(request), f"Factura Editada - Nº: {fid}")
     return _ir(f"/facturas/{fid}", ok="Factura actualizada")
 
