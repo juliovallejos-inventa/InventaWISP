@@ -91,3 +91,4 @@ pre.json{background:#f8f9fa;border:1px solid var(--borde);padding:12px;overflow:
 .login-fondo{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--side)}
 .login{width:360px;background:#fff;border-radius:4px;padding:30px}.login img{display:block;height:46px;margin:0 auto 18px}
 .login input,.login button{width:100%;margin-bottom:12px;height:38px}.login .error{color:var(--rojo);margin-bottom:10px;text-align:center}
+table.t.nw td,table.t.nw th{white-space:nowrap}
