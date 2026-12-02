@@ -37,6 +37,7 @@
   <label>Días de gracia</label><div>{{ sel('corteautomatico', o.gracia, v.corteautomatico) }}<small class="ay">*días tolerancia para aplicar corte</small></div>
   <label>Aplicar Corte</label><div>{{ sel('meses', o.meses, v.meses) }}</div>
   <label>Fecha Fija <i class="fa-regular fa-circle-question" title="Si indicas una fecha, el corte se aplicará ese día en lugar del cálculo automático"></i></label><div style="display:flex"><input class="f" type="date" name="fecha_factura" id="ffija" style="flex:1;border-radius:4px 0 0 4px"><button type="button" class="btn" style="border-radius:0 4px 4px 0" onclick="document.getElementById('ffija').value=''" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></div>
+  <label>Factura prorrateada <i class="fa-regular fa-circle-question" title="Crea la primera factura desde la fecha de instalación hasta el próximo día de pago (costo × días / 30), como hace MikroWISP"></i></label><div><label class="sw az"><input type="checkbox" name="prorrateo" checked><span></span></label></div>
   <label>Aplicar Mora</label><div><label class="sw az"><input type="checkbox" name="mora" {{ 'checked' if v.mora == 'on' }}><span></span></label></div>
   <label>Aplicar Reconexión</label><div><label class="sw az"><input type="checkbox" name="reconexion" {{ 'checked' if v.reconexion == 'on' }}><span></span></label></div>
   <label>Emitir Factura/Boleta</label><div>{{ sel('invoice_electronic', [('1','Activado'),('0','Desactivado')], v.invoice_electronic) }}</div>

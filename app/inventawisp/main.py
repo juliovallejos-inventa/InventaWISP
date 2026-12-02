@@ -779,13 +779,21 @@ def ciclo_vista(request: Request, fecha: str = "", comparar: str = ""):
             f = ((sig + timedelta(days=32)).replace(day=1)) - timedelta(days=8)
     nuevas = _ciclo.facturas_a_crear(f)
     corte = _ciclo.cortes(f)
+    av = _ciclo.avisos(f)
     comp = None
     if comparar:
         try:
-            comp = _ciclo.comparar_con_real(date.fromisoformat(comparar))
+            dc = date.fromisoformat(comparar)
+            comp = _ciclo.comparar_con_real(dc)
+            comp["avisos_sim"] = _ciclo.avisos(dc, historico=True)
+            comp["avisos_real"] = {x["m"]: x["n"] for x in filas(
+                "SELECT CASE WHEN mensaje LIKE '%recibo de internet esta disponible%' THEN 'nueva_factura' "
+                "WHEN mensaje LIKE '%saldo pendiente%' THEN 'recordatorio' ELSE 'otros' END m, COUNT(*) n "
+                "FROM smsmensajes WHERE DATE(enviado)=:d GROUP BY m", d=dc)}
+            comp["sms_error"] = valor("SELECT COUNT(*) FROM smsmensajes WHERE DATE(enviado)=:d AND stado='error'", d=dc)
         except ValueError:
             comp = None
-    return pagina(request, "ciclo.html", fecha=f.isoformat(), nuevas=nuevas, corte=corte, comparar=comparar,
+    return pagina(request, "ciclo.html", fecha=f.isoformat(), nuevas=nuevas, corte=corte, comparar=comparar, av=av,
                   comp=comp, total_nuevas=sum(x["total"] for x in nuevas),
                   deuda_corte=sum(x["deuda"] for x in corte))
 

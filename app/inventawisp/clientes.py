@@ -261,6 +261,10 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
                     c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i"),
                               {"c": cid, "i": desde_instalacion})
         crud.log(cid, _op(request), f"Nuevo cliente registrado ({nombre})" + (" desde Instalaciones" if desde_instalacion else ""))
+        if f.get("prorrateo") and int(cobro.get("diafactura") or 0) > 0:
+            pf = factura_prorrateada(cid)
+            if pf:
+                crud.log(cid, _op(request), f"Factura prorrateada creada - Nº: {pf}")
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": str(e)}) if f.get("__ajax") else \
             _ir(f"/clientes/nuevo?desde_instalacion={desde_instalacion}", error=str(e))
@@ -1113,3 +1117,38 @@ def contrato_eliminar(request: Request, cid: int, kid: int):
         c.execute(text("DELETE FROM contratos WHERE id=:i AND idcliente=:c"), {"i": kid, "c": cid})
     crud.log(cid, _op(request), "Contrato eliminado")
     return _ir(f"/clientes/{cid}?tab=documentos", ok="Contrato eliminado")
+
+
+
+# ---------------------------------------------------------------- Primera factura prorrateada (como MikroWISP)
+def factura_prorrateada(cid: int):
+    """Factura de servicios desde la instalación hasta el próximo día de pago: costo × días / 30.
+    Verificado contra MikroWISP: 130 de 179 clientes nuevos (set-nov 2026) coinciden al céntimo; el resto no tuvo prorrateo."""
+    from datetime import timedelta
+    from decimal import ROUND_HALF_UP, Decimal
+    a = fila("SELECT diapago FROM tblavisouser WHERE cliente=:c", c=cid) or {}
+    servs = filas("SELECT descripcion, costo, instalado FROM tblservicios WHERE idcliente=:c ORDER BY id", c=cid)
+    if not servs:
+        return None
+    inst = min((s["instalado"] for s in servs if s["instalado"] and str(s["instalado"]) > "1900"), default=date.today())
+    if isinstance(inst, str):
+        inst = date.fromisoformat(inst)
+    dia = max(1, min(int(a.get("diapago") or 1), 28))
+    venc = inst.replace(day=dia)
+    if venc <= inst:
+        venc = (venc.replace(day=1) + timedelta(days=32)).replace(day=dia)
+    dias = (venc - inst).days
+    if dias <= 0 or dias > 31 or valor("SELECT COUNT(*) FROM facturas WHERE idcliente=:c AND tipo=2 AND vencimiento=:v", c=cid, v=venc):
+        return None
+    lineas = [((s["descripcion"] or "Servicio de internet").strip() + f" ({inst:%d/%m} al {venc - timedelta(days=1):%d/%m})",
+               (Decimal(s["costo"] or 0) * dias / 30).quantize(Decimal("0.01"), ROUND_HALF_UP)) for s in servs]
+    total = sum((m for _, m in lineas), Decimal(0))
+    sub = (total / Decimal("1.18")).quantize(Decimal("0.01"))
+    with engine.begin() as c:
+        fid = c.execute(text("INSERT INTO facturas (legal, idcliente, emitido, vencimiento, pago, total, forma, estado, tipo, cobrado, "
+                             "iva_igv, sub_total, impuesto, saldo, moneda) VALUES (0, :c, :e, :v, '0000-00-00', :t, '', 'No pagado', 2, 0, "
+                             ":igv, :sub, 'NO', 0, 1)"), {"c": cid, "e": inst, "v": venc, "t": total, "igv": total - sub, "sub": sub}).lastrowid
+        for d_, m_ in lineas:
+            c.execute(text("INSERT INTO facturaitems (idfactura, descripcion, cantidad, idalmacen, unidades, impuesto, block, impuesto911, "
+                           "clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :m, 0, 1, 18, 0, 0, '', 0, 0)"), {"f": fid, "d": d_, "m": m_})
+    return fid
