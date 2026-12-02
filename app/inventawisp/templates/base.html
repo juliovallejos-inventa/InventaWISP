@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=5"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=6"></head><body>
 {% if op %}
 <div id="cab"><div class="logo"><a href="/"><img src="/static/logo.png" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes"><input name="q" placeholder="Buscar cliente..."><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -14,5 +14,23 @@
 {% else %}<li class="{{ 'activo' if m.activo }}"><a {% if m.url %}href="{{ m.url }}"{% else %}class="pronto" title="Aún no disponible"{% endif %}><i class="ic {{ m.icono }}"></i>{{ m.nombre }}</a></li>{% endif %}{% endfor %}
 </ul></div>
 <div id="cont">{% block cuerpo %}{% endblock %}</div>
+<script>
+(function(){
+ const paneles=[...document.querySelectorAll('#cont .panel')].filter(p=>p.querySelector(':scope>.panel-cab'));
+ paneles.forEach((p,i)=>{const cab=p.querySelector(':scope>.panel-cab');let der=cab.querySelector('.der');
+  const b=document.createElement('span');b.className='pbtns';
+  b.innerHTML='<button type="button" class="pbtn" data-tip="Expand / Compress"><i class="fa-solid fa-expand"></i></button><button type="button" class="pbtn" data-tip="Reload"><i class="fa-solid fa-rotate"></i></button><button type="button" class="pbtn" data-tip="Collapse / Expand"><i class="fa-solid fa-minus"></i></button>';
+  if(der){der.querySelectorAll('a[title="Recargar"],a[title="Recargar"] *').forEach(x=>x.closest('a')&&x.closest('a').remove());der.after(b);der.style.marginLeft='auto';b.style.marginLeft='10px'}else cab.appendChild(b);
+  const [bx,br,bc]=b.querySelectorAll('button');
+  bx.onclick=()=>{p.classList.toggle('full');bx.querySelector('i').className=p.classList.contains('full')?'fa-solid fa-compress':'fa-solid fa-expand'};
+  bc.onclick=()=>{p.classList.toggle('colapsado');bc.querySelector('i').className=p.classList.contains('colapsado')?'fa-solid fa-plus':'fa-solid fa-minus'};
+  br.onclick=async()=>{p.classList.add('cargando');br.querySelector('i').classList.add('fa-spin');
+   try{const r=await fetch(location.href,{credentials:'same-origin'});const d=new DOMParser().parseFromString(await r.text(),'text/html');
+    const nuevos=[...d.querySelectorAll('#cont .panel')].filter(x=>x.querySelector(':scope>.panel-cab'));const n=nuevos[i];
+    if(n){[...p.children].forEach(c=>{if(!c.classList.contains('panel-cab'))c.remove()});[...n.children].forEach(c=>{if(!c.classList.contains('panel-cab'))p.appendChild(c)})}
+   }finally{p.classList.remove('cargando');br.querySelector('i').classList.remove('fa-spin')}};
+ });
+})();
+</script>
 {% else %}{% block fuera %}{% endblock %}{% endif %}
 </body></html>

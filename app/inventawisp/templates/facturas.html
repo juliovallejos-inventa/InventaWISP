@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Facturas{% endblock %}{% block cuerpo %}
-<div class="panel"><div class="panel-cab azul">Facturas<span class="der"><a class="btn" style="height:24px" href="/facturas/nueva"><i class="fa-solid fa-plus"></i> Nueva factura</a><a href="/facturas" style="color:#fff"><i class="fa-solid fa-rotate"></i></a></span></div><div class="panel-cuerpo">
+<div class="panel"><div class="panel-cab azul">Facturas<span class="der"><a class="btn" style="height:24px" href="/facturas/nueva"><i class="fa-solid fa-plus"></i> Nueva factura</a></span></div><div class="panel-cuerpo">
 <form class="herr">{% include "_porpag.html" %}<select class="f" name="campo"><option value="vencimiento">Vencimiento</option><option value="emitido" {{ 'selected' if campo=='emitido' }}>Emitido</option></select>
 <span class="grupo"><input class="f" type="date" name="desde" value="{{ desde }}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{{ hasta }}"></span>
 <label>Router <select class="f" name="pop"><option value="0">Cualquiera</option>{% for x in pops %}<option value="{{ x.id }}" {{ 'selected' if x.id==pop }}>{{ x.nodo }}</option>{% endfor %}</select></label>
