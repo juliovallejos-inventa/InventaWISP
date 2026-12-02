@@ -2,6 +2,10 @@
 <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="/static/estilo.css?v=10">
+{% if cat != 'sms' %}<link rel="stylesheet" href="/static/vendor/jodit/jodit.fat.min.css"><link rel="stylesheet" href="/static/vendor/codemirror/codemirror.min.css">
+<script src="/static/vendor/jodit/jodit.fat.min.js"></script><script src="/static/vendor/codemirror/codemirror.min.js"></script>
+{% for m in ['xml','javascript','css','htmlmixed'] %}<script src="/static/vendor/codemirror/mode/{{ m }}.min.js"></script>{% endfor %}
+<script src="/static/vendor/codemirror/addon/xml-fold.min.js"></script><script src="/static/vendor/codemirror/addon/closetag.min.js"></script>{% endif %}
 <style>body{background:#fff;margin:0;padding:0}.ed-wrap{display:grid;grid-template-columns:330px 1fr;gap:22px;padding:18px 20px;height:calc(100vh - 36px);box-sizing:border-box}
 .ed-izq label{display:block;margin:12px 0 6px}.ed-izq .f{width:100%}.ed-izq .f:disabled{background:#e9ecef}.ed-izq .btn{width:100%;margin-top:14px;justify-content:center;border-radius:22px;border:1px solid #2f6fd6;color:#2f6fd6;background:#fff;height:38px}
 .ed-der{display:flex;flex-direction:column;border:1px solid #d1d5da;min-height:0}.tb{display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:#f5f6f7;border-bottom:1px solid #d1d5da}
@@ -11,6 +15,9 @@
 .ed-area textarea{font-family:Menlo,monospace;font-size:12px;padding:10px;display:none;resize:none;outline:0}
 .vars{padding:6px 8px;border-top:1px solid #d1d5da;font-size:11px;max-height:62px;overflow:auto;background:#fafbfc}.vars code{cursor:pointer;background:#eef3fb;color:#2f6fd6;border-radius:3px;padding:1px 4px;margin:2px;display:inline-block}
 body.full .ed-wrap{grid-template-columns:0 1fr;gap:0}body.full .ed-izq{display:none}
+.modos{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#10203a;color:#fff;font-size:12px}.modos select{height:28px;border-radius:3px;border:0;padding:0 6px}.modos small{opacity:.7;margin-left:auto}.modos button{background:none;border:0;color:#fff;cursor:pointer;font-size:14px}
+.modo{display:none;flex:1;min-height:0;flex-direction:column}.modo.on{display:flex}#m-jodit .jodit-container{flex:1;min-height:0;border:0!important}
+#m-codigo{flex-direction:row}#cm{flex:1;min-width:0;border-right:1px solid #d1d5da}#cm .CodeMirror{height:100%;font-size:12px}#cmpv{flex:1;border:0;background:#fff}
 .sms-area{width:100%;height:260px;font:inherit;padding:10px;border:1px solid #d1d5da;border-radius:4px;box-sizing:border-box}</style></head><body>
 {% if request.query_params.get('modal') != '1' %}<div style="padding:10px 20px;background:#eceef0;display:flex;justify-content:space-between"><b>Editar Plantilla · {{ nombre_pl }}</b><a href="/ajustes/plantillas-formatos?tab={{ cat }}">Volver</a></div>{% else %}<div style="height:0"></div>{% endif %}
 <form method="post" id="fp" action="/ajustes/plantillas-formatos/{{ p.id }}{{ '?modal=1' if request.query_params.get('modal') == '1' else '' }}"><input type="hidden" name="html" id="h">
@@ -26,7 +33,9 @@ body.full .ed-wrap{grid-template-columns:0 1fr;gap:0}body.full .ed-izq{display:n
 </div>
 <div class="ed-der">{% if cat == 'sms' %}<div style="padding:16px"><label>Mensaje</label><textarea class="sms-area" id="sms" maxlength="1000">{{ html_inicial }}</textarea>
 <div style="font-size:12px;color:#707478;margin-top:4px"><span id="nc">0</span> caracteres</div></div>
-{% else %}<div class="tb">
+{% else %}<div class="modos"><label for="s-modo">Editor:</label><select id="s-modo"><option value="jodit">Jodit · visual completo</option><option value="codigo">CodeMirror · código HTML + vista previa</option><option value="basico">Básico</option></select>
+<button type="button" title="Maximizar" onclick="document.body.classList.toggle('full')"><i class="fa-solid fa-expand"></i></button><small>Editores gratuitos de código abierto (licencia MIT)</small></div>
+<div id="m-basico" class="modo"><div class="tb">
 <span class="g"><button type="button" id="b-src" title="Fuente HTML"><i class="fa-regular fa-file-code"></i> Fuente HTML</button><button type="button" title="Guardar" onclick="document.getElementById('fp').requestSubmit()"><i class="fa-regular fa-floppy-disk"></i></button><button type="button" title="Vista previa" onclick="window.open('/ajustes/plantillas-formatos/{{ p.id }}/vista')"><i class="fa-solid fa-magnifying-glass"></i></button></span>
 <span class="g"><button type="button" data-c="cut" title="Cortar"><i class="fa-solid fa-scissors"></i></button><button type="button" data-c="copy" title="Copiar"><i class="fa-regular fa-copy"></i></button><button type="button" data-c="undo" title="Deshacer"><i class="fa-solid fa-rotate-left"></i></button><button type="button" data-c="redo" title="Rehacer"><i class="fa-solid fa-rotate-right"></i></button></span>
 <span class="g"><button type="button" data-c="bold" title="Negrita"><b>B</b></button><button type="button" data-c="italic" title="Cursiva"><i>I</i></button><button type="button" data-c="underline" title="Subrayado"><u>U</u></button><button type="button" data-c="removeFormat" title="Quitar formato"><i class="fa-solid fa-text-slash"></i></button></span>
@@ -38,7 +47,9 @@ body.full .ed-wrap{grid-template-columns:0 1fr;gap:0}body.full .ed-izq{display:n
 <select id="s-size" title="Tamaño"><option value="">Tamaño</option>{% for n,t in [(1,'8'),(2,'10'),(3,'12'),(4,'14'),(5,'18'),(6,'24'),(7,'36')] %}<option value="{{ n }}">{{ t }}</option>{% endfor %}</select></span>
 <span class="g"><input type="color" id="c-txt" title="Color de texto" value="#000000"><input type="color" id="c-bg" title="Color de fondo" value="#ffff00"></span>
 <span class="g"><button type="button" id="b-full" title="Maximizar"><i class="fa-solid fa-expand"></i></button></span></div>
-<div class="ed-area"><iframe id="wy"></iframe><textarea id="src" spellcheck="false"></textarea></div>
+<div class="ed-area"><iframe id="wy"></iframe><textarea id="src" spellcheck="false"></textarea></div></div>
+<div id="m-jodit" class="modo"><textarea id="jd"></textarea></div>
+<div id="m-codigo" class="modo"><div id="cm"></div><iframe id="cmpv" title="Vista previa"></iframe></div>
 <div class="vars">Variables: {% for v in variables %}<code>{{ '{' ~ v ~ '}' }}</code>{% endfor %}</div>{% endif %}
 </div></div></form>
 <script>
@@ -54,7 +65,7 @@ const wy=document.getElementById('wy'),src=document.getElementById('src');let mo
 const base=t=>t.replace(/src="images\//g,'src="/static/images/');
 function cargar(html){const d=wy.contentDocument;d.open();d.write(base(html));d.close();d.designMode='on';d.addEventListener('input',()=>sucio=true);d.addEventListener('keyup',()=>sucio=true)}
 function actual(){if(modoSrc)return src.value;if(!sucio)return INICIAL_ACT;const d=wy.contentDocument;let t=(d.doctype?new XMLSerializer().serializeToString(d.doctype)+'\n':'')+d.documentElement.outerHTML;return t.replace(/src="\/static\/images\//g,'src="images/')}
-let INICIAL_ACT=INICIAL;cargar(INICIAL);
+let INICIAL_ACT=INICIAL;
 const cmd=(c,v)=>{wy.contentWindow.focus();wy.contentDocument.execCommand(c,false,v||null);sucio=true};
 document.querySelectorAll('.tb [data-c]').forEach(b=>b.onclick=()=>cmd(b.dataset.c,b.dataset.v?'<'+b.dataset.v+'>':null));
 document.getElementById('s-fmt').onchange=e=>{if(e.target.value)cmd('formatBlock','<'+e.target.value+'>');e.target.value=''};
@@ -67,7 +78,27 @@ document.getElementById('b-tabla').onclick=()=>{const f=+prompt('Filas',2)||2,c=
 document.getElementById('b-full').onclick=()=>document.body.classList.toggle('full');
 const bs=document.getElementById('b-src');bs.onclick=()=>{if(!modoSrc){src.value=actual();src.style.display='block';wy.style.display='none';modoSrc=true;bs.classList.add('on');document.querySelectorAll('.tb [data-c],.tb select,.tb input').forEach(x=>x.disabled=true)}
  else{INICIAL_ACT=src.value;sucio=false;cargar(src.value);src.style.display='none';wy.style.display='block';modoSrc=false;bs.classList.remove('on');document.querySelectorAll('.tb [data-c],.tb select,.tb input').forEach(x=>x.disabled=false)}};
-document.querySelectorAll('.vars code').forEach(c=>c.onclick=()=>{if(modoSrc){const s=src.selectionStart;src.value=src.value.slice(0,s)+c.innerText+src.value.slice(src.selectionEnd)}else cmd('insertText',c.innerText)});
-fp.addEventListener('submit',()=>h.value=actual());
+/* --- Selector de editores: cada uno devuelve el HTML original si no hubo cambios --- */
+const conBase=t=>{const b='<base href="'+location.origin+'/static/">';return /<head[^>]*>/i.test(t)?t.replace(/<head([^>]*)>/i,'<head$1>'+b):b+t};
+let jo=null,cm=null,modo=null,orig=INICIAL,ref='';
+const ED={
+ basico:{poner(v){cargar(v);INICIAL_ACT=v;sucio=false},leer(){return actual()}},
+ jodit:{async poner(v){if(!jo){jo=Jodit.make('#jd',{iframe:true,editHTMLDocumentMode:true,height:'100%',language:'es',
+   toolbarAdaptive:false,toolbarSticky:false,sourceEditor:'area',askBeforePasteHTML:false,askBeforePasteFromWord:false,showCharsCounter:false,showWordsCounter:false,
+   uploader:{insertImageAsBase64URI:true},cleanHTML:{fillEmptyParagraph:false}});if(jo.waitForReady)await jo.waitForReady()}
+   jo.value=v.replace(/src="images\//g,'src="/static/images/');ref=jo.value},
+  leer(){return !jo||jo.value===ref?orig:jo.value.replace(/src="\/static\/images\//g,'src="images/')}},
+ codigo:{poner(v){if(!cm){cm=CodeMirror(document.getElementById('cm'),{mode:'htmlmixed',lineNumbers:true,lineWrapping:true,autoCloseTags:true});
+   let t;cm.on('change',()=>{clearTimeout(t);t=setTimeout(pvCodigo,300)})}cm.setValue(v);ref=cm.getValue();pvCodigo();setTimeout(()=>cm.refresh(),50)},
+  leer(){return cm.getValue()}}};
+function pvCodigo(){document.getElementById('cmpv').srcdoc=conBase(cm.getValue())}
+function cambiarModo(m){if(modo){const v=ED[modo].leer();if(v!==orig)orig=v}document.querySelectorAll('.modo').forEach(x=>x.classList.toggle('on',x.id=='m-'+m));
+ modo=m;localStorage.setItem('iw_editor',m);document.getElementById('s-modo').value=m;ED[m].poner(orig)}
+document.getElementById('s-modo').onchange=e=>cambiarModo(e.target.value);
+cambiarModo(['jodit','codigo','basico'].includes(localStorage.getItem('iw_editor'))?localStorage.getItem('iw_editor'):'jodit');
+document.querySelectorAll('.vars code').forEach(c=>c.onclick=()=>{const t=c.innerText;
+ if(modo=='jodit'){jo.s.insertHTML(t)}else if(modo=='codigo'){cm.replaceSelection(t);cm.focus()}
+ else if(modoSrc){const s=src.selectionStart;src.value=src.value.slice(0,s)+t+src.value.slice(src.selectionEnd)}else cmd('insertText',t)});
+fp.addEventListener('submit',()=>h.value=ED[modo].leer());
 {% endif %}
 </script></body></html>
