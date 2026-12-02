@@ -13,7 +13,7 @@
 <label>Twitter</label><div><input class="f" name="twitter" value="{{ v.twitter or '' }}" style="width:100%"></div></div>
 <h3 class="subt">Configuración</h3><div class="form-h">
 <label>Permisos Router</label><div><select class="f" name="nodo" multiple data-tagsel style="width:100%">{% set ns = (v.nodo or '%%').split(',') %}{% for ov, ot in routers %}<option value="{{ ov }}" {{ 'selected' if ov in ns }}>{{ ot }}</option>{% endfor %}</select></div>
-<label>Tipo de Operador</label><div><select class="f" name="privilege" style="width:100%">{% for ov, ot in roles %}<option value="{{ ov }}" {{ 'selected' if ov == v.privilege|string }}>{{ ot }}</option>{% endfor %}</select></div>
+<label>Tipo de Operador</label><div><select class="f" name="privilege" id="priv" style="width:100%">{% for ov, ot in roles %}<option value="{{ ov }}" {{ 'selected' if ov == v.privilege|string }}>{{ ot }}</option>{% endfor %}</select></div>
 <label>Estado</label><div><select class="f" name="estado" style="width:100%"><option value="1">Habilitado</option><option value="0" {{ 'selected' if v.estado|string == '0' }}>Deshabilitado</option></select></div>
 <label>Recibir correo soporte</label><div><label class="sw az"><input type="checkbox" name="mail" {{ 'checked' if v.mail|string == '1' }}><span></span></label></div>
 <label>Comisión Cobrador</label><div><input class="f" type="number" step="any" name="comision_cobro" value="{{ v.comision_cobro if v.comision_cobro is not none else '0.00' }}" style="width:100%"><small style="color:#e69a28">* Comisión a pagar por cada pago registrado por el operador.</small></div>
@@ -41,4 +41,11 @@
 <script>
 function permCuenta(el){const p=el.closest('.perm'),cs=p.querySelectorAll('.perm-cuerpo input');p.querySelector('.perm-n b').textContent=[...cs].filter(c=>c.checked).length+' de '+cs.length}
 function permTodos(a,on){const p=a.closest('.perm');p.querySelectorAll('.perm-cuerpo input').forEach(c=>c.checked=on);permCuenta(p.querySelector('.perm-cuerpo input'))}
+
+/* Igual que MikroWISP: al cambiar el Tipo de Operador se cargan los permisos por defecto de ese tipo */
+const PRESET={'1':['finanzas/facturas/pagar','finanzas/registrar-pago/pagar','finanzas/registrar-pago/promesa','finanzas/registrar-pago/eliminar','finanzas/registrar-pago/editar','finanzas/reporte/marcar','finanzas/reporte/pagar'],
+ '2':['soporte/nuevo','soporte/editar','soporte/eliminar','soporte/cerrar','tareas/nuevo','tareas/editar','tareas/eliminar'],
+ '3':['clientes/instalaciones/nuevo-instalacion','clientes/instalaciones/eliminar-registro-instalacion','clientes/instalaciones/editar-registro-instalacion','clientes/instalaciones/aceptar-instalacion','clientes/instalaciones/eliminar-instalacion','clientes/instalaciones/materiales-instalacion','clientes/instalaciones/alta-instalacion','clientes/instalaciones/editar-instalacion']};
+document.getElementById('priv').addEventListener('change',e=>{const v=e.target.value;const cs=document.querySelectorAll('.perm-cuerpo input[type=checkbox]');
+ cs.forEach(c=>c.checked=v==='0'||(PRESET[v]||[]).includes(c.name.slice(2)));document.querySelectorAll('.perm').forEach(p=>{const i=p.querySelector('.perm-cuerpo input');if(i)permCuenta(i)})});
 </script>{% endblock %}
