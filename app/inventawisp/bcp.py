@@ -104,15 +104,21 @@ def _cent(v) -> int:
     return int((Decimal(str(v or 0)) * 100).quantize(Decimal("1")))
 
 
-def deudas() -> list[dict]:
+def deudas(router: int = 0, estado: str = "") -> list[dict]:
     """Facturas sin pagar (todo el historial, también de clientes retirados, igual que el Procesador), listas para el CREP."""
     mora = Decimal(ajustes()["bcp_mora"] or "0")
     actual = date.today().strftime("%Y%m")
     out = []
+    extra, p = "", {}
+    if router:
+        extra += " AND EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.nodo=:r)"
+        p["r"] = router
+    if estado == "vencidas":
+        extra += " AND f.vencimiento < CURDATE()"
     for f in filas(
         "SELECT f.id, f.emitido, f.vencimiento, f.total, u.cedula, u.nombre FROM facturas f "
         "JOIN usuarios u ON u.id=f.idcliente WHERE f.estado='No pagado' "
-        "AND f.total > 0 ORDER BY f.id"):
+        "AND f.total > 0" + extra + " ORDER BY f.id", **p):
         if not f["emitido"] or not f["vencimiento"] or not (f["cedula"] or "").strip():
             continue
         out.append({

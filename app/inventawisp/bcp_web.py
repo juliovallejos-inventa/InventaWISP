@@ -250,17 +250,14 @@ def calendario_dia(d: str):
 
 # ---------------------------------------------------------------- Generar archivo CREP
 def _deudas_filtradas(q) -> list[dict]:
-    d = bcp.deudas()
-    desde, hasta, buscar = q.get("desde") or "", q.get("hasta") or "", (q.get("q") or "").strip().lower()
+    """Todas las facturas no pagadas (de la primera a la última); filtros opcionales: fechas de emisión, router y estado."""
+    r_ = q.get("router") or ""
+    d = bcp.deudas(int(r_) if r_.isdigit() else 0, q.get("estado") or "")
+    desde, hasta = q.get("desde") or "", q.get("hasta") or ""
     if desde:
         d = [x for x in d if x["emitido"].isoformat() >= desde]
     if hasta:
         d = [x for x in d if x["emitido"].isoformat() <= hasta]
-    if buscar:
-        d = [x for x in d if buscar in x["nombre"].lower() or buscar in x["codigo"] or buscar == str(x["factura"])]
-    lim = q.get("limite") or ""
-    if lim.isdigit() and int(lim) > 0:
-        d = d[:int(lim)]
     return d
 
 
@@ -272,7 +269,10 @@ def crep(request: Request):
            "clientes": len({x["codigo"] for x in d})}
     historial = filas("SELECT c.id, c.nombre, c.registros, c.total, c.mora, c.creado, COALESCE(NULLIF(g.nombre,''), g.username) por "
                       "FROM iw_bcp_crep c LEFT JOIN login g ON g.id=c.operador ORDER BY c.id DESC LIMIT 50")
-    return _pagina(request, "bcp_crep.html", pest="crep", deudas=d, res=res, q=q, historial=historial, aj=bcp.ajustes(), etiquetas=bcp.AJUSTES)
+    rango = fila("SELECT MIN(emitido) a, MAX(emitido) b FROM facturas WHERE estado='No pagado' AND total > 0") or {}
+    routers = filas("SELECT id, nodo FROM server ORDER BY id")
+    return _pagina(request, "bcp_crep.html", pest="crep", deudas=d, res=res, q=q, historial=historial, aj=bcp.ajustes(),
+                   etiquetas=bcp.AJUSTES, rango=rango, routers=routers)
 
 
 @r.post("/bcp/crep-generar")

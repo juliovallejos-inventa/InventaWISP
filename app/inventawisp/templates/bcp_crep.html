@@ -5,20 +5,20 @@
 <div><button class="btn prim">Guardar ajustes</button></div></form></div>{% endif %}
 <div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">02</span>
 <div class="bcp-h" style="font-size:26px">Generar archivo CREP</div>
-<p class="bcp-sub">Consulta de todas las facturas <b>No pagado</b> del sistema, desde la más antigua (también de clientes retirados, igual que el Procesador). Código de depositante = DNI/RUC, referencia = Nº de factura; a las facturas de meses anteriores se suma la mora fija configurada. El archivo sale listo para subir al BCP.</p>
-<form class="crep-f" method="get">
-<label>Emisión desde<input class="f" type="date" name="desde" value="{{ q.get('desde','') }}"></label>
-<label>Emisión hasta<input class="f" type="date" name="hasta" value="{{ q.get('hasta','') }}"></label>
-<label>Buscar<input class="f" name="q" value="{{ q.get('q','') }}" placeholder="Cliente, DNI/RUC o Nº factura"></label>
-<label>Límite<input class="f" name="limite" value="{{ q.get('limite','') }}" placeholder="Todas" inputmode="numeric"></label>
-<button class="btn"><i class="fa-solid fa-magnifying-glass"></i> Consultar facturas</button>{% if q %}<a class="btn" href="/bcp/crep-generar">Limpiar</a>{% endif %}</form>
+<p class="bcp-sub">Toma todas las facturas <b>No pagado</b> del sistema, desde la primera hasta la última, de cualquier router (también de clientes retirados, igual que el Procesador). Código de depositante = DNI/RUC, referencia = Nº de factura; a las facturas de meses anteriores se suma la mora fija configurada. El archivo sale listo para subir al BCP.</p>
+<form class="crep-f" method="get" onchange="this.submit()">
+<label>Emisión desde<input class="f" type="date" name="desde" value="{{ q.get('desde') if 'desde' in q else (rango.a.isoformat() if rango.a else '') }}"></label>
+<label>Emisión hasta<input class="f" type="date" name="hasta" value="{{ q.get('hasta') if 'hasta' in q else (rango.b.isoformat() if rango.b else '') }}"></label>
+<label>Router<select class="f" name="router"><option value="">Cualquiera</option>{% for r in routers %}<option value="{{ r.id }}" {{ 'selected' if q.get('router') == r.id|string }}>{{ r.nodo }}</option>{% endfor %}</select></label>
+<label>Estado<select class="f" name="estado"><option value="">No pagadas</option><option value="vencidas" {{ 'selected' if q.get('estado') == 'vencidas' }}>No pagadas vencidas</option></select></label>
+{% if q %}<a class="btn" href="/bcp/crep-generar">Todas</a>{% endif %}</form>
 <div class="bcp-kpis" style="margin-top:14px">
 <div class="bcp-kpi"><small>Facturas no pagadas</small><b>{{ res.n }}</b></div>
 <div class="bcp-kpi"><small>Clientes</small><b>{{ res.clientes }}</b></div>
 <div class="bcp-kpi az"><small>Monto de facturas</small><b>{{ res.monto|soles }}</b></div>
 <div class="bcp-kpi pe"><small>Mora ({{ res.con_mora }} facturas)</small><b>{{ res.mora|soles }}</b></div>
 <div class="bcp-kpi ok"><small>Total a cobrar</small><b>{{ (res.monto + res.mora)|soles }}</b></div></div>
-<form method="post" action="/bcp/crep-generar" style="margin:6px 0 16px">{% for k in ['desde','hasta','q','limite'] %}<input type="hidden" name="{{ k }}" value="{{ q.get(k,'') }}">{% endfor %}
+<form method="post" action="/bcp/crep-generar" style="margin:6px 0 16px">{% for k in ['desde','hasta','router','estado'] %}<input type="hidden" name="{{ k }}" value="{{ q.get(k,'') }}">{% endfor %}
 <button class="btn crep-g" {{ 'disabled' if not res.n }}><i class="fa-solid fa-file-arrow-down"></i> Generar archivo CREP ({{ res.n }} facturas)</button>
 <small style="color:#5b6b7c;margin-left:10px">Se descarga el TXT y queda guardado en el historial.</small></form>
 <table class="t" data-dt="1"><tr><th>Cód. depositante</th><th>Cliente</th><th>Factura</th><th>Emisión</th><th>Vencimiento</th><th class="num">Monto</th><th class="num">Mora</th></tr>
