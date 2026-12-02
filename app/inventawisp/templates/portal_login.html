@@ -1,0 +1,61 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Acceso Clientes · {{ emp.nombre_empresa or "Inventa" }}</title><link rel="icon" href="/static/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font-family:Poppins,system-ui,sans-serif;background:#120a2b;color:#fff;overflow-x:hidden}
+.lg{display:grid;grid-template-columns:1.15fr 1fr;min-height:100vh;position:relative}
+/* escena espacial dibujada con CSS (sin imágenes externas) */
+.esc{position:relative;overflow:hidden;background:radial-gradient(ellipse at 30% 20%,#2a1563 0%,#170c3a 45%,#0e0722 100%)}
+.estrellas,.estrellas2{position:absolute;inset:0;background-repeat:repeat}
+.estrellas{background-image:radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 120px,#cfd6ff,transparent),radial-gradient(1.5px 1.5px at 160px 60px,#fff,transparent),radial-gradient(1px 1px at 230px 170px,#e7e2ff,transparent),radial-gradient(1px 1px at 300px 90px,#fff,transparent);background-size:320px 220px;opacity:.75;animation:tw 6s ease-in-out infinite alternate}
+.estrellas2{background-image:radial-gradient(1px 1px at 50px 80px,#fff,transparent),radial-gradient(1.2px 1.2px at 140px 20px,#bcd3ff,transparent),radial-gradient(1px 1px at 260px 140px,#fff,transparent);background-size:280px 180px;opacity:.5;animation:tw 9s ease-in-out infinite alternate-reverse}
+@keyframes tw{from{opacity:.35}to{opacity:.9}}
+.planeta{position:absolute;border-radius:50%}
+.p1{width:min(70vh,620px);height:min(70vh,620px);left:-18%;top:-22%;background:radial-gradient(circle at 62% 70%,#7fe3f0 0%,#3aa6c9 35%,#1d5f9a 70%,#16357a 100%);box-shadow:0 0 120px rgba(80,200,240,.35),inset -40px -40px 80px rgba(10,20,70,.55)}
+.p1:after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse at 40% 35%,rgba(255,255,255,.18),transparent 45%),radial-gradient(ellipse at 70% 55%,rgba(20,60,120,.35) 0 12%,transparent 13%),radial-gradient(ellipse at 35% 75%,rgba(20,60,120,.3) 0 9%,transparent 10%)}
+.anillo{position:absolute;left:-30%;top:12%;width:120%;height:26%;border:2px solid rgba(180,220,255,.18);border-radius:50%;transform:rotate(-14deg)}
+.p2{width:120px;height:120px;left:56%;top:40%;background:radial-gradient(circle at 35% 35%,#e7d8ff,#b48ef0 45%,#6b3fb8 100%);box-shadow:0 0 60px rgba(200,160,255,.45)}
+.p3{width:90px;height:90px;left:30%;bottom:18%;background:radial-gradient(circle at 40% 35%,#c69ae6,#7a3f9e 60%,#3b1a5c);opacity:.8}
+.fugaz{position:absolute;height:2px;width:160px;background:linear-gradient(90deg,rgba(255,255,255,.9),transparent);transform:rotate(35deg);top:26%;left:42%;animation:fz 7s linear infinite}
+.fugaz.f2{top:62%;left:12%;width:110px;animation-delay:3s}
+@keyframes fz{0%{opacity:0;translate:0 0}5%{opacity:1}20%{opacity:0;translate:220px 150px}100%{opacity:0}}
+.marca{position:absolute;top:28px;left:32px;display:flex;align-items:center;gap:10px;z-index:2}.marca img{height:34px;filter:brightness(0) invert(1)}
+.lema{position:absolute;left:44px;bottom:48px;z-index:2;font-weight:800;font-size:clamp(22px,3vw,38px);line-height:1.15;letter-spacing:.5px}
+.lema span{display:block;background:linear-gradient(90deg,#8f5cf0,#b67cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lema small{display:block;font-weight:400;font-size:13px;color:#b9b0d9;letter-spacing:0;margin-top:8px}
+/* formulario */
+.form{display:flex;align-items:center;justify-content:center;padding:40px 24px;background:linear-gradient(180deg,#1a0f3d,#140b30)}
+.caja{width:100%;max-width:380px}
+.caja h1{font-size:48px;font-weight:800;margin:0 0 6px;letter-spacing:1px}
+.caja p.sub{margin:0 0 26px;color:#c9c2e8;font-size:13px;font-weight:500}
+.campo{position:relative;margin-bottom:14px}.campo i{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:#9b92c4;font-size:15px}
+.campo input{width:100%;height:50px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:14px;padding:0 44px}
+.campo input::placeholder{color:#8d84b5}.campo input:focus{outline:none;border-color:#8f5cf0;background:rgba(143,92,240,.12)}
+.ojo{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:0;color:#9b92c4;cursor:pointer;font-size:15px}
+.btn-in{width:100%;height:50px;border:0;border-radius:10px;margin-top:6px;font:inherit;font-weight:600;font-size:15px;color:#fff;cursor:pointer;background:linear-gradient(90deg,#5b2fc9,#3d7fd6);box-shadow:0 10px 30px rgba(91,47,201,.35);transition:transform .15s,box-shadow .15s}
+.btn-in:hover{transform:translateY(-1px);box-shadow:0 14px 34px rgba(91,47,201,.5)}.btn-in:disabled{opacity:.7;cursor:wait}
+.sep{border:0;border-top:1px solid rgba(255,255,255,.1);margin:26px 0 14px}
+.nota{font-size:11.5px;color:#a79fcf}.nota b{color:#b67cff;font-weight:500}
+.error{background:rgba(255,80,100,.12);border:1px solid rgba(255,80,100,.35);color:#ffb3bf;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:14px}
+.recordar{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#b9b0d9;margin:4px 0 8px}
+.recordar label{display:flex;gap:6px;align-items:center;cursor:pointer}
+@media(max-width:860px){.lg{grid-template-columns:1fr}.esc{position:absolute;inset:0 0 auto 0;height:42vh}.form{padding-top:44vh;background:transparent}.lg{background:#120a2b}
+.lema{display:none}.caja h1{font-size:40px}.p1{width:120vw;height:120vw;left:-10vw;top:-80vw}.p2{width:80px;height:80px;left:70%;top:18%}.p3{display:none}}
+</style></head><body>
+<div class="lg">
+<div class="esc"><div class="estrellas"></div><div class="estrellas2"></div><div class="planeta p1"></div><div class="anillo"></div><div class="planeta p2"></div><div class="planeta p3"></div><div class="fugaz"></div><div class="fugaz f2"></div>
+<div class="marca"><img src="/logo/principal" alt="Inventa"></div>
+<div class="lema">TU INTERNET,<span>EN TUS MANOS</span><small>{{ emp.nombre_empresa }} · {{ emp.direccion_empresa }}</small></div></div>
+<div class="form"><form class="caja" method="post" action="/portal/login" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> Ingresando…'">
+<h1>MI CUENTA</h1><p class="sub">Portal de clientes · consulta tus recibos y servicios</p>
+{% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
+<div class="campo"><i class="fa-regular fa-id-card"></i><input name="usuario" placeholder="Nº de usuario, Email o DNI/RUC" autocomplete="username" autofocus required></div>
+<div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+<button type="button" class="ojo" title="Mostrar contraseña" onclick="const c=document.getElementById('clave');c.type=c.type=='password'?'text':'password';this.firstChild.className=c.type=='password'?'fa-regular fa-eye':'fa-regular fa-eye-slash'"><i class="fa-regular fa-eye"></i></button></div>
+<div class="recordar"><label><input type="checkbox" name="recordar" value="1"> Recordar datos</label><span><i class="fa-solid fa-shield-halved"></i> Conexión segura</span></div>
+<button class="btn-in">Ingresar</button>
+<hr class="sep"><div class="nota">¿No tienes tu contraseña? Llámanos al <b>{{ emp.telefono_empresa }}</b> y te la enviamos.</div>
+</form></div></div>
+</body></html>

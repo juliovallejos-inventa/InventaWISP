@@ -1,0 +1,32 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi cuenta · {{ emp.nombre_empresa or 'Inventa' }}</title><link rel="icon" href="/static/favicon.ico">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>*{box-sizing:border-box}body{margin:0;font-family:Poppins,system-ui,sans-serif;background:#f3f1fa;color:#221a3d}
+.top{background:radial-gradient(ellipse at 20% 0%,#3b1f86,#1a0f3d 70%);color:#fff;padding:18px 24px 90px}
+.top-in{max-width:1100px;margin:auto;display:flex;align-items:center;gap:14px}.top img{height:30px;filter:brightness(0) invert(1)}.top a{color:#d9d1ff;margin-left:auto;text-decoration:none;font-size:13px}
+.hola{max-width:1100px;margin:28px auto 0}.hola h1{margin:0;font-size:26px;font-weight:600}.hola p{margin:4px 0 0;color:#c8bff0;font-size:13px}
+.wrap{max-width:1100px;margin:-60px auto 40px;padding:0 16px;display:grid;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.k{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 8px 24px rgba(40,20,90,.08)}
+.k small{color:#7a6fa5;font-size:12px;text-transform:uppercase;letter-spacing:.5px}.k b{display:block;font-size:26px;margin-top:4px}.k.deuda b{color:#e0445a}.k.ok b{color:#16a37b}
+.card{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 8px 24px rgba(40,20,90,.08)}.card h2{margin:0 0 12px;font-size:16px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:#7a6fa5;font-weight:500;padding:8px 6px;border-bottom:1px solid #eee}td{padding:10px 6px;border-bottom:1px solid #f2f0f8}
+.est{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}.est.pagado{background:#dff6ee;color:#0f8a66}.est.No{background:#fde3e7;color:#c3304a}
+.ver{color:#5b2fc9;text-decoration:none;font-weight:500}.dos{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.serv{border:1px solid #eee;border-radius:12px;padding:12px 14px;margin-bottom:10px}.serv b{display:block}.serv span{color:#7a6fa5;font-size:12px}
+.aviso{background:linear-gradient(90deg,#5b2fc9,#3d7fd6);color:#fff;border-radius:16px;padding:16px 20px;display:flex;align-items:center;gap:14px}
+.aviso i{font-size:26px}.estado{display:inline-block;padding:3px 10px;border-radius:20px;background:rgba(255,255,255,.15);font-size:11px;margin-left:8px}
+@media(max-width:760px){.kpis,.dos{grid-template-columns:1fr}.top{padding-bottom:80px}th:nth-child(2),td:nth-child(2){display:none}}</style></head><body>
+<div class="top"><div class="top-in"><img src="/logo/principal" alt="Inventa"><a href="/portal/salir"><i class="fa-solid fa-right-from-bracket"></i> Salir</a></div>
+<div class="hola"><h1>Hola, {{ c.nombre.split()[0]|title }} 👋</h1><p>Cliente Nº {{ '%06d'|format(c.id|int) }} <span class="estado">{{ c.estado }}</span></p></div></div>
+<div class="wrap">
+{% if pendientes %}<div class="aviso"><i class="fa-solid fa-circle-exclamation"></i><div>Tienes <b>{{ pendientes|length }}</b> recibo(s) pendiente(s) por <b>S/. {{ '%.2f'|format(deuda) }}</b>. Puedes pagar en BCP con tu DNI/RUC <b>{{ c.cedula }}</b> o en nuestra oficina.</div></div>{% endif %}
+<div class="kpis"><div class="k {{ 'deuda' if deuda else 'ok' }}"><small>Deuda actual</small><b>S/. {{ '%.2f'|format(deuda) }}</b></div>
+<div class="k"><small>Día de pago</small><b>{{ '%02d'|format(diapago|int) if diapago else '—' }} <span style="font-size:13px;color:#7a6fa5">de cada mes</span></b></div>
+<div class="k"><small>Servicios</small><b>{{ servicios|length }}</b></div></div>
+<div class="dos"><div class="card"><h2><i class="fa-regular fa-file-lines"></i> Mis comprobantes</h2><table><tr><th>Nº</th><th>Emitido</th><th>Vence</th><th>Total</th><th>Estado</th><th></th></tr>
+{% for f in facturas %}<tr><td>{{ '%08d'|format(f.id|int) }}</td><td>{{ f.emitido.strftime('%d/%m/%Y') if f.emitido and f.emitido.strftime else f.emitido }}</td><td>{{ f.vencimiento.strftime('%d/%m/%Y') if f.vencimiento and f.vencimiento.strftime else f.vencimiento }}</td><td>S/. {{ '%.2f'|format(f.total|float) }}</td>
+<td><span class="est {{ f.estado.split()[0] }}">{{ 'PAGADO' if f.estado == 'pagado' else 'PENDIENTE' }}</span></td><td><a class="ver" href="/portal/factura/{{ f.id }}" target="_blank"><i class="fa-regular fa-file-pdf"></i> Ver</a></td></tr>{% else %}<tr><td colspan="6">Aún no tienes comprobantes</td></tr>{% endfor %}</table></div>
+<div><div class="card"><h2><i class="fa-solid fa-wifi"></i> Mis servicios</h2>{% for s in servicios %}<div class="serv"><b>{{ s.plan or 'Internet' }}</b><span>S/. {{ '%.2f'|format(s.costo|float) }} al mes · {{ s.direccion or '' }}</span></div>{% else %}<p>Sin servicios</p>{% endfor %}</div>
+<div class="card" style="margin-top:16px"><h2><i class="fa-regular fa-life-ring"></i> Soporte técnico</h2>{% for t in tickets %}<div class="serv"><b>#{{ t.id }} {{ t.asunto }}</b><span>{{ t.fecha_soporte }} · {{ (t.estado or '')|upper }}</span></div>{% else %}<p style="color:#7a6fa5;font-size:13px">No tienes tickets. ¿Algún problema? Llámanos al {{ emp.telefono_empresa }}.</p>{% endfor %}</div></div></div>
+</div></body></html>

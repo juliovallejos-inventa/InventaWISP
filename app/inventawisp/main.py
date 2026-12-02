@@ -44,7 +44,7 @@ plantillas.env.filters["phpdes"] = _phpdes
 plantillas.env.globals["timedelta"] = timedelta
 plantillas.env.filters["fecha"] = fecha
 
-PUBLICAS = ("/login", "/static", "/salud", "/api/v1/", "/logo/")
+PUBLICAS = ("/login", "/static", "/salud", "/api/v1/", "/logo/", "/portal")
 
 
 @app.on_event("startup")
@@ -808,3 +808,5 @@ from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
 from . import api as _api  # noqa: E402
 app.include_router(_api.r)
+from . import portal as _portal  # noqa: E402
+app.include_router(_portal.r)
