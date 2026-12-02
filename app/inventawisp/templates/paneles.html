@@ -4,13 +4,13 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="cols" style="align-items:start{{ ';grid-template-columns:minmax(0,1fr);max-width:1100px' if paneles|length == 1 }}">{% for nombre, campos in paneles %}
 <div class="panel"><div class="panel-cab">{{ nombre }}</div><div class="panel-cuerpo">
-{% if nombre.startswith('Logo') %}<div style="text-align:center"><img src="/static/logo.png" style="height:40px"><p><small>Logo principal</small></p><img src="/static/images/logofactura.png" style="height:40px"><p><small>Logo Facturas &amp; Recibo</small></p><small style="color:#e69a28">El cambio de logo se hará al pasar a producción (se usan los mismos de MikroWISP).</small></div>
-{% else %}<form method="post"><input type="hidden" name="__panel" value="{{ loop.index0 }}"><div class="form-h" style="grid-template-columns:170px 1fr">
+{% if false %}{% else %}<form method="post"{% if campos|selectattr('tipo','equalto','archivo')|list %} enctype="multipart/form-data"{% endif %}><input type="hidden" name="__panel" value="{{ loop.index0 }}"><div class="form-h" style="grid-template-columns:170px 1fr">
 {% for c in campos %}{% set v = valores.get(c.nombre, '') %}<label>{{ c.etiqueta }}</label><div>
 {% if c.tipo == 'select' %}<select class="f" name="{{ c.nombre }}" style="width:100%"{{ ' data-buscar' if c.opciones|length > 15 }}>{% for ov, ot in c.opciones %}<option value="{{ ov }}" {{ 'selected' if ov|string == v|string }}>{{ ot }}</option>{% endfor %}</select>
 {% elif c.tipo == 'radio' %}{% for ov, ot in c.opciones %}<label style="margin-right:12px;font-weight:400"><input type="radio" name="{{ c.nombre }}" value="{{ ov }}" {{ 'checked' if ov|string == v|string }}> {{ ot }}</label>{% endfor %}
 {% elif c.tipo == 'switch' %}<label class="sw"><input type="checkbox" name="{{ c.nombre }}" {{ 'checked' if v in ('on','1','true','SI') }}><span></span></label>
 {% elif c.tipo == 'tags' %}<input class="f" name="{{ c.nombre }}" value="{{ v }}" data-tags style="width:100%">
+{% elif c.tipo == 'archivo' %}<div style="display:flex;gap:12px;align-items:center"><img src="/logo/{{ c.nombre.split('_')[1] }}?v={{ range(1000)|random }}" style="max-height:48px;max-width:160px;background:#f5f7fa;padding:4px;border-radius:4px"><label class="btn"><i class="fa-regular fa-image"></i> seleccionar imagen<input type="file" name="{{ c.nombre }}" accept="{{ c.placeholder }}" hidden onchange="this.parentElement.lastChild.textContent=' '+(this.files[0]?.name||'')"><span></span></label></div>
 {% elif c.tipo == 'html' %}<textarea name="{{ c.nombre }}" class="iw-html" style="display:none">{{ v }}</textarea><div class="iw-html-ed"></div>
 {% elif c.tipo == 'area' %}<textarea class="f" name="{{ c.nombre }}" rows="5" style="width:100%;height:auto;padding:6px 10px">{{ v }}</textarea>
 {% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}" placeholder="{{ '•••••• (sin cambios)' if v else '' }}" autocomplete="new-password" style="width:100%">

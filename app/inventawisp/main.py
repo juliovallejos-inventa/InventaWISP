@@ -44,7 +44,7 @@ plantillas.env.filters["phpdes"] = _phpdes
 plantillas.env.globals["timedelta"] = timedelta
 plantillas.env.filters["fecha"] = fecha
 
-PUBLICAS = ("/login", "/static", "/salud", "/api/v1/")
+PUBLICAS = ("/login", "/static", "/salud", "/api/v1/", "/logo/")
 
 
 @app.on_event("startup")

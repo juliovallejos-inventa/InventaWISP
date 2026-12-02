@@ -105,7 +105,10 @@ PAGINAS = {
             Campo("docid_proveedor", "Proveedor", "select", [("decolecta", "Decolecta (antes apis.net.pe)"), ("apisperu", "APIsPERU (apisperu.com)")],
                   ayuda="Botón 🔍 de Nº Identificación en Nuevo cliente"),
             Campo("docid_token", "Token API", "clave", ayuda="Regístrate gratis en el proveedor y pega aquí tu token")]),
-        ("Logo (.png)", []),
+        ("Logo (.png)", [Campo("logo_principal", "Subir Logo principal", "archivo", placeholder="image/png,image/jpeg",
+                                ayuda="Se muestra arriba a la izquierda del sistema"),
+                         Campo("logo_factura", "Subir Logo Facturas & Recibo", "archivo", placeholder="image/png,image/jpeg",
+                               ayuda="Se usa en facturas, recibos y contratos")]),
     ]),
     "correo": ("Configuración correo", "Servidor de correo", [
         ("Datos del servidor correo", [
@@ -187,6 +190,14 @@ def _pagina_paneles(slug):
             campos = paneles[idx][1]
             datos = {}
             for c in campos:
+                if c.tipo == "archivo":
+                    up = form.get(c.nombre)
+                    if up is not None and getattr(up, "filename", ""):
+                        import os as _os
+                        _os.makedirs("/archivos/logos", exist_ok=True)
+                        with open(f"/archivos/logos/{c.nombre.split('_')[1]}.png", "wb") as fh:
+                            fh.write(await up.read())
+                    continue
                 if c.tipo == SW:
                     datos[c.nombre] = "on" if form.get(c.nombre) else ""
                 else:
@@ -727,3 +738,16 @@ async def correo_probar(request: Request):
     except (smtplib.SMTPException, OSError) as e:
         return JSONResponse({"estado": "error", "salida": f"No se pudo enviar: {type(e).__name__}: {str(e)[:200]}"})
     return JSONResponse({"estado": "ok", "salida": f"Correo de prueba enviado a {usuario}"})
+
+
+@r.get("/logo/{cual}")
+def logo(cual: str):
+    """Logo subido en Ajustes > General (o el de fábrica si no hay)."""
+    import os as _os
+    from fastapi.responses import FileResponse
+    cual = "factura" if cual == "factura" else "principal"
+    ruta = f"/archivos/logos/{cual}.png"
+    if _os.path.isfile(ruta):
+        return FileResponse(ruta, headers={"Cache-Control": "max-age=300"})
+    base = Path(__file__).parent / "static"
+    return FileResponse(base / ("images/logofactura.png" if cual == "factura" else "logo.png"))

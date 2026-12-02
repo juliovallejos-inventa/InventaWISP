@@ -134,7 +134,7 @@ def datos_factura(fid: int) -> dict:
     return {
         "nombre_empresa": emp["nombre_empresa"], "direccion_empresa": emp["direccion_empresa"],
         "telefono_empresa": emp["telefono_empresa"], "ruc_empresa": emp["ruc_empresa"], "url_portal": emp["url_portal"],
-        "url_logo": "/static/images/logofactura.png",
+        "url_logo": "/logo/factura",
         "nombre_cliente": esc(f["nombre"] or ""), "cedula_cliente": f["cedula"] or "", "id_cliente": int(f["uid"]),
         "codigo_cliente": int(f["uid"]), "direccion_principal_cliente": esc(f["direccion_principal"] or ""),
         "telefono_cliente": f["telefono"] or "", "movil_cliente": f["movil"] or "",
