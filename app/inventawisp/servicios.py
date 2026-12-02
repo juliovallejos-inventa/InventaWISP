@@ -78,6 +78,8 @@ def internet(request: Request):
         sub, _, baj = (x["velocidad"] or "/").partition("/")
         x["descarga"], x["subida"] = baj.replace("K", ""), sub.replace("K", "")
         x["activos"], x["suspendidos"] = int(x["activos"] or 0), int(x["suspendidos"] or 0)
+        if int(x["is_disabled"] or 0):  # como MikroWISP: etiqueta naranja junto al nombre
+            x["plan_extra"] = ' <span class="lbl" style="background:#f59c1a;font-size:9px">DESACTIVADO</span>'
     return _pagina(request, "lista.html", titulo="Servicios de internet", pk="id", filas=lista, pestanas=PESTANAS,
                    pestana="internet",
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
