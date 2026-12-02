@@ -28,15 +28,35 @@ def preparar():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_router_api (server_id INT PRIMARY KEY, usuario VARCHAR(80) NOT NULL, "
                        "clave TEXT NOT NULL, puerto INT NOT NULL DEFAULT 8728, usar_ssl TINYINT NOT NULL DEFAULT 0, "
                        "actualizado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)"))
+        c.execute(text("ALTER TABLE iw_router_api ADD COLUMN IF NOT EXISTS wan VARCHAR(64) NOT NULL DEFAULT ''"))
 
 
-def guardar_credenciales(server_id: int, usuario: str, clave: str | None, puerto: int, usar_ssl: bool):
+def guardar_credenciales(server_id: int, usuario: str, clave: str | None, puerto: int, usar_ssl: bool, wan: str | None = None):
     preparar()
     prev = fila("SELECT clave FROM iw_router_api WHERE server_id=:i", i=server_id)
     cifrada = _f().encrypt(clave.encode()).decode() if clave else (prev["clave"] if prev else "")
     with engine.begin() as c:
-        c.execute(text("REPLACE INTO iw_router_api (server_id, usuario, clave, puerto, usar_ssl) VALUES (:i, :u, :c, :p, :s)"),
+        c.execute(text("INSERT INTO iw_router_api (server_id, usuario, clave, puerto, usar_ssl) VALUES (:i, :u, :c, :p, :s) "
+                       "ON DUPLICATE KEY UPDATE usuario=:u, clave=:c, puerto=:p, usar_ssl=:s"),
                   {"i": server_id, "u": usuario, "c": cifrada, "p": puerto, "s": 1 if usar_ssl else 0})
+        if wan is not None:
+            c.execute(text("UPDATE iw_router_api SET wan=:w WHERE server_id=:i"), {"w": wan.strip(), "i": server_id})
+
+
+def wan_guardada(server_id: int) -> str:
+    preparar()
+    r = fila("SELECT wan FROM iw_router_api WHERE server_id=:i", i=server_id)
+    return (r["wan"] or "") if r else ""
+
+
+def wan_detectada(api: "Api") -> str:
+    """Interface de salida de la ruta por defecto activa (p. ej. 10.254.0.45%sfp-sfpplus1 -> sfp-sfpplus1)."""
+    for x in api.leer("/ip/route/print", "=.proplist=dst-address,gateway,immediate-gw,active"):
+        if x.get("dst-address") == "0.0.0.0/0" and x.get("active") == "true":
+            for g in (x.get("immediate-gw"), x.get("gateway")):
+                if g and "%" in g:
+                    return g.split("%")[1]
+    return ""
 
 
 def credenciales(server_id: int):
@@ -152,13 +172,22 @@ def resumen(server_id: int) -> dict:
             rb = (api.leer("/system/routerboard/print") or [{}])[0]
         except RuntimeError:
             pass
+        interfaces = [{"nombre": i.get("name", ""), "tipo": i.get("type", ""), "comentario": i.get("comment", ""),
+                       "activa": i.get("running") == "true"}
+                      for i in api.leer("/interface/print", "=.proplist=name,type,comment,running,disabled")
+                      if i.get("disabled") != "true" and i.get("type") not in ("pppoe-in", "l2tp-in", "pptp-in", "sstp-in", "ovpn-in")]
+        try:
+            wan_auto = wan_detectada(api)
+        except RuntimeError:
+            wan_auto = ""
         activos = api.leer("/ppp/active/print", "=count-only=")
         n_ppp = activos[-1].get("ret") if activos and "ret" in activos[-1] else len(activos)
         return {"identidad": ident.get("name", ""), "version": res.get("version", ""), "board-name": res.get("board-name", ""),
                 "platform": res.get("platform", ""), "uptime": res.get("uptime", ""), "cpu": res.get("cpu", ""),
                 "cpu-count": res.get("cpu-count", ""), "cpu-load": (res.get("cpu-load", "") + " %") if res.get("cpu-load") else "",
                 "free-memory": _mb(res.get("free-memory")), "total-memory": _mb(res.get("total-memory")),
-                "free-hdd-space": _mb(res.get("free-hdd-space")), "serial": rb.get("serial-number", ""), "ppp_activos": n_ppp}
+                "free-hdd-space": _mb(res.get("free-hdd-space")), "serial": rb.get("serial-number", ""), "ppp_activos": n_ppp,
+                "interfaces": interfaces, "wan_auto": wan_auto}
     finally:
         api.cerrar()
 

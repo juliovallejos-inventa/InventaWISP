@@ -152,24 +152,29 @@ def router_proteger(rid: int):
     sv = fila("SELECT nodo FROM server WHERE id=:i", i=rid)
     if not sv:
         return JSONResponse({"estado": "error", "salida": "Router no encontrado"})
-    wan, puerto_proxy, info = "ether-wan", "8080,3128", [f"Router: {sv['nodo']}"]
-    try:  # si hay conexión API, se leen la interface WAN real (ruta por defecto) y el puerto del web-proxy
-        from . import mikrotik as _mk
+    from . import mikrotik as _mk
+    elegida = _mk.wan_guardada(rid)
+    wan, puerto_proxy, info = elegida or "", "8080,3128", [f"Router: {sv['nodo']}"]
+    try:  # con conexión API se leen la WAN (si no se eligió una) y el puerto real del web-proxy
         api = _mk.conectar(rid)
         try:
-            ruta = [x for x in api.leer("/ip/route/print", "=.proplist=dst-address,gateway,active") if x.get("dst-address") == "0.0.0.0/0" and x.get("active") == "true"]
-            if ruta and "%" in (ruta[0].get("gateway") or ""):
-                wan = ruta[0]["gateway"].split("%")[1]
+            auto = _mk.wan_detectada(api)
+            if not wan:
+                wan = auto
             px = (api.leer("/ip/proxy/print", "=.proplist=enabled,port") or [{}])[0]
             dns = (api.leer("/ip/dns/print", "=.proplist=allow-remote-requests") or [{}])[0]
             puerto_proxy = px.get("port") or puerto_proxy
-            info += [f"Interface WAN detectada (ruta por defecto): {wan}",
+            info += [f"Interface WAN: {wan} " + ("(elegida en la pestaña Mikrotik)" if elegida else "(detectada por la ruta por defecto)"),
                      f"Web-proxy: {'activado' if px.get('enabled') == 'true' else 'desactivado'} en el puerto {px.get('port', '?')}",
                      f"DNS caché para equipos remotos: {'permitido' if dns.get('allow-remote-requests') == 'true' else 'no permitido'}"]
+            if elegida and auto and auto != elegida:
+                info.append(f"Atención: la ruta por defecto sale por {auto}, distinta de la WAN elegida")
         finally:
             api.cerrar()
     except Exception:  # noqa: BLE001
-        info.append("Sin conexión API: se usa ether-wan y los puertos 8080/3128 (revisa el nombre real de la WAN)")
+        info.append("Sin conexión API: no se pudo leer el router; se usan los puertos 8080/3128")
+    if not wan:
+        return JSONResponse({"estado": "error", "salida": "Elige la interface WAN del router en la pestaña Mikrotik antes de usar Proteger"})
     reglas = [f'/ip firewall filter add chain=input in-interface={wan} protocol=tcp dst-port={puerto_proxy} action=drop comment="InventaWISP: proteger webproxy"',
               f'/ip firewall filter add chain=input in-interface={wan} protocol=udp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"',
               f'/ip firewall filter add chain=input in-interface={wan} protocol=tcp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"']
@@ -213,7 +218,7 @@ def router_ver(request: Request, rid: int, tab: str = "datos"):
     ipv = valor("SELECT valor FROM iw_ajustes WHERE clave=:k", k=f"router_{rid}_ipvisitadas") if tab == "datos" else ""
     from . import mikrotik as _mk
     _mk.preparar()
-    api = fila("SELECT usuario, puerto, usar_ssl ssl_ FROM iw_router_api WHERE server_id=:i", i=rid)
+    api = fila("SELECT usuario, puerto, usar_ssl ssl_, wan FROM iw_router_api WHERE server_id=:i", i=rid)
     return _pagina(request, "router.html", v=v, tab=tab, d=d, api=api, ipvisitadas=ipv == "on", SEGURIDAD=SEGURIDAD,
                    SEGURIDAD2=SEGURIDAD2, VELOCIDAD=VELOCIDAD, FLOW=FLOW)
 
@@ -560,7 +565,7 @@ async def router_api_guardar(request: Request, rid: int):
         puerto = int(f.get("api_puerto") or 8728)
     except ValueError:
         return _msg(f"/red/routers/{rid}?tab=mikrotik", error="Puerto no válido")
-    _mk.guardar_credenciales(rid, usuario, f.get("api_clave") or None, puerto, bool(f.get("api_ssl")))
+    _mk.guardar_credenciales(rid, usuario, f.get("api_clave") or None, puerto, bool(f.get("api_ssl")), f.get("wan", ""))
     return _msg(f"/red/routers/{rid}?tab=mikrotik", ok="Conexión API guardada")
 
 

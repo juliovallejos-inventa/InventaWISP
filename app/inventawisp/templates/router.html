@@ -47,11 +47,15 @@
 <label>Contraseña</label><input class="f" type="password" name="api_clave" placeholder="{{ '•••••• (sin cambios)' if api else '' }}" autocomplete="new-password">
 <label>Puerto API</label><input class="f" type="number" name="api_puerto" value="{{ api.puerto if api else ((v.ip or '').split(':')[1] if ':' in (v.ip or '') else v.port_api or 8728) }}">
 <label>API-SSL</label><label class="sw az"><input type="checkbox" name="api_ssl" {{ 'checked' if api and api.ssl_ }}><span></span></label>
+<label>Interface WAN</label><div><select class="f" name="wan" id="sel-wan" style="width:100%"><option value="">Automática (ruta por defecto)</option>{% if api and api.wan %}<option value="{{ api.wan }}" selected>{{ api.wan }}</option>{% endif %}</select>
+<small style="color:#707478">Salida a internet del router. La usa «Proteger» para bloquear el proxy y el DNS desde afuera. La lista se carga al conectar.</small></div>
 <span></span><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button> <button type="button" class="btn verde" onclick="probarApi()"><i class="fa-solid fa-plug"></i> Probar conexión</button></div></form>
 <div class="aviso" style="margin-top:10px">InventaWISP solo <b>lee</b> datos del router (identidad, versión, CPU, memoria, sesiones PPP). No cambia nada en el MikroTik. Usa un usuario del grupo <b>read</b> (+ api).</div></div></div></div>
 <script>async function probarApi(){const e=document.getElementById('vivo-est');e.textContent='Conectando…';e.style.color='#707478';
  try{const r=await (await fetch('/red/routers/{{ v.id }}/vivo.json')).json();if(!r.ok){e.textContent=r.error;e.style.color='#e05545';return}
-  e.textContent='Conectado ✓';e.style.color='#43a047';for(const [k,val] of Object.entries(r.datos)){const s=document.querySelector('#vivo span[data-k="'+k+'"]');if(s){s.textContent=val;s.style.color=''}}}
+  e.textContent='Conectado ✓';e.style.color='#43a047';for(const [k,val] of Object.entries(r.datos)){if(typeof val=='object')continue;const s=document.querySelector('#vivo span[data-k="'+k+'"]');if(s){s.textContent=val;s.style.color=''}}
+  const sel=document.getElementById('sel-wan'),act=sel.value;sel.innerHTML='';const o0=new Option('Automática'+(r.datos.wan_auto?' — '+r.datos.wan_auto+' (ruta por defecto)':' (ruta por defecto)'),'');sel.add(o0);
+  for(const i of r.datos.interfaces||[]){const o=new Option(i.nombre+' · '+i.tipo+(i.comentario?' · '+i.comentario:'')+(i.activa?'':' (sin enlace)'),i.nombre);if(i.nombre==act)o.selected=true;sel.add(o)}}
  catch(x){e.textContent='No se pudo conectar';e.style.color='#e05545'}}
 {% if api %}probarApi();{% endif %}</script>
 
