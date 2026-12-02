@@ -96,11 +96,7 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         p_fin = venc.replace(day=1) - timedelta(days=1)
         p_ini = p_fin.replace(day=1)
         dias_mes = (p_fin - p_ini).days + 1
-        # solo si llegó suspendido desde el mes anterior (caso de Julio); un corte de pocos días dentro del mes no descuenta
-        if not suspendido_al_inicio(int(c["id"]), p_ini):
-            out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc, "total": total,
-                        "items": [(s["descripcion"] or s["plan"] or "Servicio de internet").strip() for s in sv], "prorrateo": None})
-            continue
+        # se cobran solo los días consumidos: los días con el servicio cortado se descuentan (Julio 2026-12-02)
         act = dias_activos(int(c["id"]), p_ini, min(p_fin, fecha))
         if fecha < p_fin:  # lo que falta del mes desde la emisión se asume activo
             act += (p_fin - fecha).days
@@ -108,9 +104,8 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         prorrateo = None
         if 0 < act < dias_mes:
             total = (total * act / dias_mes).quantize(Decimal("0.01"))
-            desde_act = p_fin - timedelta(days=act - 1)
-            prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": desde_act, "hasta": p_fin}
-            items = [f"{i} (del {desde_act:%d/%m} al {p_fin:%d/%m}, {act} días)" for i in items]
+            prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
+            items = [f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y})" for i in items]
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
                     "total": total, "items": items, "prorrateo": prorrateo})
     return out

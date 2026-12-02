@@ -247,3 +247,6 @@ body.tm-menu-degradado #lat li.activo>a,body.tm-menu-degradado #lat li.activo>sp
 body.en-modal .modal-pie{position:sticky;bottom:0;z-index:20}
 .iw-exp{display:none;position:absolute;z-index:300;background:#fff;border:1px solid #d5d9de;border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:6px 0;min-width:170px}
 .iw-exp a{display:block;padding:6px 14px;color:#333;font-size:13px}.iw-exp a:hover{background:#f2f4f7;text-decoration:none}.iw-exp a i{width:16px}
+/* pie fijo sin margen negativo abajo (si no, se monta sobre el último campo); el espacio inferior lo quita el contenedor */
+body.en-modal .modal-pie{margin-bottom:0!important}body.en-modal .panel-cuerpo>form>.modal-pie,body.en-modal .panel-cuerpo>.modal-pie{margin:22px -29px 0!important}
+body.en-modal #cont:has(.modal-pie){padding-bottom:0!important}body.en-modal .panel-cuerpo:has(.modal-pie){padding-bottom:0}

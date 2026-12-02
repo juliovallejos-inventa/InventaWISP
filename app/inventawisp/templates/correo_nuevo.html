@@ -24,7 +24,7 @@
 .cn-tags{display:block;margin-top:12px;position:relative}.cn-tags>a{color:#43a047}.cn-tl{position:absolute;z-index:5;left:120px;top:-10px;background:#fff;border:1px solid #ddd;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:6px 10px;display:flex;flex-direction:column;font-size:12px}
 .cn-tl[hidden]{display:none}.cn-tl a{color:#333;padding:2px 0}.cn-d{min-width:0}.cn-modos{display:flex;gap:4px;margin-bottom:6px}.cn-modos a{padding:6px 12px;border:1px solid #d1d5da;border-radius:3px;color:#333;font-size:12px}.cn-modos a.on{background:var(--azul);color:#fff;border-color:var(--azul)}
 #m-c{display:flex;height:430px;border:1px solid #d1d5da}#m-c[hidden]{display:none}#cm{flex:1;min-width:0;border-right:1px solid #d1d5da}#cm .CodeMirror{height:100%;font-size:12px}#cmpv{flex:1;border:0;background:#fff;min-width:0}@media(max-width:800px){.cn{grid-template-columns:1fr}}
-body.en-modal .panel-cuerpo>form>.modal-pie{margin:22px -29px -29px;padding:12px 20px}</style>
+body.en-modal .panel-cuerpo>form>.modal-pie{margin:22px -29px 0;padding:12px 20px}</style>
 <script>
 const jo=Jodit.make('#jd',{height:430,language:'es',iframe:true,toolbarAdaptive:false});
 let cm=null,md='v';const val=()=>md=='c'&&cm?cm.getValue():jo.value;
