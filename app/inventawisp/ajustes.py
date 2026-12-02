@@ -307,7 +307,7 @@ TABLAS = {
                 [("Departamento", [Campo("dp", "Nombre departamento", requerido=True), Campo("dsp", "Descripción", "area"),
                                    Campo("maildp", "Correo", "correo"), Campo("color", "Color", "color"),
                                    Campo("portal", "Visible en portal", "check")])],
-                [("id", "ID", ""), ("dp", "Nombre departamento", "link"), ("maildp", "Correo", "")]),
+                [("id", "ID", ""), ("dp", "Nombre departamento", "link"), ("dsp", "Descripción", "html"), ("maildp", "Correo", "")]),
     "zonas": ("Lista Ubicaciones", "zonas", [("Ubicación", [Campo("zona", "Ubicación", requerido=True)])],
               [("id", "ID", ""), ("zona", "Ubicación", "link"), ("activos", "Activos", "badge"), ("suspendidos", "Suspendidos", "")]),
     "mensajes-factura": ("Mensajes en factura", "notificaciones_factura", None, None),

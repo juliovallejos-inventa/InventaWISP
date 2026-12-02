@@ -315,7 +315,8 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
     tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(f.total),0) monto FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE {where}", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
     lista = filas(
-        f"SELECT f.id, f.legal, f.tipo, f.emitido, f.vencimiento, f.pago, f.total, f.saldo, f.estado, f.forma, u.id uid, u.nombre, u.cedula "
+        f"SELECT f.id, f.legal, f.tipo, f.emitido, f.vencimiento, f.pago, f.total, f.saldo, f.estado, f.forma, u.id uid, u.nombre, u.cedula, "
+        f" (SELECT MAX(o.id) FROM operaciones o WHERE o.nfactura=f.id) op "
         f"FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE {where} "
         f"ORDER BY {orden_sql}, f.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)

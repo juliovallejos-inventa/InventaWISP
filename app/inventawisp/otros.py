@@ -154,7 +154,13 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
                    columnas=[("n", "Nº", "html"), ("dep", "Departamento", "html"), ("rem", "Remitente", "html"), ("asunto", "Asunto", ""),
                              ("tecnico", "Técnico", ""), ("fecha", "Fecha", ""), ("ubicacion", "Ubicación", ""), ("abierto_por", "Abierto por", ""),
                              ("ultima", "Última Rspta.", "")],
-                   url_nuevo="/tickets/nuevo", modal_tam="lg")
+                   url_nuevo="/tickets/nuevo", modal_tam="lg",
+                   acciones=[{"url": "/tickets/{id}", "titulo": "Ver ticket", "icono": "fa-regular fa-eye"},
+                             {"url": "/tickets/{id}", "titulo": "Vista previa", "icono": "fa-solid fa-magnifying-glass", "modal": "lg"}] +
+                            ([{"post": "/tickets/{id}/cerrar", "titulo": "Cerrar ticket", "icono": "fa-solid fa-lock", "confirma": "¿Cerrar este ticket?"}]
+                             if action != "close" else []) +
+                            [{"post": "/tickets/{id}/eliminar", "titulo": "Eliminar", "icono": "fa-regular fa-trash-can",
+                              "confirma": "¿Eliminar este ticket y todas sus respuestas?"}])
 
 
 @r.get("/tickets/{tid:int}")
@@ -190,13 +196,32 @@ async def ticket_responder(request: Request, tid: int):
     return _ir(f"/tickets/{tid}", ok="Respuesta registrada")
 
 
+def _volver_tickets(request) -> str:
+    """Vuelve a la misma pestaña de tickets (Esperando / Contestados / Cerrados) desde donde se hizo la acción."""
+    ref = request.headers.get("referer", "")
+    for a in ("answered", "close", "open"):
+        if f"action={a}" in ref:
+            return f"/tickets?action={a}"
+    return "/tickets"
+
+
 @r.post("/tickets/{tid:int}/cerrar")
 def ticket_cerrar(request: Request, tid: int):
     with engine.begin() as c:
         c.execute(text("UPDATE soporte SET estado='cerrado', fecha_cerrado=NOW() WHERE id=:i"), {"i": tid})
     cid = valor("SELECT idcliente FROM soporte WHERE id=:i", i=tid)
     crud.log(int(cid or 0), _op(request), f"Ticket de soporte cerrado #{tid}")
-    return _ir("/tickets", ok=f"Ticket #{tid} cerrado")
+    return _ir(_volver_tickets(request), ok=f"Ticket #{tid} cerrado")
+
+
+@r.post("/tickets/{tid:int}/eliminar")
+def ticket_eliminar(request: Request, tid: int):
+    cid = valor("SELECT idcliente FROM soporte WHERE id=:i", i=tid)
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM ticket WHERE idticket=:i"), {"i": tid})
+        c.execute(text("DELETE FROM soporte WHERE id=:i"), {"i": tid})
+    crud.log(int(cid or 0), _op(request), f"Ticket de soporte eliminado #{tid}")
+    return _ir(_volver_tickets(request), ok=f"Ticket #{tid} eliminado")
 
 
 @r.get("/tickets/nuevo")

@@ -321,3 +321,82 @@ def eliminar(pid: int):
             c.execute(text("DELETE FROM formatos WHERE id=:i"), {"i": pid})
         return RedirectResponse(f"/ajustes/plantillas-formatos?tab={_cat(p['tipoaviso'])}&ok=" + quote("Plantilla eliminada"), status_code=303)
     return RedirectResponse("/ajustes/plantillas-formatos?error=" + quote("Esta plantilla no se puede eliminar"), status_code=303)
+
+
+# ---------------------------------------------------------------- Herramientas de Facturas (descarga masiva) y Resumen de transacciones
+from .crud import Campo  # noqa: E402
+
+
+@r.get("/facturas/herramientas")
+def herramientas(request: Request):
+    pops = [("0", "Cualquiera")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    formas = [("", "Cualquiera")] + [(x["forma_pago"], x["forma_pago"]) for x in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
+    hoy = date.today()
+    g = [("Herramientas Facturas", [Campo("nodo", "Router(nodo)", "select", pops),
+                                    Campo("statef", "Estado de factura", "select", [("No pagado", "Facturas No pagadas"), ("pagado", "Facturas Pagadas")]),
+                                    Campo("formapago", "Forma de pago", "select", formas),
+                                    Campo("desde", "Fecha desde", "fecha"), Campo("hasta", "Fecha hasta", "fecha")])]
+    return _pagina(request, "form.html", titulo="Herramientas Facturas", grupos=g, accion="/facturas/herramientas/descargar",
+                   valores={"desde": hoy.replace(day=1).isoformat(), "hasta": hoy.isoformat(), "statef": "No pagado"},
+                   nota="Descarga en un solo documento las facturas que cumplan los filtros (por fecha de vencimiento), "
+                        "listo para imprimir o guardar como PDF. Máximo 300 facturas por descarga.", boton="Descargar", target="_blank")
+
+
+@r.post("/facturas/herramientas/descargar")
+async def herramientas_descargar(request: Request):
+    f = await request.form()
+    cond, p = ["f.estado=:e", "f.vencimiento BETWEEN :d AND :h"], {"e": f.get("statef") or "No pagado", "d": f.get("desde"), "h": f.get("hasta")}
+    if int(f.get("nodo") or 0):
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=f.idcliente AND s.nodo=:n)"); p["n"] = int(f.get("nodo"))
+    if f.get("formapago"):
+        cond.append("EXISTS (SELECT 1 FROM operaciones o WHERE o.nfactura=f.id AND o.forma_pago=:fp)"); p["fp"] = f.get("formapago")
+    ids = [int(x["id"]) for x in filas(f"SELECT f.id FROM facturas f WHERE {' AND '.join(cond)} ORDER BY f.id LIMIT 300", **p)]
+    pl = fila("SELECT html, tamano, posicion, ancho, alto FROM formatos WHERE tipoaviso='factura' ORDER BY id LIMIT 1")
+    if not ids or not pl:
+        return HTMLResponse("<p style='font-family:Arial;padding:20px'>No hay facturas con esos filtros.</p>")
+    partes = []
+    for fid in ids:
+        h = render(pl["html"], datos_factura(fid))
+        m = re.search(r"<body[^>]*>(.*)</body>", h, re.S | re.I)
+        partes.append(f'<div class="hoja">{m.group(1) if m else h}</div>')
+    cab = re.search(r"<head[^>]*>(.*?)</head>", limpiar(pl["html"]), re.S | re.I)
+    est = (f"<style>@page{{size:{_hoja(pl)};margin:8mm}}.hoja{{page-break-after:always}}@media print{{.noprint{{display:none}}}}</style>")
+    barra = ('<div class="noprint" style="position:fixed;top:8px;right:8px;z-index:9;font-family:Arial"><b>' + str(len(ids)) + ' facturas</b> '
+             '<button onclick="window.print()" style="padding:8px 14px;background:#2f6fd6;color:#fff;border:0;border-radius:4px;cursor:pointer">'
+             'Imprimir / Guardar PDF</button></div>')
+    return HTMLResponse(f"<html><head>{cab.group(1) if cab else ''}{est}</head><body>{barra}{''.join(partes)}</body></html>")
+
+
+@r.get("/transacciones/resumen")
+def transacciones_resumen(desde: str = "", hasta: str = "", forma: str = "", operador: int = 0, pop: int = 0, zona: int = 0):
+    hoy = date.today()
+    desde, hasta = desde or hoy.replace(day=1).isoformat(), hasta or hoy.isoformat()
+    cond, p = ["o.fecha_pago >= :d", "o.fecha_pago < DATE_ADD(:h, INTERVAL 1 DAY)"], {"d": desde, "h": hasta}
+    if forma:
+        cond.append("o.forma_pago=:fo"); p["fo"] = forma
+    if operador:
+        cond.append("o.operador=:op"); p["op"] = operador
+    if pop:
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)"); p["pop"] = pop
+    if zona:
+        cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=o.idcliente AND a.zona=:z)"); p["z"] = zona
+    w = " AND ".join(cond)
+    lista = filas(f"SELECT o.id, o.fecha_pago, o.nfactura, o.transaccion, o.forma_pago, o.cobrado, o.comision, u.nombre, l.username operador "
+                  f"FROM operaciones o JOIN usuarios u ON u.id=o.idcliente LEFT JOIN login l ON l.id=o.operador WHERE {w} ORDER BY o.fecha_pago", **p)
+    porf = filas(f"SELECT o.forma_pago, COUNT(*) n, SUM(o.cobrado) monto FROM operaciones o WHERE {w} GROUP BY o.forma_pago ORDER BY monto DESC", **p)
+    emp = ajustes_leer(["nombre_empresa", "ruc_empresa"])
+    esc = _html.escape
+    tot = sum((Decimal(x["cobrado"] or 0) for x in lista), Decimal(0))
+    com = sum((Decimal(x["comision"] or 0) for x in lista), Decimal(0))
+    filas_ = "".join(f"<tr><td>{int(x['id'])}</td><td>{x['fecha_pago']}</td><td>{esc(x['nombre'] or '')}</td><td>{int(x['nfactura'] or 0)}</td>"
+                     f"<td>{esc(x['transaccion'] or '')}</td><td>{esc(x['forma_pago'] or '')}</td><td>{esc(x['operador'] or '')}</td>"
+                     f"<td style='text-align:right'>S/. {Decimal(x['cobrado'] or 0):,.2f}</td></tr>" for x in lista)
+    res = "".join(f"<tr><td>{esc(x['forma_pago'] or '')}</td><td style='text-align:center'>{x['n']}</td><td style='text-align:right'>S/. {Decimal(x['monto'] or 0):,.2f}</td></tr>" for x in porf)
+    return HTMLResponse(f"""<html><head><meta charset="utf-8"><title>Resumen de transacciones</title><style>body{{font-family:Arial;font-size:11px;margin:20px}}
+table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ccc;padding:4px 6px}}th{{background:#10203a;color:#fff}}@media print{{.noprint{{display:none}}}}</style></head><body>
+<div class="noprint" style="text-align:right"><button onclick="window.print()" style="padding:8px 14px;background:#2f6fd6;color:#fff;border:0;border-radius:4px">Imprimir / Guardar PDF</button></div>
+<h2 style="margin:0">{esc(emp['nombre_empresa'] or '')}</h2><div>RUC {esc(emp['ruc_empresa'] or '')}</div><h3>Resumen de transacciones del {desde} al {hasta}</h3>
+<table style="width:auto;margin-bottom:14px"><tr><th>Forma de pago</th><th>Pagos</th><th>Total cobrado</th></tr>{res}
+<tr><td><b>TOTAL COBRADO</b></td><td style='text-align:center'><b>{len(lista)}</b></td><td style='text-align:right'><b>S/. {tot:,.2f}</b></td></tr>
+<tr><td><b>TOTAL COMISIÓN</b></td><td></td><td style='text-align:right'>S/. {com:,.2f}</td></tr><tr><td><b>TOTAL NETO</b></td><td></td><td style='text-align:right'><b>S/. {tot - com:,.2f}</b></td></tr></table>
+<table><tr><th>ID</th><th>Fecha &amp; Hora</th><th>Cliente</th><th># Factura</th><th># Transacción</th><th>Tipo</th><th>Operador</th><th>Cobrado</th></tr>{filas_}</table></body></html>""")

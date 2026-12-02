@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Transacciones{% endblock %}{% block cuerpo %}
-<div class="panel"><div class="panel-cab azul">Transacciones</div><div class="panel-cuerpo">
+<div class="panel"><div class="panel-cab azul">Transacciones<span class="der"><a class="btn" style="height:24px" target="_blank" href="/transacciones/resumen?{{ request.query_params }}"><i class="fa-regular fa-file-pdf"></i> Resumen PDF</a></span></div><div class="panel-cuerpo">
 <form class="herr">{% include "_porpag.html" %}<label>Tipo Pago <select class="f" name="forma"><option value="">Cualquiera</option>{% for x in formas %}<option {{ 'selected' if x==forma }}>{{ x }}</option>{% endfor %}</select></label>
 <label>Operador <select class="f" name="operador"><option value="0">Cualquiera</option>{% for x in operadores %}<option value="{{ x.id }}" {{ 'selected' if x.id==operador }}>{{ x.username }}</option>{% endfor %}</select></label>
 <label>Fechas <span class="grupo"><input class="f" type="date" name="desde" value="{{ desde }}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{{ hasta }}"></span></label>
