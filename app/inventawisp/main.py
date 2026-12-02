@@ -354,8 +354,8 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         elif sub == "saldos":
             d["saldos"] = filas("SELECT id, idorigen, iddestino, fecha, monto, estado, descripcion FROM saldos WHERE iduser=:i ORDER BY id DESC", i=cid)
     elif tab == "tickets":
-        d["tickets"] = filas("SELECT s.id, dp.dp departamento, s.asunto, s.operador tecnico, s.fecha_soporte, s.estado, "
-                             "s.solicitante, s.lastdate FROM soporte s LEFT JOIN departamentos dp ON dp.id=s.dp "
+        d["tickets"] = filas("SELECT s.id, dp.dp departamento, s.asunto, COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico, s.fecha_soporte, s.estado, "
+                             "s.operador solicitante, s.lastdate FROM soporte s LEFT JOIN departamentos dp ON dp.id=s.dp LEFT JOIN login lt ON lt.id=s.idsoporte "
                              "WHERE s.idcliente=:i ORDER BY s.id DESC", i=cid)
     elif tab == "mensajes":
         d["plantillas"] = filas("SELECT id, tipoaviso, asuntofactura FROM formatos WHERE tipoaviso IN "

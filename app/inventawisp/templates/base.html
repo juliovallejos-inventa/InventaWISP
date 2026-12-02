@@ -155,7 +155,8 @@ window.iniciarTablas=function(raiz){
    bar.querySelector('.dt-por').onchange=e=>{por=+e.target.value;pag=1;aplicar()};
    bar.querySelector('.dt-q').oninput=e=>{gq=e.target.value.toLowerCase().trim();pag=1;aplicar()};
    const cc=bar.querySelector('.dt-cols');ths.forEach((th,i)=>{if(!th.textContent.trim())return;const l=document.createElement('label');l.innerHTML='<input type="checkbox" checked> ';l.append(th.textContent.trim());
-    l.querySelector('input').onchange=e=>{[...tb.rows].forEach(r=>{if(r.cells[i])r.cells[i].style.display=e.target.checked?'':'none'})};cc.append(l)});
+    const ver=on=>[...tb.rows].forEach(r=>{if(r.cells[i])r.cells[i].style.display=on?'':'none'});l.querySelector('input').onchange=e=>ver(e.target.checked);
+    if(th.dataset.oculta){l.querySelector('input').checked=false;ver(false)}cc.append(l)});
    bar.querySelector('.dt-col').onclick=()=>cc.classList.toggle('ver');
    bar.querySelector('.dt-exp').onclick=()=>{const vis=i=>ths[i]&&ths[i].textContent.trim()&&ths[i].style.display!=='none';const q=t=>'"'+(t||'').replace(/\s+/g,' ').trim().replace(/"/g,'""')+'"';
     const lin=[ths.map((t,i)=>vis(i)?q(t.textContent):null).filter(x=>x!==null).join(';')].concat(datos().filter(r=>r.style.display!=='none'||true).map(r=>[...r.cells].map((c,i)=>vis(i)?q(c.innerText):null).filter(x=>x!==null).join(';')));

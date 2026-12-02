@@ -167,13 +167,14 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0, 
     if dp:
         cond.append("s.dp=:dp"); p["dp"] = dp
     if mios:
-        cond.append("s.operador=:op"); p["op"] = request.state.op["usuario"]
-    lista = filas(f"SELECT s.id, d.dp departamento, d.color, u.nombre remitente, u.id uid, s.asunto, s.operador tecnico, s.fecha_soporte fecha, "
+        cond.append("s.idsoporte=:op"); p["op"] = request.state.op["id"]  # Mis Tickets = asignados a mí (técnico)
+    lista = filas(f"SELECT s.id, d.dp departamento, d.color, u.nombre remitente, u.id uid, s.asunto, COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico, s.fecha_soporte fecha, "
                   f"s.fechavisita, s.turno, s.estado, s.prioridad, s.fecha_cerrado, u.direccion_principal direccion, u.movil, u.telefono, "
                   f"(SELECT sv.coordenadas FROM tblservicios sv WHERE sv.idcliente=u.id AND sv.coordenadas<>'' LIMIT 1) coordenadas, "
-                  f"z.zona ubicacion, s.solicitante abierto_por, s.lastdate ultima FROM soporte s LEFT JOIN departamentos d ON d.id=s.dp "
+                  f"z.zona ubicacion, s.operador abierto_por, s.lastdate ultima FROM soporte s LEFT JOIN departamentos d ON d.id=s.dp "
+                  f"LEFT JOIN login lt ON lt.id=s.idsoporte "
                   f"LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona "
-                  f"WHERE {' AND '.join(cond)} ORDER BY s.id DESC LIMIT 500", **p)
+                  f"WHERE {' AND '.join(cond)} ORDER BY s.id DESC LIMIT 5000", **p)
     for x in lista:
         x["dep"] = f'<span class="lbl" style="background:{x["color"] or "#2f6fd6"}">{_html.escape(x["departamento"] or "")}</span>'
         x["rem"] = f'<a href="/clientes/{x["uid"]}">{_html.escape(x["remitente"] or "")}</a>' if x["uid"] else ""
@@ -200,6 +201,7 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0, 
                              ("est", "Estado", "html"), ("prio", "Prioridad", "html"), ("ubicacion", "Ubicación", ""), ("direccion", "Dirección", ""),
                              ("movil", "Movil", ""), ("telefono", "Teléfono", ""), ("cerrado", "F. Cerrado", ""),
                              ("abierto_por", "Abierto por", ""), ("ultima", "Última Rspta.", "")],
+                   ocultas=["visita", "coordenadas", "est", "prio", "direccion", "movil", "telefono", "cerrado"],
                    url_nuevo="/tickets/nuevo", modal_tam="lg",
                    acciones=[{"url": "/tickets/{id}", "titulo": "Ver ticket", "icono": "fa-regular fa-eye"},
                              {"url": "/tickets/{id}", "titulo": "Vista previa", "icono": "fa-solid fa-magnifying-glass", "modal": "lg"}] +
@@ -211,8 +213,9 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0, 
 
 @r.get("/tickets/{tid:int}")
 def ticket_ver(request: Request, tid: int):
-    s = fila("SELECT s.*, d.dp departamento, u.nombre cliente, u.estado cestado, u.direccion_principal, u.movil, u.telefono "
-             "FROM soporte s LEFT JOIN departamentos d ON d.id=s.dp LEFT JOIN usuarios u ON u.id=s.idcliente WHERE s.id=:i", i=tid)
+    s = fila("SELECT s.*, d.dp departamento, u.nombre cliente, u.estado cestado, u.direccion_principal, u.movil, u.telefono, "
+             "COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico FROM soporte s LEFT JOIN departamentos d ON d.id=s.dp "
+             "LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN login lt ON lt.id=s.idsoporte WHERE s.id=:i", i=tid)
     if not s:
         return _ir("/tickets", error="Ticket no encontrado")
     msgs = filas("SELECT t.id, t.fecha_hora, t.contenido, t.nota, t.state, t.adjunto, "
@@ -223,10 +226,11 @@ def ticket_ver(request: Request, tid: int):
         m["contenido"] = _html.unescape(m["contenido"] or "")
     from .main import pagina
     return pagina(request, "ticket.html", s=s, msgs=msgs, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
-                  otros=filas("SELECT id, asunto, operador, fecha_soporte, estado, solicitante, lastdate FROM soporte WHERE idcliente=:c AND id<>:i "
-                              "ORDER BY id DESC", c=s["idcliente"], i=tid),
+                  otros=filas("SELECT so.id, so.asunto, COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico, so.fecha_soporte, so.estado, "
+                              "so.operador abierto, so.lastdate FROM soporte so LEFT JOIN login lt ON lt.id=so.idsoporte "
+                              "WHERE so.idcliente=:c AND so.id<>:i ORDER BY so.id DESC", c=s["idcliente"], i=tid),
                   dps=filas("SELECT id, dp FROM departamentos ORDER BY id"),
-                  tecnicos=filas("SELECT username, nombre FROM login ORDER BY nombre"),
+                  tecnicos=filas("SELECT id, username, nombre FROM login ORDER BY nombre"),
                   servicios=filas("SELECT p.plan, s.costo, s.ip, sv.nodo FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
                                   "LEFT JOIN server sv ON sv.id=s.nodo WHERE s.idcliente=:c", c=s["idcliente"]),
                   deuda=valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:c AND estado='No pagado'", c=s["idcliente"]))
@@ -236,7 +240,7 @@ def ticket_ver(request: Request, tid: int):
 async def ticket_opciones(request: Request, tid: int):
     f = await request.form()
     fc = (f.get("fecha_cerrado") or "").replace("T", " ")
-    d = {"asunto": (f.get("asunto") or "")[:150], "dp": int(f.get("dp") or 0), "operador": f.get("operador") or "",
+    d = {"asunto": (f.get("asunto") or "")[:150], "dp": int(f.get("dp") or 0), "idsoporte": int(f.get("idsoporte") or 0),
          "estado": f.get("estado") or "abierto", "solicitante": f.get("solicitante") or "", "fechavisita": f.get("fechavisita") or "0000-00-00",
          "turno": f.get("turno") or "", "agendado": f.get("agendado") or "", "prioridad": int(f.get("prioridad") or 0),
          "motivo_cierre": f.get("motivo_cierre") or ""}
@@ -271,16 +275,17 @@ def ticket_adjunto(tid: int, mid: int):
 @r.get("/tickets/{tid:int}/imprimir")
 def ticket_imprimir(tid: int):
     from fastapi.responses import HTMLResponse
-    s = fila("SELECT s.*, u.nombre cliente, u.direccion_principal, u.movil FROM soporte s LEFT JOIN usuarios u ON u.id=s.idcliente WHERE s.id=:i", i=tid)
+    s = fila("SELECT s.*, u.nombre cliente, u.direccion_principal, u.movil, COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico FROM soporte s "
+             "LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN login lt ON lt.id=s.idsoporte WHERE s.id=:i", i=tid)
     p = fila("SELECT html FROM formatos WHERE tipoaviso='printsoporte' ORDER BY id LIMIT 1") or {}
     if p.get("html"):
         from .plantillas import render
         cuerpo = render(p["html"], {"id_ticket": tid, "asunto_ticket": s["asunto"], "nombre_cliente": s["cliente"],
                                     "direccion_principal_cliente": s["direccion_principal"], "movil_cliente": s["movil"],
-                                    "fecha_ticket": s["fecha_soporte"], "tecnico": s["operador"]})
+                                    "fecha_ticket": s["fecha_soporte"], "tecnico": s["tecnico"]})
     else:
         cuerpo = (f"<h2>Ticket #{tid:07d}</h2><p><b>{_html.escape(s['asunto'] or '')}</b></p><p>Cliente: {_html.escape(s['cliente'] or '')}<br>"
-                  f"Dirección: {_html.escape(s['direccion_principal'] or '')}<br>Móvil: {_html.escape(s['movil'] or '')}<br>Técnico: {s['operador']}</p>")
+                  f"Dirección: {_html.escape(s['direccion_principal'] or '')}<br>Móvil: {_html.escape(s['movil'] or '')}<br>Técnico: {s['tecnico']}</p>")
     return HTMLResponse(f"<html><head><meta charset='utf-8'><title>Ticket {tid}</title></head><body>{cuerpo}<script>window.print()</script></body></html>")
 
 
@@ -342,29 +347,52 @@ def ticket_eliminar(request: Request, tid: int):
     return _ir(_volver_tickets(request), ok=f"Ticket #{tid} eliminado")
 
 
+def _campos_ticket():
+    dps = [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
+    tecs = [("0", "")] + [(str(x["id"]), x["nombre"] or x["username"]) for x in filas("SELECT id, username, nombre FROM login WHERE estado=1 ORDER BY nombre")]
+    return [("", [Campo("idcliente", "Cliente (ID)", "numero", requerido=True, placeholder="Nº de cliente"),
+                  Campo("dp", "Departamento", "select", dps), Campo("idsoporte", "Técnico", "select", tecs),
+                  Campo("asunto", "Asunto del ticket", requerido=True), Campo("solicitante", "Nombre solicitante"),
+                  Campo("fechavisita", "Fecha visita", "fecha"),
+                  Campo("turno", "Turno", "select", [(" (MAÑANA)", "Turno mañana"), (" (TARDE)", "Turno tarde")]),
+                  Campo("agendado", "Agendado desde", "select", [("oficina", "Oficina"), ("cliente", "Cliente"), ("VIA TELEFONICA", "Vía telefónica"),
+                                                                 ("PRESENCIAL", "Presencial"), ("PAGINA WEB", "Página Web"), ("RED SOCIAL", "Redes sociales")]),
+                  Campo("prioridad", "Prioridad", "select", [("0", ""), ("1", "Baja"), ("2", "Media"), ("3", "Alta")]),
+                  Campo("adjunto", "Archivo Adjunto", "archivo"),
+                  Campo("mensaje", "Detalles", "area", requerido=True, placeholder="Ingrese detalles del ticket")])]
+
+
 @r.get("/tickets/nuevo")
 def ticket_nuevo(request: Request, cliente: int = 0):
-    dps = [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
-    g = [("Nuevo Ticket", [Campo("idcliente", "Cliente (ID)", "numero", requerido=True), Campo("dp", "Departamento", "select", dps),
-                           Campo("asunto", "Asunto", requerido=True), Campo("prioridad", "Prioridad", "select", [("0", "Normal"), ("1", "Alta"), ("2", "Urgente")]),
-                           Campo("mensaje", "Mensaje", "area", requerido=True)])]
-    return _pagina(request, "form.html", titulo="Nuevo Ticket", grupos=g, valores={"idcliente": cliente or ""}, volver="/tickets")
+    return _pagina(request, "form.html", titulo="Nuevo Ticket", grupos=_campos_ticket(), boton="Registrar",
+                   valores={"idcliente": cliente or "", "turno": " (MAÑANA)", "agendado": "oficina"}, volver="/tickets")
 
 
 @r.post("/tickets/nuevo")
 async def ticket_crear(request: Request):
+    import os
     form = await request.form()
     try:
         cid = int(form.get("idcliente") or 0)
         if not valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid):
             raise ValueError("Cliente no encontrado")
-        d = crud.completar("soporte", {"idcliente": cid, "idsoporte": 0, "asunto": (form.get("asunto") or "")[:150], "fecha_soporte": datetime.now(),
-                                       "estado": "abierto", "operador": request.state.op["usuario"], "solicitante": request.state.op["nombre"],
+        d = crud.completar("soporte", {"idcliente": cid, "idsoporte": int(form.get("idsoporte") or 0), "asunto": (form.get("asunto") or "")[:150],
+                                       "fecha_soporte": datetime.now(), "estado": "abierto", "operador": request.state.op["usuario"],
+                                       "solicitante": (form.get("solicitante") or "")[:100], "fechavisita": form.get("fechavisita") or "0000-00-00",
+                                       "turno": form.get("turno") or "", "agendado": form.get("agendado") or "oficina",
                                        "lastdate": datetime.now(), "dp": int(form.get("dp") or 0), "prioridad": int(form.get("prioridad") or 0)})
         tid = crud.guardar("soporte", "id", 0, d)
+        adj = ""
+        up = form.get("adjunto")
+        if up is not None and getattr(up, "filename", ""):
+            carpeta = os.path.join("/archivos/tickets", str(tid))
+            os.makedirs(carpeta, exist_ok=True)
+            adj = "".join(ch for ch in os.path.basename(up.filename) if ch.isalnum() or ch in "._-")[:120] or "adjunto"
+            with open(os.path.join(carpeta, adj), "wb") as fh:
+                fh.write(await up.read())
         with engine.begin() as c:
-            c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, '', NOW(), :o, 0, 0)"),
-                      {"t": tid, "c": _html.escape(form.get("mensaje") or "").replace("\n", "<br>"), "o": _op(request)})
+            c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, :a, NOW(), :o, 1, 0)"),
+                      {"t": tid, "c": _html.escape(form.get("mensaje") or "").replace("\n", "<br>"), "a": adj, "o": _op(request)})
         crud.log(cid, _op(request), f"Nuevo Ticket de soporte Agregado #{tid}")
     except Exception as e:  # noqa: BLE001
         return _ir("/tickets/nuevo", error=str(e))
