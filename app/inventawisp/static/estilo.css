@@ -168,3 +168,19 @@ body.en-modal #cont{margin:0!important;padding:14px!important}body.en-modal #con
 .barra-uso{position:relative;background:#e9ecef;border-radius:3px;height:16px;min-width:150px;overflow:hidden}.barra-uso div{height:16px;background-image:linear-gradient(45deg,rgba(255,255,255,.18) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.18) 75%,transparent 75%);background-size:16px 16px}
 .barra-uso span{position:absolute;left:6px;top:0;font-size:10px;line-height:16px;color:#2d353c;font-weight:600;white-space:nowrap}
 .gps-fila{display:flex}.gps-fila input{flex:1;min-width:0;border-radius:4px 0 0 4px}.gps-bt{display:flex}.gps-bt .btn{border-radius:0;height:34px;padding:0 10px;margin-left:-1px}.gps-bt .btn:last-child{border-radius:0 4px 4px 0}.gps-w{margin-top:2px}.gps-msg{font-size:11px;color:#707478;margin-left:6px}.gps-mapa{height:240px;margin-top:8px;border-radius:6px;border:1px solid var(--borde)}
+/* campos con caja (S/., %, Kbps), notas naranjas, ayuda (?) y pie de modal — como MikroWISP */
+.ig{display:flex;width:100%}.ig>.f{flex:1;min-width:0;border-radius:0}.ig>.f:first-child{border-radius:3px 0 0 3px}.ig>.f:last-child{border-radius:0 3px 3px 0}
+.ig-ad{display:inline-flex;align-items:center;padding:0 12px;background:#e9ecef;border:1px solid #ccd0d4;color:#333;white-space:nowrap}
+.ig-ad:first-child{border-radius:3px 0 0 3px;border-right:0}.ig-ad:last-child{border-radius:0 3px 3px 0;border-left:0}
+button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
+.nota-n{display:block;color:#f59c1a;font-size:12px;margin-top:3px}.nota-v{display:block;color:#00acac;font-size:12px;margin-top:3px}
+.tip{color:#333;cursor:help;font-size:15px}
+.modal-pie{display:flex;justify-content:flex-end;gap:8px;background:#e9ecef;margin:14px -15px -15px;padding:10px 15px;border-top:1px solid #dee2e6}
+.ptabs{display:flex;gap:2px;border-bottom:0;margin:0}.ptabs a{padding:10px 18px;color:#707478;border-radius:4px 4px 0 0;cursor:pointer;text-decoration:none}
+.ptabs a.on{background:#fff;color:#242a30;font-weight:600}.ptab-c{background:#fff;padding:25px 20px;border-radius:0 4px 4px 4px}.ptab-c>section{display:none}.ptab-c>section.on{display:block}
+.f2c{display:grid;grid-template-columns:1fr 1fr;gap:6px 40px}.f2c .form-h{grid-template-columns:170px 1fr;max-width:none}
+@media(max-width:900px){.f2c{grid-template-columns:1fr}}
+.aviso-r{color:#ff5b57;font-weight:600;text-align:center;margin-bottom:16px}
+.pie-c{text-align:center;margin-top:22px}
+.form-h.g4{grid-template-columns:150px 1fr 170px 1fr;max-width:none;column-gap:16px;align-items:start}.form-h.g4>label{padding-top:7px}
+@media(max-width:900px){.form-h.g4{grid-template-columns:130px 1fr}}

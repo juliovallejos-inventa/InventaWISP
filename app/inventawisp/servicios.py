@@ -81,7 +81,7 @@ def internet(request: Request):
                    pestana="internet",
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
                              ("subida", "Subida Kbps", "num"), ("costo", "Precio", "soles"), ("activos", "Activos", "badge"),
-                             ("suspendidos", "Suspendidos", "num")],
+                             ("suspendidos", "Suspendidos", "badge2")],
                    url_nuevo="/planes/nuevo", url_editar="/planes/{id}", modal_tam="lg", url_eliminar="/planes/{id}/eliminar")
 
 
@@ -93,18 +93,22 @@ def internet_form(request: Request, pid: int = 0):
     if pid and v:
         sub, _, baj = (v.get("velocidad") or "/").partition("/")
         v["descarga"], v["subida"] = baj.replace("K", ""), sub.replace("K", "")
-        v["id_mikrotik"] = (str(v.get("id_mikrotik") or "0").split(",") or ["0"])[0]
     usos = valor("SELECT COUNT(*) FROM tblservicios WHERE idperfil=:i", i=pid) if pid else 0
     nota = f"Este plan lo usan {usos} servicios. Cambiar el precio aquí no cambia el costo ya asignado a cada servicio." if usos else ""
-    return _pagina(request, "form.html", titulo="Editar plan de internet" if pid else "Nuevo plan de internet",
-                   grupos=_grupos_internet(), valores=v, volver="/planes", nota=nota)
+    routers = [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    sel = [x for x in str(v.get("id_mikrotik") or "0").split(",") if x and x != "0"]
+    return _pagina(request, "plan_internet.html", v=v, routers=routers, sel_routers=sel, prioridad=PRIORIDAD, nota=nota)
 
 
 @r.post("/planes/nuevo")
 @r.post("/planes/{pid:int}")
 async def internet_guardar(request: Request, pid: int = 0):
     try:
-        d = crud.valores_form(_todos(_grupos_internet()), await request.form())
+        form = await request.form()
+        d = crud.valores_form(_todos(_grupos_internet()), form)
+        d["id_mikrotik"] = ",".join(x for x in form.getlist("id_mikrotik") if x and x != "0") or "0"
+        d["api"] = "1" if form.get("api") else "0"
+        d["is_disabled"] = "1" if form.get("is_disabled") else "0"
         baj, sub = _kbps(d.pop("descarga")), _kbps(d.pop("subida"))
         if not (baj.isdigit() and sub.isdigit()):
             raise ValueError("Descarga y Subida deben ser números en Kbps (ej. 100000)")
@@ -135,15 +139,22 @@ def internet_eliminar(pid: int):
 
 
 # ---------------------------------------------------------------- Voz y Personalizado
-GRUPOS_VOZ = [("Servicio de voz", [
-    Campo("plan", "Nombre", requerido=True), Campo("costo", "Precio", "numero", requerido=True),
-    Campo("impuesto", "Impuesto (%)", "numero"), Campo("minutos", "Minutos"),
-    Campo("valorfijo", "Costo tel. Fijo", "numero"), Campo("valormovil", "Costo tel. Móvil", "numero"),
-    Campo("descripcion", "Descripción", "area"), Campo("notas", "Notas", "area")])]
-GRUPOS_OTRO = [("Servicio personalizado", [
-    Campo("producto", "Nombre", requerido=True), Campo("costo", "Precio", "numero", requerido=True),
-    Campo("impuesto", "Impuesto (%)", "numero"), Campo("clave_invoice", "Clave/Código SUNAT"),
-    Campo("descripcion", "Descripción", "area")])]
+GRUPOS_VOZ = [("", [
+    Campo("plan", "Nombre", requerido=True, placeholder="Plan minutos Libre"),
+    Campo("costo", "Precio", "numero", requerido=True, placeholder="100"),
+    Campo("impuesto", "Impuesto (%)", "numero", placeholder="18", sufijo="%"),
+    Campo("minutos", "Minutos", placeholder="100"),
+    Campo("valorfijo", "Costo tel. Fijo", "numero", placeholder="100"),
+    Campo("valormovil", "Costo tel. Móvil", "numero", placeholder="100"),
+    Campo("descripcion", "Descripción", "area", nota="* Texto para facturación"),
+    Campo("notas", "Notas", "area", placeholder="Nota")])]
+GRUPOS_OTRO = [("", [
+    Campo("producto", "Nombre", requerido=True, placeholder="Servicio TV Básico"),
+    Campo("costo", "Precio", "numero", requerido=True, placeholder="100"),
+    Campo("new_price", "Nuevo precio", "switch", tip="Al guardar, el precio se aplica a todos los clientes que tienen este servicio"),
+    Campo("impuesto", "Impuesto (%)", "numero", sufijo="%"),
+    Campo("clave_invoice", "Clave/Código SAT,SUNAT,etc.", placeholder="100", nota="*Esto código es utilizado para Facturación Electrónica"),
+    Campo("descripcion", "Descripción", "area", nota="* Texto para facturación")])]
 
 
 @r.get("/planes/voz")
@@ -153,7 +164,7 @@ def voz(request: Request):
                   "LEFT JOIN usuarios u ON u.id=s.cliente GROUP BY p.id ORDER BY p.id")
     return _pagina(request, "lista.html", titulo="Servicios voz", pk="id", filas=lista, pestanas=PESTANAS, pestana="voz",
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("costo", "Precio", "soles"),
-                             ("activos", "Activos", "num"), ("suspendidos", "Suspendidos", "num"), ("retirados", "Retirados", "num")],
+                             ("activos", "Activos", "badge"), ("suspendidos", "Suspendidos", "badge2")],
                    url_nuevo="/planes/voz/nuevo", url_editar="/planes/voz/{id}", url_eliminar="/planes/voz/{id}/eliminar")
 
 
@@ -166,7 +177,7 @@ def otros(request: Request):
     return _pagina(request, "lista.html", titulo="Servicios Personalizados", pk="id", filas=lista, pestanas=PESTANAS,
                    pestana="otros",
                    columnas=[("producto", "Nombre", "link"), ("costo", "Precio", "soles"), ("impuesto", "Impuesto %", "num"),
-                             ("activos", "Activos", "num"), ("suspendidos", "Suspendidos", "num"), ("retirados", "Retirados", "num")],
+                             ("activos", "Activos", "badge"), ("suspendidos", "Suspendidos", "badge2")],
                    url_nuevo="/planes/otros/nuevo", url_editar="/planes/otros/{id}", url_eliminar="/planes/otros/{id}/eliminar",
                    acciones=[{"url": "/planes/otros/{id}/masivo", "titulo": "Agregar servicio de forma masiva", "icono": "fa-solid fa-users", "modal": "md"}],
                    nota="Son cargos que se agregan a una factura (instalación, mora, penalidad…).")
@@ -214,12 +225,12 @@ async def otros_masivo_guardar(request: Request, pid: int):
     return _ir("/planes/otros", ok=f"Servicio '{pr['producto']}' agregado a {len(ids)} clientes")
 
 
-def _crud_simple(slug, tabla, grupos, titulo, extra=None):
+def _crud_simple(slug, tabla, grupos, titulo, extra=None, titulo_edit=None, al_guardar=None):
     @r.get(f"/planes/{slug}/nuevo")
     @r.get(f"/planes/{slug}/{{iid:int}}")
     def _form(request: Request, iid: int = 0):
         v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {"impuesto": "18"}
-        return _pagina(request, "form.html", titulo=("Editar " if iid else "Nuevo ") + titulo, grupos=grupos,
+        return _pagina(request, "form.html", titulo=(titulo_edit or "Editar " + titulo) if iid else "Nuevo " + titulo, grupos=grupos,
                        valores=v or {}, volver=f"/planes/{slug}")
 
     @r.post(f"/planes/{slug}/nuevo")
@@ -227,9 +238,12 @@ def _crud_simple(slug, tabla, grupos, titulo, extra=None):
     async def _guardar(request: Request, iid: int = 0):
         try:
             d = crud.valores_form(_todos(grupos), await request.form())
+            nuevo_precio = d.pop("new_price", "") == "on"
             if not iid:
                 d = crud.completar(tabla, {**d, **(extra or {})})
-            crud.guardar(tabla, "id", iid, d)
+            iid2 = crud.guardar(tabla, "id", iid, d)
+            if al_guardar and nuevo_precio:
+                al_guardar(iid or iid2, d)
         except Exception as e:  # noqa: BLE001
             return _ir(f"/planes/{slug}/{iid or 'nuevo'}", error=str(e))
         return _ir(f"/planes/{slug}", ok="Guardado")
@@ -240,5 +254,12 @@ def _crud_simple(slug, tabla, grupos, titulo, extra=None):
         return _ir(f"/planes/{slug}", ok="Eliminado")
 
 
-_crud_simple("voz", "perfilesvoip", GRUPOS_VOZ, "servicio de voz")
-_crud_simple("otros", "productos", GRUPOS_OTRO, "servicio personalizado", {"tipo": "otro", "medida": ""})
+def _precio_otro(pid, d):
+    from sqlalchemy import text as _t
+    from .db import engine as _e
+    with _e.begin() as c:
+        c.execute(_t("UPDATE tblservicios SET costo=:c WHERE tiposervicio='otro' AND idperfil=:i"), {"c": d["costo"], "i": pid})
+
+
+_crud_simple("voz", "perfilesvoip", GRUPOS_VOZ, "servicio voz")
+_crud_simple("otros", "productos", GRUPOS_OTRO, "Perfil", {"tipo": "otro", "medida": ""}, al_guardar=_precio_otro)

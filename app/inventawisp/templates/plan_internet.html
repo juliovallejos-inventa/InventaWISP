@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% block titulo %}{{ v.plan or 'Nuevo plan' }}{% endblock %}{% block cuerpo %}
+{% macro ig(nombre, val, pre='', suf='', tipo='text', ph='', extra='') %}<div class="ig">{% if pre %}<span class="ig-ad">{{ pre|safe }}</span>{% endif %}<input class="f" type="{{ tipo }}" name="{{ nombre }}" value="{{ val if val is not none else '' }}" placeholder="{{ ph }}" step="any" {{ extra|safe }}>{% if suf %}<span class="ig-ad">{{ suf|safe }}</span>{% endif %}</div>{% endmacro %}
+<h1 class="tit-plan" style="font-size:24px;font-weight:400;margin:0 0 14px">{{ v.plan or 'Nuevo plan de internet' }}</h1>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if nota %}<div class="aviso">{{ nota }}</div>{% endif %}
+<form method="post" id="fplan">
+<div class="ptabs"><a data-t="gen" class="on"><i class="fa-solid fa-gauge-high"></i> Configuración General</a><a data-t="vel"><i class="fa-solid fa-database"></i> Velocidad</a><a data-t="red"><i class="fa-solid fa-arrow-down"></i> Reducir Velocidad</a></div>
+<div class="ptab-c">
+<section data-t="gen" class="on"><div class="form-h" style="grid-template-columns:200px 1fr;max-width:1100px;margin:auto">
+<label>Nombre Plan</label><div><input class="f" name="plan" value="{{ v.plan or '' }}" required style="width:100%"></div>
+<label>Descripción</label><div><input class="f" name="descripcion" value="{{ v.descripcion or '' }}" style="width:100%"><small class="nota-n">* Texto para la Facturación</small></div>
+<label>Nueva descripción <i class="fa-regular fa-circle-question tip" title="Al guardar, la descripción se aplica a todos los servicios que usan este plan"></i></label><div><label class="sw az"><input type="checkbox" name="new_dsc"><span></span></label></div>
+<label>Precio Plan</label><div>{{ ig('costo', v.costo, 'S/.', '', 'number', '', 'required') }}</div>
+<label>Nuevo precio <i class="fa-regular fa-circle-question tip" title="Al guardar, el precio se aplica a todos los servicios que usan este plan"></i></label><div><label class="sw az"><input type="checkbox" name="new_price"><span></span></label></div>
+<label>Impuesto (%)</label><div>{{ ig('impuesto', v.impuesto, '', '<i class="fa-solid fa-percent"></i>', 'number') }}</div>
+<label>Routers</label><div><select class="f" name="id_mikrotik" multiple data-tagsel style="width:100%">{% for ov, ot in routers %}<option value="{{ ov }}" {{ 'selected' if ov in sel_routers }}>{{ ot }}</option>{% endfor %}</select><small class="nota-n">* Puede selecionar para que routers van estar disponibles este plan. Vacío = todos los routers.</small></div>
+<label>No crear reglas <i class="fa-regular fa-circle-question tip" title="Activado: el sistema no crea colas ni reglas en el MikroTik para los clientes con este plan"></i></label><div><label class="sw az"><input type="checkbox" name="api" {{ 'checked' if v.api|string == '1' }}><span></span></label></div>
+<label>Desactivar <i class="fa-regular fa-circle-question tip" title="Activado: el plan ya no aparece para asignarlo a nuevos servicios"></i></label><div><label class="sw az"><input type="checkbox" name="is_disabled" {{ 'checked' if v.is_disabled|string == '1' }}><span></span></label></div>
+</div></section>
+
+<section data-t="vel"><div class="form-h g4">
+<label>Reuso <i class="fa-regular fa-circle-question tip" title="Compartición del plan (1:1 dedicado, 1:2, 1:4…)"></i></label><div style="max-width:60%">{{ ig('reuso', v.reuso, '1:', '', 'number') }}</div><span></span><span></span>
+<label>Descarga Kbps <button type="button" class="btn mini" onclick="convMbps('descarga')" title="Ingresar en Mbps">+</button></label><div>{{ ig('descarga', v.descarga, '', 'Kbps', 'text', '', 'required oninput="calcVel()"') }}<small class="nota-v" id="h-desc"></small></div>
+<label>Subida Kbps <button type="button" class="btn mini" onclick="convMbps('subida')" title="Ingresar en Mbps">+</button></label><div>{{ ig('subida', v.subida, '', 'Kbps', 'text', '', 'required oninput="calcVel()"') }}<small class="nota-v" id="h-sub"></small></div>
+<label>Limit AT</label><div>{{ ig('limitat', v.limitat, '', '%', 'number', '', 'oninput="calcVel()"') }}<small class="nota-v" id="h-lat"></small></div>
+<label>Burst Limit</label><div>{{ ig('burst_limit', v.burst_limit, '+', '%', 'number', '', 'oninput="calcVel()"') }}<small class="nota-v" id="h-bl"></small></div>
+<label>Burst threshold</label><div>{{ ig('burst_threshold', v.burst_threshold, '', '%', 'number', '', 'oninput="calcVel()"') }}<small class="nota-v" id="h-bth"></small></div>
+<label>Burst Time</label><div>{{ ig('burst_time', v.burst_time, '', 'seg', 'number') }}<small class="nota-v">Tiempo de ráfaga</small></div>
+<label>Prioridad</label><div><select class="f" name="prioridad" style="width:100%">{% for ov, ot in prioridad %}<option value="{{ ov }}" {{ 'selected' if ov == v.prioridad|string }}>{{ ot }}</option>{% endfor %}</select></div>
+<label>Addresslist</label><div><input class="f" name="lista" value="{{ v.lista or '' }}" placeholder="lista_activos" style="width:100%"><small class="nota-n">Lista personalizada ejm: activos</small></div>
+<label>Profile</label><div><input class="f" name="profile" value="{{ v.profile or '' }}" style="width:100%"><small class="nota-n">* Nombre del Perfil PPPoe/Hotspot</small></div>
+<label>Addresslist Mikrotik</label><div><input class="f" name="pcq" value="{{ v.pcq or '' }}" placeholder="Lista utilizada en su mikrotik" style="width:100%"><small class="nota-n">* Lista addresslist para PCQ + Queue Tree.</small></div>
+<label>Parent <i class="fa-regular fa-circle-question tip" title="Cola simple padre bajo la que se crean las colas de los clientes"></i></label><div><input class="f" name="parent" value="{{ v.parent or '' }}" placeholder="COLA PADRE" style="width:100%"><small class="nota-n">Nombre de la cola simple Padre(Dicha cola debe existir en el mikrotik.)</small></div><span></span><span></span>
+</div></section>
+
+<section data-t="red"><div class="aviso-r">Se aplica esta nueva Velocidad si el cliente tiene activo "Bajar" velocidad en vez de suspender su servicio.</div>
+<div class="form-h g4"><label>Descarga</label><div>{{ ig('limit_down', v.limit_down, '', 'Kbps', 'number') }}<small class="nota-n">Dejar en 0 (cero) para deshabilitar.</small></div>
+<label>Subida</label><div>{{ ig('limit_up', v.limit_up, '', 'Kbps', 'number') }}<small class="nota-n">Dejar en 0 (cero) para deshabilitar.</small></div></div></section>
+<div class="pie-c"><a class="btn" href="/planes">Cancelar</a> <button class="btn prim">Guardar Cambios</button></div>
+</div></form>
+<script>
+document.querySelectorAll('.ptabs a').forEach(a=>a.onclick=()=>{document.querySelectorAll('.ptabs a,.ptab-c>section').forEach(x=>x.classList.toggle('on',x.dataset.t==a.dataset.t))});
+const F=document.getElementById('fplan'),n=k=>parseFloat(F[k].value)||0;
+function hum(k){if(!k)return '0';return k>=1000?(+(k/1000).toFixed(2))+'Mbps':k+'Kbps'}
+function calcVel(){const d=n('descarga'),s=n('subida'),p=x=>Math.round(x*n('limitat')/100);
+ document.getElementById('h-desc').textContent='Descarga: '+hum(d);document.getElementById('h-sub').textContent='Subida: '+hum(s);
+ document.getElementById('h-lat').textContent='RX/TX: '+Math.round(s*n('limitat')/100)+' Kbps / '+Math.round(d*n('limitat')/100)+' Kbps';
+ const bl=n('burst_limit'),bt=n('burst_threshold');
+ document.getElementById('h-bl').textContent='RX/TX: '+(bl?Math.round(s*(1+bl/100))+' Kbps / '+Math.round(d*(1+bl/100))+' Kbps':'0/0');
+ document.getElementById('h-bth').textContent='RX/TX: '+(bt?Math.round(s*bt/100)+' Kbps / '+Math.round(d*bt/100)+' Kbps':'0/0');}
+function convMbps(k){const m=prompt('Velocidad en Mbps',(n(k)/1000)||'');if(m===null)return;const v=parseFloat(m.replace(',','.'));if(!isNaN(v)){F[k].value=Math.round(v*1000);calcVel()}}
+calcVel();
+</script>{% endblock %}

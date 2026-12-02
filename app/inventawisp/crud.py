@@ -19,12 +19,17 @@ class Campo:
     opciones: list = field(default_factory=list)   # [(valor, texto)] para select
     ayuda: str = ""
     requerido: bool = False
+    placeholder: str = ""    # texto gris de ejemplo, como MikroWISP
+    prefijo: str = ""        # caja a la izquierda (ej. "S/.")
+    sufijo: str = ""         # caja a la derecha (ej. "%", "Kbps")
+    nota: str = ""           # texto naranja bajo el campo (ej. "* Texto para facturación")
+    tip: str = ""            # icono (?) con explicación al pasar el mouse
 
 
 def valores_form(campos: list[Campo], form) -> dict:
     datos = {}
     for c in campos:
-        if c.tipo == "check":
+        if c.tipo in ("check", "switch"):
             datos[c.nombre] = "on" if form.get(c.nombre) else ""
             continue
         v = (form.get(c.nombre) or "").strip()
