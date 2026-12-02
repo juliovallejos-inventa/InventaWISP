@@ -237,10 +237,17 @@ body.en-modal .form-v2.v1 ~ .modal-pie .btn,body.en-modal .form-v2.v1+.modal-pie
 body.tm-barra-libre #cab{position:absolute}body.tm-menu-libre #lat{position:absolute;bottom:auto;min-height:calc(100% - 50px)}
 body.tm-barra-oscura #cab{background:#1f2225}body.tm-barra-oscura #cab .usuario,body.tm-barra-oscura #cab .usuario a,body.tm-barra-oscura #cab .ci,body.tm-barra-oscura #cab a{color:#fff}
 body.tm-barra-oscura #cab .buscar input{background:#33373b;color:#fff}body.tm-barra-oscura #cab .buscar i,body.tm-barra-oscura #hamb{color:#ddd}
-body.tm-menu-grid #lat .perfil{background-image:linear-gradient(135deg,#0a1526 0%,#0f2142 55%,#12294f 100%);position:relative;overflow:hidden}
-body.tm-menu-grid #lat .perfil:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 38px,rgba(255,255,255,.07) 38px 39px),repeating-linear-gradient(35deg,transparent 0 52px,rgba(255,255,255,.05) 52px 53px);pointer-events:none}
-body:not(.tm-menu-grid) #lat .perfil{background:var(--side)}
-body.tm-menu-degradado #lat li.activo>a,body.tm-menu-degradado #lat li.activo>span{background:linear-gradient(90deg,var(--azul),transparent 120%);color:#fff}
+/* perfil con líneas diagonales siempre (como MikroWISP) */
+#lat .perfil{position:relative;overflow:hidden}#lat .perfil:after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:repeating-linear-gradient(115deg,transparent 0 38px,rgba(255,255,255,.07) 38px 39px),repeating-linear-gradient(35deg,transparent 0 52px,rgba(255,255,255,.05) 52px 53px)}
+/* Menú grid: líneas entre opciones y líneas de árbol en los submenús */
+body.tm-menu-grid #lat>ul{border-top:1px solid rgba(255,255,255,.07)}body.tm-menu-grid #lat>ul>li{border-bottom:1px solid rgba(255,255,255,.07)}
+body.tm-menu-grid #lat ul ul{position:relative}body.tm-menu-grid #lat ul ul:before{content:"";position:absolute;left:33px;top:0;bottom:14px;border-left:1px solid rgba(255,255,255,.25)}
+body.tm-menu-grid #lat ul ul a:after{content:"";position:absolute;left:33px;top:14px;width:8px;border-top:1px solid rgba(255,255,255,.25)}
+body.tm-menu-grid #lat ul ul a:before{left:41px!important}body.tm-menu-grid #lat ul ul a{padding-left:56px}
+/* Menú degradado: fondo del menú en degradado y opción activa con degradado del color elegido */
+body.tm-menu-degradado #lat{background:linear-gradient(180deg,#22303f 0%,var(--side) 45%,#0a1320 100%)}body.tm-menu-degradado #lat ul ul{background:rgba(0,0,0,.18)}
+body.tm-menu-degradado #lat li.activo>a,body.tm-menu-degradado #lat li.activo>span{background:linear-gradient(90deg,var(--azul),rgba(255,255,255,.06));color:#fff}
 #lat li.activo>a,#lat li.activo>span{box-shadow:inset 3px 0 0 var(--azul)}
 @media(max-width:900px){#tm-btn{top:auto;bottom:80px}}
 /* pie de las ventanas siempre visible abajo (como el modal-footer de MikroWISP) */
