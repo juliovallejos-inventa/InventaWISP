@@ -193,11 +193,9 @@ def router_ver(request: Request, rid: int, tab: str = "datos"):
                          "AND (log LIKE :n OR log LIKE :ip) ORDER BY id DESC LIMIT 300",
                          n=f"%{v['nodo']}%", ip=f"%{(v['ip'] or '').split(':')[0]}%")
     ipv = valor("SELECT valor FROM iw_ajustes WHERE clave=:k", k=f"router_{rid}_ipvisitadas") if tab == "datos" else ""
-    api = None
-    if tab == "mikrotik":
-        from . import mikrotik as _mk
-        _mk.preparar()
-        api = fila("SELECT usuario, puerto, usar_ssl ssl_ FROM iw_router_api WHERE server_id=:i", i=rid)
+    from . import mikrotik as _mk
+    _mk.preparar()
+    api = fila("SELECT usuario, puerto, usar_ssl ssl_ FROM iw_router_api WHERE server_id=:i", i=rid)
     return _pagina(request, "router.html", v=v, tab=tab, d=d, api=api, ipvisitadas=ipv == "on", SEGURIDAD=SEGURIDAD,
                    SEGURIDAD2=SEGURIDAD2, VELOCIDAD=VELOCIDAD, FLOW=FLOW)
 
@@ -208,10 +206,17 @@ async def router_guardar(request: Request, rid: int):
     campos = [Campo("nodo", "Nombre Router", requerido=True), Campo("coordenadas", "Ubicación"),
               Campo("ip", "IP / Host", requerido=True), Campo("seguridad", "Seguridad"), Campo("seguridad2", "Seguridad alterna"),
               Campo("secret_radius", "Radius Secret"), Campo("ip_radius", "Radius NAS IP"),
-              Campo("user", "Usuario (API)", "clave"), Campo("pass", "Contraseña (API)", "clave"),
               Campo("flow", "Registro de tráfico"), Campo("velocidad", "Control Velocidad")]
     try:
         crud.guardar("server", "id", rid, crud.valores_form(campos, form))
+        # Credenciales API: propias de InventaWISP (cifradas); las de MikroWISP (server.user/pass) no se tocan
+        usuario = (form.get("api_usuario") or "").strip()
+        if usuario:
+            from . import mikrotik as _mk
+            ipp = (form.get("ip") or "").split(":")
+            prev = fila("SELECT puerto, usar_ssl FROM iw_router_api WHERE server_id=:i", i=rid) if _mk.preparar() is None else None
+            puerto = int(prev["puerto"]) if prev else (int(ipp[1]) if len(ipp) > 1 and ipp[1].isdigit() else 8728)
+            _mk.guardar_credenciales(rid, usuario, form.get("pass") or None, puerto, bool(prev and prev["usar_ssl"]))
         from sqlalchemy import text as _t
         from .db import engine as _e
         with _e.begin() as c:

@@ -3,7 +3,7 @@
 <div class="migas"><a href="/">Inicio</a> / <a href="/red/routers">Lista Routers</a> / Editar router</div>
 <h1 class="pagina" style="font-weight:600">Configuración de Router</h1>
 {% set tabs = [('datos','fa-solid fa-desktop','Datos & Configuración'),('bloqueo','fa-solid fa-user-xmark','Bloqueo de Páginas'),('mikrotik','fa-solid fa-circle-info','Mikrotik'),('graficos','fa-solid fa-chart-line','Gráficos'),('log','fa-solid fa-gear','Log')] %}
-<div class="pestanas">{% for k,i,n in tabs %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}</div>
+<div class="pestanas inv">{% for k,i,n in tabs %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}</div>
 <div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
 
 {% if tab == 'datos' %}
@@ -19,7 +19,7 @@
 <label>Radius Secret <i class="fa-solid fa-lock"></i></label><input class="f" name="secret_radius" value="{{ v.secret_radius or '' }}">
 <label>Radius NAS IP</label><input class="f" name="ip_radius" value="{{ v.ip_radius or '' }}"></div></div>
 <div><h3 class="subt" style="text-align:center;font-weight:700">MIKROTIK</h3><div class="form-h">
-<label>Usuario (API)</label><input class="f" type="password" name="user" placeholder="•••••• (guardado cifrado por MikroWISP)" autocomplete="off">
+<label>Usuario (API)</label><input class="f" name="api_usuario" value="{{ api.usuario if api else '' }}" placeholder="usuario API del MikroTik" autocomplete="off">
 <label>Contraseña (API)</label><span class="grupo" style="width:100%"><input class="f" type="password" name="pass" id="apipass" placeholder="•••••• (sin cambios)" autocomplete="new-password" style="flex:1"><button type="button" class="btn" onclick="const i=document.getElementById('apipass');i.type=i.type=='password'?'text':'password'" style="border-radius:0 3px 3px 0"><i class="fa-regular fa-eye"></i></button></span>
 <label>Registro de tráfico</label><select class="f" name="flow">{% for a,b in FLOW %}<option value="{{ a }}" {{ 'selected' if a == v.flow|string|trim }}>{{ b }}</option>{% endfor %}</select>
 <label>Control Velocidad</label><select class="f" name="velocidad">{% for a,b in VELOCIDAD %}<option value="{{ a }}" {{ 'selected' if a == v.velocidad }}>{{ b }}</option>{% endfor %}</select>
