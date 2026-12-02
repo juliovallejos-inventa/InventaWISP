@@ -152,18 +152,26 @@ def datos_factura(fid: int) -> dict:
     }
 
 
-TAMANOS = {"A4": "A4", "A5": "A5", "80": "80mm 297mm"}
+def _hoja(p) -> str:
+    """Tamaño de página CSS a partir de tamano/posicion/ancho/alto de MikroWISP."""
+    t = (p.get("tamano") or "A4").strip().upper()
+    if t in ("80", "58"):
+        return f"{t}mm {int(p.get('alto') or 0) or 297}mm"
+    if t in ("0", ""):
+        an, al = int(p.get("ancho") or 0), int(p.get("alto") or 0)
+        return f"{an}mm {al or 297}mm" if an else "A4"
+    return t + (" landscape" if (p.get("posicion") or "") == "-L" else "")
 
 
 def _imprimir(tipo: str, fid: int):
-    p = fila("SELECT html, tamano FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1", t=tipo)
+    p = fila("SELECT html, tamano, posicion, ancho, alto FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1", t=tipo)
     if not p:
         return HTMLResponse(f"No existe la plantilla '{tipo}'. Créala en Ajustes > Editor plantillas.", status_code=404)
     datos = datos_factura(fid)
     if tipo == "recibo":  # el recibo tiene solo Descripción y Precio
         datos["items"] = datos["items2"]
     cuerpo = render(p["html"], datos)
-    page = TAMANOS.get((p["tamano"] or "A4").strip(), "A4")
+    page = _hoja(p)
     barra = ('<div class="noprint" style="position:fixed;top:8px;right:8px;z-index:9;font-family:Arial">'
              '<button onclick="window.print()" style="padding:8px 14px;background:#2f6fd6;color:#fff;border:0;'
              'border-radius:4px;cursor:pointer">Imprimir / Guardar PDF</button></div>')
@@ -191,19 +199,55 @@ def ticket_pos(fid: int):
 
 
 # ---------------------------------------------------------------- Editor de plantillas
+# Pestañas y tarjetas iguales a MikroWISP (Ajustes > Editor plantillas)
+PESTANAS = [
+    ("doc", "fa-regular fa-file-pdf", "Plantillas Documentos", [
+        ("factura", "FACTURA"), ("recibo", "RECIBO"), ("recibopos", "RECIBO POS"), ("afip", "FACTURA AFIP"),
+        ("dian", "FACTURA DIAN"), ("instalacion", "HOJA INSTALACIÓN"), ("printsoporte", "IMPRESÍON TICKET"), ("contrato", None)]),
+    ("correo", "fa-regular fa-envelope", "Plantillas Correos", [
+        ("avisosms", "AVISO PAGO 1"), ("avisosms2", "AVISO PAGO 2"), ("avisosms3", "AVISO PAGO 3"),
+        ("confirmacion", "CONFIRMACIÓN PAGO"), ("newfactura", "FACTURA GENERADA"), ("newuser", "BIENVENIDA"),
+        ("newsoporte", "TICKET SOPORTE"), ("replysoporte", "RESPUESTA TICKET SOPORTE"), ("ticketdesignado", "TICKET DESIGNADO"),
+        ("downnodo", "CAÍDA ROUTER"), ("upnodo", "ROUTER CONECTADO"), ("downemisor", "CAÍDA EMISOR"),
+        ("upemisor", "EMISOR CONECTADO"), ("email", None)]),
+    ("sms", "fa-regular fa-comments", "Plantillas SMS/Telegram", [
+        ("smsnotificacion", "AVISO PAGO SMS 1"), ("smsnotificacion2", "AVISO PAGO SMS 2"), ("smsnotificacion3", "AVISO PAGO SMS 3"),
+        ("tlnotificacion", "AVISO PAGO <small>(1,2,3)</small>"), ("smsfactura", "NUEVA FACTURA GENERADA"),
+        ("tlfactura", "NUEVA FACTURA GENERADA"), ("smscorte", "SMS CORTE SERVICIO"), ("smsbienvenida", "SMS BIENVENIDA"),
+        ("sms_emisor_caido", "SMS EMISOR CAIDO"), ("sms_emisor_conectado", "SMS EMISOR CONECTADO"),
+        ("sms_nodo_caido", "SMS ROUTER CAIDO"), ("sms_nodo_conectado", "SMS ROUTER CONECTADO"),
+        ("smsconfirmapago", "SMS CONFIRMACIÓN PAGO"), ("change_wifi_onu", "SMS CAMBIO WIFI")]),
+    ("avisos", "fa-regular fa-bell", "Avisos", [("avisocorte", "AVISO CORTE"), ("avisopantalla", "AVISO PANTALLA")]),
+]
+HOJAS = ["A4", "A5", "A6", "A7", "A8", "A9", "A10", "LETTER", "LEGAL", "EXECUTIVE", "FOLIO"] + \
+        [f"{l}{n}" for l in "BC" for n in range(0, 11)]
+
+
+def _cat(tipo: str) -> str:
+    for k, _, _, items in PESTANAS:
+        if any(t == tipo for t, _ in items):
+            return k
+    return "doc"
+
+
 @r.get("/ajustes/plantillas-formatos")
 def lista(request: Request):
-    lista_ = filas("SELECT id, tipoaviso, asuntofactura, tamano, LENGTH(html) largo FROM formatos ORDER BY id")
-    for x in lista_:
-        x["nombre"] = NOMBRES.get(x["tipoaviso"], x["tipoaviso"])
-        x["tipo"] = ("SMS" if x["tipoaviso"].startswith("sms") else "PDF" if x["tipoaviso"] in
-                     ("factura", "recibo", "recibopos", "recibopos80", "instalacion", "contrato", "printsoporte") else "Correo")
-    return _pagina(request, "lista.html", titulo="Editor plantillas", pk="id", filas=lista_,
-                   columnas=[("id", "ID", ""), ("nombre", "Plantilla", "link"), ("tipo", "Tipo", ""),
-                             ("asuntofactura", "Asunto", ""), ("tamano", "Papel", "")],
-                   url_editar="/ajustes/plantillas-formatos/{id}",
-                   nota="Son las mismas plantillas que usaban en MikroWISP. Las variables entre llaves, como "
-                        "<b>{nombre_cliente}</b> o <b>{total}</b>, se reemplazan con los datos reales.")
+    todas = filas("SELECT id, tipoaviso, asuntofactura FROM formatos ORDER BY id")
+    por_tipo = {}
+    for x in todas:
+        por_tipo.setdefault(x["tipoaviso"], []).append(x)
+    tabs = []
+    for k, ic, titulo, items in PESTANAS:
+        cards = []
+        for tipo, et in items:
+            regs = por_tipo.get(tipo, [])
+            if et is None:  # contrato / correos libres: una tarjeta por registro
+                cards += [{"id": x["id"], "titulo": _html.escape(x["asuntofactura"] or tipo.upper()), "tipo": tipo,
+                           "borrable": True} for x in regs]
+            elif regs:
+                cards.append({"id": regs[0]["id"], "titulo": et, "tipo": tipo, "borrable": False})
+        tabs.append({"k": k, "icono": ic, "titulo": titulo, "cards": cards})
+    return _pagina(request, "plantillas.html", tabs=tabs, activa=request.query_params.get("tab", "doc"))
 
 
 VARIABLES = ["nombre_cliente", "cedula_cliente", "id_cliente", "direccion_principal_cliente", "movil_cliente",
@@ -213,40 +257,67 @@ VARIABLES = ["nombre_cliente", "cedula_cliente", "id_cliente", "direccion_princi
              "direccion_empresa", "telefono_empresa", "url_portal", "url_logo"]
 
 
+def _muestra():
+    m = fila("SELECT id FROM facturas WHERE estado='pagado' ORDER BY id DESC LIMIT 1")
+    return datos_factura(int(m["id"])) if m else {}
+
+
+@r.get("/ajustes/plantillas-formatos/{pid:int}/vista")
+def vista(pid: int):
+    p = fila("SELECT tipoaviso, html FROM formatos WHERE id=:i", i=pid)
+    if not p:
+        return HTMLResponse("No existe", status_code=404)
+    if _cat(p["tipoaviso"]) == "sms":
+        return HTMLResponse(f'<pre style="font-family:Arial;white-space:pre-wrap;padding:12px">{_html.escape(render(p["html"], _muestra()))}</pre>')
+    d = _muestra()
+    if p["tipoaviso"] == "recibo":
+        d["items"] = d.get("items2", "")
+    return HTMLResponse(render(p["html"], d))
+
+
 @r.get("/ajustes/plantillas-formatos/{pid:int}")
 def editar(request: Request, pid: int):
     p = fila("SELECT * FROM formatos WHERE id=:i", i=pid)
     if not p:
         return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
-    muestra = fila("SELECT id FROM facturas WHERE estado='pagado' ORDER BY id DESC LIMIT 1")
-    datos = datos_factura(int(muestra["id"])) if muestra else {}
-    import json
-    contenido = limpiar(p["html"])
-    es_sms = p["tipoaviso"].startswith(("sms", "tl"))
-    html = f'''
-<form method="post"><div class="form-h" style="max-width:900px">
-<label>Plantilla</label><div class="val">{_html.escape(NOMBRES.get(p["tipoaviso"], p["tipoaviso"]))} <small>({p["tipoaviso"]})</small></div>
-<label>Asunto</label><input class="f" name="asunto" value="{_html.escape(p["asuntofactura"] or "")}">
-<label>Papel</label><select class="f" name="tamano">{"".join(f'<option {"selected" if (p["tamano"] or "") == t else ""}>{t}</option>' for t in ["A4", "A5", "80", ""])}</select></div>
-<div class="cols" style="margin-top:14px"><div><h3 class="subt">HTML {"(texto del SMS)" if es_sms else ""}</h3>
-<textarea class="f" id="ed" name="html" style="width:100%;height:560px;font-family:monospace;font-size:12px;padding:8px">{_html.escape(contenido)}</textarea>
-<p><small>Variables: {" ".join("<code style='cursor:pointer' onclick=ins(this)>{" + v + "}</code>" for v in VARIABLES)}</small></p></div>
-<div><h3 class="subt">Vista previa (con una factura real)</h3><iframe id="pv" style="width:100%;height:620px;border:1px solid #d8dfe9;background:#fff"></iframe></div></div>
-<div style="text-align:center;margin-top:12px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button>
-<a class="btn" href="/ajustes/plantillas-formatos">Volver</a></div></form>
-<script>const D={json.dumps({k: str(v) for k, v in datos.items()})};
-function pv(){{let h=document.getElementById('ed').value.replace(/src="images\\//g,'src="/static/images/');
-for(const k of ['items','items2','items3','itempos']){{h=h.replace(new RegExp('<tr>\\\\s*<td>\\\\s*\\\\{{'+k+'\\\\}}\\\\s*</td>\\\\s*</tr>','g'),D[k]||'')}}
-h=h.replace(/\\{{([a-zA-Z0-9_]+)\\}}/g,(m,k)=>D[k]!==undefined?D[k]:m);document.getElementById('pv').srcdoc=h}}
-function ins(el){{const t=document.getElementById('ed');const s=t.selectionStart;t.value=t.value.slice(0,s)+el.innerText+t.value.slice(t.selectionEnd);pv()}}
-document.getElementById('ed').addEventListener('input',pv);pv();</script>'''
-    return _pagina(request, "lista.html", titulo="Editar plantilla", pk="x", filas=[], columnas=[], pie=html)
+    tipo = p["tipoaviso"]
+    cat = _cat(tipo)
+    if tipo in ("recibopos", "recibopos80"):
+        hojas = [("80", "80 MM"), ("58", "58 MM"), ("0", "Ancho Personalizado")]
+    else:
+        hojas = [(h, h) for h in HOJAS] + [("0", "Personalizado")]
+    return _pagina(request, "plantilla_editor.html", p=p, cat=cat, html_inicial=limpiar(p["html"]), hojas=hojas,
+                   variables=VARIABLES, nombre_pl=NOMBRES.get(tipo, tipo),
+                   con_nombre=tipo in ("contrato", "email") or cat in ("correo", "sms"),
+                   con_hoja=cat == "doc", con_orient=cat == "doc" and tipo not in ("dian",))
 
 
 @r.post("/ajustes/plantillas-formatos/{pid:int}")
 async def guardar(request: Request, pid: int):
     form = await request.form()
+    m = "modal=1&" if request.query_params.get("modal") == "1" else ""
+    p = fila("SELECT * FROM formatos WHERE id=:i", i=pid)
+    if not p:
+        return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
+    d = {"h": form.get("html", ""), "a": (form.get("asunto") if form.get("asunto") is not None else p["asuntofactura"] or "")[:120],
+         "t": form.get("tamano", p["tamano"]) or "", "po": form.get("posicion", p["posicion"]) or "",
+         "an": int(form.get("ancho") or p["ancho"] or 0), "al": int(form.get("alto") or p["alto"] or 0)}
     with engine.begin() as c:
-        c.execute(text("UPDATE formatos SET html=:h, asuntofactura=:a, tamano=:t WHERE id=:i"),
-                  {"h": form.get("html", ""), "a": (form.get("asunto") or "")[:120], "t": form.get("tamano", "A4"), "i": pid})
-    return RedirectResponse(f"/ajustes/plantillas-formatos/{pid}?ok=" + quote("Plantilla guardada"), status_code=303)
+        if form.get("nueva") and p["tipoaviso"] in ("contrato", "email"):
+            nid = c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
+                                 "VALUES (:h, :tipo, :a, :t, :an, :al, :po, '')"), {**d, "tipo": p["tipoaviso"]}).lastrowid
+            return RedirectResponse(f"/ajustes/plantillas-formatos/{nid}?{m}ok=" + quote("Nueva plantilla creada"), status_code=303)
+        c.execute(text("UPDATE formatos SET html=:h, asuntofactura=:a, tamano=:t, posicion=:po, ancho=:an, alto=:al WHERE id=:i"),
+                  {**d, "i": pid})
+    return RedirectResponse(f"/ajustes/plantillas-formatos/{pid}?{m}ok=" + quote("Plantilla guardada"), status_code=303)
+
+
+@r.post("/ajustes/plantillas-formatos/{pid:int}/eliminar")
+def eliminar(pid: int):
+    p = fila("SELECT tipoaviso FROM formatos WHERE id=:i", i=pid)
+    if p and p["tipoaviso"] in ("contrato", "email") and \
+            (fila("SELECT COUNT(*) n FROM formatos WHERE tipoaviso=:t", t=p["tipoaviso"])["n"] > 1 or p["tipoaviso"] == "email"):
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM formatos WHERE id=:i"), {"i": pid})
+        return RedirectResponse(f"/ajustes/plantillas-formatos?tab={_cat(p['tipoaviso'])}&ok=" + quote("Plantilla eliminada"), status_code=303)
+    return RedirectResponse("/ajustes/plantillas-formatos?error=" + quote("Esta plantilla no se puede eliminar"), status_code=303)
