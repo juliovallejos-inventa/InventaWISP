@@ -6,6 +6,8 @@ guarda en iw_sunat_cola como simulación para comparar con lo que emite MikroWIS
 """
 import json
 import re
+import urllib.error
+import urllib.request
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -32,8 +34,10 @@ def preparar_tablas() -> None:
         c.execute(text(
             "CREATE TABLE IF NOT EXISTS iw_sunat_cola ("
             " id INT AUTO_INCREMENT PRIMARY KEY, factura_id INT NOT NULL, tipo TINYINT NOT NULL,"
-            " payload LONGTEXT NOT NULL, estado VARCHAR(20) NOT NULL DEFAULT 'simulado', respuesta LONGTEXT,"
+            " serie VARCHAR(4) NULL, numero INT NULL, payload LONGTEXT NOT NULL, estado VARCHAR(20) NOT NULL DEFAULT 'simulado', respuesta LONGTEXT,"
             " creado TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY (factura_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"))
+        for col in ("serie VARCHAR(4) NULL", "numero INT NULL"):
+            c.execute(text(f"ALTER TABLE iw_sunat_cola ADD COLUMN IF NOT EXISTS {col}"))
 
 
 def ajustes(ocultar_token: bool = True) -> dict:
@@ -120,3 +124,102 @@ def simular(factura_id: int) -> dict:
         c.execute(text("INSERT INTO iw_sunat_cola (factura_id, tipo, payload, estado) VALUES (:f, :t, :p, 'simulado')"),
                   {"f": factura_id, "t": int(p["tipo_de_comprobante"]), "p": json.dumps(p, ensure_ascii=False)})
     return p
+
+
+# ---------------------------------------------------------------- API Nubefact (manual JSON v3.1)
+# Todas las operaciones son POST a la RUTA de la cuenta con el TOKEN en la cabecera Authorization.
+#   generar_comprobante · consultar_comprobante · generar_anulacion · consultar_anulacion
+TIPOS = {1: "Factura", 2: "Boleta", 3: "Nota de crédito", 4: "Nota de débito"}
+ERRORES = {10: "Token incorrecto o eliminado", 11: "La ruta (URL) no es correcta o no existe",
+           12: "La cabecera no tiene un Content-Type correcto", 20: "El archivo no cumple con el formato establecido",
+           21: "No se pudo completar la operación", 22: "Documento enviado fuera del plazo permitido",
+           23: "Este documento ya existe en Nubefact", 24: "El documento no existe o no fue enviado a Nubefact",
+           40: "Error interno desconocido de Nubefact", 50: "La cuenta Nubefact está suspendida",
+           51: "La cuenta Nubefact está suspendida por falta de pago"}
+
+
+class ErrorNubefact(Exception):
+    def __init__(self, codigo, mensaje):
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+
+def _post(cuerpo: dict) -> dict:
+    a = ajustes(ocultar_token=False)
+    ruta, token = (a["sunat_ruta"] or "").strip(), (a["sunat_token"] or "").strip()
+    if not ruta.startswith("http") or not token:
+        raise ErrorNubefact(0, "Faltan la Ruta y el Token de Nubefact (Facturación Electrónica > Ajustes)")
+    rq = urllib.request.Request(ruta, data=json.dumps(cuerpo, ensure_ascii=False).encode("utf-8"), method="POST",
+                                headers={"Authorization": f'Token token="{token}"', "Content-Type": "application/json",
+                                         "Accept": "application/json", "User-Agent": "InventaWISP"})
+    try:
+        with urllib.request.urlopen(rq, timeout=30) as r:
+            d = json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read().decode("utf-8") or "{}")
+        except ValueError:
+            raise ErrorNubefact(e.code, f"Nubefact respondió HTTP {e.code}") from None
+    except Exception as e:  # noqa: BLE001
+        raise ErrorNubefact(-1, f"No se pudo conectar con Nubefact ({e.__class__.__name__})") from None
+    if d.get("errors"):
+        c = int(d.get("codigo") or 0)
+        raise ErrorNubefact(c, f"{ERRORES.get(c, 'Error')} — {d['errors']}" if c else str(d["errors"]))
+    return d
+
+
+def siguiente_numero(serie: str) -> int:
+    """Correlativo siguiente de la serie: el mayor entre lo emitido por MikroWISP y por InventaWISP, + 1."""
+    mx = 0
+    for x in filas("SELECT data FROM factura_electronica_peru WHERE data LIKE :s", s=f'%"{serie}"%'):
+        m = re.search(r's:5:"serie";s:\d+:"' + re.escape(serie) + r'";s:6:"numero";i:(\d+)', x["data"] or "")
+        if m:
+            mx = max(mx, int(m.group(1)))
+    r = fila("SELECT MAX(numero) m FROM iw_sunat_cola WHERE serie=:s", s=serie)
+    return max(mx, int((r or {}).get("m") or 0)) + 1
+
+
+def enviar(factura_id: int) -> dict:
+    """Emite el comprobante. Mientras el envío esté en simulación solo se arma y guarda en la cola."""
+    if ajustes()["sunat_envio"] != "activo":
+        return {"estado": "simulacion", "payload": simular(factura_id)}
+    p = armar(factura_id)
+    p["numero"] = siguiente_numero(p["serie"])
+    resp = _post(p)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_sunat_cola (factura_id, tipo, serie, numero, payload, estado, respuesta) "
+                       "VALUES (:f, :t, :s, :n, :p, :e, :r)"),
+                  {"f": factura_id, "t": int(p["tipo_de_comprobante"]), "s": p["serie"], "n": p["numero"],
+                   "p": json.dumps(p, ensure_ascii=False), "e": "aceptado" if resp.get("aceptada_por_sunat") else "enviado",
+                   "r": json.dumps(resp, ensure_ascii=False)})
+    return {"estado": "enviado", "respuesta": resp}
+
+
+def consultar(tipo: int, serie: str, numero: int) -> dict:
+    return _post({"operacion": "consultar_comprobante", "tipo_de_comprobante": int(tipo), "serie": serie, "numero": int(numero)})
+
+
+def anular(tipo: int, serie: str, numero: int, motivo: str) -> dict:
+    """Comunicación de baja. Solo con envío activo (es una operación que no se puede deshacer en SUNAT)."""
+    if ajustes()["sunat_envio"] != "activo":
+        raise ErrorNubefact(0, "Envío en simulación: la anulación no se envía a SUNAT")
+    return _post({"operacion": "generar_anulacion", "tipo_de_comprobante": int(tipo), "serie": serie,
+                  "numero": int(numero), "motivo": (motivo or "ERROR DEL SISTEMA")[:100]})
+
+
+def consultar_anulacion(tipo: int, serie: str, numero: int) -> dict:
+    return _post({"operacion": "consultar_anulacion", "tipo_de_comprobante": int(tipo), "serie": serie, "numero": int(numero)})
+
+
+def probar() -> dict:
+    """Prueba la Ruta y el Token con una consulta (no emite nada). Un 24 (documento no existe) también
+    confirma que la autenticación funciona."""
+    a = ajustes()
+    serie = a["sunat_serie_boleta"]
+    try:
+        d = consultar(2, serie, max(siguiente_numero(serie) - 1, 1))
+        return {"estado": "ok", "salida": f"Conexión correcta. {d.get('sunat_description') or 'Consulta respondida'}"}
+    except ErrorNubefact as e:
+        if e.codigo == 24:
+            return {"estado": "ok", "salida": "Conexión correcta: la Ruta y el Token son válidos (el documento consultado no existe en esta cuenta)"}
+        return {"estado": "error", "salida": str(e)}

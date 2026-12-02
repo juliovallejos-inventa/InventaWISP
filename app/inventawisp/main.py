@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -429,7 +429,7 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
 
 # ---------------- BCP ----------------
 from fastapi import UploadFile  # noqa: E402
-from fastapi.responses import Response  # noqa: E402
+from fastapi.responses import JSONResponse, Response  # noqa: E402
 
 from . import bcp as _bcp  # noqa: E402
 
@@ -540,6 +540,20 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
 async def sunat_ajustes(request: Request):
     _sunat.guardar_ajustes(dict(await request.form()))
     return RedirectResponse("/sunat?ok=" + quote("Ajustes SUNAT guardados (envío en simulación)"), status_code=303)
+
+
+@app.post("/sunat/probar")
+def sunat_probar():
+    return JSONResponse(_sunat.probar())
+
+
+@app.post("/sunat/consultar")
+async def sunat_consultar(request: Request):
+    f = await request.form()
+    try:
+        return JSONResponse({"estado": "ok", "data": _sunat.consultar(int(f.get("tipo") or 2), str(f.get("serie") or ""), int(f.get("numero") or 0))})
+    except (_sunat.ErrorNubefact, ValueError) as e:
+        return JSONResponse({"estado": "error", "salida": str(e)})
 
 
 @app.get("/sunat/vista/{fid}", response_class=HTMLResponse)
