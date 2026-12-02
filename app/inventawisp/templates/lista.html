@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% if encabezado %}<div class="tit-pag2"><h1>{{ encabezado }}</h1><div class="miga">{{ miga|safe }}</div></div>{% endif %}
 {% if pestanas %}{% include "_pestanas.html" %}{% endif %}
 <div class="panel"{% if pestanas %} style="border-radius:0 0 3px 3px"{% endif %}><div class="panel-cab azul">{{ titulo }}<span class="der">{% if url_nuevo %}<a class="btn" style="height:24px" href="{{ url_nuevo }}" {% if not sin_modal_nuevo %}data-modal="{{ modal_tam or 'md' }}"{% endif %}><i class="fa-solid fa-plus"></i> Nuevo</a>{% endif %}</span></div><div class="panel-cuerpo">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}

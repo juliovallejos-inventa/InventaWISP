@@ -223,3 +223,5 @@ body.en-modal .form-h{max-width:none!important}body.en-modal .modal-pie{margin:2
 /* formulario apilado en 2 columnas (ventanas tipo «Nuevo Registro» de MikroWISP) */
 .form-v2{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;max-width:none!important}.form-v2 .fv2-c>label{display:block;margin-bottom:6px;text-align:left}
 .form-v2 .fv2-c .f{width:100%}.form-v2 .fv2-c.ancho{grid-column:1/-1}@media(max-width:520px){.form-v2{grid-template-columns:1fr}}
+.tit-pag2{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}.tit-pag2 h1{font-size:24px;font-weight:400;margin:0}.tit-pag2 .miga{font-size:13px;color:#555}.tit-pag2 .miga a{color:#2f6fd6}
+.lbl-o{display:inline-block;border:1px solid;border-radius:3px;padding:1px 6px;font-size:9px;font-weight:700;text-transform:uppercase}

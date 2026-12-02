@@ -153,7 +153,19 @@ _crud("/almacen", "almacen", _g_prod, "/almacen")
 
 
 # ================================================================ TICKETS
-EST_T = {"open": ("abierto", "Ticket Abiertos"), "answered": ("respondido", "Ticket respondidos"), "close": ("cerrado", "Ticket Cerrados")}
+EST_T = {"open": ("abierto", "Ticket Abiertos"), "answered": ("respondido", "Ticket Contestados"), "close": ("cerrado", "Ticket Cerrados")}
+
+
+def _hace(v) -> str:
+    """«Hace 17 Horas» como la columna Última rspta. de MikroWISP."""
+    if not v or not hasattr(v, "year"):
+        return ""
+    s_ = int((datetime.now() - v).total_seconds())
+    for seg, uno, varios in ((86400 * 365, "Año", "Años"), (86400 * 30, "Mes", "Meses"), (86400, "Día", "Días"), (3600, "Hora", "Horas"), (60, "Minuto", "Minutos")):
+        if s_ >= seg:
+            n = s_ // seg
+            return f"Hace {n} {uno if n == 1 else varios}"
+    return "Hace un momento"
 
 
 @r.get("/tickets")
@@ -176,39 +188,72 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0, 
                   f"LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona "
                   f"WHERE {' AND '.join(cond)} ORDER BY s.id DESC LIMIT 5000", **p)
     for x in lista:
-        x["dep"] = f'<span class="lbl" style="background:{x["color"] or "#2f6fd6"}">{_html.escape(x["departamento"] or "")}</span>'
-        x["rem"] = f'<a href="/clientes/{x["uid"]}">{_html.escape(x["remitente"] or "")}</a>' if x["uid"] else ""
-        x["n"] = f'<a href="/tickets/{int(x["id"])}">#{int(x["id"])}</a>'
+        col = x["color"] or "#e05545"
+        x["dep"] = f'<span class="lbl-o" style="color:{col};border-color:{col}">{_html.escape(x["departamento"] or "")}</span>'
+        x["rem"] = _html.escape(x["remitente"] or "")
+        x["n"] = f'{int(x["id"]):07d}'
+        x["tec"] = f'<small>{_html.escape(x["tecnico"])}</small>'
+        x["fecha_txt"] = x["fecha"].strftime("%d/%m/%Y %I:%M:%S %p").lower() if hasattr(x["fecha"], "strftime") else (x["fecha"] or "")
+        x["ultima_txt"] = _hace(x["ultima"])
         fv = str(x["fechavisita"] or "")
         x["visita"] = "" if not fv or fv.startswith("0000") else f'{fv} {x["turno"] or ""}'.strip()
         fc = str(x["fecha_cerrado"] or "")
         x["cerrado"] = "" if not fc or fc.startswith("0000") else fc
         e = (x["estado"] or "").lower()
         x["est"] = f'<span class="badge {"b-naranja" if e == "abierto" else ("b-azul" if e == "respondido" else "b-gris")}" style="font-size:9px">{e.upper()}</span>'
-        pr = (x["prioridad"] or "").lower()
-        x["prio"] = f'<span class="badge {"b-rojo" if pr in ("alta", "urgente") else ("b-naranja" if pr == "media" else "b-teal")}" style="font-size:9px">{pr.upper()}</span>' if pr else ""
+        pr = str(x["prioridad"] or "").lower()
+        x["prio"] = {"1": "Baja", "2": "Media", "3": "Alta"}.get(pr, pr if pr not in ("0", "") else "")
     dps = filas("SELECT id, dp FROM departamentos ORDER BY id")
-    filtros = (f'<input type="hidden" name="action" value="{action}"><select class="f" name="mios"><option value="0">Todos Tickets</option>'
-               f'<option value="1" {"selected" if mios else ""}>Mis Tickets</option></select><select class="f" name="dp"><option value="0">Todos departamentos</option>' +
-               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == dp else ""}>{x["dp"]}</option>' for x in dps) + "</select>"
-               f'<span class="grupo"><input class="f" type="date" name="desde" value="{desde}"><span class="al">al</span>'
-               f'<input class="f" type="date" name="hasta" value="{hasta}"></span>')
-    pest = [("open", "/tickets?action=open", "Esperando respuesta"), ("answered", "/tickets?action=answered", "Contestados"),
-            ("close", "/tickets?action=close", "Cerrados")]
-    return _pagina(request, "lista.html", titulo=f"Lista de {titulo}", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana=action,
-                   columnas=[("n", "Nº", "html"), ("dep", "Departamento", "html"), ("rem", "Remitente", "html"), ("asunto", "Asunto", ""),
-                             ("tecnico", "Técnico", ""), ("fecha", "Fecha", ""), ("visita", "Fecha visita", ""), ("coordenadas", "Coordenadas", ""),
-                             ("est", "Estado", "html"), ("prio", "Prioridad", "html"), ("ubicacion", "Ubicación", ""), ("direccion", "Dirección", ""),
+    barra = (f'<form class="tk-fl" onchange="this.submit()" style="display:flex;gap:6px;margin:0"><input type="hidden" name="action" value="{action}">'
+             f'<select class="f" name="mios"><option value="0">Todos Ticket</option><option value="1" {"selected" if mios else ""}>Mis Tickets</option></select>'
+             f'<select class="f" name="dp"><option value="0">Todos departamento</option>' +
+             "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == dp else ""}>{x["dp"]}</option>' for x in dps) + "</select>"
+             f'<span class="grupo"><input class="f" type="date" name="desde" value="{desde}"><span class="al">al</span>'
+             f'<input class="f" type="date" name="hasta" value="{hasta}"></span></form>')
+    return _pagina(request, "lista.html", titulo=f"Lista de {titulo}", pk="id", filas=lista, barra=barra, encabezado=titulo,
+                   miga='<a href="/">Inicio</a> / <a href="/tickets">soporte</a>',
+                   columnas=[("n", "Nº", ""), ("dep", "Departamento", "html"), ("rem", "Remitente", "html"), ("asunto", "Asunto", ""),
+                             ("tec", "Técnico", "html"), ("fecha_txt", "Fecha", ""), ("visita", "Fecha visita", ""), ("coordenadas", "Coordenadas", ""),
+                             ("est", "Estado", "html"), ("prio", "Prioridad", ""), ("ubicacion", "Ubicación", ""), ("direccion", "Dirección", ""),
                              ("movil", "Movil", ""), ("telefono", "Teléfono", ""), ("cerrado", "F. Cerrado", ""),
-                             ("abierto_por", "Abierto por", ""), ("ultima", "Última Rspta.", "")],
+                             ("abierto_por", "Abierto por", ""), ("ultima_txt", "Última Rspta.", "")],
                    ocultas=["visita", "coordenadas", "est", "prio", "direccion", "movil", "telefono", "cerrado"],
-                   url_nuevo="/tickets/nuevo", modal_tam="lg",
-                   acciones=[{"url": "/tickets/{id}", "titulo": "Ver ticket", "icono": "fa-regular fa-eye"},
-                             {"url": "/tickets/{id}", "titulo": "Vista previa", "icono": "fa-solid fa-magnifying-glass", "modal": "lg"}] +
-                            ([{"post": "/tickets/{id}/cerrar", "titulo": "Cerrar ticket", "icono": "fa-solid fa-lock", "confirma": "¿Cerrar este ticket?"}]
-                             if action != "close" else []) +
-                            [{"post": "/tickets/{id}/eliminar", "titulo": "Eliminar", "icono": "fa-regular fa-trash-can",
-                              "confirma": "¿Eliminar este ticket y todas sus respuestas?"}])
+                   url_nuevo="/tickets/nuevo", modal_tam="lg", pie=_VISTA_PREVIA_JS,
+                   acciones=[{"post": "/tickets/{id}/eliminar", "titulo": "Eliminar", "icono": "fa-regular fa-trash-can",
+                              "confirma": "¿Eliminar este ticket y todas sus respuestas?"},
+                             {"url": "/tickets/{id}", "titulo": "Editar ticket", "icono": "fa-regular fa-pen-to-square"},
+                             {"js": "tkVista({id})", "titulo": "Vista previa", "icono": "fa-regular fa-eye"}] +
+                            ([{"post": "/tickets/{id}/cerrar", "titulo": "Cerrar ticket", "icono": "fa-solid fa-circle-xmark", "confirma": "¿Cerrar este ticket?"}]
+                             if action != "close" else []))
+
+
+_VISTA_PREVIA_JS = """<div id="tk-vp" class="tk-vp" hidden><div class="tk-vp-h">Vista Previa<a href="javascript:;" onclick="this.closest('.tk-vp').hidden=true">&times;</a></div><div class="tk-vp-b"></div></div>
+<style>.tk-vp{position:fixed;top:70px;right:24px;width:420px;max-height:75vh;overflow:auto;background:#fff;border:1px solid #d5d9de;box-shadow:0 10px 30px rgba(0,0,0,.2);z-index:80;border-radius:3px}
+.tk-vp-h{display:flex;justify-content:space-between;padding:8px 12px;color:#2f6fd6;font-size:12px;border-bottom:1px solid #eee}.tk-vp-h a{color:#555;font-size:18px}.tk-vp-b{padding:12px}
+.tk-vp-b h2{font-size:20px;font-weight:400;margin:0 0 12px}.tk-vp-b h2 small{font-size:12px;color:#707478}.vp-m{display:flex;gap:12px;background:#f5f9ff;border:1px solid #e3e8ef;padding:12px;margin-bottom:10px}
+.vp-av{text-align:center;flex:none;font-size:11px;font-weight:700}.vp-av span{display:flex;width:54px;height:54px;border-radius:50%;background:#4a90d9;color:#fff;font-size:22px;align-items:center;justify-content:center;margin-bottom:4px}
+.vp-m b.n{color:#2f6fd6}.vp-m small{color:#2f6fd6}</style>
+<script>async function tkVista(id){const p=document.getElementById('tk-vp');p.hidden=false;p.querySelector('.tk-vp-b').innerHTML='Cargando…';
+p.querySelector('.tk-vp-b').innerHTML=await (await fetch('/tickets/'+id+'/vista')).text()}</script>"""
+
+
+@r.get("/tickets/{tid:int}/vista")
+def ticket_vista(tid: int):
+    """Vista previa (panel lateral como MikroWISP): título y mensajes del ticket."""
+    from fastapi.responses import HTMLResponse
+    s = fila("SELECT id, asunto FROM soporte WHERE id=:i", i=tid)
+    if not s:
+        return HTMLResponse("Ticket no encontrado")
+    msgs = filas("SELECT t.fecha_hora, t.contenido, t.state, t.nota, IF(t.state=1, COALESCE(NULLIF(l.nombre,''), l.username, 'Empleado'), u.nombre) autor "
+                 "FROM ticket t LEFT JOIN login l ON l.id=t.idtecnico LEFT JOIN soporte so ON so.id=t.idticket LEFT JOIN usuarios u ON u.id=so.idcliente "
+                 "WHERE t.idticket=:i ORDER BY t.id DESC", i=tid)
+    h = f'<h2>Ticket #{int(s["id"]):07d} - <small>{_html.escape(s["asunto"] or "")}</small></h2>'
+    for m in msgs:
+        ini = "".join(w[0] for w in (m["autor"] or "?").split()[:2]).upper()
+        f_ = m["fecha_hora"].strftime("%d/%m/%Y %I:%M:%S %p").lower() if hasattr(m["fecha_hora"], "strftime") else ""
+        h += (f'<div class="vp-m"><div class="vp-av"><span>{_html.escape(ini)}</span>{"Empleado" if int(m["state"] or 0) else "Cliente"}</div>'
+              f'<div><b class="n">{_html.escape(m["autor"] or "")}</b> <small>{f_}</small><div style="margin-top:6px">{_html.unescape(m["contenido"] or "")}</div></div></div>')
+    return HTMLResponse(h)
 
 
 @r.get("/tickets/{tid:int}")
@@ -312,10 +357,13 @@ async def ticket_responder(request: Request, tid: int):
         c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, :a, NOW(), :o, 1, :n)"),
                   {"t": tid, "c": contenido, "a": adj, "o": _op(request), "n": nota})
         if not nota:
-            c.execute(text("UPDATE soporte SET estado='respondido', lastdate=NOW() WHERE id=:i"), {"i": tid})
+            if form.get("cerrar"):  # «Responder y Cerrar Ticket»
+                c.execute(text("UPDATE soporte SET estado='cerrado', fecha_cerrado=NOW(), lastdate=NOW() WHERE id=:i"), {"i": tid})
+            else:
+                c.execute(text("UPDATE soporte SET estado='respondido', lastdate=NOW() WHERE id=:i"), {"i": tid})
     cid = valor("SELECT idcliente FROM soporte WHERE id=:i", i=tid)
     crud.log(int(cid or 0), _op(request), f"Nueva respuesta de ticket soporte #{tid}")
-    return _ir(f"/tickets/{tid}", ok="Respuesta registrada")
+    return _ir(f"/tickets/{tid}", ok="Respuesta registrada y ticket cerrado" if form.get("cerrar") and not nota else "Respuesta registrada")
 
 
 def _volver_tickets(request) -> str:
@@ -350,23 +398,27 @@ def ticket_eliminar(request: Request, tid: int):
 
 def _campos_ticket():
     dps = [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
-    tecs = [("0", "")] + [(str(x["id"]), x["nombre"] or x["username"]) for x in filas("SELECT id, username, nombre FROM login WHERE estado=1 ORDER BY nombre")]
-    return [("", [Campo("idcliente", "Cliente (ID)", "numero", requerido=True, placeholder="Nº de cliente"),
+    tecs = [("0", "Sin asignar")] + [(str(x["id"]), x["nombre"] or x["username"]) for x in filas("SELECT id, username, nombre FROM login WHERE estado=1 ORDER BY nombre")]
+    clis = [("", "seleccionar cliente")] + [(str(x["id"]), f'{x["nombre"]} ({x["id"]})')
+                                             for x in filas("SELECT id, nombre FROM usuarios WHERE estado<>'RETIRADO' ORDER BY nombre")]
+    return [("", [Campo("idcliente", "Cliente", "select", clis, requerido=True),
                   Campo("dp", "Departamento", "select", dps), Campo("idsoporte", "Técnico", "select", tecs),
                   Campo("asunto", "Asunto del ticket", requerido=True), Campo("solicitante", "Nombre solicitante"),
-                  Campo("fechavisita", "Fecha visita", "fecha"),
-                  Campo("turno", "Turno", "select", [(" (MAÑANA)", "Turno mañana"), (" (TARDE)", "Turno tarde")]),
+                  Campo("fechavisita", "Fecha visita", "fechaturno", [(" (MAÑANA)", "Turno mañana"), (" (TARDE)", "Turno tarde")]),
                   Campo("agendado", "Agendado desde", "select", [("oficina", "Oficina"), ("cliente", "Cliente"), ("VIA TELEFONICA", "Vía telefónica"),
                                                                  ("PRESENCIAL", "Presencial"), ("PAGINA WEB", "Página Web"), ("RED SOCIAL", "Redes sociales")]),
-                  Campo("prioridad", "Prioridad", "select", [("0", ""), ("1", "Baja"), ("2", "Media"), ("3", "Alta")]),
-                  Campo("adjunto", "Archivo Adjunto", "archivo"),
-                  Campo("mensaje", "Detalles", "area", requerido=True, placeholder="Ingrese detalles del ticket")])]
+                  Campo("prioridad", "Prioridad", "select", [("0", "Seleccionar prioridad..."), ("1", "Baja"), ("2", "Media"), ("3", "Alta")]),
+                  Campo("email", "Enviar email al cliente", "switch"),
+                  Campo("adjunto", "Archivo Ajdunto", "archivo"),
+                  Campo("mensaje", "", "editor", requerido=True, placeholder="Ingrese detalles del ticket")])]
 
 
 @r.get("/tickets/nuevo")
 def ticket_nuevo(request: Request, cliente: int = 0):
-    return _pagina(request, "form.html", titulo="Nuevo Ticket", grupos=_campos_ticket(), boton="Registrar",
-                   valores={"idcliente": cliente or "", "turno": " (MAÑANA)", "agendado": "oficina"}, volver="/tickets")
+    from datetime import date as _d
+    return _pagina(request, "form.html", titulo="Nuevo Ticket", grupos=_campos_ticket(), boton="Abrir ticket", dos_col=True,
+                   ancho=["email", "mensaje"], valores={"idcliente": cliente or "", "turno": " (TARDE)" if datetime.now().hour >= 12 else " (MAÑANA)",
+                                                        "agendado": "oficina", "fechavisita": _d.today().isoformat(), "email": "on"}, volver="/tickets")
 
 
 @r.post("/tickets/nuevo")
@@ -393,8 +445,16 @@ async def ticket_crear(request: Request):
                 fh.write(await up.read())
         with engine.begin() as c:
             c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, :a, NOW(), :o, 1, 0)"),
-                      {"t": tid, "c": _html.escape(form.get("mensaje") or "").replace("\n", "<br>"), "a": adj, "o": _op(request)})
+                      {"t": tid, "c": (form.get("mensaje") or "") if "<" in (form.get("mensaje") or "") else _html.escape(form.get("mensaje") or "").replace("\n", "<br>"),
+                       "a": adj, "o": _op(request)})
         crud.log(cid, _op(request), f"Nuevo Ticket de soporte Agregado #{tid}")
+        correo = (valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or "").split(",")[0].strip()
+        if form.get("email") and "@" in correo:  # «Enviar email al cliente»: queda en cola (envío real desactivado)
+            with engine.begin() as c:
+                c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
+                               "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', 0)"),
+                          {"u": cid, "a": f"Ticket de soporte #{tid:07d} - {(form.get('asunto') or '')[:150]}",
+                           "b": form.get("mensaje") or "", "r": valor("SELECT value FROM tblconfiguration WHERE setting='correo_soporte'") or "", "d": correo})
     except Exception as e:  # noqa: BLE001
         return _ir("/tickets/nuevo", error=str(e))
     return _ir(f"/tickets/{tid}", ok="Ticket creado")
