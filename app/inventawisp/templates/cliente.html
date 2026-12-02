@@ -126,7 +126,8 @@
 {% for k,n in [('avisosms','#1'),('avisosms2','#2'),('avisosms3','#3')] %}{% set dv = cb[k]|int %}<span style="background:{{ ['#cdeee9','#dcefc9','#e6e7e8'][loop.index0] }}">Recordatorio {{ n }}: <b>{{ 'Desactivado' if not dv else (prox.pago + timedelta(days=dv))|fecha }}</b></span>{% endfor %}</div>{% endif %}
 </div></div></div></div>
 <style>.cfg3{grid-template-columns:1fr 1fr!important;align-items:start}.cfg-f{grid-template-columns:150px 1fr!important;max-width:none!important}.nota-r{display:block;color:#ff5b57;font-size:11px}
-.cfg-box{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.cfg-box span{flex:1 1 45%;padding:10px;border-radius:4px;text-align:center;font-size:12px}</style>
+.cfg-box{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.cfg-box span{flex:1 1 45%;padding:10px;border-radius:4px;text-align:center;font-size:12px}
+@media(max-width:900px){.cfg3,.cfg-f{grid-template-columns:1fr!important}}</style>
 <script>function usarPlantilla(s){const o=s.selectedOptions[0];if(!o||!o.dataset.cfg)return;const c=JSON.parse(o.dataset.cfg);if(!confirm('¿Cargar la configuración de la plantilla «'+o.text+'»? Revisa y pulsa Guardar en cada panel.'))return;
  document.querySelectorAll('.cfg3 select[name], .cfg3 input[type=checkbox][name]').forEach(e=>{if(!(e.name in c))return;if(e.type=='checkbox')e.checked=c[e.name]=='on';else e.value=c[e.name]})}</script>
 {% elif sub == 'transacciones' %}<table class="t nw" data-dt="1"><tr><th>ID</th><th>Nº Factura</th><th>Fecha Pago</th><th class="num">Total Pagado</th><th class="num">Comisión</th><th class="num">Saldo</th><th>Nº Transacción</th><th>Forma Pago</th><th>Operador</th><th></th></tr>

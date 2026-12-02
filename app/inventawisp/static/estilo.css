@@ -190,3 +190,27 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
 /* columna de acciones siempre visible en tablas anchas (como las filas responsivas de MikroWISP) */
 .t.nw td.acc,.t.nw tr:first-child th:last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 6px -6px rgba(0,0,0,.15);z-index:1}
 .t.nw tr:hover td.acc{background:#f5f8fc}
+/* ======================= Celular / tablet ======================= */
+#hamb{display:none;border:0;background:none;font-size:20px;color:#333;padding:0 6px 0 14px;cursor:pointer}#lat-fondo{display:none}
+@media(max-width:900px){
+ #hamb{display:block}#cab .logo{width:auto;padding-left:6px}#cab .logo img{height:26px}
+ #lat{transform:translateX(-100%);transition:transform .25s;z-index:60;width:250px;box-shadow:4px 0 20px rgba(0,0,0,.25)}
+ body.menu-on #lat{transform:none}body.menu-on #lat-fondo{display:block;position:fixed;inset:50px 0 0 0;background:rgba(0,0,0,.4);z-index:55}
+ #cont{margin-left:0;padding:62px 10px 16px}
+ .widgets{grid-template-columns:1fr 1fr!important;gap:10px}.widget{padding:12px!important}.widget .v{font-size:22px!important}.widget .t{font-size:10px}
+ .cols,.cols3,.ini2,.ini-traf,.cfg3,.pg2,.tk2,.sv2,.f2c,.cajas,.kpis,.dos{grid-template-columns:1fr!important}
+ .panel{margin-bottom:12px}.panel-cuerpo{padding:10px}
+ .form-h,.form-h.g4,.sv-col,.cfg-f{grid-template-columns:1fr!important;gap:4px 0}.form-h label{text-align:left!important;font-weight:600;margin-top:6px}
+ .form-h>span:empty{display:none}
+ .herr{gap:6px}.herr .f,.herr select{max-width:100%}.herr input[name=q]{width:100%!important;margin-left:0!important}
+ table.t{font-size:12px}div[style*="overflow-x"],.panel-cuerpo{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .pestanas{overflow-x:auto;white-space:nowrap;display:flex}.pestanas a{flex:none}
+ .dt-bar{flex-wrap:wrap}.dt-bar .dt-q{width:100%;margin-left:0}
+ #cab .buscar input{width:120px}#cab .cab-ic>.ci:first-child{display:none}#cab .usuario{padding:0 10px}#cab .usuario{font-size:0}#cab .usuario .av{font-size:12px}
+ .mod-c,#iw-modal .mod-c{width:96vw!important;max-width:96vw!important}
+ h1.pagina{font-size:20px}.ficha-cab h1{font-size:18px}.migas{display:none}
+ .ig{flex-wrap:nowrap}.pg-bus{flex-direction:column;align-items:stretch}.favz-f{flex-direction:column;align-items:stretch}.favz-f .f{width:100%}
+}
+@media(max-width:900px){.pg-g{grid-template-columns:1fr!important}.pg-g .f,.pg-g select{width:100%}.pg-bus>div{max-width:none!important;width:100%}
+ .f{max-width:100%}select.f{min-width:0}.form-h .f,.form-h select,.form-h textarea{width:100%!important}.ptab-c{padding:14px 10px}.ptabs{overflow-x:auto}.ptabs a{white-space:nowrap}}
+@media(max-width:480px){#cab .buscar{display:none}.widgets{grid-template-columns:1fr!important}}
