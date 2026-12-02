@@ -1,4 +1,5 @@
 """InventaWISP: aplicación web."""
+import html as _html
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -257,7 +258,10 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
             cx.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:k, :v)"), {"k": clave, "v": urlencode(guardables)})
     cond, having, p = ["1=1"], [], {}
     if q:
-        cond.append("(u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR s.pppuser LIKE :q OR s.ip LIKE :q OR u.movil LIKE :q)")
+        # como MikroWISP: busca en todas las columnas visibles de la lista (incluye vendedor, teléfono, dirección, correo, router, zona)
+        cond.append("(u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR s.pppuser LIKE :q OR s.ip LIKE :q OR u.movil LIKE :q "
+                    "OR u.telefono LIKE :q OR u.Vendedor LIKE :q OR u.correo LIKE :q OR u.direccion_principal LIKE :q OR u.Telefonos LIKE :q "
+                    "OR sv.nodo LIKE :q OR s.mac LIKE :q)")
         p.update(q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
     filtros_col = {}
     for k, (col, _, agregada) in COLS_CLIENTES.items():
@@ -444,8 +448,26 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
             f0 += timedelta(days=1)
         d["dias"], d["desde"], d["hasta"] = dias, desde, hasta
     elif tab == "log":
-        d["logs"] = filas("SELECT l.fechalog, l.log, l.data_cambios, g.username operador FROM logsistema l "
-                          "LEFT JOIN login g ON g.id=l.operador WHERE l.idcliente=:i ORDER BY l.id DESC LIMIT 300", i=cid)
+        # como MikroWISP: rango de fechas (mes actual por defecto), tipo de log y nombre del cliente en lugar de {{cliente}}
+        import re as _re
+        hoy_ = date.today()
+        ld = request.query_params.get("ldesde") or hoy_.replace(day=1).isoformat()
+        lh = request.query_params.get("lhasta") or ((hoy_.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
+        lt = request.query_params.get("ltipo", "")
+        cond_l, pl = ["l.idcliente=:i", "DATE(l.fechalog) BETWEEN :d AND :h"], {"i": cid, "d": ld, "h": lh}
+        if lt.isdigit():
+            cond_l.append("l.tipolog=:t"); pl["t"] = int(lt)
+        logs = filas("SELECT l.fechalog, l.log, l.data_cambios, l.operador idop, g.username operador FROM logsistema l "
+                     f"LEFT JOIN login g ON g.id=l.operador WHERE {' AND '.join(cond_l)} ORDER BY l.id DESC LIMIT 2000", **pl)
+        nom = _html.escape(c["nombre"] or "")
+        for x in logs:
+            t = _html.escape(x["log"] or "").replace("{{cliente}}", nom).replace("{{ cliente }}", nom)
+            t = _re.sub(r"(Factura ID: \d+)", r"<b>\1</b>", t)
+            t = _re.sub(r"(Servicio ID: (\d+))", lambda m: f'<a href="/clientes/{cid}/servicios/{m.group(2)}" style="color:inherit;text-decoration:underline"><b>{m.group(1)}</b></a>', t)
+            x["detalle"] = t
+            x["op_txt"] = x["operador"] or ("[SISTEMA]" if not int(x["idop"] or 0) else "")
+            x["fecha_txt"] = x["fechalog"].strftime("%d/%m/%Y %I:%M:%S %p").lower().replace("am", "am").replace("pm", "pm") if hasattr(x["fechalog"], "strftime") else x["fechalog"]
+        d["logs"], d["ldesde"], d["lhasta"], d["ltipo"] = logs, ld, lh, lt
     from .clientes import campos_cobro_ficha
     return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, deuda=deuda, saldo=saldo, zonas=zonas,
                   prox=prox, tab=tab, sub=sub, d=d, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
