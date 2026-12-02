@@ -142,3 +142,14 @@ table.t tr.dt-filtro input:focus{outline:0;border-color:#2f6fd6}.dt-vacio td{tex
 #bq-dd b{display:block;font-weight:600;font-size:13px}#bq-dd small{color:#707478}.bq-no{padding:12px;color:#888;text-align:center}
 .sw{position:relative;display:inline-block;width:46px;height:24px;vertical-align:middle}.sw input{opacity:0;width:0;height:0}.sw>span{position:absolute;inset:0;background:#d8dfe9;border-radius:24px;cursor:pointer;transition:.2s}.sw>span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw.az input:checked+span{background:#2f6fd6}.sw input:checked+span:before{transform:translateX(22px)}
 .sb-ul .sb-gr{background:#1b1f24;color:#fff;font-weight:700;text-align:center;cursor:default;padding:9px}
+
+/* pestañas oscuras (ficha de cliente, como nav-tabs-inverse de MikroWISP) */
+.pestanas.inv{background:#2d353c;border-radius:4px 4px 0 0;padding:0 6px;gap:0}.pestanas.inv a{color:#fff;border-radius:4px 4px 0 0;margin-top:6px;padding:9px 16px}
+.pestanas.inv a:hover{background:rgba(255,255,255,.08)}.pestanas.inv a.act{background:#fff;color:#2d353c}
+/* sub-pestañas grises (tabgris de MikroWISP) */
+.subtabs{display:flex;flex-wrap:wrap;gap:2px;background:#eef0f3;border:1px solid var(--borde);border-bottom:0;border-radius:4px 4px 0 0;padding:6px 6px 0}
+.subtabs a{color:#7b8a99;padding:7px 12px;font-size:12px;border-radius:4px 4px 0 0}.subtabs a:hover{color:#2d353c;text-decoration:none}
+.subtabs a.act{background:#fff;color:#2d353c;border:1px solid var(--borde);border-bottom-color:#fff;margin-bottom:-1px}
+.subtab-cuerpo{border:1px solid var(--borde);padding:14px;background:#fff}
+.ib{border:0;background:none;cursor:pointer;font-size:13px;color:#333;padding:0 3px}
+td.acc a,td.acc .ib{margin:0 2px;color:#333}

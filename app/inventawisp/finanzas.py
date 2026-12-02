@@ -267,13 +267,23 @@ def eliminar_pago(request: Request, oid: int):
 
 
 @r.get("/facturas/nueva")
-def factura_nueva(request: Request, cliente: int = 0):
+def factura_nueva(request: Request, cliente: int = 0, tipo: str = ""):
     c = fila("SELECT id, nombre FROM usuarios WHERE id=:i", i=cliente) if cliente else None
+    if tipo == "servicios":
+        servs = filas("SELECT descripcion, costo FROM tblservicios WHERE idcliente=:i ORDER BY id", i=cliente) if cliente else []
+        grupos = [("Factura de servicios", [Campo("cliente", "ID cliente", "numero", requerido=True),
+                                            Campo("vencimiento", "Vencimiento", "fecha", requerido=True)])]
+        nota = ("<b>Se facturarán los servicios del cliente:</b><br>" + "<br>".join(
+            f"• {s_['descripcion']} — S/. {Decimal(s_['costo'] or 0):,.2f}" for s_ in servs)) if servs else "El cliente no tiene servicios."
+        return _pagina(request, "form.html", titulo="Factura de servicios" + (f" · {c['nombre']}" if c else ""), grupos=grupos, nota=nota,
+                       valores={"cliente": cliente or "", "vencimiento": date.today().isoformat()}, accion="/facturas/nueva?tipo=servicios",
+                       volver=f"/clientes/{cliente}?tab=facturacion" if cliente else "/facturas")
     grupos = [("Factura libre", [Campo("cliente", "ID cliente", "numero", requerido=True),
                                  Campo("descripcion", "Descripción", requerido=True), Campo("monto", "Monto (IGV incluido)", "numero", requerido=True),
                                  Campo("vencimiento", "Vencimiento", "fecha", requerido=True)])]
     return _pagina(request, "form.html", titulo="Nueva factura" + (f" · {c['nombre']}" if c else ""), grupos=grupos,
-                   valores={"cliente": cliente or "", "vencimiento": date.today().isoformat()}, volver="/facturas")
+                   valores={"cliente": cliente or "", "vencimiento": date.today().isoformat()},
+                   volver=f"/clientes/{cliente}?tab=facturacion" if cliente else "/facturas")
 
 
 @r.post("/facturas/nueva")
@@ -281,19 +291,27 @@ async def factura_nueva_guardar(request: Request):
     form = await request.form()
     try:
         cid = int(form.get("cliente") or 0)
-        monto = Decimal(form.get("monto") or "0")
+        de_servicios = request.query_params.get("tipo") == "servicios"
+        if de_servicios:
+            items = [(x["descripcion"], Decimal(x["costo"] or 0)) for x in
+                     filas("SELECT descripcion, costo FROM tblservicios WHERE idcliente=:i ORDER BY id", i=cid)]
+        else:
+            items = [(form.get("descripcion"), Decimal(form.get("monto") or "0"))]
+        monto = sum((m for _, m in items), Decimal(0))
         if not valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid) or monto <= 0:
-            raise ValueError("Cliente o monto no válido")
+            raise ValueError("Cliente o monto no válido" + (" (¿el cliente tiene servicios con costo?)" if de_servicios else ""))
         sub = (monto / Decimal("1.18")).quantize(Decimal("0.01"))
         with engine.begin() as c:
             fid = c.execute(text(
                 "INSERT INTO facturas (legal, idcliente, emitido, vencimiento, pago, total, forma, estado, tipo, cobrado, "
-                "iva_igv, sub_total, impuesto, saldo, moneda) VALUES (0, :c, CURDATE(), :v, '0000-00-00', :t, '', 'No pagado', 1, 0, "
-                ":igv, :sub, 'NO', 0, 1)"), {"c": cid, "v": form.get("vencimiento"), "t": monto, "igv": monto - sub, "sub": sub}).lastrowid
-            c.execute(text("INSERT INTO facturaitems (idfactura, descripcion, cantidad, idalmacen, unidades, impuesto, block, "
-                           "impuesto911, clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :m, 0, 1, 18, 0, 0, '', 0, 0)"),
-                      {"f": fid, "d": form.get("descripcion"), "m": monto})
-        crud.log(cid, _op(request), f"Nueva factura libre creada - Nº: {fid}")
+                "iva_igv, sub_total, impuesto, saldo, moneda) VALUES (0, :c, CURDATE(), :v, '0000-00-00', :t, '', 'No pagado', :tp, 0, "
+                ":igv, :sub, 'NO', 0, 1)"), {"c": cid, "v": form.get("vencimiento"), "t": monto, "igv": monto - sub, "sub": sub,
+                                              "tp": 2 if de_servicios else 1}).lastrowid
+            for d_, m_ in items:
+                c.execute(text("INSERT INTO facturaitems (idfactura, descripcion, cantidad, idalmacen, unidades, impuesto, block, "
+                               "impuesto911, clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :m, 0, 1, 18, 0, 0, '', 0, 0)"),
+                          {"f": fid, "d": d_, "m": m_})
+        crud.log(cid, _op(request), f"Nueva factura {'de servicios' if de_servicios else 'libre'} creada - Nº: {fid}")
     except Exception as e:  # noqa: BLE001
         return _ir("/facturas/nueva", error=str(e))
     return _ir(f"/facturas/{fid}", ok="Factura creada")

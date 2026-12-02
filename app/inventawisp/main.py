@@ -219,8 +219,9 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
                              "FROM almacen a WHERE a.userid=:i", i=cid)
     elif tab == "facturacion":
         if sub == "facturas":
-            d["facturas"] = filas("SELECT id, legal, emitido, vencimiento, pago, total, iva_igv, cobrado, estado, forma, tipo "
-                                  "FROM facturas WHERE idcliente=:i ORDER BY id DESC", i=cid)
+            d["facturas"] = filas("SELECT f.id, f.legal, f.emitido, f.vencimiento, f.pago, f.total, f.iva_igv, f.cobrado, f.estado, f.forma, f.tipo, "
+                                  "(SELECT MAX(o.id) FROM operaciones o WHERE o.nfactura=f.id) op "
+                                  "FROM facturas f WHERE f.idcliente=:i ORDER BY f.id DESC", i=cid)
         elif sub == "transacciones":
             d["pagos"] = filas("SELECT o.id, o.fecha_pago, o.nfactura, o.cobrado, o.forma_pago, o.transaccion, l.username operador "
                                "FROM operaciones o LEFT JOIN login l ON l.id=o.operador WHERE o.idcliente=:i ORDER BY o.id DESC", i=cid)
