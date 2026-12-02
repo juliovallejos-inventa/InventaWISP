@@ -87,10 +87,15 @@ def estadisticas(request: Request, ano: int = 0, pop: int = 0):
 def _campos_gasto():
     pops = [("0", "")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
     provs = [("0", "")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
-    return [("Movimiento", [Campo("tipo", "Tipo", "select", [("egreso", "Egreso"), ("ingreso", "Ingreso")]),
-                            Campo("fecha", "Fecha", "fecha", requerido=True), Campo("monto", "Monto", "numero", requerido=True),
-                            Campo("referencia", "Referencia"), Campo("proveedor", "Proveedor", "select", provs),
-                            Campo("idnodo", "Router", "select", pops), Campo("descripcion", "Descripción", "area")])]
+    pops[0] = ("0", "Todos")
+    provs[0] = ("0", "Ninguno")
+    rec = [("0", "Una sola vez"), ("1", "Diario (Todos los días)"), ("2", "Diario (Lunes - Viernes)"), ("3", "Diario (Lunes -Sábado)"),
+           ("4", "Mensual (Según la Fecha de registro)"), ("5", "Anual (Misma Fecha de registro)")]
+    return [("Movimiento", [Campo("tipo", "Tipo", "select", [("ingreso", "Ingreso"), ("egreso", "Egreso")]),
+                            Campo("idnodo", "Router", "select", pops), Campo("fecha", "Fecha", "fecha", requerido=True),
+                            Campo("monto", "Monto", "numero", requerido=True), Campo("proveedor", "Proveedor", "select", provs),
+                            Campo("recurrente", "Recurrente", "select", rec), Campo("referencia", "Referencia"),
+                            Campo("descripcion", "Detalles", "area")])]
 
 
 @r.get("/finanzas/ingresos-egresos")
@@ -129,7 +134,7 @@ async def gasto_guardar(request: Request, gid: int = 0):
     try:
         d = crud.valores_form([c for _, cs in _campos_gasto() for c in cs], await request.form())
         if not gid:
-            d.update(idadmin=_op(request), moneda=1, estado=1, recurrente=0)
+            d.update(idadmin=_op(request), moneda=1, estado=1)
             d = crud.completar("gastos", d)
         crud.guardar("gastos", "id", gid, d)
     except Exception as e:  # noqa: BLE001
@@ -292,3 +297,78 @@ async def factura_nueva_guardar(request: Request):
     except Exception as e:  # noqa: BLE001
         return _ir("/facturas/nueva", error=str(e))
     return _ir(f"/facturas/{fid}", ok="Factura creada")
+
+
+# ---------------------------------------------------------------- Editar factura y editar pago
+@r.get("/facturas/{fid:int}/editar")
+def factura_editar(request: Request, fid: int):
+    f = fila("SELECT id, estado, emitido, vencimiento, idcliente FROM facturas WHERE id=:i", i=fid)
+    if not f:
+        return _ir("/facturas", error="Factura no encontrada")
+    items = filas("SELECT id, descripcion, cantidad, impuesto, unidades FROM facturaitems WHERE idfactura=:i ORDER BY id", i=fid)
+    filas_html = "".join(
+        f"<tr><td><textarea class='f' name='descripcion' rows='1' style='width:100%;height:auto'>{(i['descripcion'] or '').replace('<', '&lt;')}</textarea></td>"
+        f"<td><input class='f' name='costo' value='{i['cantidad']}' style='width:100px' oninput='tot()'></td>"
+        f"<td><input class='f' name='impuesto' value='{i['impuesto']}' style='width:60px'></td>"
+        f"<td><input class='f' name='unidad' value='{int(i['unidades'] or 1)}' style='width:60px' oninput='tot()'></td><td class='num tl'></td>"
+        f"<td><a href='javascript:;' onclick='this.closest(\"tr\").remove();tot()'><i class='fa-regular fa-trash-can'></i></a></td></tr>" for i in items)
+    html = f"""<form method="post"><div class="form-h" style="max-width:520px"><label>Fecha</label><input class="f" type="date" name="emitido" value="{f['emitido']}">
+<label>Vencimiento</label><input class="f" type="date" name="vencimiento" value="{f['vencimiento']}"></div>
+<table class="t" id="it" style="margin-top:14px"><tr><th>Descripción</th><th>Precio</th><th>Imp %</th><th>Cant.</th><th class="num">Total</th><th></th></tr>{filas_html}</table>
+<p><button type="button" class="btn" onclick="linea()"><i class="fa-solid fa-plus"></i> Agregar Línea</button> <b style="float:right">Total: <span id="tt"></span></b></p>
+<div style="text-align:center"><button class="btn prim" {'disabled' if f['estado'] != 'No pagado' else ''}><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button> <a class="btn" href="/facturas/{fid}">Volver</a></div></form>
+<script>function tot(){{let s=0;document.querySelectorAll('#it tr').forEach(tr=>{{const c=tr.querySelector('[name=costo]'),u=tr.querySelector('[name=unidad]');if(!c)return;const t=(parseFloat(c.value)||0)*(parseInt(u.value)||1);tr.querySelector('.tl').innerText=t.toFixed(2);s+=t}});document.getElementById('tt').innerText='S/. '+s.toFixed(2)}}
+function linea(){{document.getElementById('it').insertAdjacentHTML('beforeend',"<tr><td><textarea class='f' name='descripcion' rows='1' style='width:100%;height:auto'></textarea></td><td><input class='f' name='costo' value='0' style='width:100px' oninput='tot()'></td><td><input class='f' name='impuesto' value='18' style='width:60px'></td><td><input class='f' name='unidad' value='1' style='width:60px' oninput='tot()'></td><td class='num tl'></td><td><a href='javascript:;' onclick='this.closest(\\\"tr\\\").remove();tot()'><i class='fa-regular fa-trash-can'></i></a></td></tr>");tot()}}tot()</script>"""
+    nota = "" if f["estado"] == "No pagado" else "Solo se pueden editar facturas sin pagar."
+    return _pagina(request, "lista.html", titulo=f"Editar factura Nº {int(fid):08d}", pk="x", filas=[], columnas=[], pie=html, nota=nota)
+
+
+@r.post("/facturas/{fid:int}/editar")
+async def factura_editar_guardar(request: Request, fid: int):
+    form = await request.form()
+    f = fila("SELECT estado, idcliente FROM facturas WHERE id=:i", i=fid)
+    if not f or f["estado"] != "No pagado":
+        return _ir(f"/facturas/{fid}", error="Solo se pueden editar facturas sin pagar")
+    descs, costos, imps, unis = form.getlist("descripcion"), form.getlist("costo"), form.getlist("impuesto"), form.getlist("unidad")
+    total = Decimal(0)
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM facturaitems WHERE idfactura=:i"), {"i": fid})
+        for d_, c_, i_, u_ in zip(descs, costos, imps, unis):
+            if not (d_ or "").strip():
+                continue
+            precio, cant = Decimal(c_ or "0"), int(u_ or 1)
+            total += precio * cant
+            c.execute(text("INSERT INTO facturaitems (idfactura, descripcion, cantidad, idalmacen, unidades, impuesto, block, "
+                           "impuesto911, clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :c, 0, :u, :i, 0, 0, '', 0, 0)"),
+                      {"f": fid, "d": d_.strip(), "c": precio, "u": cant, "i": Decimal(i_ or "0")})
+        sub = (total / Decimal("1.18")).quantize(Decimal("0.01"))
+        c.execute(text("UPDATE facturas SET emitido=:e, vencimiento=:v, total=:t, sub_total=:s, iva_igv=:g WHERE id=:i"),
+                  {"e": form.get("emitido"), "v": form.get("vencimiento"), "t": total, "s": sub, "g": total - sub, "i": fid})
+    crud.log(int(f["idcliente"]), _op(request), f"Factura Editada - Nº: {fid}")
+    return _ir(f"/facturas/{fid}", ok="Factura actualizada")
+
+
+@r.get("/transacciones/{oid:int}/editar")
+def pago_editar(request: Request, oid: int):
+    o = fila("SELECT * FROM operaciones WHERE id=:i", i=oid)
+    if not o:
+        return _ir("/transacciones", error="Pago no encontrado")
+    fs = pagos.formas()
+    grupos = [("Editar pago", [Campo("forma_pago", "Forma de pago", "select", [(x["nombre"], x["nombre"]) for x in fs]),
+                               Campo("descripcion_pago", "Detalle forma pago", "select", [("", "")] + [(d, d) for x in fs for d in x["detalles"]]),
+                               Campo("fecha_pago", "Fecha & Hora", ayuda="AAAA-MM-DD HH:MM:SS"), Campo("transaccion", "Nº transacción"),
+                               Campo("cobrado", "Monto", "numero"), Campo("comision", "Comisión", "numero"), Campo("descripcion", "Notas", "area")])]
+    return _pagina(request, "form.html", titulo=f"Editar pago #{int(oid)}", grupos=grupos, valores=o, volver=f"/facturas/{int(o['nfactura'])}")
+
+
+@r.post("/transacciones/{oid:int}/editar")
+async def pago_editar_guardar(request: Request, oid: int):
+    form = await request.form()
+    o = fila("SELECT nfactura, idcliente FROM operaciones WHERE id=:i", i=oid)
+    campos = ["forma_pago", "descripcion_pago", "fecha_pago", "transaccion", "cobrado", "comision", "descripcion"]
+    d = {k: (form.get(k) or "").strip() for k in campos}
+    with engine.begin() as c:
+        c.execute(text("UPDATE operaciones SET " + ", ".join(f"{k}=:{k}" for k in campos) + " WHERE id=:i"), {**d, "i": oid})
+        c.execute(text("UPDATE facturas SET forma=:f WHERE id=:n"), {"f": d["forma_pago"], "n": o["nfactura"]})
+    crud.log(int(o["idcliente"]), _op(request), f"Editar Transacción - Factura: {int(o['nfactura'])}")
+    return _ir(f"/facturas/{int(o['nfactura'])}", ok="Pago actualizado")
