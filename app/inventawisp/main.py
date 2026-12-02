@@ -960,3 +960,5 @@ from . import recuperar as _recuperar  # noqa: E402
 app.include_router(_recuperar.r)
 from . import bcp_web as _bcp_web  # noqa: E402
 app.include_router(_bcp_web.r)
+from . import actualizar as _actualizar  # noqa: E402
+app.include_router(_actualizar.r)

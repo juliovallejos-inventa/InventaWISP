@@ -3,4 +3,4 @@ Description=Backup diario InventaWISP
 
 [Service]
 Type=oneshot
-ExecStart=/home/inventa/inventawisp/deploy/backup.sh
+ExecStart=@DIR@/deploy/backup.sh

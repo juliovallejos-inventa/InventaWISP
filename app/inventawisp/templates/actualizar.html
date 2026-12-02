@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titulo %}Actualizar sistema{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Actualizar sistema</div><div class="panel-cuerpo">
+<div class="act-g">
+<div class="act-ver"><small>Versión instalada</small><b>InventaWISP {{ est.version }}</b>
+<div id="act-est" class="act-est {{ est.estado }}">{% if est.estado %}<i class="fa-solid {{ 'fa-spinner fa-spin' if est.estado == 'en_proceso' else ('fa-circle-check' if est.estado == 'ok' else 'fa-triangle-exclamation') }}"></i> {{ est.mensaje }} <small>{{ est.fecha }}</small>{% else %}Sin actualizaciones aplicadas todavía.{% endif %}</div></div>
+<form class="act-sub" method="post" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-spinner fa-spin&quot;></i> Verificando…'">
+<b>Subir paquete de actualización (.iwp)</b>
+<p>Solo se aceptan paquetes <b>firmados por Inventa</b> y más nuevos que la versión instalada. Antes de aplicar se hace un <b>respaldo completo de la base</b> y se guarda la versión actual; si la nueva no funciona, el sistema vuelve solo a la anterior. Tus datos, claves y ajustes no se tocan.</p>
+<input class="f" type="file" name="paquete" accept=".iwp" required {{ 'disabled' if est.estado == 'en_proceso' or not est.servicio }}>
+<button class="btn prim" {{ 'disabled' if est.estado == 'en_proceso' or not est.servicio }}><i class="fa-solid fa-cloud-arrow-up"></i> Verificar y actualizar</button>
+{% if not est.servicio %}<p class="aviso err">Este servidor no tiene activado el actualizador. Ejecuta en el servidor: <code>sudo bash deploy/instalar-servicios.sh</code></p>{% endif %}
+</form></div>
+<h3 class="subt"><i class="fa-solid fa-angles-right"></i> Historial de actualizaciones</h3>
+<table class="t"><tr><th>Fecha</th><th>De</th><th>A</th><th class="c">Resultado</th><th>Por</th><th>Detalle</th></tr>
+{% for h in hist %}<tr><td>{{ h.fecha }}</td><td>{{ h.desde }}</td><td>{{ h.hasta }}</td><td class="c"><span class="lbl {{ 'Pagado' if h.resultado == 'ok' else 'Vencido' }}">{{ 'Aplicada' if h.resultado == 'ok' else 'Revertida' }}</span></td><td>{{ h.por }}</td><td style="white-space:normal;font-size:11.5px;color:#707478">{{ h.detalle }}</td></tr>
+{% else %}<tr><td colspan="6" class="c" style="color:#8a97a6">Todavía no hay actualizaciones.</td></tr>{% endfor %}</table>
+</div></div>
+<style>.act-g{display:grid;grid-template-columns:320px 1fr;gap:20px;margin-bottom:20px}.act-ver{background:#f4f7fb;border-radius:10px;padding:18px}
+.act-ver small{display:block;color:#707478}.act-ver b{font-size:20px;display:block;margin:4px 0 12px}.act-est{font-size:12.5px;line-height:1.5}.act-est.ok{color:#1e7a3c}.act-est.error{color:#b23a3a}.act-est.en_proceso{color:#1f5fc4}
+.act-est small{display:block;color:#8a97a6}.act-sub{border:2px dashed #c9d3de;border-radius:10px;padding:18px}.act-sub p{font-size:12.5px;color:#5b6b7c;line-height:1.55}.act-sub .f{margin-right:8px}
+@media(max-width:900px){.act-g{grid-template-columns:1fr}}</style>
+{% if est.estado == 'en_proceso' or est.pendiente %}<script>setInterval(async()=>{const e=await (await fetch('/ajustes/actualizar/estado.json')).json();
+ if(e.estado!=='en_proceso'&&!e.pendiente)location.reload();else document.getElementById('act-est').innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+e.mensaje},3000)</script>{% endif %}
+{% endblock %}

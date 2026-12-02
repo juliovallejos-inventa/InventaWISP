@@ -33,6 +33,7 @@ services:
       APP_SECRET: ${APP_SECRET}
     volumes:
       - /opt/inventawisp/backups:/backups:ro
+      - /opt/inventawisp/actualizaciones:/actualizaciones
       - ${DATA_DIR:-/opt/inventawisp/data}/archivos:/archivos
     depends_on:
       db:

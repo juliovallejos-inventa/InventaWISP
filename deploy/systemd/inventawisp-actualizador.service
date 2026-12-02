@@ -1,0 +1,8 @@
+[Unit]
+Description=InventaWISP: aplicar actualización subida en Ajustes
+
+[Service]
+Type=oneshot
+# se ejecuta desde una copia: la actualización reemplaza la carpeta deploy/
+ExecStart=/bin/bash -c 'cp @DIR@/deploy/aplicar-actualizacion.sh /run/inventawisp-actualizar.sh && bash /run/inventawisp-actualizar.sh @DIR@'
+TimeoutStartSec=1800

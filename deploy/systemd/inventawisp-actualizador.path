@@ -1,0 +1,9 @@
+[Unit]
+Description=InventaWISP: espera pedidos de actualización desde Ajustes
+
+[Path]
+PathExists=/opt/inventawisp/actualizaciones/solicitud.json
+Unit=inventawisp-actualizador.service
+
+[Install]
+WantedBy=multi-user.target
