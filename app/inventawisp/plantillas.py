@@ -183,13 +183,26 @@ def _imprimir(tipo: str, fid: int):
     return HTMLResponse(cuerpo.replace("<body>", "<body>" + barra, 1) if "<body>" in cuerpo else barra + cuerpo)
 
 
+def _moderno(request) -> bool:
+    if request.query_params.get("plantilla") == "mikrowisp":
+        return False
+    from .diseno import ajustes as _aj
+    return (_aj().get("diseno_documentos") or "moderno") != "mikrowisp"
+
+
 @r.get("/facturas/{fid:int}/pdf")
-def factura_pdf(fid: int):
+def factura_pdf(request: Request, fid: int):
+    if _moderno(request):
+        from .diseno import recibo
+        return recibo(request, fid)
     return _imprimir("factura", fid)
 
 
 @r.get("/facturas/{fid:int}/recibo")
-def recibo_pdf(fid: int):
+def recibo_pdf(request: Request, fid: int):
+    if _moderno(request):
+        from .diseno import recibo
+        return recibo(request, fid)
     return _imprimir("recibo", fid)
 
 

@@ -808,5 +808,6 @@ from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
 from . import api as _api  # noqa: E402
 app.include_router(_api.r)
-from . import portal as _portal  # noqa: E402
+from . import diseno as _diseno, portal as _portal  # noqa: E402
+app.include_router(_diseno.r)
 app.include_router(_portal.r)

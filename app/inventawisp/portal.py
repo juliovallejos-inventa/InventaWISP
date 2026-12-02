@@ -88,5 +88,5 @@ def factura(request: Request, fid: int):
         return RedirectResponse("/portal/login", status_code=303)
     if not valor("SELECT COUNT(*) FROM facturas WHERE id=:f AND idcliente=:c", f=fid, c=int(c["id"])):
         return RedirectResponse("/portal?error=" + quote("Comprobante no encontrado"), status_code=303)
-    from .plantillas import _imprimir
-    return _imprimir("factura", fid)
+    from .diseno import recibo
+    return recibo(request, fid)

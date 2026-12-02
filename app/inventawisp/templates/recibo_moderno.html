@@ -1,0 +1,78 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo {{ '%08d'|format(f.id|int) }}</title>
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#13233f;background:#e9edf3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.hoja{width:210mm;min-height:297mm;margin:10px auto;background:#fff;padding:14mm 13mm 10mm;position:relative;page-break-after:always}
+@media print{body{background:#fff}.hoja{margin:0;box-shadow:none}.noprint{display:none}}
+.az{color:#2f6fd6}.nv{color:#0f1b2e}.et{font-size:10.5px;font-weight:700;color:#2f6fd6;letter-spacing:.3px}
+.top{display:flex;justify-content:space-between;align-items:flex-start}.logo img{height:46px}
+.cab{display:grid;grid-template-columns:1fr 1.05fr;gap:18px;margin-top:10px}
+.cli p{margin:2px 0 12px;font-size:12px}
+.tot{border-radius:16px;overflow:hidden;color:#fff;text-align:center}.tot .a{background:#0f1b2e;padding:16px 10px 12px}.tot .a small{font-size:12px;letter-spacing:.5px}
+.tot .a b{display:block;font-size:46px;margin:2px 0}.tot .a span{font-size:11px;opacity:.85}.tot .b{background:#2f6fd6;padding:11px;font-weight:700;font-size:13px}
+.plan{text-align:right;font-size:11px;color:#2f6fd6;margin-top:6px}
+.cajas{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+.caja{border:1.5px solid #0f1b2e;border-radius:16px;padding:22px 16px 12px;position:relative;min-height:122px}
+.caja .tt{position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:#0f1b2e;color:#fff;font-size:10.5px;padding:3px 12px;border-radius:6px;white-space:nowrap}
+.ciclo{display:flex;justify-content:space-between;text-align:center;position:relative;margin-top:6px}.ciclo:before{content:"";position:absolute;left:10%;right:10%;top:35px;border-top:1.5px solid #0f1b2e}
+.ciclo div{flex:1;font-size:10px}.ciclo b{display:block;font-size:22px;font-weight:400;margin-bottom:14px}.ciclo .r b{color:#e05545}
+.barras{display:flex;justify-content:space-around;align-items:flex-end;height:80px;margin-top:4px}.barras div{text-align:center;font-size:9px;width:16%}
+.barras i{display:block;background:#a6b0c0;margin:2px auto 3px;width:70%;border-radius:2px}.barras .act i{background:#0f1b2e}.barras .act{font-weight:700}
+.resumen{border:1.5px solid #2f6fd6;border-radius:22px;padding:10px 22px;display:flex;justify-content:space-between;align-items:center;margin-top:22px}
+.resumen b{color:#2f6fd6;font-size:13px}.resumen span{font-size:10px}
+.lin{display:flex;justify-content:space-between;padding:6px 26px;font-size:13px}.imp{text-align:right;font-size:11px;padding:8px 26px 0}.imp small{display:block;font-size:8px;color:#888}
+.pill{display:flex;justify-content:flex-end;gap:60px;border-radius:22px;padding:11px 26px;color:#fff;font-size:13px;margin:4px 0}.pill.n{background:#0f1b2e}.pill.a{background:#2f6fd6}.pill b{min-width:70px;text-align:right}
+.donde{background:#eef2fb;border-radius:14px;margin:14px 8mm 0;padding:10px 14px 8px;text-align:center}.donde h3{margin:0 0 8px;color:#0f1b2e;font-size:15px}
+.dg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.dg b{display:block;font-size:10.5px;margin:4px 0 2px}.dg span{font-size:9px;color:#5b6b83}
+.lg{font-weight:800;font-size:17px}.bcp{color:#123c8c}.bcp em{color:#f28c00;font-style:normal}.ban{color:#0f1b2e}.yape{color:#742284;font-style:italic}
+.donde p{font-size:8.5px;color:#5b6b83;margin:6px 0 0}
+.canal{text-align:center;margin-top:12px}.canal h3{color:#2f6fd6;font-weight:400;font-size:17px;margin:0 0 6px}.canal div{font-size:12.5px;margin:3px 0}.canal small{font-size:10px;color:#5b6b83}
+.pie{position:absolute;bottom:8mm;left:0;right:0;text-align:center;font-size:8px;color:#6b7a90}
+.cab2{display:grid;grid-template-columns:1fr 1.2fr auto;gap:16px;font-size:10.5px}.cab2 p{margin:1px 0}
+.banda{background:#2f6fd6;color:#fff;font-weight:700;font-size:15px;border-radius:22px;padding:13px 26px;margin:26px 0 12px}
+table{width:100%;border-collapse:collapse;font-size:11px}thead td{background:#eef2fb;padding:12px 20px}thead td:first-child{border-radius:16px 0 0 16px}thead td:last-child{border-radius:0 16px 16px 0}
+tbody td{padding:10px 20px}.r{text-align:right}.c{text-align:center}
+.tl{display:grid;grid-template-columns:150px 1fr 70px;gap:10px;align-items:center;font-size:10px;margin-top:6px}.tl .p{border:1px solid #0f1b2e;border-radius:14px;padding:6px;text-align:center}
+.tl .bar{background:#0f1b2e;color:#fff;text-align:center;border-radius:4px;padding:6px}.sello{position:absolute;right:16mm;top:40mm;border:3px solid #16a37b;color:#16a37b;font-weight:800;font-size:22px;padding:6px 14px;border-radius:8px;transform:rotate(-12deg);opacity:.85}
+</style></head><body>
+<div class="noprint" style="position:fixed;top:8px;right:8px;z-index:9"><button onclick="window.print()" style="padding:9px 16px;background:#2f6fd6;color:#fff;border:0;border-radius:6px;cursor:pointer;font-weight:700">Imprimir / Guardar PDF</button></div>
+{% set a = a %}{% set mesU = mes|upper %}
+<div class="hoja">
+<div class="top"><div></div><div class="logo"><img src="/logo/factura" alt=""></div></div>
+<div class="cab"><div class="cli"><div class="et">CLIENTE</div><p>{{ f.nombre }}<br>{{ 'RUC' if (f.cedula or '')|length == 11 else 'DNI' }}: {{ f.cedula }}</p>
+<div class="et">DIRECCIÓN</div><p>{{ f.direccion_principal or '' }}</p><div class="et">CÓDIGO DE CLIENTE</div><p>{{ f.uid|int }}</p></div>
+<div><div class="tot"><div class="a"><small>TOTAL FACTURACIÓN {{ mesU }}</small><b>S/{{ '%.2f'|format(total) }}</b><span>Fecha de vencimiento: {{ venc.strftime('%d/%m/%Y') }}</span></div>
+<div class="b">CÓDIGO DE PAGO (DNI/RUC): {{ f.cedula }}</div></div>{% if plan %}<div class="plan">Tu plan actual es: {{ plan|upper }}</div>{% endif %}</div></div>
+{% if pagado %}<div class="sello">PAGADO</div>{% endif %}
+<div class="cajas"><div class="caja"><div class="tt">Ciclo de facturación - {{ mes|capitalize }} {{ anio }}</div>
+<div class="ciclo"><div><b>{{ emitido.strftime('%d/%m') }}</b>Fecha de<br>emisión</div><div><b>{{ venc.strftime('%d/%m') }}</b>Fecha de<br>vencimiento</div><div class="r"><b>{{ corte.strftime('%d/%m') }}</b>Corte desde<br>el día {{ corte.strftime('%d') }}</div></div></div>
+<div class="caja"><div class="tt">Historial de facturación</div><div class="barras">{% for h in hist %}<div class="{{ 'act' if loop.last }}">S/{{ ('%.2f'|format(h.total|float))|replace('.00','') }}<i style="height:{{ [h.alto*0.55, 4]|max }}px"></i>{{ h.mes }}</div>{% endfor %}</div></div></div>
+<div class="resumen"><b>RESUMEN DE TU SERVICIO</b><span>Mira el detalle de la facturación en la siguiente página</span></div>
+<div class="imp">Importe S/<small>(inc. IGV 18%)</small></div>
+{% for it in items %}<div class="lin"><span>{{ it.descripcion }}</span><span>{{ '%.2f'|format(it.importe) }}</span></div>{% endfor %}
+<div class="pill n"><span>TOTAL FACTURACIÓN</span><b>S/{{ '%.2f'|format(total) }}</b></div>
+<div class="lin"><span>Deuda pasada</span><span>{{ '%.2f'|format(deuda) }}</span></div>{% if pagos %}<div class="lin"><span>Pagos aplicados</span><span>-{{ '%.2f'|format(pagos) }}</span></div>{% endif %}
+<div class="pill a"><span>TOTAL A PAGAR</span><b>S/{{ '%.2f'|format(a_pagar) }}</b></div>
+<div class="donde"><h3>¿DÓNDE PAGAR?</h3><div class="dg">
+<div><div class="lg bcp"><em>&gt;</em>BCP<em>&gt;</em></div><b>Agente BCP: código {{ a.pago_bcp_agente }}</b><span>Pago de servicios › Internet › DNI/RUC del titular</span></div>
+<div><div class="lg ban"><span style="font-size:13px">Banca por Internet</span></div><b>Pago de servicios</b><span>Busca «{{ a.pago_banca_empresa }}» › Internet › DNI/RUC</span></div>
+<div><div class="lg yape">yape</div><b>Busca «{{ a.pago_yape_empresa }}»</b><span>Ingresa tu código de cliente y paga</span></div></div>
+<p>Indica el DNI o RUC del titular ({{ f.cedula }}) como código de pago. Más detalles en {{ a.url_formas_pago|replace('https://','') }}</p></div>
+<div class="canal"><h3>Canales de Atención al Cliente</h3><div>💬 WhatsApp <b>{{ a.contacto_whatsapp }}</b> · ☎ {{ a.contacto_telefonos }}</div>
+<div>{{ a.contacto_correo }} · {{ a.contacto_web }} · facebook.com/{{ a.contacto_facebook }}</div><small>{{ a.contacto_direccion }}</small></div>
+<div class="pie">{{ a.nombre_empresa|upper }} RUC {{ a.ruc_empresa }} - {{ a.direccion_empresa|upper }}</div></div>
+
+<div class="hoja">
+<div class="cab2"><div><div class="et">CLIENTE</div><p>{{ f.nombre }}</p><p>{{ 'RUC' if (f.cedula or '')|length == 11 else 'DNI' }}: {{ f.cedula }}</p><p><span class="et">CÓDIGO DE CLIENTE:</span> {{ f.uid|int }}</p><br><div class="et">DIRECCIÓN</div><p>{{ f.direccion_principal or '' }}</p></div>
+<div><div class="et">RECIBO DE SERVICIO {{ '%08d'|format(f.id|int) }}</div><p>Fecha de emisión: {{ emitido.strftime('%d/%m/%Y') }}</p><p>{{ a.nombre_empresa|upper }}</p><p>{{ a.ruc_empresa }}</p><p>{{ a.direccion_empresa|upper }}</p></div>
+<div class="logo"><img src="/logo/factura" alt="" style="height:40px"></div></div>
+<div class="banda">RECIBO DE SERVICIO - {{ mesU }}</div>
+<table><thead><tr><td>Descripción</td><td class="c">Cant.</td><td class="c">Precio</td><td class="r">Importe S/</td></tr></thead><tbody>
+{% for it in items %}<tr><td>{{ it.descripcion }} ({{ ini.strftime('%d/%m') }} al {{ fin.strftime('%d/%m') }})</td><td class="c">{{ it.unidades or 1 }}</td><td class="c">{{ '%.2f'|format(it.cantidad|float) }}</td><td class="r">{{ '%.2f'|format(it.importe) }}</td></tr>{% endfor %}
+<tr><td></td><td colspan="2" class="r">Sub Total (Sin I.G.V.)</td><td class="r">{{ '%.2f'|format(sub) }}</td></tr><tr><td></td><td colspan="2" class="r">I.G.V. 18%</td><td class="r">{{ '%.2f'|format(igv) }}</td></tr></tbody></table>
+<div style="width:56%;margin-left:auto"><div class="pill n" style="justify-content:space-between"><span>TOTAL FACTURACIÓN</span><b>S/{{ '%.2f'|format(total) }}</b></div>
+<div class="lin"><span>Pagos aplicados</span><span>{{ '%.2f'|format(pagos) }}</span></div><div class="lin"><span>Deuda pasada</span><span>{{ '%.2f'|format(deuda) }}</span></div>
+<div class="pill a" style="justify-content:space-between"><span>TOTAL A PAGAR</span><b>S/{{ '%.2f'|format(a_pagar) }}</b></div></div>
+<div class="banda">DETALLE DE FACTURACIÓN</div><div class="imp" style="padding-right:10px">Importe S/</div>
+{% for it in items %}<div class="tl"><div class="p">{{ it.descripcion|truncate(28) }}</div><div><div class="bar">S/{{ '%.2f'|format(it.importe) }}</div><div style="display:flex;justify-content:space-between;color:#777;margin-top:2px"><span>{{ ini.day }} {{ mes[:3] }}</span><span>{{ fin.day }} {{ mes[:3] }}</span></div></div><div class="r" style="font-size:12px">{{ '%.2f'|format(it.importe) }}</div></div>{% endfor %}
+<div class="pie">{{ a.nombre_empresa|upper }} RUC {{ a.ruc_empresa }} - {{ a.direccion_empresa|upper }}</div></div>
+</body></html>
