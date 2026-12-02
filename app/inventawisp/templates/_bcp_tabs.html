@@ -1,0 +1,16 @@
+<div class="bcp-tabs">{% for k, u, t in pestanas_bcp %}<a href="{{ u }}" class="{{ 'act' if pest == k }}">{{ t }}</a>{% endfor %}</div>
+<style>
+.bcp-tabs{display:flex;gap:4px;border-bottom:2px solid #dfe5ec;margin:0 0 16px}.bcp-tabs a{padding:10px 16px;font-weight:600;font-size:13px;color:#5b6b7c;text-decoration:none;border-radius:8px 8px 0 0}
+.bcp-tabs a.act{background:#fff;color:#1f5fc4;box-shadow:inset 0 -3px 0 #2f6fd6}.bcp-tabs a:hover{color:#1f5fc4}
+.bcp-card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(15,27,46,.08);padding:22px 24px;margin-bottom:18px}
+.bcp-eti{font-size:10.5px;letter-spacing:2px;font-weight:700;color:#2a7f62;text-transform:uppercase}
+.bcp-h{font-size:20px;font-weight:700;margin:6px 0 4px;color:#14233a}.bcp-sub{color:#5b6b7c;font-size:12.5px;margin:0 0 14px}
+.bcp-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:12px}.bcp-kpi{border:1px solid #e3e8ee;border-radius:12px;padding:14px 16px;background:#fff}
+.bcp-kpi small{display:block;color:#5b6b7c;font-size:11.5px;margin-bottom:6px}.bcp-kpi b{font-size:26px;font-weight:700;color:#14233a}
+.bcp-kpi.ok b{color:#1e7a3c}.bcp-kpi.az b{color:#1f5fc4}.bcp-kpi.er b{color:#c54a4a}.bcp-kpi.pe b{color:#b7791f}
+.est{display:inline-block;border-radius:12px;padding:3px 10px;font-size:10.5px;font-weight:700;white-space:nowrap}
+.est.pendiente{background:#fdf3d7;color:#8a6116}.est.exito{background:#e1f4e8;color:#1e7a3c}.est.ya_procesado{background:#e3edfb;color:#1f5fc4}
+.est.err{background:#fde6e6;color:#b23a3a}.est.listo{background:#e3edfb;color:#1f5fc4}.est.completado{background:#e1f4e8;color:#1e7a3c}.est.en_proceso{background:#fdf3d7;color:#8a6116}
+.bcp-badge{display:inline-block;background:#e6f4ee;color:#2a7f62;font-size:10px;font-weight:700;border-radius:6px;padding:1px 7px;margin-top:3px}
+@media(max-width:1100px){.bcp-kpis{grid-template-columns:repeat(2,1fr)}}
+</style>

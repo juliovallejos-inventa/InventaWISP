@@ -1,0 +1,144 @@
+{% extends "base.html" %}{% block titulo %}Pagos BCP · Proceso{% endblock %}{% block cuerpo %}
+{% include "_bcp_tabs.html" %}
+<div class="bcp-card">
+<div class="bcp-eti">Procesamiento</div>
+<div class="bcp-h" style="font-size:24px">{{ lotes[0].archivo if lotes|length == 1 else (lotes|length ~ ' lotes seleccionados') }}</div>
+<p class="bcp-sub"><b>{{ items|length }} operaciones</b> · {{ (items|sum(attribute='monto'))|soles }} · Importado por {{ lotes|map(attribute='por')|unique|join(', ') }}{% if lotes|length > 1 %} · Lotes {{ ids }}{% endif %}</p>
+<a class="btn" href="/bcp/cobros"><i class="fa-solid fa-arrow-left"></i> Volver a lotes</a>
+
+<div class="bcp-kpis" style="margin-top:16px">
+<div class="bcp-kpi"><small>Total revisados</small><b id="k-total">{{ res.total }}</b></div>
+<div class="bcp-kpi ok"><small>Aceptados nuevos</small><b id="k-exito">{{ res.exito }}</b></div>
+<div class="bcp-kpi az"><small>Ya procesados</small><b id="k-ya">{{ res.ya }}</b></div>
+<div class="bcp-kpi er"><small>Errores</small><b id="k-error">{{ res.error }}</b></div>
+<div class="bcp-kpi pe"><small>Pendientes</small><b id="k-pendiente">{{ res.pendiente }}</b></div></div>
+<div class="bcp-kpis">
+<div class="bcp-kpi"><small>Total recibido</small><b id="k-recibido">S/ 0.00</b></div>
+<div class="bcp-kpi"><small>Total único de facturas validadas</small><b id="k-validado">S/ 0.00</b></div>
+<div class="bcp-kpi ok"><small>Enviado y confirmado</small><b id="k-enviado">S/ 0.00</b></div>
+<div class="bcp-kpi"><small>Exceso interno</small><b id="k-exceso">S/ 0.00</b></div>
+<div class="bcp-kpi er"><small>Faltante</small><b id="k-faltante">S/ 0.00</b></div></div>
+
+<div class="bcp-barra">
+<span class="chip" id="cola-info">Cola · 0 completados · 0 errores</span>
+<button type="button" class="btn" id="b-val" onclick="revalidar()"><i class="fa-solid fa-rotate"></i> Revalidar todo en la base</button>
+<button type="button" class="btn bcp-verde" id="b-ini" onclick="iniciar(false)"><i class="fa-solid fa-play"></i> Iniciar / continuar envío</button>
+<button type="button" class="btn bcp-am" id="b-pau" onclick="pausar()" disabled><i class="fa-solid fa-pause"></i> Pausar cola</button>
+<button type="button" class="btn bcp-rojo" id="b-can" onclick="cancelar()" disabled><i class="fa-solid fa-stop"></i> Cancelar cola</button>
+<button type="button" class="btn" id="b-rei" onclick="iniciar(true)"><i class="fa-solid fa-arrows-rotate"></i> Reintentar errores</button>
+<span style="margin-left:auto;display:flex;gap:8px;align-items:center"><b>Ver</b><select class="f" id="filtro" onchange="pag=0;pintar()" style="min-width:260px"></select>
+<input class="f" id="buscar" placeholder="Buscar cliente, factura u operación" oninput="pag=0;pintar()" style="width:260px"></span></div>
+<div class="bcp-prog"><i id="prog"></i></div>
+<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5b6b7c;margin:4px 0 14px"><span id="prog-txt">Listo para iniciar</span><span id="prog-pc">0%</span></div>
+
+<div class="bcp-pag"><span><b>Mostrar</b> <select class="f" id="porpag" onchange="pag=0;pintar()"><option>10</option><option>25</option><option>50</option><option>100</option></select> registros</span>
+<b id="pag-info"></b><span><a href="javascript:;" onclick="if(pag>0){pag--;pintar()}">← Anterior</a> <span id="pag-n"></span> <a href="javascript:;" onclick="pag++;pintar()">Siguiente →</a></span></div>
+<div style="overflow-x:auto"><table class="t no-dt bcp-t"><thead><tr><th>Acción</th><th>Cód. cliente</th><th>Factura</th><th>Fecha/hora</th><th>Operación</th><th class="num">Monto</th><th class="num">Exceso</th><th>Canal</th><th class="c">Estado</th><th>Mensaje</th></tr></thead><tbody id="filas"></tbody></table></div>
+</div>
+
+<div class="bcp-mod" id="m-det" onclick="if(event.target===this)cerrarM()"><div class="bcp-mc"><div class="bcp-mh">Detalle de operación<a href="javascript:;" onclick="cerrarM()">✕</a></div><div class="bcp-mb" id="det-c"></div></div></div>
+<div class="bcp-mod" id="m-edi" onclick="if(event.target===this)cerrarM()"><form class="bcp-mc" style="max-width:920px" onsubmit="return guardarEd(event)"><div class="bcp-mh">Corregir registro<a href="javascript:;" onclick="cerrarM()">✕</a></div>
+<div class="bcp-mb"><div class="bcp-g2">
+<label>Código cliente<input class="f" name="codigo_cliente" required></label>
+<label>N.º factura<span style="display:flex"><input class="f" name="factura_id" required style="flex:1;border-radius:6px 0 0 6px"><button type="button" class="btn bcp-cel" onclick="verFactura()"><i class="fa-solid fa-magnifying-glass"></i> Ver factura</button></span></label>
+<label>Fecha y hora de pago<input class="f" name="pagado" required placeholder="AAAA-MM-DD HH:MM:SS"></label>
+<label>Código de operación<input class="f" name="operacion" required></label>
+<label>Monto<input class="f" name="monto" required></label>
+<label>Origen de pago<input class="f" name="origen"></label></div>
+<div id="ed-fac"></div><div id="ed-err" class="aviso err" style="display:none"></div></div>
+<div class="bcp-mf"><button type="button" class="btn" onclick="cerrarM()">Cancelar</button><button class="btn bcp-verde">Guardar corrección</button></div></form></div>
+
+<style>
+.bcp-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 10px}.bcp-barra .chip{border:1px solid #dfe5ec;border-radius:10px;padding:8px 14px;font-weight:600;font-size:12.5px;background:#fff}
+.btn.bcp-verde{background:#2a7f62;color:#fff;border:0;font-weight:600}.btn.bcp-am{background:#fdf3d7;color:#8a6116;border:0;font-weight:600}.btn.bcp-rojo{background:#fde6e6;color:#a33;border:0;font-weight:600}
+.btn:disabled{opacity:.45;cursor:not-allowed}.btn.bcp-cel{background:#3aa0c9;color:#fff;border:0;border-radius:0 6px 6px 0;height:auto}
+.bcp-prog{height:10px;background:#e8edf2;border-radius:6px;overflow:hidden}.bcp-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a7f62,#4bbf8f);transition:width .3s}
+.bcp-pag{display:flex;justify-content:space-between;align-items:center;background:#f6f8fa;border:1px solid #e3e8ee;border-radius:12px;padding:8px 14px;margin-bottom:12px;font-size:12.5px}
+.bcp-pag select{height:30px;width:auto}.bcp-pag a{color:#2a7f62;font-weight:700;text-decoration:none;margin:0 6px}
+.bcp-t thead th{background:#14233a;color:#fff;font-size:10.5px;letter-spacing:1px;text-transform:uppercase}.bcp-t td{vertical-align:middle}
+.bcp-t tr.r-ya td{background:#f2f6fd}.bcp-t tr.r-err td{background:#fdf6f6}.bcp-t tr.r-run td{background:#fff6d6}
+.bcp-t .acc2 .btn{height:26px;font-size:11.5px;padding:0 9px;border-radius:7px;margin:1px}.b-det{background:#e7effb;color:#1f4f8f;border:0}.b-edi{background:#f7c948;color:#5a4300;border:0}.b-env{background:#fbecd0;color:#7a5600;border:0}
+.bcp-t .msg{max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcp-mod{position:fixed;inset:0;background:rgba(15,27,46,.55);display:none;align-items:center;justify-content:center;z-index:300;padding:16px}.bcp-mod.on{display:flex}
+.bcp-mc{background:#fff;border-radius:16px;width:100%;max-width:820px;max-height:92vh;overflow:auto;box-shadow:0 30px 70px rgba(0,0,0,.3)}
+.bcp-mh{display:flex;justify-content:space-between;align-items:center;padding:16px 22px;color:#fff;font-weight:700;font-size:16px;background:linear-gradient(90deg,#14233a,#2a7f62)}.bcp-mh a{color:#fff;text-decoration:none}
+.bcp-mb{padding:20px 22px}.bcp-mf{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;border-top:1px solid #eef1f5}
+.bcp-g2{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px}.bcp-g2 label{font-weight:600;font-size:12.5px;display:flex;flex-direction:column;gap:6px}.bcp-g2 .f{height:40px}
+.bcp-dl{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;font-size:13px}.bcp-dl dt{color:#5b6b7c;font-weight:600}.bcp-dl dd{margin:0;font-weight:600}
+.bcp-res{background:#f2f5f8;border-radius:10px;padding:12px 14px;font-family:Menlo,monospace;font-size:12px;white-space:pre-wrap;margin-top:14px;max-height:260px;overflow:auto}
+.bcp-fac{background:#f2f6f8;border:1px solid #dfe7ec;border-radius:14px;padding:16px;margin-top:16px}.bcp-fac h4{margin:0 0 12px;color:#2a6f8f}
+.bcp-fac .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.bcp-fac .g4 div{background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:10px 12px}
+.bcp-fac small{display:block;font-size:10px;letter-spacing:1px;color:#5b6b7c;font-weight:700;text-transform:uppercase}.bcp-fac b{font-size:16px}
+</style>
+<script>
+const ITEMS={{ items|tojson }}, EST={{ estados|tojson }}, LOTES='{{ ids }}';
+const FILTROS=[['todos','Ver todos',x=>true],['exito','Éxitos nuevos',x=>x.estado=='exito'],['ya','Ya procesados',x=>x.estado=='ya_procesado'],
+ ['err','Cualquier error',x=>x.estado.startsWith('err')],['err_duplicada','Error: transacción duplicada',x=>x.estado=='err_duplicada'],
+ ['err_factura','Error: factura inexistente/pagada',x=>x.estado=='err_factura'],['err_monto','Error: monto insuficiente',x=>x.estado=='err_monto'],
+ ['err_otro','Otros errores',x=>x.estado=='err_otro'],['pend','Pendientes',x=>x.estado=='pendiente'],['edit','Editados',x=>x.editado]];
+let pag=0, corriendo=false, pausa=false, enCurso=null;
+const bS=n=>'S/ '+Number(n||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const bEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function etiqueta(x){if(x.estado.startsWith('err'))return '<span class="est err" title="'+bEsc(EST[x.estado])+'">Error</span>';return '<span class="est '+x.estado+'">'+bEsc(EST[x.estado]||x.estado)+'</span>'}
+function pintarFiltro(){const f=document.getElementById('filtro'),v=f.value||'todos';f.innerHTML=FILTROS.map(([k,t,fn])=>'<option value="'+k+'">('+ITEMS.filter(fn).length+') '+t+'</option>').join('');f.value=v}
+function visibles(){const fn=(FILTROS.find(x=>x[0]==document.getElementById('filtro').value)||FILTROS[0])[2];const q=document.getElementById('buscar').value.trim().toLowerCase();
+ return ITEMS.filter(x=>fn(x)&&(!q||[x.cliente,x.factura,x.operacion].some(v=>String(v).toLowerCase().includes(q))))}
+function pintar(){pintarFiltro();const v=visibles(),n=+document.getElementById('porpag').value,tp=Math.max(1,Math.ceil(v.length/n));if(pag>=tp)pag=tp-1;
+ const t=v.slice(pag*n,pag*n+n);document.getElementById('pag-info').textContent=v.length?('Mostrando '+(pag*n+1)+'–'+(pag*n+t.length)+' de '+v.length):'Sin registros';
+ document.getElementById('pag-n').textContent='Página '+(pag+1)+' de '+tp;
+ document.getElementById('filas').innerHTML=t.map(x=>{const fin=x.estado=='exito'||x.estado=='ya_procesado';
+  return '<tr class="'+(enCurso==x.id?'r-run':x.estado=='ya_procesado'?'r-ya':x.estado.startsWith('err')?'r-err':'')+'"><td class="acc2"><button class="btn b-det" onclick="detalle('+x.id+')">Ver detalle</button>'
+  +(fin?'':'<button class="btn b-edi" data-p="editar" onclick="editar('+x.id+')">Editar</button><button class="btn b-env" data-p="enviar" onclick="enviarUno('+x.id+')">Enviar ahora</button>')+'</td>'
+  +'<td>'+bEsc(x.cliente)+'</td><td>'+x.factura+'</td><td>'+bEsc(x.fecha).replace(' ','<br>')+'</td><td>'+bEsc(x.operacion)+'</td><td class="num">'+bS(x.monto)+'</td><td class="num">'+bS(x.exceso)+'</td>'
+  +'<td>'+bEsc(x.origen)+'</td><td class="c">'+etiqueta(x)+(x.editado?' <span class="est pendiente" title="Registro corregido">Editado</span>':'')+'</td><td class="msg" title="'+bEsc(x.mensaje)+'">'+bEsc(x.mensaje)+'</td></tr>'}).join('');
+ const puede=window.iwPuede||(()=>true);if(!puede('POST','/bcp/item/1/editar'))document.querySelectorAll('[data-p=editar]').forEach(b=>b.remove());
+ if(!puede('POST','/bcp/item/1/enviar'))document.querySelectorAll('[data-p=enviar]').forEach(b=>b.remove());
+ kpis()}
+function kpis(){const c={total:ITEMS.length,exito:0,ya:0,error:0,pendiente:0,recibido:0,enviado:0,exceso:0};
+ ITEMS.forEach(x=>{c.recibido+=x.monto;if(x.estado=='exito'){c.exito++;c.enviado+=x.monto;c.exceso+=x.exceso}else if(x.estado=='ya_procesado')c.ya++;else if(x.estado=='pendiente')c.pendiente++;else c.error++});
+ ['total','exito','ya','error','pendiente'].forEach(k=>document.getElementById('k-'+k).textContent=c[k]);
+ ['recibido','enviado','exceso'].forEach(k=>document.getElementById('k-'+k).textContent=bS(c[k]));
+ document.getElementById('cola-info').textContent='Cola · '+(c.exito+c.ya)+' completados · '+c.error+' errores';}
+async function resumenServidor(){try{const r=await (await fetch('/bcp/proceso/resumen?l='+LOTES)).json();document.getElementById('k-validado').textContent=bS(r.validado);document.getElementById('k-faltante').textContent=bS(r.faltante)}catch(e){}}
+function actualizar(it){const i=ITEMS.findIndex(x=>x.id==it.id);if(i>=0)ITEMS[i]=it}
+async function post(u,body){const r=await fetch(u,{method:'POST',body});let j={};try{j=await r.json()}catch(e){j={ok:false,salida:r.status==403?'No tienes permiso para esta acción':'Error del servidor ('+r.status+')'}}return j}
+async function enviarUno(id){const j=await post('/bcp/item/'+id+'/enviar');if(!j.ok){iwAviso('error',j.salida);return}actualizar(j.item);pintar();resumenServidor();
+ iwAviso(j.item.estado=='exito'?'exito':(j.item.estado=='ya_procesado'?'warning':'error'),j.item.mensaje)}
+function botones(){['b-ini','b-val','b-rei'].forEach(i=>document.getElementById(i).disabled=corriendo);document.getElementById('b-pau').disabled=!corriendo;document.getElementById('b-can').disabled=!corriendo}
+async function iniciar(reintentar){if(corriendo)return;const cola=ITEMS.filter(x=>reintentar?x.estado.startsWith('err'):x.estado=='pendiente').map(x=>x.id);
+ if(!cola.length){iwAviso('warning',reintentar?'No hay errores para reintentar':'No hay registros pendientes');return}
+ if(!await iwConfirmar({titulo:'PROCESAR',html:'Se registrarán los pagos de <b class="jc-res">'+cola.length+' registros</b> directamente en el sistema.<br>Puedes pausar o cancelar en cualquier momento.',boton:'<i class="fa-solid fa-play"></i> Si, procesar'}))return;
+ corriendo=true;pausa=false;botones();let i=0;
+ for(const id of cola){if(pausa)break;i++;const x=ITEMS.find(y=>y.id==id);enCurso=id;
+  document.getElementById('prog-txt').textContent='Enviando factura '+x.factura+' · registro '+i+' de '+cola.length;
+  document.getElementById('prog').style.width=(i*100/cola.length)+'%';document.getElementById('prog-pc').textContent=Math.round(i*100/cola.length)+'%';
+  const j=await post('/bcp/item/'+id+'/enviar');if(j.ok)actualizar(j.item);else{iwAviso('error',j.salida);if(j.salida&&j.salida.includes('permiso'))break}
+  if(i%5==0||i==cola.length){pintar();resumenServidor()}}
+ enCurso=null;corriendo=false;botones();pintar();resumenServidor();
+ document.getElementById('prog-txt').textContent=pausa?'Cola en pausa: pulsa «Iniciar / continuar envío» para seguir':'Esta cola fue completada.';
+ iwAviso('exito',pausa?'Cola en pausa':'Cola completada')}
+function pausar(){pausa=true;iwAviso('warning','Se pausará después del registro en curso')}
+async function cancelar(){if(!await iwConfirmar({titulo:'CANCELAR',html:'Se detendrá la cola. Los pagos ya registrados se mantienen.',boton:'Si, cancelar'}))return;pausa=true}
+async function revalidar(){const b=document.getElementById('b-val');b.disabled=true;const j=await post('/bcp/proceso/validar?l='+LOTES);b.disabled=false;
+ if(!j.ok){iwAviso('error',j.salida);return}j.items.forEach(actualizar);pintar();resumenServidor();iwAviso('exito',j.salida)}
+function cerrarM(){document.querySelectorAll('.bcp-mod').forEach(m=>m.classList.remove('on'))}
+document.addEventListener('keydown',e=>{if(e.key=='Escape')cerrarM()});
+function resp(x){if(!x.respuesta)return 'Sin respuesta todavía.';try{const j=JSON.parse(x.respuesta);return j.mensaje||JSON.stringify(j,null,2)}catch(e){return x.respuesta}}
+function detalle(id){const x=ITEMS.find(y=>y.id==id);document.getElementById('det-c').innerHTML='<dl class="bcp-dl">'+[['Cliente',x.cliente],['Factura',x.factura],['Fecha',x.fecha],['Operación',x.operacion],['Monto',bS(x.monto)],['Exceso',bS(x.exceso)],['Origen',x.origen],['Estado',EST[x.estado]||x.estado],['Lote',x.lote]].map(([a,b])=>'<dt>'+a+'</dt><dd>'+bEsc(b)+'</dd>').join('')+'</dl>'
+ +'<div class="bcp-res">'+bEsc(resp(x))+'</div>'+(x.respuesta&&x.respuesta.startsWith('{')?'<details style="margin-top:10px"><summary style="cursor:pointer;color:#2a7f62;font-weight:600">Respuesta completa</summary><div class="bcp-res">'+bEsc(JSON.stringify(JSON.parse(x.respuesta),null,2))+'</div></details>':'');
+ document.getElementById('m-det').classList.add('on')}
+let editando=null;
+function editar(id){const x=ITEMS.find(y=>y.id==id);editando=id;const f=document.querySelector('#m-edi form')||document.querySelector('#m-edi .bcp-mc');
+ const fm=document.querySelector('#m-edi .bcp-mc');fm.codigo_cliente.value=x.cliente;fm.factura_id.value=x.factura;fm.pagado.value=x.fecha;fm.operacion.value=x.operacion;fm.monto.value=x.monto.toFixed(2);fm.origen.value=x.origen;
+ document.getElementById('ed-err').style.display='none';document.getElementById('m-edi').classList.add('on');verFactura()}
+async function verFactura(){const fm=document.querySelector('#m-edi .bcp-mc');const id=fm.factura_id.value.replace(/\D/g,'');const c=document.getElementById('ed-fac');if(!id){c.innerHTML='';return}
+ const f=await (await fetch('/bcp/factura/'+id+'.json')).json();
+ if(!f.id){c.innerHTML='<div class="bcp-fac"><h4>Información de la factura</h4><b style="color:#b23a3a">La factura '+bEsc(id)+' no existe</b></div>';return}
+ c.innerHTML='<div class="bcp-fac"><h4>Información de la factura</h4><div class="g4">'+[['ID',f.id],['Estado',f.estado],['Emisión',f.emitido],['Vencimiento',f.vencimiento],['Total',bS(f.total)],['Cobrado',bS(f.cobrado)],['Forma de pago',f.forma||'—'],['Cliente',f.idcliente+' · '+(f.cedula||'')]].map(([a,b])=>'<div><small>'+a+'</small><b>'+bEsc(b)+'</b></div>').join('')
+ +'</div><div style="margin-top:8px;font-size:12px;color:#5b6b7c">'+bEsc(f.nombre)+'</div><details style="margin-top:10px"><summary style="cursor:pointer;color:#2a7f62;font-weight:600">Respuesta completa</summary><div class="bcp-res">'+bEsc(JSON.stringify(f,null,2))+'</div></details></div>'}
+async function guardarEd(e){e.preventDefault();const fm=e.target;const j=await post('/bcp/item/'+editando+'/editar',new FormData(fm));
+ if(!j.ok){const er=document.getElementById('ed-err');er.textContent=j.salida;er.style.display='block';return false}
+ actualizar(j.item);cerrarM();pintar();iwAviso('exito','Registro corregido: queda pendiente de envío');return false}
+document.addEventListener('DOMContentLoaded',()=>{pintar();resumenServidor()});
+</script>
+{% endblock %}

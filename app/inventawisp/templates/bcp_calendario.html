@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block titulo %}Pagos BCP · Calendario{% endblock %}{% block cuerpo %}
+{% include "_bcp_tabs.html" %}
+<div class="cal-g">
+<div class="bcp-card" style="padding:0;overflow:hidden">
+ <div class="cal-h"><b>Calendario de recaudación</b><span><a class="btn" href="?mes={{ ant }}">‹</a> <b style="min-width:130px;display:inline-block;text-align:center">{{ meses[primero.month] }} {{ primero.year }}</b> <a class="btn" href="?mes={{ sig }}">›</a></span></div>
+ <table class="cal"><tr>{% for d in ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'] %}<th>{{ d }}</th>{% endfor %}</tr>
+ {% for s in semanas %}<tr>{% for d in s %}{% if d %}{% set iso = '%04d-%02d-%02d'|format(primero.year, primero.month, d.n) %}
+ <td class="{{ 'sel' if iso == sel }} {{ 'con' if d.n_ is defined or d.total }}" onclick="dia('{{ iso }}')"><b>{{ d.n }}</b>
+ {% if d.total %}<div class="m">{{ d.total|soles }}</div><div class="s"><span class="ok">{{ d.nuevos|int }} nuevos ✓</span>{% if d.ya|int %}<span class="az">{{ d.ya|int }} ya</span>{% endif %}{% if d.errores|int %}<span class="er">{{ d.errores|int }} ×</span>{% endif %}{% if d.pendientes|int %}<span class="pe">{{ d.pendientes|int }} pend.</span>{% endif %}</div>{% endif %}</td>
+ {% else %}<td class="vac"></td>{% endif %}{% endfor %}</tr>{% endfor %}</table>
+ <div class="cal-ley"><span><i style="background:#1e7a3c"></i>Nuevos aceptados</span><span><i style="background:#1f5fc4"></i>Ya procesados</span><span><i style="background:#c54a4a"></i>Errores</span><span><i style="background:#8a5a12"></i>Excesos</span><span><i style="background:#b7791f"></i>Pendientes de validación</span></div>
+</div>
+<div class="bcp-card">
+ <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><div class="bcp-h">Registros del día</div><p class="bcp-sub" id="d-tit"></p></div>
+ <select class="f" id="d-fil" onchange="dpag=0;pintarDia()" style="width:200px"><option value="">Todos</option><option value="exito">Nuevos aceptados</option><option value="ya_procesado">Ya procesados</option><option value="err">Errores</option><option value="pendiente">Pendientes</option></select></div>
+ <input class="f" id="d-q" placeholder="Buscar por cliente, factura u operación" oninput="dpag=0;pintarDia()" style="width:100%;margin-bottom:10px">
+ <div class="chips" id="d-chips"></div>
+ <div class="bcp-pag" style="display:flex;justify-content:space-between;align-items:center;background:#f6f8fa;border:1px solid #e3e8ee;border-radius:12px;padding:8px 14px;margin:10px 0;font-size:12.5px">
+ <span><b>Mostrar</b> <select class="f" id="d-n" onchange="dpag=0;pintarDia()" style="height:30px;width:auto"><option>10</option><option>25</option><option>50</option></select></span><b id="d-info"></b>
+ <span><a href="javascript:;" onclick="if(dpag>0){dpag--;pintarDia()}" style="color:#2a7f62;font-weight:700;text-decoration:none">← Anterior</a> <span id="d-pg"></span> <a href="javascript:;" onclick="dpag++;pintarDia()" style="color:#2a7f62;font-weight:700;text-decoration:none">Siguiente →</a></span></div>
+ <div style="overflow-x:auto"><table class="t no-dt bcp-t"><thead><tr><th>Hora</th><th>Cliente</th><th>Factura</th><th>Operación</th><th class="num">Monto</th><th class="c">Estado</th><th>Mensaje</th></tr></thead><tbody id="d-filas"></tbody></table></div>
+</div></div>
+<style>
+.cal-g{display:grid;grid-template-columns:minmax(420px,1fr) 1.4fr;gap:18px;align-items:start}@media(max-width:1100px){.cal-g{grid-template-columns:1fr}}
+.cal-h{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;font-size:17px}.cal-h .btn{height:32px;width:36px;justify-content:center;border-radius:9px;font-size:16px}
+.cal{width:100%;border-collapse:collapse;table-layout:fixed}.cal th{background:#f3f5f8;font-size:11.5px;color:#5b6b7c;padding:8px 0;font-weight:600}
+.cal td{border:1px solid #eef1f4;height:92px;vertical-align:top;padding:8px;cursor:pointer;font-size:12px}.cal td.vac{background:#f7f9fb;cursor:default}
+.cal td:hover{background:#f6faf8}.cal td.sel{background:#fff8dc;outline:2px solid #e2b93b;outline-offset:-2px}.cal td b{font-size:14px}
+.cal .m{color:#1e6b4b;font-weight:700;font-size:13px;margin-top:6px}.cal .s{display:flex;flex-direction:column;font-size:10.5px;margin-top:2px}.cal .ok{color:#1e7a3c}.cal .az{color:#1f5fc4}.cal .er{color:#c54a4a}.cal .pe{color:#b7791f}
+.cal-ley{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;padding:14px;font-size:12px}.cal-ley i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{background:#f2f5f8;border-radius:8px;padding:6px 10px;font-size:11.5px}.chips b{margin-left:4px}
+.bcp-t thead th{background:#14233a;color:#fff;font-size:10.5px;letter-spacing:1px;text-transform:uppercase}.bcp-t .msg{max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<script>
+const EST={{ estados|tojson }};let DIA=[],dpag=0;
+const bS=n=>'S/ '+Number(n||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const bEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function dia(iso){document.querySelectorAll('.cal td.sel').forEach(t=>t.classList.remove('sel'));document.querySelectorAll('.cal td').forEach(t=>{if((t.getAttribute('onclick')||'').includes(iso))t.classList.add('sel')});
+ const f=new Date(iso+'T12:00:00');document.getElementById('d-tit').textContent=f.toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ const j=await (await fetch('/bcp/calendario/dia.json?d='+iso)).json();DIA=j.items;dpag=0;const r=j.res;
+ document.getElementById('d-chips').innerHTML=[['Total registrado',bS(r.recibido)],['Nuevos',r.exito],['Ya procesados',r.ya],['Errores',r.error],['Pendientes',r.pendiente],['Excesos',bS(r.exceso)]].map(([a,b])=>'<span>'+a+'<b>'+b+'</b></span>').join('');pintarDia()}
+function pintarDia(){const fil=document.getElementById('d-fil').value,q=document.getElementById('d-q').value.trim().toLowerCase(),n=+document.getElementById('d-n').value;
+ const v=DIA.filter(x=>(!fil||(fil=='err'?x.estado.startsWith('err'):x.estado==fil))&&(!q||[x.cliente,x.factura,x.operacion].some(y=>String(y).toLowerCase().includes(q))));
+ const tp=Math.max(1,Math.ceil(v.length/n));if(dpag>=tp)dpag=tp-1;const t=v.slice(dpag*n,dpag*n+n);
+ document.getElementById('d-info').textContent=v.length?('Mostrando '+(dpag*n+1)+'–'+(dpag*n+t.length)+' de '+v.length):'Sin registros este día';document.getElementById('d-pg').textContent='Página '+(dpag+1)+' de '+tp;
+ document.getElementById('d-filas').innerHTML=t.map(x=>'<tr><td>'+x.fecha.slice(11)+'</td><td>'+bEsc(x.cliente)+'</td><td>'+x.factura+'</td><td>'+bEsc(x.operacion)+'</td><td class="num">'+bS(x.monto)+'</td><td class="c"><span class="est '+(x.estado.startsWith('err')?'err':x.estado)+'">'+bEsc(x.estado.startsWith('err')?'Error':(EST[x.estado]||x.estado))+'</span></td><td class="msg" title="'+bEsc(x.mensaje)+'">'+bEsc(x.mensaje)+'</td></tr>').join('')}
+document.addEventListener('DOMContentLoaded',()=>dia('{{ sel }}'));
+</script>
+{% endblock %}

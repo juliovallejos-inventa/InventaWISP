@@ -15,7 +15,7 @@ MENU = [
     ("Almacén", "fa-solid fa-cubes", None, [("Tipos de Productos", "/almacen/tipos"), ("Proveedores", "/almacen/proveedores"), ("Productos", "/almacen")]),
     ("Tickets", "fa-regular fa-life-ring", None, [("Esperando respuesta", "/tickets?action=open"), ("Contestados", "/tickets?action=answered"), ("Cerrados", "/tickets?action=close")]),
     ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", "/mensajeria/enviados"), ("Mensajes recibidos", "/mensajeria/recibidos")]),
-    ("Módulos", "fa-solid fa-puzzle-piece", None, [("Recaudación BCP", "/bcp"),
+    ("Módulos", "fa-solid fa-puzzle-piece", None, [("Pagos BCP · Validar cobros", "/bcp/cobros"), ("Pagos BCP · Generar CREP", "/bcp/crep-generar"),
         ("Ciclo de facturación (simulación)", "/ciclo")]),
     ("Ajustes", "fa-solid fa-gears", "/ajustes", None),
 ]

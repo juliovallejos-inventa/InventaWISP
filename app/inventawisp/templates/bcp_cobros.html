@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block titulo %}Pagos BCP · Validar cobros{% endblock %}{% block cuerpo %}
+{% include "_bcp_tabs.html" %}
+<div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">01</span>
+<div class="bcp-h" style="font-size:26px">Importar reportes de cobros</div>
+<p class="bcp-sub">Sube uno o varios TXT del BCP (CREP de 250 o CDPG de 208 posiciones). Cada archivo se valida, se cruza con las facturas y queda como un lote independiente para procesarlo después. Un mismo archivo no se puede subir dos veces.</p>
+<form method="post" action="/bcp/subir" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-spinner fa-spin&quot;></i> Validando…'">
+<label class="bcp-drop" id="drop"><b>Seleccionar archivos TXT</b><small>Formatos bancarios reconocidos · selección múltiple · también puedes arrastrarlos aquí</small>
+<input type="file" name="archivos" accept=".txt,text/plain" multiple required onchange="document.getElementById('nsel').textContent=this.files.length?this.files.length+' archivo(s): '+[...this.files].map(f=>f.name).join(', '):'Sin archivos seleccionados'">
+<span class="f" id="nsel">Sin archivos seleccionados</span></label>
+<button class="btn bcp-negro">Validar e importar archivos <i class="fa-solid fa-arrow-right"></i></button></form></div>
+
+<div class="bcp-card"><div class="bcp-eti">Cola de procesamiento</div><div class="bcp-h">Lotes bancarios</div>
+<p class="bcp-sub">Marca uno o varios lotes para procesarlos juntos, o abre solamente uno.</p>
+<div style="display:flex;gap:10px;margin-bottom:14px"><button type="button" class="btn" onclick="bcpTodos()">Seleccionar todos</button>
+<button type="button" class="btn bcp-verde" id="bproc" disabled onclick="bcpProcesar()">Procesar seleccionados</button></div>
+<table class="t" data-dt="1"><tr><th class="c">Elegir</th><th>Archivo</th><th class="num">Registros</th><th class="num">Total</th><th class="c">Estado</th><th>Importado</th><th>Acción</th></tr>
+{% for l in lotes %}<tr><td class="c"><input type="checkbox" class="lsel" value="{{ l.id }}" onchange="bcpCuenta()"></td>
+<td style="white-space:normal;max-width:360px"><b>{{ l.archivo }}</b><br><span class="bcp-badge">{{ l.banco or 'BCP' }} · {{ 'CREP' if l.formato.startswith('CREP') else 'CDPG' }}</span> <small style="color:#8a97a6">{{ l.sha256[:12] }}…</small>
+{% if l.errores %}<br><small style="color:#b7791f" title="{{ l.errores }}"><i class="fa-solid fa-triangle-exclamation"></i> {{ l.errores.split('\n')|length }} observación(es) del archivo</small>{% endif %}</td>
+<td class="num">{{ l.registros }}</td><td class="num">{{ l.total|soles }}</td>
+<td class="c"><span class="est {{ l.estado }}">{{ {'listo':'Listo','en_proceso':'En proceso','completado':'Completado'}.get(l.estado, l.estado|capitalize) }}</span></td>
+<td>{{ l.por or '' }}<br><small style="color:#8a97a6">{{ l.subido.strftime('%d/%m/%Y %H:%M') if l.subido else '' }}</small></td>
+<td style="white-space:nowrap"><a class="btn bcp-verde btn-c" href="/bcp/proceso?l={{ l.id }}">{{ 'Ver resultados' if l.estado == 'completado' else 'Abrir proceso' }}</a>
+<a class="btn btn-c bcp-az" href="/bcp/lote/{{ l.id }}/txt">TXT original</a> <a class="btn btn-c bcp-vc" href="/bcp/lote/{{ l.id }}/zip">Expediente ZIP</a>
+{% if not l.exitos %}<form method="post" action="/bcp/lote/{{ l.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar el lote {{ l.id }} ({{ l.archivo }})?')"><button class="btn btn-c bcp-rojo">Eliminar</button></form>{% endif %}</td></tr>
+{% endfor %}</table></div>
+<style>.bcp-drop{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px dashed #b9c4cf;border-radius:14px;padding:32px 20px;background:#f6f8fa;margin:10px 0 16px;cursor:pointer;text-align:center}
+.bcp-drop.sobre,.bcp-drop:hover{border-color:#2a7f62;background:#eef8f3}.bcp-drop small{color:#5b6b7c}.bcp-drop input{display:none}.bcp-drop .f{margin-top:8px;min-width:280px;background:#fff;padding:9px 14px;border-radius:10px}
+.btn.bcp-negro{background:#14233a;color:#fff;border:0;height:40px;padding:0 18px;border-radius:9px;font-weight:600}.btn.bcp-verde{background:#2a7f62;color:#fff;border:0;font-weight:600}
+.btn.bcp-verde:disabled{opacity:.45}.btn.btn-c{height:30px;font-size:12px;padding:0 10px;border-radius:8px;margin:2px 0}.btn.bcp-az{background:#eaf2fc;color:#1f4f8f;border:1px solid #c9dcf3}
+.btn.bcp-vc{background:#e9f6ef;color:#1e6b4b;border:1px solid #c5e6d4}.btn.bcp-rojo{background:#fdeeee;color:#a33;border:1px solid #f1c6c6}</style>
+<script>
+const dr=document.getElementById('drop');['dragover','dragenter'].forEach(e=>dr.addEventListener(e,ev=>{ev.preventDefault();dr.classList.add('sobre')}));
+['dragleave','drop'].forEach(e=>dr.addEventListener(e,ev=>{ev.preventDefault();dr.classList.remove('sobre')}));
+dr.addEventListener('drop',ev=>{const i=dr.querySelector('input');i.files=ev.dataTransfer.files;i.dispatchEvent(new Event('change'))});
+const SEL=new Set();
+function bcpCuenta(){document.querySelectorAll('.lsel').forEach(c=>{c.checked?SEL.add(c.value):SEL.delete(c.value)});const b=document.getElementById('bproc');b.disabled=!SEL.size;b.textContent='Procesar seleccionados'+(SEL.size?' ('+SEL.size+')':'')}
+function bcpTodos(){const tb=document.querySelector('table[data-dt]');const filas=tb&&tb._pasa?tb._pasa:[...document.querySelectorAll('.lsel')].map(c=>c.closest('tr'));
+ const todos=filas.every(tr=>{const c=tr.querySelector('.lsel');return c&&c.checked});filas.forEach(tr=>{const c=tr.querySelector('.lsel');if(c){c.checked=!todos;c.checked?SEL.add(c.value):SEL.delete(c.value)}});bcpCuenta()}
+function bcpProcesar(){if(SEL.size)location='/bcp/proceso?l='+[...SEL].join(',')}
+document.addEventListener('iw:dt',()=>document.querySelectorAll('.lsel').forEach(c=>c.checked=SEL.has(c.value)));
+</script>
+{% endblock %}

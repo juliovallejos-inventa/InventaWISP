@@ -82,8 +82,9 @@ SECCIONES = [
                             (("soporte", "listar"), "Ver Todos los tickets (Solo para técnicos)")])]),
     ("SMS", [("SMS", _g(("sms",), [("menu", M), ("nuevo", N), ("reenviar", "Reenviar")]))]),
     ("Módulos", [
-        ("Recaudación BCP", _g(("modulos", "bcp"), [("menu", M), ("subir", "Subir archivo CREP"), ("aplicar", "Aplicar pagos"),
-                                                    ("crep", "Generar CREP de deudas"), ("ajustes", "Ajustes BCP")])),
+        ("Pagos BCP · Validar cobros", _g(("modulos", "bcp"), [("menu", M), ("subir", "Importar archivos TXT"), ("procesar", "Procesar / enviar pagos"),
+                                                               ("editar", "Editar registros"), ("eliminar", "Eliminar lotes")])),
+        ("Pagos BCP · Generar CREP", _g(("modulos", "bcp"), [("crep", "Consultar y generar CREP"), ("ajustes", "Ajustes BCP")])),
         ("Ciclo de facturación", _g(("modulos", "ciclo"), [("menu", M)])),
     ]),
     ("Ajustes", [
