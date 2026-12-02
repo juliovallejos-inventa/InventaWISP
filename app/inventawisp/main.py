@@ -134,7 +134,49 @@ def inicio(request: Request):
         "SELECT sv.nodo, COUNT(*) total, SUM(u.estado='ACTIVO') activos, SUM(u.estado='SUSPENDIDO') suspendidos "
         "FROM usuarios u JOIN tblservicios s ON s.idcliente=u.id JOIN server sv ON sv.id=s.nodo "
         "WHERE u.estado<>'RETIRADO' GROUP BY sv.nodo ORDER BY total DESC")
-    return pagina(request, "inicio.html", r=r, ultimos=ultimos, por_pop=por_pop)
+    # Tráfico de los últimos 7 días (radacct) y últimos conectados, como el inicio de MikroWISP
+    dias = [hoy - timedelta(days=i) for i in range(6, -1, -1)]
+    trafico = {str(x["d"]): x for x in filas(
+        "SELECT DATE(acctstarttime) d, COALESCE(SUM(acctoutputoctets),0) bajada, COALESCE(SUM(acctinputoctets),0) subida "
+        "FROM radacct WHERE acctstarttime >= :d GROUP BY DATE(acctstarttime)", d=dias[0])}
+    serie = [{"dia": d.strftime("%d/%m/%Y"), "gb": round(float((trafico.get(str(d)) or {}).get("bajada", 0) or 0) / 1073741824
+                                                          + float((trafico.get(str(d)) or {}).get("subida", 0) or 0) / 1073741824, 2)} for d in dias]
+    bajada = sum(float(x["bajada"] or 0) for x in trafico.values()) / 1073741824
+    subida = sum(float(x["subida"] or 0) for x in trafico.values()) / 1073741824
+    r["online"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL AND acctstarttime >= NOW() - INTERVAL 2 DAY")
+    r["emisores"] = {x["estado"]: x["n"] for x in filas("SELECT estado, COUNT(*) n FROM emisores GROUP BY estado")}
+    conectados = filas("SELECT ra.username, ra.acctstarttime, ra.framedipaddress ip, u.id, u.nombre FROM radacct ra "
+                       "LEFT JOIN tblservicios s ON s.pppuser=ra.username LEFT JOIN usuarios u ON u.id=s.idcliente "
+                       "WHERE ra.acctstarttime >= NOW() - INTERVAL 1 DAY ORDER BY ra.radacctid DESC LIMIT 10")
+    emisores = filas("SELECT nombre, equipo, ip, estado FROM emisores ORDER BY nombre LIMIT 15")
+    return pagina(request, "inicio.html", r=r, ultimos=ultimos, por_pop=por_pop, serie=serie, bajada=bajada, subida=subida,
+                  conectados=conectados, emisores=emisores, servidor=_datos_servidor())
+
+
+def _datos_servidor() -> dict:
+    """CPU, memoria, disco y última copia de seguridad de la VM de InventaWISP."""
+    import glob
+    import os
+    import shutil
+    d = {"cores": os.cpu_count() or 0, "carga": ",".join(f"{x:.2f}" for x in os.getloadavg())}
+    d["cpu"] = round(os.getloadavg()[0] * 100 / max(d["cores"], 1), 1)
+    try:
+        mem = {k: int(v.split()[0]) for k, v in (ln.split(":", 1) for ln in open("/proc/meminfo"))}
+        d["mem_total"], d["mem_libre"] = mem["MemTotal"] / 1048576, mem.get("MemAvailable", mem["MemFree"]) * 100 / mem["MemTotal"]
+    except Exception:  # noqa: BLE001
+        d["mem_total"], d["mem_libre"] = 0, 0
+    try:
+        u = shutil.disk_usage("/backups" if os.path.isdir("/backups") else "/")
+        d["disco_total"], d["disco_libre"] = u.total / 1073741824, u.free * 100 / u.total
+    except OSError:
+        d["disco_total"], d["disco_libre"] = 0, 0
+    copias = sorted(glob.glob("/backups/*"), key=os.path.getmtime)
+    if copias:
+        h = (datetime.now().timestamp() - os.path.getmtime(copias[-1])) / 3600
+        d["copia"] = (f"Hace {int(h)} Horas" if h >= 1 else "Hace menos de 1 hora") + f" ({os.path.getsize(copias[-1]) / 1048576:.0f} MB)"
+    else:
+        d["copia"] = "Sin copias"
+    return d
 
 
 # columnas de la lista de usuarios: clave -> (expresión para filtrar, expresión para ordenar, ¿agregada?)

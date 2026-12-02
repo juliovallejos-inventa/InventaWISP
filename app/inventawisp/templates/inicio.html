@@ -1,23 +1,41 @@
 {% extends "base.html" %}{% block cuerpo %}
 <h1 class="pagina">Bienvenido <small>{{ op.nombre }}</small></h1>
 <div class="widgets">
-<div class="widget bg-teal"><i class="fondo fa-solid fa-users"></i><div class="t">Clientes activos</div><div class="v">{{ r.estados.get('ACTIVO',0) }}</div><div class="barra"><span></span></div><div class="d">Total Registrados <b>{{ r.registrados }}</b></div><a class="ver" href="/clientes">Ver clientes <i class="fa-solid fa-arrow-right"></i></a></div>
+<div class="widget bg-teal"><i class="fondo fa-solid fa-users"></i><div class="t">Clientes online</div><div class="v">{{ r.online }}</div><div class="barra"><span></span></div><div class="d">Total Registrados <b>{{ r.registrados }}</b></div><a class="ver" href="/clientes">Ver clientes <i class="fa-solid fa-arrow-right"></i></a></div>
 <div class="widget bg-azul"><i class="fondo fa-solid fa-tags"></i><div class="t">Transacciones hoy</div><div class="v">{{ r.cobrado_hoy|soles }}</div><div class="barra"><span></span></div><div class="d">Cobrado este mes <b>{{ r.cobrado_mes|soles }}</b></div><a class="ver" href="/transacciones">Ver transacciones <i class="fa-solid fa-arrow-right"></i></a></div>
 <div class="widget bg-indigo"><i class="fondo fa-regular fa-file-lines"></i><div class="t">Facturas no pagadas</div><div class="v">{{ r.no_pagadas }}</div><div class="barra"><span></span></div><div class="d">Total vencidas <b>{{ r.vencidas }}</b></div><a class="ver" href="/facturas">Ver Facturas <i class="fa-solid fa-arrow-right"></i></a></div>
-<div class="widget bg-oscuro"><i class="fondo fa-regular fa-comment"></i><div class="t">Ticket soporte</div><div class="v">{{ r.tickets.get('abierto',0) }}</div><div class="barra"><span></span></div><div class="d">Total Abiertos <b>{{ r.tickets.get('abierto',0) + r.tickets.get('respondido',0) }}</b></div></div>
+<div class="widget bg-oscuro"><i class="fondo fa-regular fa-comment"></i><div class="t">Ticket soporte</div><div class="v">{{ r.tickets.get('abierto',0) }}</div><div class="barra"><span></span></div><div class="d">Total Abiertos <b>{{ r.tickets.get('abierto',0) + r.tickets.get('respondido',0) }}</b></div><a class="ver" href="/tickets?action=open">Ver Tickets <i class="fa-solid fa-arrow-right"></i></a></div>
 </div>
-<div class="cols3"><div class="panel"><div class="panel-cab">Últimos pagos registrados</div><div class="panel-cuerpo sin"><table class="t no-dt"><tr><th>Cliente</th><th>Cobrado</th><th>Operador</th><th>Tiempo</th></tr>
-{% for x in ultimos %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.nombre }}</a></td><td>{{ x.cobrado|soles }}</td><td>{{ x.operador or '' }}</td><td>{{ x.hace }}</td></tr>{% endfor %}</table>
-<div style="text-align:center;padding:10px"><a href="/transacciones">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div>
-<div><div class="panel"><div class="panel-cab">Resumen del sistema</div><ul class="lista">
+{% set tt = bajada + subida %}<div class="ini2"><div class="panel ini-traf"><div class="it-g"><h3>Tráfico Clientes</h3><small>Últimos 7 días</small>
+{% set mx = [serie|map(attribute='gb')|max, 1]|max %}<svg viewBox="0 0 420 190" style="width:100%;height:190px">{% for i in range(5) %}{% set y = 20 + i*35 %}<line x1="40" x2="410" y1="{{ y }}" y2="{{ y }}" stroke="#444" stroke-dasharray="3 3"/><text x="34" y="{{ y+4 }}" fill="#999" font-size="9" text-anchor="end">{{ (mx*(4-i)/4)|round(2) }} GB</text>{% endfor %}
+<polyline fill="none" stroke="#4a90d9" stroke-width="2" points="{% for p in serie %}{{ 45 + loop.index0*60 }},{{ 160 - (p.gb/mx*140) }} {% endfor %}"/>{% for p in serie %}<circle cx="{{ 45 + loop.index0*60 }}" cy="{{ 160 - (p.gb/mx*140) }}" r="3.5" fill="#fff" stroke="#4a90d9"/>{% if loop.index0 % 2 == 0 %}<text x="{{ 45 + loop.index0*60 }}" y="182" fill="#999" font-size="9" text-anchor="middle">{{ p.dia }}</text>{% endif %}{% endfor %}</svg></div>
+<div class="it-d"><b style="font-size:20px">{{ tt|round(2) }} GB</b><small>Total tráfico</small>{% set pc = (bajada*100/tt) if tt else 0 %}
+<svg viewBox="0 0 120 120" style="width:150px;margin:10px auto;display:block"><circle cx="60" cy="60" r="48" fill="none" stroke="#3f9e9e" stroke-width="16"/><circle cx="60" cy="60" r="48" fill="none" stroke="#4a90d9" stroke-width="16" stroke-dasharray="{{ 3.016*pc }} 302" transform="rotate(-90 60 60)"/><text x="60" y="62" fill="#fff" font-size="20" text-anchor="middle">{{ pc|round|int }}%</text><text x="60" y="78" fill="#ccc" font-size="8" text-anchor="middle">DESCARGA</text></svg>
+<div><i class="fa-solid fa-circle" style="color:#4a90d9"></i> <b>{{ bajada|round(2) }} GB</b> Descarga</div><div><i class="fa-solid fa-circle" style="color:#3f9e9e"></i> <b>{{ subida|round(2) }} GB</b> Subida</div></div></div>
+<div class="panel"><div class="panel-cab">Resumen del sistema</div><ul class="lista">
 <li>1. Routers Activos <span class="badge b-teal">{{ r.routers.get('CONECTADO',0) }}</span></li>
 <li>2. Routers desconectados <span class="badge b-rojo">{{ r.routers.values()|sum - r.routers.get('CONECTADO',0) }}</span></li>
 <li>3. Clientes Activos <span class="badge b-verde">{{ r.estados.get('ACTIVO',0) }}</span></li>
 <li>4. Clientes suspendidos <span class="badge b-rosa">{{ r.estados.get('SUSPENDIDO',0) }}</span></li>
-<li>5. Servicios Activos <span class="badge b-azul">{{ r.servicios_activos }}</span></li></ul></div>
-<div class="panel"><div class="panel-cab">Clientes por router</div><table class="t no-dt"><tr><th>Router</th><th class="num">Activos</th><th class="num">Susp.</th></tr>
-{% for x in por_pop %}<tr><td>{{ x.nodo }}</td><td class="num">{{ x.activos|int }}</td><td class="num">{{ x.suspendidos|int }}</td></tr>{% endfor %}</table></div></div></div>
+<li>5. Servicios Activos <span class="badge b-azul">{{ r.servicios_activos }}</span></li>
+<li>6. Monitoreo Activos <span class="badge b-verde">{{ r.emisores.values()|sum - r.emisores.get('caido',0) - r.emisores.get('CAIDO',0) }}</span></li>
+<li>7. Monitoreo Caídos <span class="badge b-indigo">{{ r.emisores.get('caido',0) + r.emisores.get('CAIDO',0) }}</span></li></ul></div></div>
+<div class="cols"><div class="panel"><div class="panel-cab">Últimos pagos registrados</div><div class="panel-cuerpo sin"><table class="t no-dt"><tr><th>Cliente</th><th>Cobrado</th><th>Operador</th><th>Tiempo</th></tr>
+{% for x in ultimos %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.nombre }}</a></td><td>{{ x.cobrado|soles }}</td><td>{{ x.operador or '' }}</td><td>{{ x.hace }}</td></tr>{% endfor %}</table>
+<div style="text-align:center;padding:10px"><a href="/transacciones">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div>
+<div><div class="panel"><div class="panel-cab">Últimos conectados</div><div class="panel-cuerpo sin"><table class="t no-dt">{% for x in conectados %}<tr><td>{% if x.id %}<a href="/clientes/{{ x.id }}">{{ x.nombre }}</a>{% else %}{{ x.username }}{% endif %}</td><td>{{ x.ip }}</td><td>{{ x.acctstarttime }}</td></tr>{% endfor %}</table>
+<div style="text-align:center;padding:10px"><a href="/red/trafico">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div>
+<div class="panel"><div class="panel-cab">DATOS DEL SERVIDOR</div><ul class="lista"><li>CPU Cores <span>{{ servidor.cores }}</span></li><li>Carga promedio (1,5,15 min) <span>{{ servidor.carga }}</span></li>
+<li>Uso de CPU <span>{{ servidor.cpu }}%</span></li><li>Mem.: {{ servidor.mem_total|round|int }} GB (Libre {{ servidor.mem_libre|round(1) }}%) <span class="barra-uso"><i style="width:{{ 100 - servidor.mem_libre }}%"></i></span></li>
+<li>Disco: {{ servidor.disco_total|round|int }} GB (Libre {{ servidor.disco_libre|round(1) }}%) <span class="barra-uso"><i style="width:{{ 100 - servidor.disco_libre }}%"></i></span></li><li>Ultima copia de seguridad <span>{{ servidor.copia }}</span></li></ul></div></div></div>
 <div class="panel"><div class="panel-cab">Resumen Facturación</div><div class="panel-cuerpo"><div class="cols">
 {% for titulo, m in [('Mes actual', r.actual), ('El mes pasado', r.anterior)] %}<div><b>{{ titulo }}</b><ul class="lista">
 <li>Pagos <span>{{ m.pagos.n }} ({{ m.pagos.m|soles }})</span></li><li>Facturas pagadas <span>{{ m.pagadas.n }} ({{ m.pagadas.m|soles }})</span></li><li>Facturas sin Pagar <span>{{ m.sin_pagar.n }} ({{ m.sin_pagar.m|soles }})</span></li></ul></div>{% endfor %}</div></div></div>
+<div class="cols"><div class="panel"><div class="panel-cab">Emisores <span class="badge b-gris">{{ emisores|length }}</span></div><div class="panel-cuerpo sin"><table class="t no-dt"><tr><th>Nombre</th><th>Equipo</th><th>IP</th><th>Estado</th></tr>
+{% for e in emisores %}<tr><td>{{ e.nombre }}</td><td>{{ e.equipo }}</td><td>{{ e.ip }}</td><td>{{ e.estado }}</td></tr>{% else %}<tr><td colspan="4" class="c">Ningún registro disponible</td></tr>{% endfor %}</table></div></div>
+<div class="panel"><div class="panel-cab">Clientes por router</div><table class="t no-dt"><tr><th>Router</th><th class="num">Activos</th><th class="num">Susp.</th></tr>
+{% for x in por_pop %}<tr><td>{{ x.nodo }}</td><td class="num">{{ x.activos|int }}</td><td class="num">{{ x.suspendidos|int }}</td></tr>{% endfor %}</table></div></div>
+<style>.ini2{display:grid;grid-template-columns:2.6fr 1fr;gap:16px;align-items:start}.ini-traf{display:grid;grid-template-columns:1.6fr 1fr;background:#2d353c;color:#fff;border-radius:4px;overflow:hidden}
+.it-g{padding:16px}.it-g h3{margin:0;font-size:18px;font-weight:400}.it-g small,.it-d small{color:#aab;display:block}.it-d{background:#242a30;padding:16px}
+@media(max-width:1000px){.ini2,.ini-traf{grid-template-columns:1fr}}</style>
 {% endblock %}
