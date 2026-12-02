@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from .db import filas
+from .db import fila, filas
 
 
 def _proximo_pago(fecha: date, dia: int) -> date:
@@ -96,7 +96,7 @@ def suspendido_al_inicio(cid: int, ini: date) -> bool:
 def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: bool = False) -> list[dict]:
     _EVS.clear()
     clientes = filas(
-        "SELECT u.id, u.nombre, u.estado, a.diapago, a.diafactura, a.tipopago FROM usuarios u "
+        "SELECT u.id, u.nombre, u.estado, a.diapago, a.diafactura, a.tipopago, a.mora, a.reconexion, a.corteautomatico FROM usuarios u "
         "JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado IN ('ACTIVO','SUSPENDIDO') AND a.diafactura > 0")
     servicios = defaultdict(list)
     for s in filas("SELECT s.idcliente, s.costo, s.descripcion, p.plan FROM tblservicios s "
@@ -162,9 +162,34 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
             total += monto_pend
             prorrateo = prorrateo or {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
             prorrateo["pendientes"] = pend
+        # cargos de Reconexión y Mora (montos de la plantilla/cliente; en 0 no se cobran) — Julio 2026-12-02
+        from . import cargos
+        mts = cargos.montos(int(c["id"]))
+        emi_ant = p_ini - timedelta(days=int(c["diafactura"]))  # emisión del ciclo anterior
+        if c.get("reconexion") == "on" and mts["reconexion"] > 0:
+            evs_c = _eventos(int(c["id"]))
+            for k, e in enumerate(evs_c):
+                if e["activo"] and emi_ant < e["f"] <= fecha and k > 0 and not evs_c[k - 1]["activo"]:
+                    corte = evs_c[k - 1]["f"]
+                    items.append(f"{_textos()['reconexion']} - pago a destiempo (corte del {corte:%d/%m/%Y}, reconexión {e['f']:%d/%m/%Y}) "
+                                 f"S/ {mts['reconexion']:.2f}")
+                    total += mts["reconexion"]
+                    break
+        if c.get("mora") == "on" and mts["mora"] > 0:
+            ant = fila("SELECT id, vencimiento, pago FROM facturas WHERE idcliente=:c AND tipo=2 AND estado='pagado' AND vencimiento=:v",
+                       c=int(c["id"]), v=p_ini)
+            if ant and hasattr(ant["pago"], "year") and ant["pago"] > ant["vencimiento"] + timedelta(days=int(c["corteautomatico"] or 0)):
+                items.append(f"{_textos()['mora']} Nº {int(ant['id']):08d} (venció {ant['vencimiento']:%d/%m/%Y}, pagada {ant['pago']:%d/%m/%Y}) "
+                             f"S/ {mts['mora']:.2f}")
+                total += mts["mora"]
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
                     "total": total, "items": items, "prorrateo": prorrateo})
     return out
+
+
+def _textos() -> dict:
+    t = {x["setting"]: x["value"] for x in filas("SELECT setting, value FROM tblconfiguration WHERE setting IN ('reconexion_texto','mora_texto')")}
+    return {"reconexion": t.get("reconexion_texto") or "Reconexión del servicio por Corte", "mora": t.get("mora_texto") or "Mora factura vencida"}
 
 
 def cortes(fecha: date) -> list[dict]:

@@ -493,7 +493,8 @@ def _campos_plantilla():
     opc = {c.nombre: c for c in _opc_config()}
     imp = [Campo(f"imp{i}", f"Impuesto #{i} (%)", "numero", ayuda="* Dejar en 0 (cero) para quedar deshabilitado") for i in (1, 2, 3)]
     return [("Plantilla", [Campo("nombre", "Nombre Plantilla", requerido=True)]),
-            ("Facturación", [opc[k] for k in ("tipopago", "diapago", "diafactura", "impuesto", "corteautomatico", "meses", "mora", "reconexion")]),
+            ("Facturación", [opc[k] for k in ("tipopago", "diapago", "diafactura", "impuesto", "corteautomatico", "meses", "mora", "reconexion")]
+             + [Campo("monto_mora", "Monto Mora", "numero"), Campo("monto_reconexion", "Monto Reconexión", "numero")]),
             ("Otros Impuestos", imp),
             ("Notificaciones", [opc[k] for k in ("tipoaviso", "avisopantalla", "tiporecordatorio", "avisosms", "avisosms2", "avisosms3")])]
 
@@ -512,9 +513,10 @@ def plantillas(request: Request, pid: int = 0):
     selector = ('<form class="herr"><label>Seleccionar Plantilla <select class="f" name="pid" onchange="this.form.submit()">' +
                 "".join(f'<option value="{x["id"]}" {"selected" if sel and x["id"] == sel["id"] else ""}>{x["nombre"]}</option>' for x in lista) +
                 '</select></label></form>')
-    return _pagina(request, "form.html", titulo="Plantillas de configuración", grupos=_campos_plantilla(), valores=v,
-                   volver="/ajustes", accion=f"/ajustes/plantillas?pid={sel['id'] if sel else 0}", nota=selector +
-                   "Se aplica al crear un cliente nuevo (\"Cargar desde plantilla\"). Para guardar como plantilla nueva, cambia el nombre.")
+    v.setdefault("monto_mora", "0")
+    v.setdefault("monto_reconexion", "0")
+    opc = {c.nombre: c for c in _opc_config()}
+    return _pagina(request, "plantilla_config.html", lista=lista, sel=sel, v=v, opc=opc)
 
 
 @r.post("/ajustes/plantillas")
@@ -528,8 +530,10 @@ async def plantillas_guardar(request: Request, pid: int = 0):
     cfg = {"tipopago": "1", "diapago": "1", "diafactura": "8", "impuesto": "NO", "corteautomatico": "3", "meses": "1",
            "mora": "", "reconexion": "", "afip": "", "afip_punto_venta": "", "afip_condicion_iva": "Consumidor Final",
            "afip_condicion_venta": "Contado", "afip_automatico": "0", "tipoaviso": "0", "avisopantalla": "0",
-           "tiporecordatorio": "0", "avisosms": "0", "avisosms2": "0", "avisosms3": "0"}
+           "tiporecordatorio": "0", "avisosms": "0", "avisosms2": "0", "avisosms3": "0", "monto_mora": "0", "monto_reconexion": "0"}
     cfg.update({k: str(v_) for k, v_ in d.items()})
+    if form.get("nueva"):  # «Guardar Nueva plantilla»
+        pid = 0
     data = phpser.dumps({"config": cfg, "impuestos": imp})
     actual = fila("SELECT id, nombre FROM predeterminado WHERE id=:i", i=pid)
     with engine.begin() as c:
@@ -537,6 +541,8 @@ async def plantillas_guardar(request: Request, pid: int = 0):
             c.execute(text("UPDATE predeterminado SET data=:d WHERE id=:i"), {"d": data, "i": pid})
         else:
             pid = c.execute(text("INSERT INTO predeterminado (nombre, data) VALUES (:n, :d)"), {"n": nombre, "d": data}).lastrowid
+    from . import cargos
+    cargos.limpiar_cache()
     return _ir(f"/ajustes/plantillas?pid={pid}", ok="Plantilla guardada")
 
 

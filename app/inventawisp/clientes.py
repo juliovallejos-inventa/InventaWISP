@@ -260,7 +260,8 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
                 with engine.begin() as c:
                     c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i"),
                               {"c": cid, "i": desde_instalacion})
-        from . import provision
+        from . import cargos, provision
+        cargos.guardar(cid, g("monto_mora", "0"), g("monto_reconexion", "0"))
         mk_txt = provision.seguro(provision.alta, int(nsid))
         crud.log(cid, _op(request), f"Nuevo cliente registrado ({nombre})" + (" desde Instalaciones" if desde_instalacion else "")
                  + f" - usuario {serv.get('pppuser')}, IP {serv.get('ip') or '-'}" + (f" | {mk_txt}" if mk_txt else ""))
