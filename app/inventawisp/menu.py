@@ -4,7 +4,7 @@ MENU = [
     ("Inicio", "fa-solid fa-house", "/", None),
     ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", "/red/routers"), ("SMARTOLT", "/red/smartolt"), ("Redes IPv4", "/red/ipv4"),
         ("Monitoreo", "/red/monitoreo"), ("Cajas Nap", "/red/nap"), ("Tráfico", "/red/trafico")]),
-    ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", None), ("Personalizado", None)]),
+    ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", "/planes/voz"), ("Personalizado", "/planes/otros")]),
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", "/mapa"), ("Anuncios", "/anuncios"),
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
     ("Tareas", "fa-regular fa-calendar-days", None, None),
@@ -25,8 +25,10 @@ def marcar(ruta: str):
     out = []
     for nombre, icono, url, subs in MENU:
         if subs:
-            items = [(n, u, bool(u) and (ruta == u or ruta.startswith(u + "/") or (u != "/" and ruta.startswith(u))))
-                     for n, u in subs]
+            def coincide(u):
+                return bool(u) and (ruta == u or ruta.startswith(u + "/") or (u != "/" and ruta.startswith(u)))
+            mejor = max((len(u) for _, u in subs if coincide(u)), default=0)
+            items = [(n, u, coincide(u) and len(u) == mejor) for n, u in subs]
             out.append({"nombre": nombre, "icono": icono, "subs": items, "activo": any(a for _, _, a in items)})
         else:
             out.append({"nombre": nombre, "icono": icono, "url": url, "subs": None,

@@ -501,18 +501,13 @@ def ciclo_vista(request: Request, fecha: str = "", comparar: str = ""):
                   deuda_corte=sum(x["deuda"] for x in corte))
 
 
-@app.get("/planes", response_class=HTMLResponse)
-def planes(request: Request):
-    lista = filas(
-        "SELECT p.id, p.plan, p.velocidad, p.costo, SUM(u.estado='ACTIVO') activos, SUM(u.estado='SUSPENDIDO') suspendidos "
-        "FROM perfiles p LEFT JOIN tblservicios s ON s.idperfil=p.id LEFT JOIN usuarios u ON u.id=s.idcliente "
-        "GROUP BY p.id ORDER BY p.id")
-    return pagina(request, "planes.html", lista=lista)
 
 
-from . import ajustes as _ajustes, clientes as _clientes, finanzas as _finanzas, red as _red  # noqa: E402
+
+from . import ajustes as _ajustes, clientes as _clientes, finanzas as _finanzas, red as _red, servicios as _servicios  # noqa: E402
 
 app.include_router(_red.r)
+app.include_router(_servicios.r)
 app.include_router(_finanzas.r)
 app.include_router(_clientes.r)
 app.include_router(_ajustes.r)
