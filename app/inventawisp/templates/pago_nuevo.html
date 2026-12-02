@@ -1,24 +1,55 @@
-{% extends "base.html" %}{% block titulo %}Registrar pago{% endblock %}{% block cuerpo %}
-<div class="panel"><div class="panel-cab azul">Registrar pago</div><div class="panel-cuerpo">
-{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-{% if not c %}<form class="herr"><label>Buscar Cliente</label><input class="f" name="q" value="{{ q }}" placeholder="Nombre, DNI/RUC, ID de cliente o Nº de factura" style="width:420px" autofocus><button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button></form>
-{% if encontrados %}<table class="t"><tr><th>ID</th><th>Cliente</th><th>Cedula</th><th class="c">Estado</th><th class="c">Facturas pendientes</th><th></th></tr>
-{% for x in encontrados %}<tr><td>{{ x.id|int }}</td><td>{{ x.nombre }}</td><td>{{ x.cedula }}</td><td class="c"><span class="lbl {{ x.estado }}">{{ x.estado }}</span></td><td class="c">{{ x.pend }}</td><td><a class="btn" href="/pagos/nuevo?cliente={{ x.id }}">Seleccionar</a></td></tr>{% endfor %}</table>
-{% elif q %}<p>Sin resultados.</p>{% endif %}
-{% else %}<p style="font-size:13px"><a href="/clientes/{{ c.id }}"><b>{{ c.nombre }}</b></a> · {{ c.cedula }} · <span class="lbl {{ c.estado }}">{{ c.estado }}</span> · <a href="/pagos/nuevo">cambiar cliente</a></p>
-{% if pend %}<form method="post" action="/pagos/nuevo" id="fp"><input type="hidden" name="cliente" value="{{ c.id }}">
-<table class="t"><tr><th></th><th>Nº Factura</th><th>Emitido</th><th>Vencimiento</th><th class="num">Total</th></tr>
-{% for f in pend %}<tr><td><input type="checkbox" name="factura" value="{{ f.id }}" data-m="{{ f.total }}" {{ 'checked' if (factura and f.id|int == factura) or (not factura and loop.first) }}></td><td><a href="/facturas/{{ f.id }}">{{ '%08d'|format(f.id|int) }}</a></td><td>{{ f.emitido|fecha }}</td><td>{{ f.vencimiento|fecha }}</td><td class="num">{{ f.total|soles }}</td></tr>{% endfor %}
-<tr><th colspan="4" class="num">Total a cobrar</th><th class="num" id="tt"></th></tr></table>
-<h3 class="subt" style="margin-top:18px"><i class="fa-solid fa-angles-right"></i> Agregar pago</h3>
-<div class="form-h" style="max-width:640px"><label>Forma de pago</label><select class="f" name="forma" id="forma" onchange="det()">{% for x in formas %}<option data-d="{{ x.detalles|join('|') }}">{{ x.nombre }}</option>{% endfor %}</select>
-<label>Detalle forma pago</label><select class="f" name="detalle" id="detalle"></select>
-<label>Nº transacción</label><input class="f" name="operacion">
-<label>Fecha</label><input class="f" type="datetime-local" name="fecha" value="{{ ahora }}" required>
-<label>Comisión</label><input class="f" name="comision" value="0" type="number" step="0.01">
-<label>Notas</label><textarea class="f" name="notas" rows="2" style="height:auto;padding:6px 10px"></textarea></div>
-<div class="herr" style="margin-top:14px;max-width:640px;justify-content:center">
-<button class="btn verde" onclick="return confirm('¿Registrar el pago de '+document.getElementById('tt').innerText+'?')"><i class="fa-solid fa-check"></i> Registrar pago</button></div></form>
-<script>function det(){const o=document.getElementById('forma').selectedOptions[0];const d=document.getElementById('detalle');d.innerHTML=(o.dataset.d||'').split('|').filter(Boolean).map(x=>'<option>'+x+'</option>').join('')||'<option value=""></option>'}det();
-const f=document.getElementById('fp');function t(){let s=0;f.querySelectorAll('input[name=factura]:checked').forEach(x=>s+=parseFloat(x.dataset.m));document.getElementById('tt').innerText='S/. '+s.toFixed(2)}f.addEventListener('change',t);t()</script>
-{% else %}<p>Este cliente no tiene facturas pendientes.</p>{% endif %}{% endif %}</div></div>{% endblock %}
+{% extends "base.html" %}{% block titulo %}Registrar pagos{% endblock %}{% block cuerpo %}
+{% if ok %}<div class="aviso ok">{{ ok }}{% if imprimir %} · <a href="{{ imprimir }}" target="_blank">Imprimir</a><script>window.open({{ imprimir|tojson }},'_blank')</script>{% endif %}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="pestanas inv">{% for k,i,n,s in [('registrar','fa-regular fa-credit-card','Registrar pago',''),('hoy','fa-solid fa-cart-shopping','Pagos registrados','(hoy)'),('promesas','fa-regular fa-calendar','Promesas de pago','(activos)')] %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }} <small>{{ s }}</small></a>{% endfor %}</div>
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
+{% if tab == 'hoy' %}
+<table class="t" data-dt="1"><tr><th>ID</th><th>Cliente</th><th># Factura</th><th># Legal</th><th># Transacción</th><th>Tipo</th><th>Fecha &amp; Hora</th><th class="num">Cobrado</th><th>Acción</th></tr>
+{% for p in hoy %}<tr><td>{{ p.id }}</td><td><a href="/clientes/{{ p.idcliente|int }}">{{ p.nombre }}</a></td><td><a href="/facturas/{{ p.nfactura }}">{{ '%08d'|format(p.nfactura|int) }}</a></td><td>{{ p.legal|int }}</td><td>{{ p.transaccion }}</td><td>{{ p.forma_pago }}</td><td>{{ p.fecha_pago }}</td><td class="num">{{ p.cobrado|soles }}</td>
+<td class="acc"><a href="/facturas/{{ p.nfactura }}/recibo" target="_blank" title="Imprimir recibo"><i class="fa-solid fa-print"></i></a><form method="post" action="/transacciones/{{ p.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar este pago?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>
+{% else %}<tr><td colspan="9" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+<table class="t no-dt" style="max-width:520px;margin:16px 0 0 auto"><tr><th class="c">Total cobrado</th><th class="c">Total comision</th><th class="c">Total neto</th></tr><tr><td class="c">{{ tot_hoy.cobrado|soles }}</td><td class="c">{{ tot_hoy.comision|soles }}</td><td class="c">{{ (tot_hoy.cobrado - tot_hoy.comision)|soles }}</td></tr></table>
+{% elif tab == 'promesas' %}
+<table class="t" data-dt="1"><tr><th>ID</th><th>Cliente</th><th># Factura</th><th>Fecha</th><th>Fecha corte</th><th>Operador</th><th>Descripción</th><th></th></tr>
+{% for p in promesas %}<tr><td>{{ p.id }}</td><td><a href="/clientes/{{ p.idcliente }}">{{ p.nombre }}</a></td><td><a href="/facturas/{{ p.idfactura }}">{{ '%08d'|format(p.idfactura|int) }}</a></td><td>{{ p.creado }}</td><td>{{ p.fechalimite|fecha }}</td><td>{{ p.operador or '' }}</td><td>{{ p.descripcion or '' }}</td>
+<td class="acc"><form method="post" action="/pagos/promesas/{{ p.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar esta promesa de pago?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>
+{% else %}<tr><td colspan="8" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+{% else %}
+<form class="pg-bus" onsubmit="return false"><label class="rd"><input type="radio" name="modo" value="cliente" checked onchange="modo=this.value;document.getElementById('pq').placeholder='Nombre ó Nº cliente ó Cedula/RUT/RUC/DNI'"> Buscar Cliente</label>
+<label class="rd"><input type="radio" name="modo" value="factura" onchange="modo=this.value;document.getElementById('pq').placeholder='Nº de comprobante (factura) y Enter'"> Buscar Nº comprobante</label>
+<div style="position:relative;flex:1;max-width:620px"><input class="f" id="pq" placeholder="Nombre ó Nº cliente ó Cedula/RUT/RUC/DNI" style="width:100%" autocomplete="off" autofocus><div id="pq-sug" class="pq-sug"></div></div></form>
+{% if c %}<div class="pg-cab">{{ c.nombre }} <span class="badge {{ {'ACTIVO':'b-teal','SUSPENDIDO':'b-naranja','RETIRADO':'b-rojo'}.get(c.estado,'b-gris') }}" style="font-size:9px">{{ c.estado }}</span></div>
+{% if pend %}{% set tot = pend|sum(attribute='total') %}<div class="aviso err c">El cliente cuenta con <b>{{ pend|length }}</b> facturas por cobrar (Total <b>{{ tot|soles }}</b>).</div>
+<form method="post" action="/pagos/nuevo" id="fp"><input type="hidden" name="cliente" value="{{ c.id }}"><div class="cols pg2">
+<div><div class="pg-g">
+<label class="pg-w"><span>Comprobante a pagar <a class="btn mini" style="height:22px;padding:0 6px" href="javascript:;" onclick="window.open('/facturas/'+document.getElementById('pf').value.split(',')[0]+'/pdf','_blank')" title="Ver comprobante"><i class="fa-regular fa-file-pdf"></i></a></span>
+<select class="f" id="pf" name="facturas" onchange="calc()">{% for f in pend %}<option value="{{ f.id }}" data-m="{{ f.total }}" {{ 'selected' if factura and f.id|int == factura }}>Nº {{ '%08d'|format(f.id|int) }} - ({{ f.total|soles }} Factura {{ 'de Servicios' if f.tipo|int == 2 else 'Libre' }} - {{ f.vencimiento|fecha }})</option>{% endfor %}{% if pend|length > 1 %}<option value="{{ pend|map(attribute='id')|join(',') }}" data-m="{{ tot }}">Todas las facturas ({{ pend|length }}) - {{ tot|soles }}</option>{% endif %}</select></label>
+<label>Comisión S/.<input class="f" name="comision" value="0" type="number" step="0.01"></label>
+<label>Nº Transacción<input class="f" name="operacion"></label>
+<label>Forma de Pago<select class="f" name="forma" id="forma" onchange="det()">{% for x in formas %}<option data-d="{{ x.detalles|join('|') }}">{{ x.nombre }}</option>{% endfor %}</select></label>
+<label>Detalle forma de Pago<select class="f" name="detalle" id="detalle"></select></label>
+<label>Tipo de pago<select class="f" name="tipopago" id="tipopago" onchange="verTipo()"><option value="1">Registrar pago y Activar</option><option value="2">Solo registrar pago</option><option value="3">Promesa de pago</option></select></label>
+<label class="no-prom">Día pago<select class="f" name="diapago">{% for i in range(1,29) %}<option value="{{ i }}" {{ 'selected' if i == diapago }}>{{ '%02d'|format(i) }} de cada mes</option>{% endfor %}</select></label>
+<label class="prom" hidden>Fecha límite<input class="f" type="date" name="fechalimite" value="{{ limite }}" max="{{ limite_max }}"></label>
+<label class="no-prom">Fecha<input class="f" type="datetime-local" name="fecha" value="{{ ahora }}" required></label>
+<label class="pg-w no-prom">TOTAL A PAGAR<span class="ig" style="max-width:300px"><span class="ig-ad">S/.</span><input class="f" id="ptotal" readonly style="font-size:18px;color:#2f6fd6"></span></label>
+</div></div>
+<div><label style="display:block;margin-bottom:4px">Notas</label><textarea class="f" name="notas" rows="3" placeholder="Comentario del pago" style="width:100%;height:auto;padding:6px 10px"></textarea>
+<div class="no-prom"><label style="display:block;margin:14px 0 6px">Imprimir</label>{% for v,t,i in [('recibo','Recibo normal','fa-print'),('ticket','Recibo POS','fa-print'),('pdf','Factura','fa-print'),('','No imprimir','fa-ban')] %}<label class="rd" style="display:block;margin:4px 0"><input type="radio" name="imprimir" value="{{ v }}" {{ 'checked' if loop.first }}> <i class="fa-solid {{ i }}" style="color:{{ '#e05545' if not v else '#2f6fd6' }}"></i> {{ t }}</label>{% endfor %}</div>
+<div style="text-align:right;margin-top:16px"><a class="btn" href="/pagos/nuevo"><i class="fa-solid fa-xmark"></i> Cancelar</a> <button class="btn prim" id="pbtn"><i class="fa-solid fa-check"></i> Registrar pago</button></div></div>
+</div></form>
+<script>function det(){const o=document.getElementById('forma').selectedOptions[0];const d=document.getElementById('detalle');d.innerHTML=(o.dataset.d||'').split('|').filter(Boolean).map(x=>'<option>'+x+'</option>').join('')||'<option value=""></option>'}
+function calc(){const o=document.getElementById('pf').selectedOptions[0];document.getElementById('ptotal').value=parseFloat(o.dataset.m).toFixed(2)}
+function verTipo(){const p=document.getElementById('tipopago').value=='3';document.querySelectorAll('.prom').forEach(e=>e.hidden=!p);document.querySelectorAll('.no-prom').forEach(e=>e.hidden=p);document.getElementById('pbtn').innerHTML=p?'<i class="fa-regular fa-calendar"></i> Registrar promesa':'<i class="fa-solid fa-check"></i> Registrar pago'}
+document.getElementById('fp').onsubmit=()=>confirm(document.getElementById('tipopago').value=='3'?'¿Registrar la promesa de pago?':'¿Registrar el pago de S/. '+document.getElementById('ptotal').value+'?');det();calc();verTipo()</script>
+{% else %}<div class="aviso err c">El cliente no tiene ninguna factura pendiente de pago</div>{% endif %}{% endif %}
+<script>let modo='cliente',tq;const pq=document.getElementById('pq'),sg=document.getElementById('pq-sug');
+pq.addEventListener('input',()=>{clearTimeout(tq);if(modo!='cliente')return;tq=setTimeout(async()=>{const v=pq.value.trim();if(v.length<2){sg.innerHTML='';return}
+ const r=await (await fetch('/clientes/buscar.json?q='+encodeURIComponent(v))).json();sg.innerHTML=r.map(x=>'<a href="/pagos/nuevo?cliente='+x.id+'"><span class="av">'+x.nombre.split(' ').slice(0,2).map(w=>w[0]).join('')+'</span><span><b>'+x.nombre+'</b> <small>ID '+String(x.id).padStart(6,'0')+'</small><br><small>'+(x.router||'')+'</small></span></a>').join('')||'<div style="padding:10px;color:#888">Sin resultados</div>'},300)});
+pq.addEventListener('keydown',e=>{if(e.key=='Enter'&&modo=='factura'){e.preventDefault();location='/pagos/nuevo?comprobante='+encodeURIComponent(pq.value.trim())}});</script>
+{% endif %}
+</div></div>
+<style>.pg-bus{display:flex;gap:18px;align-items:center;justify-content:center;margin:6px 0 18px}.rd{cursor:pointer}.pq-sug{position:absolute;z-index:40;left:0;right:0;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.15);border-radius:4px}.pq-sug a{display:flex;gap:10px;align-items:center;padding:8px 12px;color:#333;border-bottom:1px solid #f0f0f0}.pq-sug a:hover{background:#f2f6fc}
+.pq-sug .av{width:32px;height:32px;border-radius:50%;background:#8e44ad;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:12px}
+.pg-cab{background:#1f2225;color:#fff;padding:10px 14px;border-radius:3px 3px 0 0;font-weight:600}.pg2{grid-template-columns:1.2fr 1fr!important;gap:30px!important;margin-top:10px}
+.pg-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}.pg-g label{display:flex;flex-direction:column;gap:4px;font-size:13px}.pg-g .pg-w{grid-column:1/-1}.pg-g label[hidden]{display:none}</style>
+{% endblock %}

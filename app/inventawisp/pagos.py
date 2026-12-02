@@ -78,3 +78,9 @@ def registrar(cliente_id: int, factura_ids: list[int], forma: str, operacion: st
             total += Decimal(f["total"])
         c.execute(text("UPDATE tblconfiguration SET value=:v WHERE setting='nfacturalegal'"), {"v": str(sig)})
     return {"facturas": len(facts), "total": total, "legales": legales}
+
+
+def tabla_promesas():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_promesas (id INT AUTO_INCREMENT PRIMARY KEY, idfactura INT NOT NULL, idcliente INT NOT NULL, "
+                       "fechalimite DATE NOT NULL, descripcion TEXT, operador INT NOT NULL, creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))

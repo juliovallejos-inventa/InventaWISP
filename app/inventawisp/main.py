@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import seguridad
-from .db import fila, filas, valor
+from .db import engine, fila, filas, valor
 
 BASE = Path(__file__).parent
 app = FastAPI(title="InventaWISP", docs_url=None, redoc_url=None)
@@ -430,41 +430,93 @@ def factura(request: Request, fid: int):
 # ---------------- Pagos ----------------
 from urllib.parse import quote  # noqa: E402
 
-from . import pagos as _pagos  # noqa: E402
+from . import crud, pagos as _pagos  # noqa: E402
 
 
 @app.get("/pagos/nuevo", response_class=HTMLResponse)
-def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", error: str = "", factura: int = 0):
+def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", error: str = "", factura: int = 0,
+              tab: str = "registrar", comprobante: str = "", imprimir: str = ""):
+    if comprobante:
+        f = fila("SELECT id, idcliente FROM facturas WHERE id=:i", i=int(comprobante) if comprobante.isdigit() else -1)
+        if not f:
+            return RedirectResponse(f"/pagos/nuevo?error={quote('Comprobante no encontrado')}", status_code=303)
+        return RedirectResponse(f"/pagos/nuevo?cliente={int(f['idcliente'])}&factura={int(f['id'])}", status_code=303)
     c = fila("SELECT id, nombre, cedula, estado FROM usuarios WHERE id=:i", i=cliente) if cliente else None
-    encontrados = []
-    if q and not c:
-        encontrados = filas(
-            "SELECT u.id, u.nombre, u.cedula, u.estado, "
-            " (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') pend "
-            "FROM usuarios u LEFT JOIN facturas f2 ON f2.id = :qi "
-            "WHERE u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR u.id = f2.idcliente "
-            "GROUP BY u.id ORDER BY u.nombre LIMIT 30",
-            q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
-    pend = _pagos.facturas_pendientes(cliente) if c else []
-    return pagina(request, "pago_nuevo.html", c=c, q=q, encontrados=encontrados, pend=pend,
-                  formas=_pagos.formas(), factura=factura, ahora=datetime.now().strftime("%Y-%m-%dT%H:%M"), ok=ok, error=error)
+    pend = filas("SELECT id, legal, emitido, vencimiento, total, tipo FROM facturas WHERE idcliente=:c AND estado='No pagado' "
+                 "ORDER BY vencimiento, id", c=cliente) if c else []
+    diapago = int(valor("SELECT diapago FROM tblavisouser WHERE cliente=:c", c=cliente) or 1) if c else 1
+    ctx = {}
+    if tab == "hoy":
+        ctx["hoy"] = filas("SELECT o.id, o.idcliente, u.nombre, o.nfactura, f.legal, o.transaccion, o.forma_pago, o.fecha_pago, o.cobrado, o.comision "
+                           "FROM operaciones o LEFT JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura "
+                           "WHERE DATE(o.fecha_pago)=CURDATE() AND o.operador=:op ORDER BY o.id DESC", op=request.state.op["id"])
+        ctx["tot_hoy"] = {"cobrado": sum((x["cobrado"] or 0) for x in ctx["hoy"]), "comision": sum((x["comision"] or 0) for x in ctx["hoy"])}
+    elif tab == "promesas":
+        _pagos.tabla_promesas()
+        ctx["promesas"] = filas("SELECT p.*, u.nombre, l.username operador FROM iw_promesas p LEFT JOIN usuarios u ON u.id=p.idcliente "
+                                "LEFT JOIN login l ON l.id=p.operador WHERE p.fechalimite>=CURDATE() ORDER BY p.fechalimite", )
+    hoy = date.today()
+    return pagina(request, "pago_nuevo.html", c=c, q=q, pend=pend, formas=_pagos.formas(), factura=factura, tab=tab,
+                  ahora=datetime.now().strftime("%Y-%m-%dT%H:%M"), ok=ok, error=error, diapago=diapago,
+                  limite=(hoy + timedelta(days=5)).isoformat(), limite_max=(hoy + timedelta(days=20)).isoformat(),
+                  imprimir=imprimir if imprimir.startswith("/facturas/") else "", **ctx)
 
 
 @app.post("/pagos/nuevo")
 async def pago_guardar(request: Request):
     form = await request.form()
     cliente = int(form.get("cliente") or 0)
-    ids = [int(x) for x in form.getlist("factura")]
+    ids = [int(x) for x in (form.get("facturas") or "").split(",") if x.strip().isdigit()] or [int(x) for x in form.getlist("factura")]
+    op = request.state.op["id"]
+    tipo = form.get("tipopago") or "1"
     try:
+        if tipo == "3":
+            lim = date.fromisoformat(form.get("fechalimite") or "")
+            if lim > date.today() + timedelta(days=20) or lim < date.today():
+                raise ValueError("La fecha límite debe estar entre hoy y 20 días")
+            _pagos.tabla_promesas()
+            from sqlalchemy import text as _t
+            with engine.begin() as cx:
+                for fid in ids:
+                    cx.execute(_t("INSERT INTO iw_promesas (idfactura, idcliente, fechalimite, descripcion, operador) VALUES (:f, :c, :l, :d, :o)"),
+                               {"f": fid, "c": cliente, "l": lim, "d": (form.get("notas") or "").strip(), "o": op})
+                cx.execute(_t("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cliente})
+            crud.log(cliente, op, f"Promesa de pago hasta {lim} - Facturas: {', '.join(map(str, ids))} (activación pendiente de aplicar en el MikroTik)")
+            return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&ok={quote('Promesa de pago registrada hasta ' + lim.strftime('%d/%m/%Y'))}", status_code=303)
         fecha = datetime.strptime(form.get("fecha") or "", "%Y-%m-%dT%H:%M")
         from decimal import Decimal as _D
         r = _pagos.registrar(cliente, ids, form.get("forma") or "", (form.get("operacion") or "").strip(),
-                             fecha, request.state.op["id"], comision=_D(form.get("comision") or "0"),
+                             fecha, op, comision=_D(form.get("comision") or "0"),
                              notas=(form.get("notas") or "").strip(), detalle=(form.get("detalle") or "").strip())
-        msg = f"Pago registrado: {r['facturas']} factura(s) por {soles(r['total'])}, Nº legal {', '.join(map(str, r['legales']))}"
-        return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&ok={quote(msg)}", status_code=303)
+        extra = ""
+        from sqlalchemy import text as _t
+        with engine.begin() as cx:
+            dp = int(form.get("diapago") or 0)
+            if dp:
+                cx.execute(_t("UPDATE tblavisouser SET diapago=:d WHERE cliente=:c AND diapago<>:d"), {"d": dp, "c": cliente})
+            if tipo == "1":
+                pendientes = cx.execute(_t("SELECT COUNT(*) FROM facturas WHERE idcliente=:c AND estado='No pagado'"), {"c": cliente}).scalar()
+                if not pendientes and cx.execute(_t("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cliente}).rowcount:
+                    extra = " · Cliente ACTIVADO (pendiente de aplicar en el MikroTik)"
+        if extra:
+            crud.log(cliente, op, "Servicio Activado por pago (pendiente de aplicar en el MikroTik)")
+        msg = f"Pago registrado: {r['facturas']} factura(s) por {soles(r['total'])}, Nº legal {', '.join(map(str, r['legales']))}{extra}"
+        imp = form.get("imprimir") or ""
+        url = f"/pagos/nuevo?cliente={cliente}&ok={quote(msg)}"
+        if imp in ("recibo", "ticket", "pdf") and ids:
+            url += "&imprimir=" + quote(f"/facturas/{ids[0]}/{imp}")
+        return RedirectResponse(url, status_code=303)
     except (_pagos.ErrorPago, ValueError) as e:
         return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&error={quote(str(e))}", status_code=303)
+
+
+@app.post("/pagos/promesas/{pid:int}/eliminar")
+def promesa_eliminar(pid: int):
+    from sqlalchemy import text as _t
+    _pagos.tabla_promesas()
+    with engine.begin() as cx:
+        cx.execute(_t("DELETE FROM iw_promesas WHERE id=:i"), {"i": pid})
+    return RedirectResponse("/pagos/nuevo?tab=promesas&ok=" + quote("Promesa eliminada"), status_code=303)
 
 
 @app.get("/transacciones", response_class=HTMLResponse)
