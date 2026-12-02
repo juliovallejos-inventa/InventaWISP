@@ -30,7 +30,7 @@ La vista previa usa una factura real de muestra.</p>
 {% if vid == 0 %}<p style="font-size:12px"><i class="fa-solid fa-lock"></i> El <b>Original</b> no se modifica. Haz tus cambios y guárdalos como un formato nuevo.</p>{% endif %}
 <label style="display:flex;gap:6px;align-items:center;margin-top:10px;cursor:pointer"><input type="checkbox" name="usar" value="1" {{ 'checked disabled' if en_uso }}> Usar este formato al guardar</label>
 {% if vid %}<button class="btn b1" type="submit"><i class="fa-regular fa-floppy-disk"></i> Guardar Cambios</button>{% endif %}
-<button class="btn {{ 'b2' if vid else 'b1' }}" type="submit" name="accion" value="nuevo"><i class="fa-regular fa-copy"></i> Guardar como formato nuevo</button>
+<button class="btn {{ 'b2' if vid else 'b1' }}" type="submit" name="accion" value="nuevo" onclick="const n=prompt('Nombre del nuevo formato:',document.querySelector('[name=nombre]').value||'Copia de {{ nombre_f }}');if(!n)return false;document.querySelector('[name=nombre]').value=n"><i class="fa-regular fa-copy"></i> Guardar como formato nuevo</button>
 <a class="btn b2" target="_blank" href="/ajustes/plantillas-modernas/{{ clave }}/{{ vid }}/vista"><i class="fa-regular fa-eye"></i> Vista previa (guardada)</a>
 <div class="vars"><b>Variables</b> <small>(clic para insertar)</small><br>{% for v in variables %}<code data-v="{{ v }}">{{ v }}</code>{% endfor %}</div>
 </div>

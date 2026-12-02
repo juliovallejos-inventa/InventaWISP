@@ -265,21 +265,26 @@ def lista(request: Request):
                            "borrable": True} for x in regs]
             elif regs:
                 cards.append({"id": regs[0]["id"], "titulo": et, "tipo": tipo, "borrable": False})
+        # una tarjeta por formato, con combo de versiones (Original, copias y, en el recibo, los formatos MikroWISP)
         modernas = []
         for clave, m in MODERNAS.items():
             if m["tab"] != k:
                 continue
             act = diseno.activa(clave)
+            ops = []
             for v in [{"id": 0, "nombre": "Original"}] + diseno.versiones(clave):
                 base = f"/ajustes/plantillas-modernas/{clave}/{v['id']}"
-                modernas.append({"id": f"{clave}-{v['id']}", "titulo": f"{m['titulo']} <small>{_html.escape(v['nombre'])}</small>",
-                                 "tipo": "moderna", "moderna": True, "vista": base + "/vista", "editor": base, "accion": base,
-                                 "en_uso": act == str(v["id"]), "borrable": v["id"] != 0, "grupo": clave})
-        if k == "doc":
-            for c in cards:
-                if c["tipo"] in ("factura", "recibo"):
-                    c.update({"en_uso": not moderno, "accion": "/ajustes/plantillas-modernas/recibo/mikrowisp", "mikrowisp": True, "grupo": "recibo"})
-                    c["titulo"] += " <small>Formato MikroWISP</small>"
+                ops.append({"v": str(v["id"]), "nombre": v["nombre"], "vista": base + "/vista", "editor": base, "accion": base,
+                            "usar": base + "/usar", "en_uso": act == str(v["id"]), "borrar": base + "/eliminar" if v["id"] else "",
+                            "copia": True})
+            if clave == "recibo":
+                for c in [c for c in cards if c["tipo"] in ("factura", "recibo")]:
+                    ops.append({"v": "mw-" + c["tipo"], "nombre": f"MikroWISP · {c['titulo']}", "vista": f"/ajustes/plantillas-formatos/{c['id']}/vista",
+                                "editor": f"/ajustes/plantillas-formatos/{c['id']}", "usar": "/ajustes/plantillas-modernas/recibo/mikrowisp/usar",
+                                "en_uso": act == "mikrowisp", "borrar": "", "copia": False})
+                cards = [c for c in cards if c["tipo"] not in ("factura", "recibo")]
+            sel = next((o for o in ops if o["en_uso"]), ops[0])
+            modernas.append({"grupo": clave, "titulo": m["titulo"], "opciones": ops, "sel": sel})
         tabs.append({"k": k, "icono": ic, "titulo": titulo, "cards": modernas + cards})
     return _pagina(request, "plantillas.html", tabs=tabs, activa=request.query_params.get("tab", "doc"), moderno=moderno)
 
