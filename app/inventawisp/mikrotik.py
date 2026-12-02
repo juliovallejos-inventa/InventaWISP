@@ -1,0 +1,170 @@
+"""Conexión a los MikroTik por la API de RouterOS, en MODO SOLO LECTURA.
+
+- Las credenciales son propias de InventaWISP (tabla iw_router_api), cifradas con la clave de la app.
+  Las de MikroWISP (server.user/pass) están cifradas por MikroWISP y no se usan.
+- Solo se permiten comandos de lectura (".../print" y "/system/resource/print"); cualquier otro se rechaza
+  aquí mismo, aunque el usuario del router tuviera más permisos.
+"""
+import base64
+import hashlib
+import os
+import socket
+import ssl
+
+from cryptography.fernet import Fernet
+from sqlalchemy import text
+
+from .db import engine, fila
+
+_CLAVE = base64.urlsafe_b64encode(hashlib.sha256(("iw-mikrotik:" + os.environ.get("APP_SECRET", "")).encode()).digest())
+
+
+def _f():
+    return Fernet(_CLAVE)
+
+
+def preparar():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_router_api (server_id INT PRIMARY KEY, usuario VARCHAR(80) NOT NULL, "
+                       "clave TEXT NOT NULL, puerto INT NOT NULL DEFAULT 8728, usar_ssl TINYINT NOT NULL DEFAULT 0, "
+                       "actualizado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)"))
+
+
+def guardar_credenciales(server_id: int, usuario: str, clave: str | None, puerto: int, usar_ssl: bool):
+    preparar()
+    prev = fila("SELECT clave FROM iw_router_api WHERE server_id=:i", i=server_id)
+    cifrada = _f().encrypt(clave.encode()).decode() if clave else (prev["clave"] if prev else "")
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_router_api (server_id, usuario, clave, puerto, usar_ssl) VALUES (:i, :u, :c, :p, :s)"),
+                  {"i": server_id, "u": usuario, "c": cifrada, "p": puerto, "s": 1 if usar_ssl else 0})
+
+
+def credenciales(server_id: int):
+    preparar()
+    r = fila("SELECT usuario, clave, puerto, usar_ssl FROM iw_router_api WHERE server_id=:i", i=server_id)
+    if not r or not r["clave"]:
+        return None
+    return {"usuario": r["usuario"], "clave": _f().decrypt(r["clave"].encode()).decode(), "puerto": int(r["puerto"]), "ssl": bool(r["usar_ssl"])}
+
+
+# ---------------------------------------------------------------- protocolo API de RouterOS
+def _len(n: int) -> bytes:
+    if n < 0x80:
+        return bytes([n])
+    if n < 0x4000:
+        return (n | 0x8000).to_bytes(2, "big")
+    if n < 0x200000:
+        return (n | 0xC00000).to_bytes(3, "big")
+    if n < 0x10000000:
+        return (n | 0xE0000000).to_bytes(4, "big")
+    return b"\xf0" + n.to_bytes(4, "big")
+
+
+class Api:
+    LECTURA = ("/print",)
+
+    def __init__(self, host: str, puerto: int, usuario: str, clave: str, usar_ssl: bool = False, timeout: float = 8):
+        s = socket.create_connection((host, puerto), timeout=timeout)
+        if usar_ssl:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+            s = ctx.wrap_socket(s)
+        self.s = s
+        r = self._cmd(["/login", f"=name={usuario}", f"=password={clave}"], validar=False)
+        if r and r[0][0] == "!trap":
+            raise PermissionError(r[0][1].get("message", "Usuario o contraseña incorrectos"))
+
+    def _rx(self, n):
+        b = b""
+        while len(b) < n:
+            p = self.s.recv(n - len(b))
+            if not p:
+                raise ConnectionError("El router cerró la conexión")
+            b += p
+        return b
+
+    def _leer_len(self):
+        c = self._rx(1)[0]
+        if c < 0x80:
+            return c
+        if c < 0xC0:
+            return ((c & 0x3F) << 8) | self._rx(1)[0]
+        if c < 0xE0:
+            return ((c & 0x1F) << 16) | int.from_bytes(self._rx(2), "big")
+        if c < 0xF0:
+            return ((c & 0x0F) << 24) | int.from_bytes(self._rx(3), "big")
+        return int.from_bytes(self._rx(4), "big")
+
+    def _cmd(self, palabras, validar=True):
+        if validar and not (palabras[0].endswith(self.LECTURA)):
+            raise PermissionError("InventaWISP está en modo solo lectura: comando no permitido")
+        self.s.sendall(b"".join(_len(len(w.encode())) + w.encode() for w in palabras) + b"\x00")
+        resp = []
+        while True:
+            frase = []
+            while True:
+                n = self._leer_len()
+                if n == 0:
+                    break
+                frase.append(self._rx(n).decode("utf-8", "replace"))
+            if not frase:
+                continue
+            tipo, attrs = frase[0], {}
+            for w in frase[1:]:
+                if w.startswith("="):
+                    k, _, v = w[1:].partition("=")
+                    attrs[k] = v
+            resp.append((tipo, attrs))
+            if tipo in ("!done", "!fatal"):
+                return resp
+
+    def leer(self, ruta, *args):
+        r = self._cmd([ruta, *args])
+        for t, a in r:
+            if t == "!trap":
+                raise RuntimeError(a.get("message", "Error del router"))
+        return [a for t, a in r if t == "!re"] + ([r[-1][1]] if r and r[-1][1] and "ret" in r[-1][1] else [])
+
+    def cerrar(self):
+        try:
+            self.s.close()
+        except OSError:
+            pass
+
+
+def conectar(server_id: int) -> Api:
+    sv = fila("SELECT ip FROM server WHERE id=:i", i=server_id)
+    cr = credenciales(server_id)
+    if not sv or not cr:
+        raise LookupError("Este router no tiene usuario API configurado en InventaWISP")
+    host = (sv["ip"] or "").split(":")[0]
+    return Api(host, cr["puerto"], cr["usuario"], cr["clave"], cr["ssl"])
+
+
+def resumen(server_id: int) -> dict:
+    """Información en vivo del router (solo lectura)."""
+    api = conectar(server_id)
+    try:
+        ident = (api.leer("/system/identity/print") or [{}])[0]
+        res = (api.leer("/system/resource/print") or [{}])[0]
+        rb = {}
+        try:
+            rb = (api.leer("/system/routerboard/print") or [{}])[0]
+        except RuntimeError:
+            pass
+        activos = api.leer("/ppp/active/print", "=count-only=")
+        n_ppp = activos[-1].get("ret") if activos and "ret" in activos[-1] else len(activos)
+        return {"identidad": ident.get("name", ""), "version": res.get("version", ""), "board-name": res.get("board-name", ""),
+                "platform": res.get("platform", ""), "uptime": res.get("uptime", ""), "cpu": res.get("cpu", ""),
+                "cpu-count": res.get("cpu-count", ""), "cpu-load": (res.get("cpu-load", "") + " %") if res.get("cpu-load") else "",
+                "free-memory": _mb(res.get("free-memory")), "total-memory": _mb(res.get("total-memory")),
+                "free-hdd-space": _mb(res.get("free-hdd-space")), "serial": rb.get("serial-number", ""), "ppp_activos": n_ppp}
+    finally:
+        api.cerrar()
+
+
+def _mb(v):
+    try:
+        return f"{int(v) / 1048576:,.1f} MiB"
+    except (TypeError, ValueError):
+        return v or ""

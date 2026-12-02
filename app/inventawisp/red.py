@@ -55,7 +55,8 @@ def _todos(grupos):
 
 
 def _msg(url, ok="", error=""):
-    return RedirectResponse(url + ("?ok=" + quote(ok) if ok else "") + ("?error=" + quote(error) if error else ""),
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(url + (sep + "ok=" + quote(ok) if ok else "") + (sep + "error=" + quote(error) if error else ""),
                             status_code=303)
 
 
@@ -192,7 +193,12 @@ def router_ver(request: Request, rid: int, tab: str = "datos"):
                          "AND (log LIKE :n OR log LIKE :ip) ORDER BY id DESC LIMIT 300",
                          n=f"%{v['nodo']}%", ip=f"%{(v['ip'] or '').split(':')[0]}%")
     ipv = valor("SELECT valor FROM iw_ajustes WHERE clave=:k", k=f"router_{rid}_ipvisitadas") if tab == "datos" else ""
-    return _pagina(request, "router.html", v=v, tab=tab, d=d, ipvisitadas=ipv == "on", SEGURIDAD=SEGURIDAD,
+    api = None
+    if tab == "mikrotik":
+        from . import mikrotik as _mk
+        _mk.preparar()
+        api = fila("SELECT usuario, puerto, usar_ssl ssl_ FROM iw_router_api WHERE server_id=:i", i=rid)
+    return _pagina(request, "router.html", v=v, tab=tab, d=d, api=api, ipvisitadas=ipv == "on", SEGURIDAD=SEGURIDAD,
                    SEGURIDAD2=SEGURIDAD2, VELOCIDAD=VELOCIDAD, FLOW=FLOW)
 
 
@@ -517,3 +523,33 @@ def trafico(request: Request, pop: int = 0, zona: int = 0, plan: int = 0, tab: s
 @r.get("/red/smartolt")
 def smartolt():
     return RedirectResponse("https://10.240.0.21", status_code=303)
+
+
+# ---------------------------------------------------------------- Conexión API (solo lectura)
+@r.post("/red/routers/{rid:int}/api")
+async def router_api_guardar(request: Request, rid: int):
+    from . import mikrotik as _mk
+    f = await request.form()
+    usuario = (f.get("api_usuario") or "").strip()
+    if not usuario:
+        return _msg(f"/red/routers/{rid}?tab=mikrotik", error="Indica el usuario API")
+    try:
+        puerto = int(f.get("api_puerto") or 8728)
+    except ValueError:
+        return _msg(f"/red/routers/{rid}?tab=mikrotik", error="Puerto no válido")
+    _mk.guardar_credenciales(rid, usuario, f.get("api_clave") or None, puerto, bool(f.get("api_ssl")))
+    return _msg(f"/red/routers/{rid}?tab=mikrotik", ok="Conexión API guardada")
+
+
+@r.get("/red/routers/{rid:int}/vivo.json")
+def router_vivo(rid: int):
+    from fastapi.responses import JSONResponse
+    from . import mikrotik as _mk
+    try:
+        return JSONResponse({"ok": True, "datos": _mk.resumen(rid)})
+    except LookupError as e:
+        return JSONResponse({"ok": False, "error": str(e)})
+    except PermissionError as e:
+        return JSONResponse({"ok": False, "error": f"Acceso denegado: {e}"})
+    except (OSError, ConnectionError, RuntimeError) as e:
+        return JSONResponse({"ok": False, "error": f"No se pudo conectar: {type(e).__name__}: {str(e)[:120]}"})

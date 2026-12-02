@@ -38,11 +38,22 @@
 <div style="text-align:right;margin-top:14px"><button type="button" class="btn" onclick="document.getElementById('nr').style.display='none'">Cerrar</button> <button class="btn prim">Registrar</button></div></form></div></div>
 
 {% elif tab == 'mikrotik' %}
-<div class="cols"><div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Información del Router</div>
-<ul class="lista">{% for k,val in [('version',v.version),('board-name',v.modelo),('platform','MikroTik'),('IP',v.ip)] %}<li>{{ k }} <span>{{ val or '' }}</span></li>{% endfor %}
-{% for k in ['uptime','cpu','cpu-count','cpu-load','free-memory','total-memory','free-hdd-space'] %}<li>{{ k }} <span style="color:#707478">— sin conexión</span></li>{% endfor %}</ul></div>
-<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Tráfico Actual</div><div class="panel-cuerpo">
-<div class="aviso">La información en vivo (uptime, CPU, memoria y tráfico por interface) se mostrará cuando InventaWISP tenga un usuario API para conectarse a los MikroTik.</div></div></div></div>
+<div class="cols"><div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Información del Router <span id="vivo-est" style="float:right;font-size:11px"></span></div>
+<ul class="lista" id="vivo">{% for k,val in [('identidad',''),('version',v.version),('board-name',v.modelo),('platform','MikroTik'),('IP',v.ip),('serial',''),('ppp_activos','')] %}<li>{{ k }} <span data-k="{{ k }}">{{ val or '' }}</span></li>{% endfor %}
+{% for k in ['uptime','cpu','cpu-count','cpu-load','free-memory','total-memory','free-hdd-space'] %}<li>{{ k }} <span data-k="{{ k }}" style="color:#707478">— sin conexión</span></li>{% endfor %}</ul></div>
+<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Conexión API de InventaWISP (solo lectura)</div><div class="panel-cuerpo">
+<form method="post" action="/red/routers/{{ v.id }}/api" class="form-h" style="grid-template-columns:120px 1fr" autocomplete="off">
+<label>Usuario API</label><input class="f" name="api_usuario" value="{{ api.usuario if api else '' }}" autocomplete="off">
+<label>Contraseña</label><input class="f" type="password" name="api_clave" placeholder="{{ '•••••• (sin cambios)' if api else '' }}" autocomplete="new-password">
+<label>Puerto API</label><input class="f" type="number" name="api_puerto" value="{{ api.puerto if api else ((v.ip or '').split(':')[1] if ':' in (v.ip or '') else v.port_api or 8728) }}">
+<label>API-SSL</label><label class="sw az"><input type="checkbox" name="api_ssl" {{ 'checked' if api and api.ssl_ }}><span></span></label>
+<span></span><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button> <button type="button" class="btn verde" onclick="probarApi()"><i class="fa-solid fa-plug"></i> Probar conexión</button></div></form>
+<div class="aviso" style="margin-top:10px">InventaWISP solo <b>lee</b> datos del router (identidad, versión, CPU, memoria, sesiones PPP). No cambia nada en el MikroTik. Usa un usuario del grupo <b>read</b> (+ api).</div></div></div></div>
+<script>async function probarApi(){const e=document.getElementById('vivo-est');e.textContent='Conectando…';e.style.color='#707478';
+ try{const r=await (await fetch('/red/routers/{{ v.id }}/vivo.json')).json();if(!r.ok){e.textContent=r.error;e.style.color='#e05545';return}
+  e.textContent='Conectado ✓';e.style.color='#43a047';for(const [k,val] of Object.entries(r.datos)){const s=document.querySelector('#vivo span[data-k="'+k+'"]');if(s){s.textContent=val;s.style.color=''}}}
+ catch(x){e.textContent='No se pudo conectar';e.style.color='#e05545'}}
+{% if api %}probarApi();{% endif %}</script>
 
 {% elif tab == 'graficos' %}<div class="aviso">Los gráficos por interface se generarán con la conexión API a los MikroTik.</div>
 
