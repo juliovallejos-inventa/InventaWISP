@@ -861,10 +861,13 @@ def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: s
     from .finanzas import _barra_rango, _rango_mes
     d, h = _rango_mes(desde, hasta)
     ctx = {"r": radius.resumen(), "est": radius.estado(), "accion": radius.ultima_accion(), "tab": tab, "q": q,
-           "auto": radius.ajuste("radius_auto") == "on", "prueba": request.query_params.get("p", "")}
+           "auto": radius.ajuste("radius_auto") == "on", "radius_ip": radius.ajuste("radius_ip"), "prueba": request.query_params.get("p", "")}
     barra = _barra_rango(d, h).replace("</form>", f'<input type="hidden" name="tab" value="{tab}"></form>')
     if tab == "resumen":
         ctx["nas"] = filas("SELECT n.nasname, n.shortname, s.nodo FROM nas n LEFT JOIN server s ON s.id=n.idserver ORDER BY n.id")
+    elif tab == "routers":
+        from . import radius_mk
+        ctx["routers"] = radius_mk.estado_routers()
     elif tab in ("log", "debug"):
         ctx["lineas"] = radius.leer_log("debug.log" if tab == "debug" else "radius.log", 500, q)
     elif tab == "auth":
@@ -911,6 +914,7 @@ async def freeradius_ajustes(request: Request):
     with engine.begin() as c:
         c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_lista_morosos', :v)"), {"v": lista})
         c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_auto', :v)"), {"v": "on" if f.get("auto") else ""})
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_ip', :v)"), {"v": (f.get("ip") or "").strip()[:45]})
     return _ir("/ajustes/freeradius", ok="Ajustes RADIUS guardados")
 
 

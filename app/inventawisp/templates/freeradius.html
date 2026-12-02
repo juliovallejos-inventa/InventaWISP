@@ -13,7 +13,7 @@
 <form method="post" action="/ajustes/freeradius/control" style="display:inline" {% if a == 'detener' %}onsubmit="return confirm('¿Detener Freeradius? Los routers que lo usen no podrán autenticar clientes nuevos.')"{% endif %}><input type="hidden" name="accion" value="{{ a }}"><button class="btn {{ 'prim' if a in ('reiniciar', 'iniciar') }}"><i class="{{ ic }}"></i> {{ t }}</button></form>{% endfor %}
 {% if accion %}<small style="color:#707478;margin-left:auto">Última acción: {{ accion.accion }} · {{ accion.resultado }} · {{ accion.fecha }}</small>{% endif %}
 </div></div>
-{% set pest = [('resumen','Resumen'),('log','Log Freeradius'),('auth','Autenticaciones'),('sesiones','Sesiones'),('debug','Debug')] %}
+{% set pest = [('resumen','Resumen'),('routers','Routers (BRAS)'),('log','Log Freeradius'),('auth','Autenticaciones'),('sesiones','Sesiones'),('debug','Debug')] %}
 <div class="pestanas">{% for k, t in pest %}<a href="?tab={{ k }}" class="{{ 'act' if tab == k }}">{{ t }}</a>{% endfor %}</div>
 <div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
 {% if tab == 'resumen' %}
@@ -32,10 +32,21 @@
 <h3 class="subt" style="margin-top:20px"><i class="fa-solid fa-angles-right"></i> Ajustes</h3>
 <form method="post" action="/ajustes/freeradius/ajustes" class="form-h" style="grid-template-columns:150px 1fr">
 <label>Lista de morosos</label><div><input class="f" name="lista" value="{{ r.lista }}" style="width:100%"><small style="color:#707478">Address-list del MikroTik para los suspendidos.</small></div>
+<label>IP del servidor RADIUS</label><div><input class="f" name="ip" value="{{ radius_ip }}" placeholder="10.240.0.29" style="width:100%"><small style="color:#707478">La que pondrán los routers en Address (vacío = la IP con la que entras al sistema).</small></div>
 <label>Sincronizar solo</label><div><label><input type="checkbox" name="auto" {{ 'checked' if auto }}> cada 10 minutos</label></div>
 <label></label><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form></div>
 <div><h3 class="subt"><i class="fa-solid fa-angles-right"></i> Routers (NAS)</h3><table class="t" data-dt="1"><tr><th>IP</th><th>Nombre</th></tr>
 {% for n in nas %}<tr><td>{{ n.nasname }}</td><td>{{ n.nodo or n.shortname }}</td></tr>{% else %}<tr><td colspan="2" class="c" style="color:#707478">Sin routers: sincroniza</td></tr>{% endfor %}</table></div></div>
+
+{% elif tab == 'routers' %}
+<p style="margin-top:0">Configuración RADIUS leída en vivo de cada router. <b>Administrar</b> abre una ventana para ver, agregar, editar o eliminar sus servidores RADIUS y activar «Use RADIUS» en PPP.</p>
+<table class="t no-dt"><tr><th>Router</th><th>IP</th><th>RouterOS</th><th>Servidores RADIUS</th><th class="c">PPP usa RADIUS</th><th class="c">Accounting</th><th class="c">Escritura</th><th></th></tr>
+{% for x in routers %}<tr><td>{{ x.nodo }}</td><td>{{ x.ip }}</td><td>{{ x.version or '' }}</td>
+<td>{% if x.error %}<span style="color:var(--rojo)">{{ x.error }}</span>{% else %}{{ x.servidores or 'ninguno' }}{% endif %}</td>
+<td class="c">{% if not x.error %}<span class="lbl" style="background:{{ '#43a047' if x.use_radius else '#b6c2c9' }}">{{ 'SÍ' if x.use_radius else 'NO' }}</span>{% endif %}</td>
+<td class="c">{% if not x.error %}<span class="lbl" style="background:{{ '#43a047' if x.accounting else '#b6c2c9' }}">{{ 'SÍ' if x.accounting else 'NO' }}</span>{% endif %}</td>
+<td class="c">{{ 'Autorizada' if x.puede else 'Solo lectura' }}</td>
+<td><a class="btn prim" href="/ajustes/freeradius/router/{{ x.id }}" data-modal="lg" style="height:26px"><i class="fa-solid fa-sliders"></i> Administrar</a></td></tr>{% endfor %}</table>
 
 {% elif tab in ('log', 'debug') %}
 <form class="herr"><input type="hidden" name="tab" value="{{ tab }}"><input class="f" name="q" value="{{ q }}" placeholder="Filtrar (usuario, IP, Login OK…)" style="min-width:260px"><button class="btn"><i class="fa-solid fa-filter"></i> Filtrar</button>

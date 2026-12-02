@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% block titulo %}RADIUS · {{ sv.nodo }}{% endblock %}{% block cuerpo %}
+<style>.rr-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.rr-h h3{margin:0;font-size:15px}
+.rr-sv{display:flex;flex-wrap:wrap;gap:6px 14px}.rr-sv label{display:flex;gap:5px;align-items:center;font-weight:400}
+.rr-f{display:grid;grid-template-columns:170px 1fr;gap:9px 14px;align-items:center}.rr-f>label{text-align:right}.rr-f .f{width:100%}
+.rr-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+@media(max-width:600px){.rr-f{grid-template-columns:1fr}.rr-f>label{text-align:left}}</style>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}{% if err %}<div class="aviso err">{{ err }}</div>{% endif %}
+<div class="rr-h"><h3>{{ sv.nodo }} <small style="color:#707478;font-weight:400">{{ sv.ip }}{% if d.version %} · RouterOS {{ d.version }}{% endif %}</small></h3>
+{% if puede %}<span class="lbl" style="background:#43a047">ESCRITURA AUTORIZADA</span>{% else %}<span class="lbl" style="background:#b6c2c9">SOLO LECTURA</span>{% endif %}</div>
+{% if not puede %}<div class="aviso">Puedes ver la configuración. Para agregar, editar o eliminar, autoriza la escritura en este router (Gestión de Red › Routers).</div>{% endif %}
+
+{% if d.lista is defined %}
+{% if actual or nuevo %}
+{% set v = actual or {'service': 'ppp', 'address': ip_iw, 'protocol': 'udp', 'authentication-port': '1812', 'accounting-port': '1813', 'timeout': '300ms', 'src-address': '0.0.0.0', 'require-message-auth': 'yes-for-request-resp', 'comment': 'InventaWISP'} %}
+<form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/guardar"><input type="hidden" name="id" value="{{ actual['.id'] if actual else '' }}">
+<div class="rr-h"><h3>{{ 'Editar servidor RADIUS' if actual else 'Nuevo servidor RADIUS' }}</h3></div>
+<div class="rr-f">
+<label>Service</label><div class="rr-sv">{% set act = (v.service or '').split(',') %}{% for s in servicios %}<label><input type="checkbox" name="sv_{{ s }}" {{ 'checked' if s in act }}> {{ s }}</label>{% endfor %}</div>
+<label>Address</label><div><input class="f" name="address" value="{{ v.address }}" placeholder="IP del servidor RADIUS" required>{% if ip_iw %}<small style="color:#707478">InventaWISP: {{ ip_iw }}</small>{% endif %}</div>
+<label>Protocol</label><select class="f" name="protocol">{% for p in ['udp','radsec'] %}<option {{ 'selected' if v.protocol == p }}>{{ p }}</option>{% endfor %}</select>
+<label>Secret</label><div><input class="f" type="password" name="secret" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if actual else '' }}">
+{% if hay_secreto %}<label style="font-weight:400;margin-top:4px;display:flex;gap:6px"><input type="checkbox" name="usar_iw" {{ 'checked' if not actual }}> Usar el secreto de InventaWISP (no se muestra)</label>{% endif %}</div>
+<label>Authentication Port</label><input class="f" name="authentication-port" value="{{ v['authentication-port'] }}">
+<label>Accounting Port</label><input class="f" name="accounting-port" value="{{ v['accounting-port'] }}">
+<label>Timeout</label><input class="f" name="timeout" value="{{ v.timeout }}" placeholder="300ms">
+<label>Accounting Backup</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="accounting-backup" {{ 'checked' if v['accounting-backup'] == 'true' }}></label>
+<label>Require Message Auth</label><select class="f" name="require-message-auth"><option value="">(no cambiar / RouterOS antiguo)</option>{% for p in ['yes-for-request-resp','no'] %}<option {{ 'selected' if v['require-message-auth'] == p }}>{{ p }}</option>{% endfor %}</select>
+<label>Src. Address</label><input class="f" name="src-address" value="{{ v['src-address'] }}">
+<label>Comment</label><input class="f" name="comment" value="{{ v.comment }}">
+<label>Deshabilitado</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="disabled" {{ 'checked' if v.disabled == 'true' }}></label>
+</div>
+<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><a class="btn" href="?modal=1">Cancelar</a>{% if puede %}<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> {{ 'Guardar en el router' }}</button>{% endif %}</div>
+</form>
+{% else %}
+<div class="rr-h"><h3>Servidores RADIUS en el router</h3>{% if puede %}<a class="btn prim" href="?modal=1&nuevo=1"><i class="fa-solid fa-plus"></i> Agregar</a>{% endif %}</div>
+<table class="t no-dt"><tr><th>#</th><th>Service</th><th>Address</th><th>Ports</th><th>Timeout</th><th>Comment</th><th class="c">Estado</th><th></th></tr>
+{% for x in d.lista %}<tr><td>{{ loop.index0 }}</td><td>{{ x.service }}</td><td>{{ x.address }}</td><td>{{ x['authentication-port'] }}/{{ x['accounting-port'] }}</td><td>{{ x.timeout }}</td><td>{{ x.comment or '' }}</td>
+<td class="c">{% if x.disabled == 'true' %}<span class="lbl" style="background:#b6c2c9">DESHABILITADO</span>{% else %}<span class="lbl" style="background:#43a047">HABILITADO</span>{% endif %}</td>
+<td class="acc" style="white-space:nowrap"><a href="?modal=1&editar={{ x['.id']|urlencode }}" title="{{ 'Editar' if puede else 'Ver' }}"><i class="fa-regular fa-pen-to-square"></i></a>
+{% if puede %}<form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar el servidor RADIUS {{ x.address }} de este router?')"><input type="hidden" name="id" value="{{ x['.id'] }}"><button style="border:0;background:none;cursor:pointer" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="c" style="color:#707478">Este router no tiene servidores RADIUS.</td></tr>{% endfor %}</table>
+
+<form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/aaa" style="margin-top:18px">
+<div class="rr-h"><h3>PPP › Authentication &amp; Accounting y Incoming</h3></div>
+<div class="rr-f">
+<label>Use RADIUS (PPP)</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="use-radius" {{ 'checked' if d.aaa['use-radius'] == 'true' }}> <span style="color:#707478">el router consulta a RADIUS los usuarios que no tenga como secret local</span></label>
+<label>Accounting</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="accounting" {{ 'checked' if d.aaa.accounting == 'true' }}> <span style="color:#707478">envía las sesiones (radacct)</span></label>
+<label>Interim Update</label><input class="f" name="interim-update" value="{{ d.aaa['interim-update'] or '5m' }}" style="max-width:140px">
+<label>Incoming (CoA)</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="incoming" {{ 'checked' if d.incoming.accept == 'true' }}> <span style="color:#707478">acepta cortes/desconexiones enviados por RADIUS</span></label>
+<label>Puerto Incoming</label><input class="f" name="incoming-port" value="{{ d.incoming.port or '3799' }}" style="max-width:140px">
+</div>
+{% if puede %}<div style="text-align:right;margin-top:12px"><button class="btn prim" onclick="return confirm('¿Aplicar estos ajustes PPP / Incoming en {{ sv.nodo }}?')"><i class="fa-regular fa-floppy-disk"></i> Guardar en el router</button></div>{% endif %}
+</form>
+{% endif %}{% endif %}
+{% endblock %}

@@ -994,6 +994,8 @@ from . import automatico_web as _automatico_web  # noqa: E402
 app.include_router(_automatico_web.r)
 from . import api_doc as _api_doc  # noqa: E402
 app.include_router(_api_doc.r)
+from . import radius_mk as _radius_mk  # noqa: E402
+app.include_router(_radius_mk.r)
 from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
 from . import api as _api  # noqa: E402
