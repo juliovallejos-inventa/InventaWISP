@@ -21,8 +21,11 @@ SMS (recordatorios, aviso de corte, pago recibido), tickets de soporte, portal d
 cliente (deuda, pagos, reporte de pago, tickets).
 
 ## Fase 3: Red
-Migración de PPPoE a FreeRADIUS desde `tblservicios`, corte y reconexión por RADIUS
-(CoA) en lugar de la API de MikroTik.
+Los PPPoE locales en cada MikroTik siguen siendo lo principal. La migración a
+FreeRADIUS es controlada: por cliente o por grupo pequeño, con vuelta atrás inmediata
+(se vuelve a habilitar el secret local). Mientras dure, InventaWISP maneja ambos casos:
+corte y reconexión por API MikroTik para los PPPoE locales y por RADIUS (CoA) para
+los migrados.
 
 ## Fase 4: Módulos propios de Inventa (requisitos por definir con Julio)
 - Almacén a medida.
