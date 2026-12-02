@@ -29,6 +29,8 @@ class Campo:
 def valores_form(campos: list[Campo], form) -> dict:
     datos = {}
     for c in campos:
+        if c.tipo == "archivo":
+            continue
         if c.tipo in ("check", "switch"):
             datos[c.nombre] = "on" if form.get(c.nombre) else ""
             continue
@@ -106,3 +108,13 @@ def log(idcliente: int, operador: int, texto: str, tipolog: int = 0) -> None:
     with engine.begin() as c:
         c.execute(text("INSERT INTO logsistema (log, operador, idcliente, tipolog, data_cambios) "
                        "VALUES (:l, :o, :c, :t, '')"), {"l": texto, "o": operador, "c": idcliente or 0, "t": tipolog})
+
+
+def volver_ficha(request, defecto: str) -> str:
+    """Si la acción se hizo desde la ficha de un cliente, vuelve a esa misma pestaña."""
+    from urllib.parse import urlsplit
+    u = urlsplit(request.headers.get("referer", ""))
+    if u.path.startswith("/clientes/"):
+        q = "&".join(x for x in u.query.split("&") if x and not x.startswith(("ok=", "error=")))
+        return u.path + ("?" + q if q else "")
+    return defecto

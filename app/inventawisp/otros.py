@@ -223,6 +223,8 @@ async def ticket_responder(request: Request, tid: int):
 def _volver_tickets(request) -> str:
     """Vuelve a la misma pestaña de tickets (Esperando / Contestados / Cerrados) desde donde se hizo la acción."""
     ref = request.headers.get("referer", "")
+    if "/clientes/" in ref:
+        return crud.volver_ficha(request, "/tickets")
     for a in ("answered", "close", "open"):
         if f"action={a}" in ref:
             return f"/tickets?action={a}"
@@ -302,7 +304,7 @@ def sms_reenviar(request: Request, mid: int):
     d = {k: v for k, v in dict(m).items() if k != "id"}
     d.update(stado="pendiente", enviado=datetime.now(), error="")
     crud.guardar("smsmensajes", "id", 0, d)
-    return _ir("/mensajeria/enviados", ok="SMS en cola para reenviar (pendiente)")
+    return _ir(crud.volver_ficha(request, "/mensajeria/enviados"), ok="SMS en cola para reenviar (pendiente)")
 
 
 @r.get("/mensajeria/recibidos")

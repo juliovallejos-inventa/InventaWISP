@@ -307,10 +307,10 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
                                   "(SELECT MAX(o.id) FROM operaciones o WHERE o.nfactura=f.id) op "
                                   "FROM facturas f WHERE f.idcliente=:i ORDER BY f.id DESC", i=cid)
         elif sub == "transacciones":
-            d["pagos"] = filas("SELECT o.id, o.fecha_pago, o.nfactura, o.cobrado, o.forma_pago, o.transaccion, l.username operador "
+            d["pagos"] = filas("SELECT o.id, o.fecha_pago, o.nfactura, o.cobrado, o.comision, o.saldo, o.forma_pago, o.transaccion, l.username operador "
                                "FROM operaciones o LEFT JOIN login l ON l.id=o.operador WHERE o.idcliente=:i ORDER BY o.id DESC", i=cid)
         elif sub == "saldos":
-            d["saldos"] = filas("SELECT id, fecha, monto, estado, descripcion FROM saldos WHERE iduser=:i ORDER BY id DESC", i=cid)
+            d["saldos"] = filas("SELECT id, idorigen, iddestino, fecha, monto, estado, descripcion FROM saldos WHERE iduser=:i ORDER BY id DESC", i=cid)
     elif tab == "tickets":
         d["tickets"] = filas("SELECT s.id, dp.dp departamento, s.asunto, s.operador tecnico, s.fecha_soporte, s.estado, "
                              "s.solicitante, s.lastdate FROM soporte s LEFT JOIN departamentos dp ON dp.id=s.dp "
@@ -319,12 +319,12 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         d["plantillas"] = filas("SELECT id, tipoaviso, asuntofactura FROM formatos WHERE tipoaviso IN "
                                 "('email','newuser','newfactura','confirmacion','avisocorte','publicidad') ORDER BY id")
         d["remitente"] = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'")
-        d["correos"] = filas("SELECT id, asunto, enviado, mailremitente, maildestino, estado FROM mail WHERE userid=:i "
+        d["correos"] = filas("SELECT id, asunto, enviado, mailremitente, maildestino, estado, log FROM mail WHERE userid=:i "
                              "ORDER BY id DESC LIMIT 100", i=cid)
         d["sms"] = filas("SELECT id, enviado, ndestino, stado, mensaje FROM smsmensajes WHERE user=:i ORDER BY id DESC LIMIT 100", i=cid)
     elif tab == "documentos":
         d["contratos"] = filas("SELECT id, numero_externo, titulo, fecha, inicio, fin, meses, firmado, estado FROM contratos WHERE idcliente=:i", i=cid)
-        d["notas"] = filas("SELECT n.id, n.asunto, n.mensaje, n.fecha, l.username operador FROM notas n "
+        d["notas"] = filas("SELECT n.id, n.asunto, n.mensaje, n.fecha, n.adjuntos, n.tipo, n.portal, l.username operador FROM notas n "
                            "LEFT JOIN login l ON l.id=n.idoperador WHERE n.idcliente=:i ORDER BY n.id DESC", i=cid)
     elif tab == "estadisticas":
         users = [s["pppuser"] for s in servicios if s["pppuser"]]

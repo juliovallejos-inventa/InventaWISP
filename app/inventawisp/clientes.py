@@ -561,7 +561,7 @@ def correo_reenviar(request: Request, mid: int):
     d = {k: v for k, v in dict(m).items() if k != "id"}
     d.update(estado="pendiente", enviado=datetime.now())
     crud.guardar("mail", "id", 0, d)
-    return _ir("/correos", ok="Correo en cola para reenviar (pendiente)")
+    return _ir(crud.volver_ficha(request, "/correos"), ok="Correo en cola para reenviar (pendiente)")
 
 
 @r.get("/contratos")
@@ -699,11 +699,17 @@ async def guardar_cobro(request: Request, cid: int):
 @r.post("/clientes/{cid:int}/notas")
 async def agregar_nota(request: Request, cid: int):
     form = await request.form()
+    tipo = 1 if request.query_params.get("tipo") == "1" else 0
+    archivo = _guardar_archivo(cid, form.get("adjunto"))
+    if tipo == 1 and not archivo:
+        return _ir(f"/clientes/{cid}/documento/nuevo", error="Elige un archivo PDF")
     with engine.begin() as c:
         c.execute(text("INSERT INTO notas (idcliente, asunto, mensaje, fecha, adjuntos, idoperador, imagen, tipo, portal) "
-                       "VALUES (:c, :a, :m, NOW(), '', :o, '', 0, 0)"),
-                  {"c": cid, "a": form.get("asunto", "")[:150], "m": form.get("mensaje", ""), "o": _op(request)})
-    return _ir(f"/clientes/{cid}?tab=documentos", ok="Nota agregada")
+                       "VALUES (:c, :a, :m, NOW(), :adj, :o, '', :t, :p)"),
+                  {"c": cid, "a": (form.get("asunto") or "")[:150], "m": form.get("mensaje") or "", "adj": archivo[:300],
+                   "o": _op(request), "t": tipo, "p": "on" if form.get("portal") else ""})
+    crud.log(cid, _op(request), "Documento agregado" if tipo else "Nota agregada")
+    return _ir(f"/clientes/{cid}?tab=documentos", ok="Documento guardado" if tipo else "Nota agregada")
 
 
 def campos_cobro_ficha():
@@ -942,3 +948,162 @@ async def factura_enviar(request: Request, fid: int):
                    "b": render(p.get("html") or "", datos), "adj": tipo, "r": remitente, "d": destino, "f": fid})
     crud.log(cid, _op(request), f"Confirmación de pago ({tipo}) de la factura {fid} registrada para {destino}")
     return JSONResponse({"estado": "ok", "salida": f"Correo con el {tipo} guardado como PENDIENTE para {destino}"})
+
+
+# ---------------------------------------------------------------- Saldos (Facturación > Saldos > Agregar saldo)
+@r.get("/clientes/{cid:int}/saldo/nuevo")
+def saldo_form(request: Request, cid: int):
+    g = [("", [Campo("monto", "Monto", "numero", requerido=True),
+               Campo("descripcion", "Descripción", "area", nota="NOTA: Recuerde que el saldo agregado será aplicado en la próxima factura servicio que sea creado.")])]
+    return _pagina(request, "form.html", titulo="Saldo cliente", grupos=g, valores={}, boton="Registrar saldo",
+                   nota="Aquí puede agregar saldos a la cuenta del cliente ya sea un saldo a favor o descuento (Ejm: -100) o un saldo en contra (Ejm: 100)",
+                   volver=f"/clientes/{cid}?tab=facturacion&sub=saldos")
+
+
+@r.post("/clientes/{cid:int}/saldo/nuevo")
+async def saldo_guardar(request: Request, cid: int):
+    f = await request.form()
+    try:
+        monto = float(f.get("monto") or 0)
+        if not monto:
+            raise ValueError("Indica el monto")
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO saldos (iduser, idorigen, iddestino, estado, monto, fecha, descripcion, codigopasarela, moneda) "
+                           "VALUES (:u, 0, 0, 'no cobrado', :m, CURDATE(), :d, '', 1)"),
+                      {"u": cid, "m": monto, "d": (f.get("descripcion") or "")[:250]})
+        crud.log(cid, _op(request), f"Saldo agregado: {monto:.2f}")
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}/saldo/nuevo", error=str(e))
+    return _ir(f"/clientes/{cid}?tab=facturacion&sub=saldos", ok="Saldo registrado")
+
+
+@r.post("/clientes/{cid:int}/saldo/{sid:int}/eliminar")
+def saldo_eliminar(request: Request, cid: int, sid: int):
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM saldos WHERE id=:i AND iduser=:u AND estado='no cobrado'"), {"i": sid, "u": cid})
+    crud.log(cid, _op(request), "Saldo eliminado")
+    return _ir(f"/clientes/{cid}?tab=facturacion&sub=saldos", ok="Saldo eliminado")
+
+
+# ---------------------------------------------------------------- Documentos: contratos, PDF y notas (como MikroWISP)
+import os as _os  # noqa: E402
+
+ARCHIVOS = "/archivos"
+
+
+def _guardar_archivo(cid: int, up) -> str:
+    """Guarda un archivo subido en /archivos/clientes/<cid>/ y devuelve su nombre."""
+    if not up or not getattr(up, "filename", ""):
+        return ""
+    nombre = "".join(ch for ch in _os.path.basename(up.filename) if ch.isalnum() or ch in "._- ")[:120] or "archivo"
+    carpeta = _os.path.join(ARCHIVOS, "clientes", str(cid))
+    _os.makedirs(carpeta, exist_ok=True)
+    base, ext = _os.path.splitext(nombre)
+    destino, n = _os.path.join(carpeta, nombre), 1
+    while _os.path.exists(destino):
+        nombre = f"{base}-{n}{ext}"
+        destino, n = _os.path.join(carpeta, nombre), n + 1
+    with open(destino, "wb") as f:
+        f.write(up.file.read())
+    return nombre
+
+
+@r.get("/clientes/{cid:int}/archivo/{nid:int}")
+def ver_archivo(cid: int, nid: int):
+    from fastapi.responses import FileResponse
+    n = fila("SELECT adjuntos FROM notas WHERE id=:i AND idcliente=:c", i=nid, c=cid)
+    ruta = _os.path.join(ARCHIVOS, "clientes", str(cid), (n or {}).get("adjuntos") or "")
+    if not n or not n["adjuntos"] or not _os.path.isfile(ruta):
+        return _ir(f"/clientes/{cid}?tab=documentos", error="El archivo no está en InventaWISP (los adjuntos de MikroWISP quedan en su servidor)")
+    return FileResponse(ruta, filename=n["adjuntos"])
+
+
+@r.get("/clientes/{cid:int}/nota/nueva")
+def nota_form(request: Request, cid: int):
+    g = [("", [Campo("asunto", "Título Nota", requerido=True), Campo("adjunto", "Archivo Adjunto", "archivo"),
+               Campo("mensaje", "Nota", "area", requerido=True)])]
+    return _pagina(request, "form.html", titulo="Nueva Nota", grupos=g, valores={}, boton="Registrar",
+                   accion=f"/clientes/{cid}/notas", volver=f"/clientes/{cid}?tab=documentos")
+
+
+@r.get("/clientes/{cid:int}/documento/nuevo")
+def documento_form(request: Request, cid: int):
+    g = [("", [Campo("adjunto", "Archivo (.PDF)", "archivo", requerido=True, placeholder="application/pdf"),
+               Campo("asunto", "Título", requerido=True), Campo("mensaje", "Descripción", "area"),
+               Campo("portal", "Mostrar al cliente", "switch")])]
+    return _pagina(request, "form.html", titulo="Nuevo documento", grupos=g, valores={}, boton="Guardar",
+                   accion=f"/clientes/{cid}/notas?tipo=1", volver=f"/clientes/{cid}?tab=documentos")
+
+
+@r.post("/clientes/{cid:int}/notas/{nid:int}/eliminar")
+def nota_eliminar(request: Request, cid: int, nid: int):
+    n = fila("SELECT adjuntos, tipo FROM notas WHERE id=:i AND idcliente=:c", i=nid, c=cid)
+    if n:
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM notas WHERE id=:i"), {"i": nid})
+        ruta = _os.path.join(ARCHIVOS, "clientes", str(cid), n["adjuntos"] or "")
+        if n["adjuntos"] and _os.path.isfile(ruta):
+            _os.remove(ruta)
+        crud.log(cid, _op(request), ("Documento" if int(n["tipo"] or 0) == 1 else "Nota") + " eliminado(a)")
+    return _ir(f"/clientes/{cid}?tab=documentos", ok="Eliminado")
+
+
+ESTADOS_CONTRATO = [("0", "Esperar Aprobación del cliente"), ("1", "Activo"), ("2", "Anulado"), ("3", "Finalizado")]
+
+
+@r.get("/clientes/{cid:int}/contrato/nuevo")
+def contrato_form(request: Request, cid: int):
+    plantillas_ = [(str(x["id"]), x["asuntofactura"] or "CONTRATO") for x in filas("SELECT id, asuntofactura FROM formatos WHERE tipoaviso='contrato' ORDER BY id")]
+    g = [("", [Campo("titulo", "Título", requerido=True, placeholder="Contrato de servicio de internet"),
+               Campo("numero_externo", "Nº Externo", nota="Al completar este campo el Nº de contrato interno será reemplazado por este número en la plantilla"),
+               Campo("inicio", "Fecha Inicio", "fecha", requerido=True),
+               Campo("meses", "Duración", "select", [("0", "Indefinido")] + [(str(i), f"{i} Meses") for i in range(2, 61)]),
+               Campo("plantilla", "Plantilla", "select", plantillas_ or [("0", "Sin plantilla de contrato")]),
+               Campo("estado", "Estado", "select", ESTADOS_CONTRATO),
+               Campo("portal", "Mostrar al cliente", "switch"), Campo("logo_contrato", "Mostrar Logo", "switch")])]
+    return _pagina(request, "form.html", titulo="Nuevo Contrato", grupos=g, valores={"inicio": date.today().isoformat(), "portal": "on", "logo_contrato": "on"},
+                   boton="Generar contrato", volver=f"/clientes/{cid}?tab=documentos")
+
+
+@r.post("/clientes/{cid:int}/contrato/nuevo")
+async def contrato_guardar(request: Request, cid: int):
+    from .plantillas import render
+    f = await request.form()
+    try:
+        inicio = date.fromisoformat(f.get("inicio") or date.today().isoformat())
+        meses = int(f.get("meses") or 0)
+        fin = "0000-00-00"
+        if meses:
+            y, m = divmod(inicio.month - 1 + meses, 12)
+            fin = inicio.replace(year=inicio.year + y, month=m + 1, day=min(inicio.day, 28)).isoformat()
+        p = fila("SELECT html FROM formatos WHERE id=:i", i=int(f.get("plantilla") or 0)) or {}
+        datos = _contexto_cliente(cid)
+        datos.update(numero_contrato=f.get("numero_externo") or "", fecha_inicio=inicio.strftime("%d/%m/%Y"))
+        d = crud.completar("contratos", {"idcliente": cid, "titulo": (f.get("titulo") or "")[:100], "inicio": inicio.isoformat(), "fin": fin,
+                                         "meses": meses, "html": render(p.get("html") or "", datos), "portal": "on" if f.get("portal") else "",
+                                         "operador": _op(request), "estado": int(f.get("estado") or 0), "plantilla": int(f.get("plantilla") or 0),
+                                         "firmado": "0000-00-00", "numero_externo": (f.get("numero_externo") or "")[:30],
+                                         "logo_contrato": "on" if f.get("logo_contrato") else ""})
+        crud.guardar("contratos", "id", 0, d)
+        crud.log(cid, _op(request), "Contrato generado")
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}/contrato/nuevo", error=str(e))
+    return _ir(f"/clientes/{cid}?tab=documentos", ok="Contrato generado")
+
+
+@r.get("/clientes/{cid:int}/contrato/{kid:int}")
+def contrato_ver(cid: int, kid: int):
+    from fastapi.responses import HTMLResponse
+    k = fila("SELECT titulo, html FROM contratos WHERE id=:i AND idcliente=:c", i=kid, c=cid)
+    if not k:
+        return _ir(f"/clientes/{cid}?tab=documentos", error="Contrato no encontrado")
+    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>{k['titulo']}</title></head><body>{k['html'] or ''}"
+                        "<script>window.print()</script></body></html>")
+
+
+@r.post("/clientes/{cid:int}/contrato/{kid:int}/eliminar")
+def contrato_eliminar(request: Request, cid: int, kid: int):
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM contratos WHERE id=:i AND idcliente=:c"), {"i": kid, "c": cid})
+    crud.log(cid, _op(request), "Contrato eliminado")
+    return _ir(f"/clientes/{cid}?tab=documentos", ok="Contrato eliminado")
