@@ -129,7 +129,7 @@ _R = [
     (A, r"/finanzas/ingresos-egresos/nuevo", ["finanzas/ingresos/nuevo"]),
     (P, rf"/finanzas/ingresos-egresos/{N}/eliminar", ["finanzas/ingresos/eliminar"]),
     (A, rf"/finanzas/ingresos-egresos/{N}", ["finanzas/ingresos/editar"]),
-    (G, r"/finanzas/reportes-pago", ["finanzas/reporte/marcar", "finanzas/reporte/pagar"]),
+    (G, r"/finanzas/reportes-pago(/[0-9]+/adjunto)?", ["finanzas/reporte/marcar", "finanzas/reporte/pagar"]),
     (P, r"/bcp/subir", ["modulos/bcp/subir"]),
     (P, rf"/bcp/lote/{N}/eliminar", ["modulos/bcp/eliminar"]),
     (P, rf"/bcp/(item/{N}/enviar|proceso/validar)", ["modulos/bcp/procesar"]),

@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=39"></head>{% set tm = tema or {} %}<body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}{{ ' tm-barra-libre' if tm.barra_fija == 0 }}{{ ' tm-barra-oscura' if tm.barra_oscura }}{{ ' tm-menu-libre' if tm.menu_fijo == 0 }}{{ ' tm-menu-grid' if tm.menu_grid }}{{ ' tm-menu-degradado' if tm.menu_degradado }}" style="--azul:{{ tm.color or '#2f6fd6' }}">
+<link rel="stylesheet" href="/static/estilo.css?v=39"><link rel="stylesheet" href="/static/moderno.css?v=1">{% if (tema or {}).estilo == 'moderno' %}<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">{% endif %}</head>{% set tm = tema or {} %}<body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}{{ ' tm-barra-libre' if tm.barra_fija == 0 }}{{ ' tm-barra-oscura' if tm.barra_oscura }}{{ ' tm-menu-libre' if tm.menu_fijo == 0 }}{{ ' tm-menu-grid' if tm.menu_grid }}{{ ' tm-menu-degradado' if tm.menu_degradado }}{{ ' tm-moderno' if tm.estilo == 'moderno' }}" style="--azul:{{ tm.color or '#2f6fd6' }}">
 {% if op %}
 <div id="cab"><button type="button" id="hamb" aria-label="Menú" onclick="document.body.classList.toggle('menu-on')"><i class="fa-solid fa-bars"></i></button><div class="logo"><a href="/"><img src="/logo/principal" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -13,7 +13,7 @@
 <span class="dd-w"><a class="ci" href="javascript:;" title="Notificaciones soporte" onclick="ddToggle(this)"><i class="fa-solid fa-truck-ramp-box"></i><span class="cnt" id="n-sop" hidden></span></a>
 <div class="dd noti"><div class="dd-cab">NOTIFICACIONES</div><div id="l-sop"><div class="dd-vacio">Cargando…</div></div></div></span>
 <span class="dd-w"><a class="usuario" href="javascript:;" onclick="ddToggle(this)"><span class="av"><i class="fa-solid fa-user"></i></span>{{ op.usuario|upper }} <i class="fa-solid fa-caret-down"></i></a>
-<div class="dd menu-u"><a href="/mi-cuenta"><i class="fa-regular fa-user"></i> Mi cuenta</a><a href="javascript:;" onclick="modalClave()"><i class="fa-solid fa-key"></i> Cambiar contraseña</a><a href="/salir"><i class="fa-solid fa-power-off"></i> <b>Cerrar sesión</b></a></div></span>
+<div class="dd menu-u"><a href="/mi-cuenta"><i class="fa-regular fa-user"></i> Mi cuenta</a><a href="javascript:;" onclick="iwEstilo('{{ 'clasico' if tm.estilo == 'moderno' else 'moderno' }}')"><i class="fa-solid fa-wand-magic-sparkles"></i> {{ 'Volver al tema clásico' if tm.estilo == 'moderno' else 'Probar tema moderno' }}</a><a href="javascript:;" onclick="modalClave()"><i class="fa-solid fa-key"></i> Cambiar contraseña</a><a href="/salir"><i class="fa-solid fa-power-off"></i> <b>Cerrar sesión</b></a></div></span>
 </div></div>
 <div id="drawer"><div class="dr-cab"><span>Notificaciones</span> <button class="btn" style="height:26px;padding:0 8px" onclick="notiEliminar()"><i class="fa-regular fa-trash-can"></i> Eliminar todo</button><a href="javascript:;" onclick="document.body.classList.remove('dr-on')" class="dr-x"><i class="fa-solid fa-xmark"></i></a></div><div id="l-gen"></div></div><div id="dr-fondo" onclick="document.body.classList.remove('dr-on')"></div>
 <div id="m-clave" class="mod"><div class="mod-c"><div class="mod-h">Cambio Contraseña <a href="javascript:;" onclick="this.closest('.mod').classList.remove('on')"><i class="fa-solid fa-xmark"></i></a></div>
@@ -203,17 +203,21 @@ iniciarTablas(document.getElementById('cont')||document);
 </script>
 {% if op and request.query_params.get('modal') != '1' %}
 <a href="javascript:;" id="tm-btn" title="Diseño y Colores" onclick="document.getElementById('tm-pan').classList.toggle('on')"><i class="fa-solid fa-gear"></i></a>
-<div id="tm-pan"><h4>Diseño y Colores</h4><div class="tm-cols">{% for n,c in [('Rojo','#ff5b57'),('Rosa','#fb5597'),('Naranja','#f59c1a'),('Amarillo','#e6c200'),('Lima','#90ca4b'),('Verde','#32a932'),('Turquesa','#00acac'),('Celeste','#49b6d6'),('Azul','#2f6fd6'),('Índigo','#727cb6'),('Morado','#8753de'),('Negro','#000000')] %}
+<div id="tm-pan"><h4>Diseño y Colores</h4><div class="tm-estilo"><a href="javascript:;" class="{{ 'on' if tm.estilo != 'moderno' }}" onclick="iwEstilo('clasico')"><div class="mini"><b></b><span></span></div>Clásico</a><a href="javascript:;" class="{{ 'on' if tm.estilo == 'moderno' }}" onclick="iwEstilo('moderno')"><div class="mini m"><b></b><span></span></div>Moderno</a></div><div class="tm-cols">{% for n,c in [('Rojo','#ff5b57'),('Rosa','#fb5597'),('Naranja','#f59c1a'),('Amarillo','#e6c200'),('Lima','#90ca4b'),('Verde','#32a932'),('Turquesa','#00acac'),('Celeste','#49b6d6'),('Azul','#2f6fd6'),('Índigo','#727cb6'),('Morado','#8753de'),('Negro','#000000')] %}
 <a href="javascript:;" title="{{ n }}" data-c="{{ c }}" style="background:{{ c }}" class="{{ 'on' if (tm.color or '#2f6fd6')|lower == c }}"><i class="fa-solid fa-check"></i></a>{% endfor %}</div>
 <div class="tm-sw">{% for k,t in [('barra_fija','Barra fijo'),('barra_oscura','Barra Oscuro'),('menu_fijo','Menú fijo'),('menu_grid','Menú grid'),('menu_degradado','Menú degradado')] %}
 <label>{{ t }}<span class="sw az"><input type="checkbox" data-k="{{ k }}" {{ 'checked' if tm[k] }}><span></span></span></label>{% endfor %}</div>
 <small>Se guarda en tu usuario.</small></div>
 <script>(function(){const p=document.getElementById('tm-pan'),b=document.body,cl={barra_fija:['tm-barra-libre',0],barra_oscura:['tm-barra-oscura',1],menu_fijo:['tm-menu-libre',0],menu_grid:['tm-menu-grid',1],menu_degradado:['tm-menu-degradado',1]};
-const leer=()=>{const t={color:getComputedStyle(b).getPropertyValue('--azul').trim()};p.querySelectorAll('input[data-k]').forEach(i=>t[i.dataset.k]=i.checked?1:0);return t};
+const leer=()=>{const t={color:getComputedStyle(b).getPropertyValue('--azul').trim(),estilo:b.classList.contains('tm-moderno')?'moderno':'clasico'};p.querySelectorAll('input[data-k]').forEach(i=>t[i.dataset.k]=i.checked?1:0);return t};
 let tg;const guardar=()=>{clearTimeout(tg);tg=setTimeout(()=>fetch('/tema',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(leer())}),350)};
 p.querySelectorAll('.tm-cols a').forEach(a=>a.onclick=()=>{b.style.setProperty('--azul',a.dataset.c);p.querySelectorAll('.tm-cols a').forEach(x=>x.classList.toggle('on',x===a));guardar()});
 p.querySelectorAll('input[data-k]').forEach(i=>i.onchange=()=>{const [c,on]=cl[i.dataset.k];b.classList.toggle(c,i.checked==!!on);guardar()});
-document.addEventListener('click',e=>{if(p.classList.contains('on')&&!p.contains(e.target)&&!e.target.closest('#tm-btn'))p.classList.remove('on')})})();</script>
+document.addEventListener('click',e=>{if(p.classList.contains('on')&&!p.contains(e.target)&&!e.target.closest('#tm-btn'))p.classList.remove('on')});
+/* tema Clásico / Moderno: se guarda en el usuario y se recarga la página */
+window.iwEstilo=async e=>{const t=leer();t.estilo=e;try{await fetch('/tema',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(t)})}finally{location.reload()}};
+/* en tablet el tema moderno usa el menú de íconos, salvo que el usuario lo haya abierto con «« */
+if(b.classList.contains('tm-moderno')&&matchMedia('(min-width:901px) and (max-width:1199px)').matches&&localStorage.getItem('iw_menu_min')===null)b.classList.add('menu-min')})();</script>
 {% endif %}
 <script>
 /* Esc cierra la ventana abierta (como MikroWISP): modal en iframe, ventanas .mod y diálogos .dlg-osc */

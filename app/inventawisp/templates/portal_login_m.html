@@ -1,0 +1,59 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1b2e">
+<title>{{ o.titulo_portal or 'Acceso Clientes' }} · {{ emp.nombre_empresa or "Inventa" }}</title><link rel="icon" href="/static/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+:root{--nv:#0f1b2e;--az:#2f6fd6;--cl:#eef2fb;--tx:#13233f;--gr:#5b6b83}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{font-family:Poppins,system-ui,sans-serif;color:var(--tx);background:var(--cl)}
+.lg{display:grid;grid-template-columns:1.1fr 1fr;min-height:100vh}
+/* panel azul marino: la "factura" de muestra */
+.izq{position:relative;overflow:hidden;background:var(--nv);color:#fff;padding:40px clamp(28px,5vw,64px);display:flex;flex-direction:column}
+.izq:before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;right:-180px;top:-160px;background:radial-gradient(circle,rgba(47,111,214,.55),transparent 65%)}
+.izq:after{content:"";position:absolute;width:380px;height:380px;border-radius:50%;left:-140px;bottom:-140px;background:radial-gradient(circle,rgba(47,111,214,.35),transparent 65%)}
+.izq>*{position:relative;z-index:1}.izq .logo img{height:40px;filter:brightness(0) invert(1)}
+.lema{margin:auto 0 0;font-size:clamp(26px,3.2vw,40px);font-weight:700;line-height:1.15}.lema span{color:#7fb0ff}
+.lema small{display:block;font-size:14px;font-weight:400;color:#b8c6dd;margin-top:10px;max-width:440px;line-height:1.5}
+.muestra{margin:34px 0 0;display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;max-width:460px}
+.tot{border-radius:18px;overflow:hidden;text-align:center;width:170px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+.tot .a{background:#fff;color:var(--nv);padding:14px 10px 10px}.tot .a small{font-size:10px;letter-spacing:.6px;color:var(--gr)}.tot .a b{display:block;font-size:30px;line-height:1.2}
+.tot .b{background:var(--az);padding:9px;font-size:11px;font-weight:600}
+.pasos{display:grid;gap:10px;font-size:12.5px;color:#d5def0}.pasos div{display:flex;gap:10px;align-items:center}
+.pasos i{width:30px;height:30px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;color:#7fb0ff}
+.pie-izq{margin-top:34px;font-size:11.5px;color:#8a9bb8}
+/* formulario */
+.der{display:flex;align-items:center;justify-content:center;padding:40px 22px}
+.caja{width:100%;max-width:400px;background:#fff;border-radius:22px;padding:34px 30px;box-shadow:0 20px 60px rgba(15,27,46,.12)}
+.caja .ic{width:56px;height:56px;border-radius:18px;background:var(--cl);display:grid;place-items:center;color:var(--az);font-size:24px;margin-bottom:14px}
+.caja h1{margin:0;font-size:26px;font-weight:700;color:var(--nv)}.caja p.sub{margin:4px 0 22px;color:var(--gr);font-size:13px}
+.campo{position:relative;margin-bottom:14px}.campo>i{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:#8a9bb8}
+.campo input{width:100%;height:50px;border-radius:25px;border:1.5px solid #dfe6f2;background:#f7f9fd;font:inherit;font-size:14px;padding:0 46px;color:var(--tx);transition:.15s}
+.campo input:focus{outline:none;border-color:var(--az);background:#fff;box-shadow:0 0 0 4px rgba(47,111,214,.12)}
+.ojo{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:0;color:#8a9bb8;cursor:pointer;font-size:15px}
+.fila{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--gr);margin:2px 4px 16px}.fila label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.btn-in{width:100%;height:50px;border:0;border-radius:25px;font:inherit;font-weight:600;font-size:15px;color:#fff;cursor:pointer;background:var(--az);box-shadow:0 10px 26px rgba(47,111,214,.35);transition:.15s}
+.btn-in:hover{background:#265fbd;transform:translateY(-1px)}.btn-in:disabled{opacity:.7;cursor:wait}
+.error{background:#fdecee;color:#b3263a;border-radius:14px;padding:10px 14px;font-size:13px;margin-bottom:14px}
+.ayuda{margin-top:20px;padding-top:16px;border-top:1px solid #eef1f6;font-size:12px;color:var(--gr);text-align:center}.ayuda b{color:var(--az)}
+@media(max-width:900px){.lg{grid-template-columns:1fr}.izq{padding:26px 22px 80px}.lema{margin-top:26px;font-size:24px}.muestra,.pie-izq{display:none}
+.der{margin-top:-60px;padding:0 16px 30px;align-items:flex-start}.caja{padding:28px 22px}}
+</style></head><body>
+<div class="lg">
+<div class="izq"><div class="logo"><img src="/logo/principal" alt="{{ emp.nombre_empresa }}"></div>
+<div class="lema">Tu internet,<br><span>en tus manos.</span><small>Consulta y descarga tus recibos, revisa tu plan, informa tus pagos y escríbenos a soporte desde un solo lugar.</small></div>
+<div class="muestra"><div class="tot"><div class="a"><small>TOTAL A PAGAR</small><b>S/ 75.00</b></div><div class="b">Vence el 05 de cada mes</div></div>
+<div class="pasos"><div><i class="fa-regular fa-file-lines"></i>Recibos en PDF al instante</div><div><i class="fa-solid fa-receipt"></i>Informa tu pago con foto del voucher</div><div><i class="fa-regular fa-life-ring"></i>Soporte técnico en línea</div></div></div>
+<div class="pie-izq">{{ emp.nombre_empresa }} · {{ emp.direccion_empresa }}</div></div>
+<div class="der"><form class="caja" method="post" action="/portal/login" onsubmit="const b=this.querySelector('.btn-in');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> Ingresando…'">
+<div class="ic"><i class="fa-solid fa-wifi"></i></div>
+<h1>{{ o.titulo_portal or 'Acceso Clientes' }}</h1><p class="sub">Ingresa con tu Nº de cliente, correo o DNI/RUC.</p>
+{% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
+<div class="campo"><i class="fa-regular fa-id-card"></i><input name="usuario" placeholder="Nº de cliente, Email o DNI/RUC" autocomplete="username" autofocus required></div>
+<div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+<button type="button" class="ojo" title="Mostrar contraseña" onclick="const c=document.getElementById('clave');c.type=c.type=='password'?'text':'password';this.firstChild.className=c.type=='password'?'fa-regular fa-eye':'fa-regular fa-eye-slash'"><i class="fa-regular fa-eye"></i></button></div>
+<div class="fila"><label><input type="checkbox" name="recordar" value="1"> Recordarme</label><span><i class="fa-solid fa-shield-halved"></i> Conexión segura</span></div>
+<button class="btn-in">Ingresar</button>
+<div class="ayuda">¿No tienes tu contraseña? Escríbenos por WhatsApp al <b>{{ a.contacto_whatsapp }}</b> o llama al <b>{{ a.contacto_telefonos }}</b>.</div>
+</form></div></div>
+</body></html>

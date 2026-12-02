@@ -89,7 +89,8 @@ def _sin_permiso(request: Request):
     return pagina(request, "sin_permiso.html", mensaje=msg, status_code=403)
 
 
-TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0}
+TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0,
+            "estilo": "clasico"}  # estilo: clasico (el de siempre) | moderno (opcional, por usuario)
 
 
 def tema_de(op) -> dict:
@@ -125,6 +126,8 @@ async def tema_guardar(request: Request):
         if k == "color":
             if _re.fullmatch(r"#[0-9a-fA-F]{6}", str(d.get("color", ""))):
                 t["color"] = d["color"]
+        elif k == "estilo":
+            t["estilo"] = "moderno" if d.get("estilo") == "moderno" else "clasico"
         elif k in d:
             t[k] = 1 if d[k] else 0
     with engine.begin() as c:

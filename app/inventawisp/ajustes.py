@@ -152,7 +152,8 @@ PAGINAS = {
                      Campo("send_bienvenida", "SMS de Bienvenida", SW), Campo("update_alpagar", "Cambiar día de pago al pagar factura", SW)]),
     ]),
     "portal": ("Portal cliente", "Portal cliente", [
-        ("Datos del portal", [Campo("url_portal", "URL Portal"), Campo("titulo_portal", "Título Portal"),
+        ("Datos del portal", [Campo("portal_tema", "Tema del portal", "select", [("moderno", "Moderno (como los recibos modernos)"), ("espacial", "Espacial (morado)")]),
+                              Campo("url_portal", "URL Portal"), Campo("titulo_portal", "Título Portal"),
                               Campo("urltest", "Url test velocidad"), Campo("pestana", "Título \"Menú personalizado\"")]),
         ("Opciones disponibles", [Campo(f"portal_{k}", t, SW) for k, t in [
             ("comprobantes", "Mostrar \"Mis comprobantes\""), ("soporte", "Mostrar \"Soporte técnico\""), ("documentos", "Mostrar \"Mis documentos\""),
@@ -175,7 +176,7 @@ PAGINAS = {
 }
 PROPIOS = ("portal_", "docid_", "login_", "sistema_")  # ajustes propios de InventaWISP (tabla iw_ajustes, no tblconfiguration)
 PORTAL_DEFECTO = {"portal_comprobantes": "on", "portal_documentos": "on", "portal_reporte": "on", "portal_notificaciones": "on",
-                  "portal_autologin": "on", "portal_widget_trafico": "on"}
+                  "portal_autologin": "on", "portal_widget_trafico": "on", "portal_tema": "moderno"}
 
 
 def _valores_pagina(slug):

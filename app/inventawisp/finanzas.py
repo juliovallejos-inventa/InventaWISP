@@ -195,16 +195,30 @@ def gasto_eliminar(gid: int):
 def reportes(request: Request, desde: str = "", hasta: str = ""):
     d, h = _rango_mes(desde, hasta)
     lista = filas("SELECT r.id, u.nombre cliente, r.asunto, r.total, r.fecha, r.transaccion, r.fecha2 enviado, r.estado, "
-                  "r.tipo, r.lugar, r.nfactura FROM reporte r LEFT JOIN usuarios u ON u.id=r.idcliente "
+                  "r.tipo, r.lugar, r.nfactura, r.adjunto FROM reporte r LEFT JOIN usuarios u ON u.id=r.idcliente "
                   "WHERE DATE(r.fecha) BETWEEN :d AND :h ORDER BY r.id DESC LIMIT 3000", d=d, h=h)
     for x in lista:
-        x["estado"] = {0: "PENDIENTE", 1: "APROBADO", 2: "RECHAZADO"}.get(int(x["estado"] or 0), str(x["estado"]))
+        # 1 es el valor por defecto de la columna: el reporte recién enviado desde el portal
+        x["estado"] = {1: "PENDIENTE", 0: "REVISADO", 2: "RECHAZADO"}.get(int(x["estado"] or 0), str(x["estado"]))
+        x["adj"] = (f'<a href="/finanzas/reportes-pago/{x["id"]}/adjunto" target="_blank" title="Ver voucher"><i class="fa-solid fa-paperclip"></i></a>'
+                    if x["adjunto"] else "")
     return _pagina(request, "lista.html", titulo="Reportes de pago", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("asunto", "Asunto", ""), ("total", "Monto", "soles"),
                              ("fecha", "Fecha pago", "fecha"), ("transaccion", "# Operación", ""), ("enviado", "Enviado", ""),
                              ("tipo", "Tipo pago", ""), ("lugar", "Dscp. pago", ""), ("nfactura", "# Factura", ""),
-                             ("estado", "Estado", "lbl")],
+                             ("estado", "Estado", "lbl"), ("adj", "", "html")],
                    barra=_barra_rango(d, h))
+
+
+@r.get("/finanzas/reportes-pago/{rid:int}/adjunto")
+def reporte_adjunto(rid: int):
+    import os
+    from fastapi.responses import FileResponse
+    x = fila("SELECT adjunto FROM reporte WHERE id=:i", i=rid)
+    ruta = f"/archivos/{(x or {}).get('adjunto') or ''}"
+    if not x or not x["adjunto"] or ".." in x["adjunto"] or not os.path.isfile(ruta):
+        return _ir("/finanzas/reportes-pago", error="El reporte no tiene adjunto")
+    return FileResponse(ruta)
 
 
 def _rango_mes(desde: str, hasta: str):

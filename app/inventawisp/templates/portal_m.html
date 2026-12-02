@@ -1,0 +1,192 @@
+{%- set f2 = '%.2f' -%}
+{%- macro fch(v) -%}{{ v.strftime('%d/%m/%Y') if v and v.strftime else (v or '') }}{%- endmacro -%}
+{%- macro estado(f) -%}{% if f.estado == 'pagado' %}<span class="pill ok">Pagado</span>{% elif f.vencimiento and f.vencimiento.strftime and f.vencimiento < hoy %}<span class="pill mal">Vencido</span>{% else %}<span class="pill pen">Pendiente</span>{% endif %}{%- endmacro -%}
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1b2e">
+<title>Mi cuenta · {{ emp.nombre_empresa or 'Inventa' }}</title><link rel="icon" href="/static/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+:root{--nv:#0f1b2e;--az:#2f6fd6;--cl:#eef2fb;--fo:#f3f6fb;--tx:#13233f;--gr:#5b6b83;--ok:#16a37b;--mal:#e05545;--pen:#f59c1a;--lat:248px}
+*{box-sizing:border-box}html,body{margin:0}body{font-family:Poppins,system-ui,sans-serif;color:var(--tx);background:var(--fo);font-size:14px}
+a{color:var(--az);text-decoration:none}
+/* menú lateral (PC) */
+.lat{position:fixed;inset:0 auto 0 0;width:var(--lat);background:var(--nv);color:#cdd7e8;display:flex;flex-direction:column;padding:22px 14px;z-index:5}
+.lat .logo{padding:4px 12px 22px}.lat .logo img{height:34px;max-width:170px;object-fit:contain;filter:brightness(0) invert(1)}
+.lat nav{display:grid;gap:4px}.lat nav a{display:flex;align-items:center;gap:12px;color:#cdd7e8;padding:11px 14px;border-radius:14px;font-size:13.5px;position:relative}
+.lat nav a i{width:20px;text-align:center;font-size:16px}.lat nav a:hover{background:rgba(255,255,255,.06);color:#fff}
+.lat nav a.act{background:var(--az);color:#fff;box-shadow:0 8px 20px rgba(47,111,214,.35)}
+.lat nav a .n{margin-left:auto;background:var(--mal);color:#fff;border-radius:10px;font-size:10px;padding:1px 7px}
+.lat .yo{margin-top:auto;background:rgba(255,255,255,.06);border-radius:16px;padding:12px;display:flex;gap:10px;align-items:center;font-size:12px}
+.av{width:38px;height:38px;border-radius:12px;background:var(--az);color:#fff;display:grid;place-items:center;font-weight:600;flex:none}
+.lat .yo b{display:block;color:#fff;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.lat .yo a{margin-left:auto;color:#cdd7e8}
+/* barra superior (celular) */
+.sup{display:none}
+main{margin-left:var(--lat);padding:28px clamp(16px,3vw,36px) 40px;max-width:calc(1180px + var(--lat))}
+.tit{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:20px;flex-wrap:wrap}.tit h1{margin:0;font-size:24px;font-weight:600}.tit p{margin:2px 0 0;color:var(--gr);font-size:13px}
+.card{background:#fff;border-radius:20px;padding:20px 22px;box-shadow:0 6px 22px rgba(15,27,46,.06)}.card h2{margin:0 0 14px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}.card h2 i{color:var(--az)}
+.card h2 .der{margin-left:auto;font-size:12px;font-weight:500}
+.g{display:grid;gap:18px}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:1.35fr 1fr}
+.tot{border-radius:20px;overflow:hidden;color:#fff;text-align:center;box-shadow:0 10px 28px rgba(15,27,46,.15);display:flex;flex-direction:column}
+.tot .a{background:var(--nv);padding:20px 14px 16px;flex:1}.tot .a small{font-size:11px;letter-spacing:.6px;opacity:.85}.tot .a b{display:block;font-size:40px;font-weight:700;margin:4px 0 2px;line-height:1.1}.tot .a span{font-size:12px;opacity:.85}
+.tot .b{background:var(--az);padding:12px;font-weight:600;font-size:13px}.tot.cero .b{background:var(--ok)}
+.ciclo{display:flex;justify-content:space-between;text-align:center;position:relative;margin:8px 0 4px}.ciclo:before{content:"";position:absolute;left:14%;right:14%;top:23px;border-top:2px dashed #c8d3e6}
+.ciclo div{flex:1;font-size:11px;color:var(--gr);position:relative}.ciclo b{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 6px;border-radius:50%;background:var(--cl);color:var(--nv);font-size:16px;font-weight:600}
+.ciclo .r b{background:#fde9e7;color:var(--mal)}
+.plan{display:flex;gap:14px;align-items:center}.plan .ic{width:52px;height:52px;border-radius:16px;background:var(--cl);display:grid;place-items:center;color:var(--az);font-size:22px;flex:none}
+.plan b{display:block;font-size:16px}.plan span{color:var(--gr);font-size:12px}
+.pill{display:inline-block;padding:3px 11px;border-radius:20px;font-size:11px;font-weight:600;white-space:nowrap}.pill.ok{background:#dff6ee;color:#0f8a66}.pill.mal{background:#fde3e1;color:#c3392b}
+.pill.pen{background:#fff1dc;color:#b86e00}.pill.az{background:var(--cl);color:var(--az)}.pill.gr{background:#eef1f5;color:var(--gr)}
+.barras{display:flex;justify-content:space-around;align-items:flex-end;height:120px;gap:8px}.barras div{text-align:center;font-size:10.5px;flex:1;color:var(--gr)}
+.barras i{display:block;background:#c8d3e6;margin:3px auto 5px;width:62%;max-width:34px;border-radius:8px 8px 3px 3px}.barras .act i{background:var(--nv)}.barras .act{color:var(--tx);font-weight:600}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}thead td{background:var(--cl);color:var(--nv);font-weight:600;padding:11px 14px;font-size:12px}
+thead td:first-child{border-radius:14px 0 0 14px}thead td:last-child{border-radius:0 14px 14px 0}tbody td{padding:12px 14px;border-bottom:1px solid #eef1f6}tbody tr:last-child td{border:0}
+.r{text-align:right}.btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:22px;padding:10px 18px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:var(--az);color:#fff}
+.btn.sec{background:var(--cl);color:var(--az)}.btn.sm{padding:6px 12px;font-size:12px}.btn:hover{filter:brightness(.95)}
+.donde{background:var(--cl);border-radius:18px;padding:16px 18px}.donde h3{margin:0 0 12px;font-size:14px;color:var(--nv)}
+.dg{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.dg>div{background:#fff;border-radius:14px;padding:12px}.dg b{display:block;font-size:12.5px;margin-bottom:2px}.dg span{font-size:11.5px;color:var(--gr)}
+.lgb{font-weight:800;font-size:16px;margin-bottom:6px}.bcp{color:#123c8c}.bcp em{color:#f28c00;font-style:normal}.yape{color:#742284;font-style:italic}
+.serv{border:1.5px solid #e6ebf3;border-radius:18px;padding:16px;display:grid;gap:10px}.serv .cab{display:flex;align-items:center;gap:12px}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12.5px}.dl dt{color:var(--gr)}.dl dd{margin:0;font-weight:500}
+.f{width:100%;height:46px;border-radius:14px;border:1.5px solid #dfe6f2;background:#f7f9fd;font:inherit;font-size:13.5px;padding:0 14px;color:var(--tx)}
+textarea.f{height:auto;padding:12px 14px;min-height:110px;resize:vertical}.f:focus{outline:none;border-color:var(--az);background:#fff;box-shadow:0 0 0 4px rgba(47,111,214,.1)}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.fg label{display:block;font-size:12px;font-weight:500;margin-bottom:5px}.fg .t{grid-column:1/-1}.fg small{color:var(--gr);font-size:11px}
+.aviso{border-radius:16px;padding:12px 16px;margin-bottom:16px;font-size:13px;display:flex;gap:10px;align-items:center}.aviso.ok{background:#dff6ee;color:#0f6e52}.aviso.err{background:#fde3e1;color:#a83224}
+.banner{background:linear-gradient(100deg,var(--nv) 0%,#1d3a6b 60%,var(--az) 100%);color:#fff;border-radius:20px;padding:18px 22px;display:flex;gap:14px;align-items:center;margin-bottom:18px}
+.banner i{font-size:26px;color:#9cc2ff}.banner .btn{margin-left:auto;background:#fff;color:var(--nv)}
+.tk{display:flex;gap:12px;align-items:center;padding:12px 6px;border-bottom:1px solid #eef1f6;color:var(--tx)}.tk:last-child{border:0}.tk b{display:block;font-weight:500}.tk span{font-size:11.5px;color:var(--gr)}
+.tk .pill{margin-left:auto}.tk.sel{background:var(--cl);border-radius:14px}
+.chat{display:grid;gap:12px;max-height:440px;overflow:auto;padding:4px}.msg{max-width:85%;border-radius:18px;padding:10px 14px;font-size:13px}.msg small{display:block;font-size:10.5px;opacity:.7;margin-top:4px}
+.msg.yo{justify-self:end;background:var(--az);color:#fff;border-bottom-right-radius:6px}.msg.el{background:var(--cl);border-bottom-left-radius:6px}
+.vacio{color:var(--gr);font-size:13px;text-align:center;padding:24px 10px}.vacio i{display:block;font-size:30px;color:#c8d3e6;margin-bottom:8px}
+.filtros{display:flex;gap:6px;flex-wrap:wrap}.filtros a{padding:7px 14px;border-radius:20px;background:#fff;color:var(--gr);font-size:12.5px;font-weight:500;box-shadow:0 2px 8px rgba(15,27,46,.05)}.filtros a.act{background:var(--nv);color:#fff}
+.oculto-m{}.solo-m{display:none}
+/* tablet: riel de íconos */
+@media(max-width:1100px){:root{--lat:84px}.lat{padding:18px 10px;align-items:center}.lat .logo{padding:4px 0 18px}.lat .logo img{height:26px;max-width:60px}
+.lat nav a{justify-content:center;padding:13px}.lat nav a span{display:none}.lat nav a .n{position:absolute;top:4px;right:4px;margin:0}.lat .yo{padding:8px;background:none}.lat .yo>div,.lat .yo>a.s{display:none}
+.g3{grid-template-columns:1fr 1fr}.g3>.tot{grid-column:1/-1}.g2{grid-template-columns:1fr}}
+/* celular: barra superior + barra inferior */
+@media(max-width:640px){.lat{inset:auto 0 0 0;width:auto;height:calc(64px + env(safe-area-inset-bottom));flex-direction:row;padding:6px 6px env(safe-area-inset-bottom);border-radius:20px 20px 0 0;box-shadow:0 -6px 24px rgba(15,27,46,.18)}
+.lat .logo,.lat .yo{display:none}.lat nav{display:flex;width:100%;justify-content:space-around;gap:0}.lat nav a{flex-direction:column;gap:3px;padding:8px 4px;font-size:10px;border-radius:14px;flex:1}
+.lat nav a span{display:block;font-size:10px;white-space:nowrap}.lat nav a.act{box-shadow:none}.lat nav a.cuenta-m{display:none}
+.sup{display:flex;align-items:center;justify-content:space-between;background:var(--nv);padding:14px 16px 46px;color:#fff}.sup img{height:26px;filter:brightness(0) invert(1)}
+.sup a{color:#fff;display:flex;align-items:center;gap:8px;font-size:12px}.sup .av{width:34px;height:34px;border-radius:11px}
+main{margin:-34px 0 0;padding:0 12px calc(90px + env(safe-area-inset-bottom))}.tit h1{font-size:20px}.tit{background:#fff;border-radius:20px;padding:14px 16px;box-shadow:0 6px 22px rgba(15,27,46,.08)}
+.g3{grid-template-columns:1fr}.dg{grid-template-columns:1fr}.fg{grid-template-columns:1fr}.card{padding:16px;border-radius:18px}.tot .a b{font-size:34px}
+.oculto-m{display:none}.solo-m{display:block}.banner{flex-wrap:wrap}.banner .btn{margin-left:0}
+table.resp thead{display:none}table.resp tbody td{display:block;border:0;padding:3px 4px}table.resp tbody tr{display:block;border:1.5px solid #e6ebf3;border-radius:16px;padding:10px 12px;margin-bottom:10px}
+table.resp td[data-e]:before{content:attr(data-e) ": ";color:var(--gr);font-size:11.5px}table.resp td.r{text-align:left}}
+</style></head><body>
+{%- set nom = (c.nombre or '').split() -%}
+{%- set ini = ((nom[0][0] if nom else '') ~ (nom[1][0] if nom|length > 1 else ''))|upper -%}
+<div class="sup"><img src="/logo/principal" alt="{{ emp.nombre_empresa }}"><a href="/portal/cuenta"><span>{{ nom[0]|title if nom else '' }}</span><span class="av">{{ ini }}</span></a></div>
+<aside class="lat"><div class="logo"><img src="/logo/principal" alt="{{ emp.nombre_empresa }}"></div>
+<nav>
+<a href="/portal" class="{{ 'act' if seccion == 'inicio' }}" title="Inicio"><i class="fa-solid fa-house"></i><span>Inicio</span></a>
+{% if o.portal_comprobantes == 'on' %}<a href="/portal/comprobantes" class="{{ 'act' if seccion == 'comprobantes' }}" title="Mis comprobantes"><i class="fa-regular fa-file-lines"></i><span>Comprobantes</span></a>{% endif %}
+<a href="/portal/servicios" class="{{ 'act' if seccion == 'servicios' }}" title="Mis servicios"><i class="fa-solid fa-wifi"></i><span>Servicios</span></a>
+{% if o.portal_reporte == 'on' %}<a href="/portal/informar-pago" class="{{ 'act' if seccion == 'informar' }}" title="Informar pago"><i class="fa-solid fa-receipt"></i><span>Informar pago</span></a>{% endif %}
+{% if o.portal_soporte == 'on' %}<a href="/portal/soporte" class="{{ 'act' if seccion == 'soporte' }}" title="Soporte técnico"><i class="fa-regular fa-life-ring"></i><span>Soporte</span>{% if n_tickets %}<em class="n">{{ n_tickets }}</em>{% endif %}</a>{% endif %}
+<a href="/portal/cuenta" class="cuenta-m {{ 'act' if seccion == 'cuenta' }}" title="Mi cuenta"><i class="fa-regular fa-user"></i><span>Mi cuenta</span></a>
+</nav>
+<div class="yo"><span class="av">{{ ini }}</span><div><b>{{ c.nombre }}</b>Cliente Nº {{ c.id|int }}</div><a class="s" href="/portal/salir" title="Salir"><i class="fa-solid fa-right-from-bracket"></i></a></div>
+</aside>
+<main>
+{% if ok %}<div class="aviso ok"><i class="fa-solid fa-circle-check"></i>{{ ok }}</div>{% endif %}{% if error_q %}<div class="aviso err"><i class="fa-solid fa-triangle-exclamation"></i>{{ error_q }}</div>{% endif %}
+
+{% if seccion == 'inicio' %}
+<div class="tit"><div><h1>Hola, {{ nom[0]|title if nom else '' }} 👋</h1><p>Cliente Nº {{ c.id|int }} · {{ c.cedula }}</p></div><span class="pill {{ 'ok' if c.estado == 'ACTIVO' else 'mal' }}">{{ c.estado }}</span></div>
+{% if c.estado == 'SUSPENDIDO' %}<div class="banner"><i class="fa-solid fa-plug-circle-exclamation"></i><div><b>Tu servicio está suspendido.</b><br><span style="font-size:12.5px;opacity:.85">Paga tu recibo pendiente y se reactivará automáticamente.</span></div>{% if o.portal_reporte == 'on' %}<a class="btn" href="/portal/informar-pago">Ya pagué</a>{% endif %}</div>{% endif %}
+<div class="g g3">
+<div class="tot {{ 'cero' if not deuda }}"><div class="a"><small>TOTAL A PAGAR</small><b>S/ {{ f2|format(deuda) }}</b><span>{{ pendientes|length }} recibo(s) pendiente(s)</span></div>
+<div class="b">{% if prox %}Vence el {{ fch(prox) }}{% else %}¡Estás al día! 🎉{% endif %}</div></div>
+<div class="card"><h2><i class="fa-regular fa-calendar"></i> Tu ciclo de pago</h2>
+<div class="ciclo"><div><b>{{ '%02d'|format(diapago|int) if diapago else '—' }}</b>Día de pago</div><div><b>{{ prox.strftime('%d') if prox else '—' }}</b>Vencimiento</div><div class="r"><b>{{ corte.strftime('%d') if corte else '—' }}</b>Corte</div></div>
+<p style="margin:10px 0 0;font-size:12px;color:var(--gr);text-align:center">Paga antes del corte para evitar la suspensión.</p></div>
+<div class="card"><h2><i class="fa-solid fa-wifi"></i> Mi plan</h2>{% for s in servicios[:1] %}<div class="plan"><div class="ic"><i class="fa-solid fa-gauge-high"></i></div><div><b>{{ s.plan or 'Internet' }}</b><span>S/ {{ f2|format(s.costo|float) }} al mes</span></div></div>
+<p style="margin:14px 0 0;font-size:12px;color:var(--gr)"><i class="fa-solid fa-location-dot"></i> {{ s.direccion or c.direccion_principal }}</p>{% else %}<div class="vacio">Sin servicios</div>{% endfor %}
+{% if servicios|length > 1 %}<a href="/portal/servicios" style="font-size:12px">+{{ servicios|length - 1 }} servicio(s) más</a>{% endif %}</div>
+</div>
+<div class="g g2" style="margin-top:18px">
+<div class="card"><h2><i class="fa-regular fa-file-lines"></i> Últimos comprobantes{% if o.portal_comprobantes == 'on' %}<a class="der" href="/portal/comprobantes">Ver todos</a>{% endif %}</h2>
+<table class="resp"><thead><tr><td>Nº</td><td>Vence</td><td class="r">Total</td><td>Estado</td><td></td></tr></thead><tbody>
+{% for f in facturas[:5] %}<tr><td><b>{{ '%08d'|format(f.id|int) }}</b></td><td data-e="Vence">{{ fch(f.vencimiento) }}</td><td class="r" data-e="Total">S/ {{ f2|format(f.total|float) }}</td><td>{{ estado(f) }}</td>
+<td class="r"><a class="btn sec sm" href="/portal/factura/{{ f.id }}" target="_blank"><i class="fa-regular fa-file-pdf"></i> Ver</a></td></tr>{% else %}<tr><td colspan="5"><div class="vacio"><i class="fa-regular fa-file"></i>Aún no tienes comprobantes</div></td></tr>{% endfor %}</tbody></table></div>
+<div class="card"><h2><i class="fa-solid fa-chart-column"></i> Tus últimos recibos</h2>
+{% if hist %}<div class="barras">{% for h in hist %}<div class="{{ 'act' if loop.last }}">S/ {{ '%.0f'|format(h.total|float) }}<i style="height:{{ h.alto * 0.8 }}px"></i>{{ h.mes }}</div>{% endfor %}</div>{% else %}<div class="vacio">Sin historial</div>{% endif %}</div>
+</div>
+<div class="donde" style="margin-top:18px"><h3><i class="fa-solid fa-location-dot" style="color:var(--az)"></i> ¿Dónde pagar?</h3><div class="dg">
+<div><div class="lgb bcp"><em>&gt;</em>BCP<em>&gt;</em></div><b>Agente BCP: código {{ a.pago_bcp_agente }}</b><span>Pago de servicios › Internet › DNI/RUC {{ c.cedula }}</span></div>
+<div><div class="lgb" style="color:var(--nv);font-size:14px">Banca por Internet</div><b>Pago de servicios</b><span>Busca «{{ a.pago_banca_empresa }}» › Internet › DNI/RUC</span></div>
+<div><div class="lgb yape">yape</div><b>Yape</b><span>Busca «{{ a.pago_yape_empresa }}» y luego {% if o.portal_reporte == 'on' %}<a href="/portal/informar-pago">informa tu pago</a>{% else %}envíanos tu voucher{% endif %}</span></div>
+</div></div>
+
+{% elif seccion == 'comprobantes' %}
+<div class="tit"><div><h1>Mis comprobantes</h1><p>Descarga tus recibos y facturas en PDF</p></div>
+<div class="filtros"><a href="/portal/comprobantes" class="{{ 'act' if not filtro }}">Todos</a><a href="/portal/comprobantes?estado=pendientes" class="{{ 'act' if filtro == 'pendientes' }}">Pendientes ({{ pendientes|length }})</a><a href="/portal/comprobantes?estado=pagados" class="{{ 'act' if filtro == 'pagados' }}">Pagados</a></div></div>
+<div class="card"><table class="resp"><thead><tr><td>Nº</td><td>Emitido</td><td>Vence</td><td class="r">Total</td><td>Estado</td><td>Pagado el</td><td></td></tr></thead><tbody>
+{% for f in facturas %}<tr><td><b>{{ '%08d'|format(f.id|int) }}</b>{% if f.legal and f.legal|int %}<br><small style="color:var(--gr)">Nº legal {{ f.legal|int }}</small>{% endif %}</td><td data-e="Emitido">{{ fch(f.emitido) }}</td><td data-e="Vence">{{ fch(f.vencimiento) }}</td>
+<td class="r" data-e="Total"><b>S/ {{ f2|format(f.total|float) }}</b></td><td>{{ estado(f) }}</td><td data-e="Pagado">{{ fch(f.pago) if f.estado == 'pagado' else '—' }}{% if f.estado == 'pagado' and f.forma %} <small style="color:var(--gr)">· {{ f.forma }}</small>{% endif %}</td>
+<td class="r"><a class="btn sec sm" href="/portal/factura/{{ f.id }}" target="_blank"><i class="fa-regular fa-file-pdf"></i> PDF</a></td></tr>
+{% else %}<tr><td colspan="7"><div class="vacio"><i class="fa-regular fa-file"></i>No hay comprobantes en esta lista</div></td></tr>{% endfor %}</tbody></table></div>
+
+{% elif seccion == 'servicios' %}
+<div class="tit"><div><h1>Mis servicios</h1><p>{{ servicios|length }} servicio(s) contratado(s)</p></div></div>
+<div class="g" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">{% for s in servicios %}<div class="serv card">
+<div class="cab"><div class="plan"><div class="ic"><i class="fa-solid fa-wifi"></i></div><div><b>{{ s.plan or 'Internet' }}</b><span>S/ {{ f2|format(s.costo|float) }} al mes</span></div></div>
+<span class="pill {{ 'ok' if s.status_user == 'ONLINE' else 'gr' }}" style="margin-left:auto">{{ 'En línea' if s.status_user == 'ONLINE' else 'Desconectado' }}</span></div>
+<dl class="dl">{% if s.velocidad %}<dt>Velocidad</dt><dd>{{ s.velocidad }}</dd>{% endif %}<dt>Dirección</dt><dd>{{ s.direccion or c.direccion_principal }}</dd>
+<dt>Instalado</dt><dd>{{ fch(s.instalado) }}</dd></dl>
+{% if o.portal_velocidad == 'on' and o.urltest %}<a class="btn sec sm" href="{{ o.urltest }}" target="_blank" rel="noopener"><i class="fa-solid fa-gauge-high"></i> Test de velocidad</a>{% endif %}
+</div>{% else %}<div class="card vacio"><i class="fa-solid fa-wifi"></i>Sin servicios</div>{% endfor %}</div>
+
+{% elif seccion == 'informar' %}
+<div class="tit"><div><h1>Informar pago</h1><p>¿Pagaste por Yape, transferencia o agente? Avísanos y lo validamos.</p></div></div>
+<div class="g g2"><form class="card" method="post" enctype="multipart/form-data" onsubmit="this.querySelector('button').disabled=true">
+<h2><i class="fa-solid fa-receipt"></i> Datos del pago</h2><div class="fg">
+{% for k in campos %}{% set n = k.name_mysql %}{% set req = 'required' if k.requerido == 'on' else '' %}<div class="{{ 't' if n in ('mensaje','adjunto') }}"><label>{{ k.nombre }}{% if req %} <span style="color:var(--mal)">*</span>{% endif %}</label>
+{% if n == 'fecha' %}<input class="f" type="date" name="fecha" max="{{ hoy_iso }}" {{ req }}>
+{% elif n == 'total' %}<input class="f" type="number" step="0.01" min="0" name="total" placeholder="0.00" {{ req }}>
+{% elif n == 'tipo' %}<select class="f" name="tipo" {{ req }}><option value="">Selecciona…</option>{% for x in ['Yape', 'Plin', 'Transferencia bancaria', 'Agente BCP', 'Banca por Internet', 'Depósito'] %}<option>{{ x }}</option>{% endfor %}</select>
+{% elif n == 'nfactura' %}<select class="f" name="nfactura" {{ req }}><option value="">— Ninguno —</option>{% for f in pendientes %}<option value="{{ f.id|int }}">{{ '%08d'|format(f.id|int) }} · S/ {{ f2|format(f.total|float) }} · vence {{ fch(f.vencimiento) }}</option>{% endfor %}</select>
+{% elif n == 'adjunto' %}<input class="f" type="file" name="adjunto" accept="image/*,application/pdf" style="padding:10px" {{ req }}><small>Foto o PDF del voucher (máx. 5 MB)</small>
+{% elif n == 'mensaje' %}<textarea class="f" name="mensaje" placeholder="{{ k.descripcion }}" {{ req }}></textarea>
+{% else %}<input class="f" name="{{ n }}" placeholder="{{ k.descripcion }}" {{ req }}>{% endif %}</div>{% endfor %}
+</div><div style="text-align:right;margin-top:16px"><button class="btn"><i class="fa-regular fa-paper-plane"></i> Enviar reporte</button></div></form>
+<div class="card"><h2><i class="fa-solid fa-clock-rotate-left"></i> Mis reportes</h2>{% for x in reportes %}<div class="tk"><div><b>S/ {{ f2|format(x.total|float) }} · {{ x.asunto }}</b><span>{{ fch(x.fecha) }} · Op. {{ x.transaccion }}</span></div><span class="pill az">Enviado</span></div>
+{% else %}<div class="vacio"><i class="fa-solid fa-receipt"></i>Aún no enviaste reportes de pago</div>{% endfor %}</div></div>
+
+{% elif seccion == 'soporte' %}
+<div class="tit"><div><h1>Soporte técnico</h1><p>Escríbenos y te respondemos por aquí</p></div><a class="btn" href="/portal/soporte#nuevo"><i class="fa-solid fa-plus"></i> Nuevo ticket</a></div>
+<div class="g g2"><div class="card">{% if abierto %}<h2><i class="fa-regular fa-comments"></i> #{{ abierto.id|int }} · {{ abierto.asunto }}<span class="der pill {{ 'gr' if abierto.estado == 'cerrado' else 'az' }}">{{ (abierto.estado or '')|capitalize }}</span></h2>
+<div class="chat" id="chat">{% for m in msgs %}<div class="msg {{ 'el' if m.state|int == 1 else 'yo' }}">{{ m.contenido|safe }}<small>{{ m.tecnico if m.state|int == 1 else 'Tú' }} · {{ m.fecha_hora.strftime('%d/%m/%Y %H:%M') if m.fecha_hora and m.fecha_hora.strftime else '' }}</small></div>{% else %}<div class="vacio">Sin mensajes</div>{% endfor %}</div>
+<form method="post" action="/portal/soporte/{{ abierto.id|int }}" style="display:flex;gap:8px;margin-top:14px"><input class="f" name="mensaje" placeholder="Escribe tu respuesta…" required autocomplete="off"><button class="btn" title="Enviar"><i class="fa-solid fa-paper-plane"></i></button></form>
+<script>const ch=document.getElementById('chat');ch.scrollTop=ch.scrollHeight</script>
+{% else %}<form id="nuevo" method="post" action="/portal/soporte" onsubmit="this.querySelector('button').disabled=true"><h2><i class="fa-solid fa-plus"></i> Nuevo ticket</h2><div class="fg">
+<div><label>Departamento</label><select class="f" name="dp">{% for d in dps %}<option value="{{ d.id }}">{{ d.dp }}</option>{% endfor %}</select></div>
+<div><label>Asunto <span style="color:var(--mal)">*</span></label><input class="f" name="asunto" maxlength="150" placeholder="Ej. Internet lento" required></div>
+<div class="t"><label>Detalle <span style="color:var(--mal)">*</span></label><textarea class="f" name="mensaje" placeholder="Cuéntanos qué pasa, desde cuándo y si ya reiniciaste tu equipo." required></textarea></div>
+</div><div style="text-align:right;margin-top:16px"><button class="btn"><i class="fa-regular fa-paper-plane"></i> Enviar ticket</button></div></form>{% endif %}</div>
+<div class="card"><h2><i class="fa-regular fa-life-ring"></i> Mis tickets</h2>{% for t in tickets %}<a class="tk {{ 'sel' if abierto and abierto.id == t.id }}" href="/portal/soporte?t={{ t.id|int }}"><div><b>#{{ t.id|int }} {{ t.asunto }}</b><span>{{ t.dp or '' }} · {{ fch(t.fecha_soporte) }}</span></div><span class="pill {{ 'gr' if t.estado == 'cerrado' else 'az' }}">{{ (t.estado or '')|capitalize }}</span></a>
+{% else %}<div class="vacio"><i class="fa-regular fa-life-ring"></i>No tienes tickets</div>{% endfor %}
+<p style="font-size:12px;color:var(--gr);margin:12px 0 0;text-align:center">¿Urgente? WhatsApp <b>{{ a.contacto_whatsapp }}</b> · ☎ {{ a.contacto_telefonos }}</p></div></div>
+
+{% elif seccion == 'cuenta' %}
+<div class="tit"><div><h1>Mi cuenta</h1><p>Tus datos y tu acceso al portal</p></div><a class="btn sec" href="/portal/salir"><i class="fa-solid fa-right-from-bracket"></i> Salir</a></div>
+<div class="g g2"><div class="card"><h2><i class="fa-regular fa-id-card"></i> Mis datos</h2>
+{% if o.portal_datos == 'on' %}<form method="post" action="/portal/cuenta/datos"><div class="fg">
+<div class="t"><label>Nombre</label><input class="f" value="{{ c.nombre }}" disabled></div><div><label>DNI/RUC</label><input class="f" value="{{ c.cedula }}" disabled></div>
+<div><label>Correo</label><input class="f" type="email" name="correo" value="{{ c.correo or '' }}"></div><div><label>Celular</label><input class="f" name="movil" value="{{ c.movil or '' }}"></div>
+<div><label>Teléfono</label><input class="f" name="telefono" value="{{ c.telefono or '' }}"></div></div>
+<div style="text-align:right;margin-top:16px"><button class="btn"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form>
+{% else %}<dl class="dl"><dt>Nombre</dt><dd>{{ c.nombre }}</dd><dt>DNI/RUC</dt><dd>{{ c.cedula }}</dd><dt>Correo</dt><dd>{{ c.correo or '—' }}</dd><dt>Celular</dt><dd>{{ c.movil or '—' }}</dd><dt>Dirección</dt><dd>{{ c.direccion_principal }}</dd></dl>
+<p style="font-size:12px;color:var(--gr);margin:14px 0 0">¿Algún dato está mal? Escríbenos a soporte.</p>{% endif %}</div>
+<div class="card"><h2><i class="fa-solid fa-lock"></i> Contraseña</h2>{% if o.portal_password == 'on' %}<form method="post" action="/portal/cuenta/clave"><div class="fg" style="grid-template-columns:1fr">
+<div><label>Contraseña actual</label><input class="f" type="password" name="actual" autocomplete="current-password" required></div>
+<div><label>Nueva contraseña</label><input class="f" type="password" name="nueva" minlength="6" autocomplete="new-password" required></div>
+<div><label>Repite la nueva contraseña</label><input class="f" type="password" name="repite" minlength="6" autocomplete="new-password" required></div></div>
+<div style="text-align:right;margin-top:16px"><button class="btn"><i class="fa-solid fa-key"></i> Cambiar</button></div></form>
+{% else %}<div class="vacio"><i class="fa-solid fa-lock"></i>Para cambiar tu contraseña comunícate con nosotros.</div>{% endif %}</div></div>
+{% endif %}
+</main></body></html>
