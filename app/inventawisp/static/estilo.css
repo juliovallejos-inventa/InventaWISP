@@ -267,3 +267,4 @@ body.menu-min #lat li>span .flecha{font-size:9px;margin-left:6px}body.menu-min #
 body.menu-min #lat>ul>li>ul{display:none!important;position:absolute;left:60px;top:0;min-width:200px;background:var(--side);box-shadow:4px 4px 14px rgba(0,0,0,.3);z-index:40}
 body.menu-min #lat>ul>li:hover>ul{display:block!important}body.menu-min #lat>ul>li>ul a{font-size:12px!important;padding:7px 18px 7px 36px!important}
 body.menu-min #lat-min{width:44px;margin-right:8px}body.menu-min #lat-min i{transform:rotate(180deg)}}
+.btn.borde-redondo{background:#fff;border:1px solid #348fe2;color:#348fe2;border-radius:20px;padding:0 14px;height:34px}.btn.borde-redondo:hover{background:#348fe2;color:#fff}

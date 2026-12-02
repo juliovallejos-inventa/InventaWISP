@@ -368,7 +368,7 @@ def redes(request: Request):
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("red", "Red", ""), ("uso", "Uso IPs", "html"),
                              ("cidr", "CIDR", ""), ("router", "Router", ""), ("tipo_txt", "Tipo", "lbl")],
                    url_nuevo="/red/ipv4/nuevo", url_editar="/red/ipv4/{id}", url_eliminar="/red/ipv4/{id}/eliminar",
-                   acciones=[{"url": "/red/ipv4/{id}/detalle", "titulo": "Detalles de Red", "icono": "fa-solid fa-circle-info", "modal": "md"},
+                   acciones=[{"url": "/red/ipv4/{id}/detalle", "titulo": "Detalles de Red", "icono": "fa-solid fa-circle-info", "modal": "lg"},
                              {"url": "/red/ipv4/{id}/escanear", "titulo": "Escanear red", "icono": "fa-solid fa-sitemap"}])
 
 

@@ -111,12 +111,14 @@ def productos(request: Request, estado: str = "", cat: int = 0):
 
 
 def _crud(ruta, tabla, grupos_fn, volver, extra=None, titulos=None, apilado=False):
+    import inspect
+    _gf = grupos_fn if inspect.signature(grupos_fn).parameters else (lambda _n: grupos_fn())
     @r.get(f"{ruta}/nuevo")
     @r.get(f"{ruta}/{{iid:int}}")
     def _f(request: Request, iid: int = 0):
         v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {"fecha_ingreso": datetime.now().date().isoformat(), "cantidad": 1,
                                                                             "medida": "unidades", "impuesto": "0.00"}
-        g = grupos_fn(not iid) if titulos else grupos_fn()
+        g = _gf(not iid)
         tit = (titulos[1] if iid else titulos[0]) if titulos else g[0][0]
         return _pagina(request, "form.html", titulo=tit, grupos=g, valores=v or {}, volver=volver,
                        **({"apilado": True, "boton": "Registrar"} if apilado else {}))
@@ -125,7 +127,7 @@ def _crud(ruta, tabla, grupos_fn, volver, extra=None, titulos=None, apilado=Fals
     @r.post(f"{ruta}/{{iid:int}}")
     async def _g(request: Request, iid: int = 0):
         try:
-            d = crud.valores_form([c for _, cs in (grupos_fn(not iid) if titulos else grupos_fn()) for c in cs], await request.form())
+            d = crud.valores_form([c for _, cs in _gf(not iid) for c in cs], await request.form())
             if tabla == "almacen":
                 d["catid"] = valor("SELECT tipo FROM productos WHERE id=:i", i=d.get("productoid") or 0) or "producto"
             crud.guardar(tabla, "id", iid, d if iid else crud.completar(tabla, {**d, **(extra or {})}))
@@ -140,9 +142,9 @@ def _crud(ruta, tabla, grupos_fn, volver, extra=None, titulos=None, apilado=Fals
 
 
 _crud("/almacen/tipos", "productos", _g_tipo, "/almacen/tipos", titulos=("Nueva Categoría", "Editar Categoría"), apilado=True)
-_crud("/almacen/proveedores", "proveedores", lambda: G_PROV, "/almacen/proveedores")
-_crud("/almacen/accesorios", "almacen", _g_acc, "/almacen", extra={"estado": "disponible", "userid": 0})
-_crud("/almacen", "almacen", _g_prod, "/almacen")
+_crud("/almacen/proveedores", "proveedores", lambda: G_PROV, "/almacen/proveedores", titulos=("Nuevo Proveedor", "Editar Proveedor"))
+_crud("/almacen/accesorios", "almacen", _g_acc, "/almacen", extra={"estado": "disponible", "userid": 0}, titulos=("Nuevo Accesorio", "Editar Accesorio"))
+_crud("/almacen", "almacen", _g_prod, "/almacen", titulos=("Nuevo Producto", "Editar Producto"))
 
 
 # ================================================================ TICKETS

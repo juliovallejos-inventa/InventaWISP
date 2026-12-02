@@ -1104,9 +1104,9 @@ async def factura_enviar(request: Request, fid: int):
 # ---------------------------------------------------------------- Saldos (Facturación > Saldos > Agregar saldo)
 @r.get("/clientes/{cid:int}/saldo/nuevo")
 def saldo_form(request: Request, cid: int):
-    g = [("", [Campo("monto", "Monto", "numero", requerido=True),
-               Campo("descripcion", "Descripción", "area", nota="NOTA: Recuerde que el saldo agregado será aplicado en la próxima factura servicio que sea creado.")])]
-    return _pagina(request, "form.html", titulo="Saldo cliente", grupos=g, valores={}, boton="Registrar saldo",
+    g = [("", [Campo("monto", "Monto", "numero", requerido=True, prefijo="S/."),
+               Campo("descripcion", "Descripción", "area", ayuda="NOTA: Recuerde que el saldo agregado será aplicado en la próxima factura servicio que sea creado.")])]
+    return _pagina(request, "form.html", titulo="Saldo cliente", grupos=g, valores={}, boton="Registrar saldo", apilado=True, nota_plana=True, sin_cerrar=True, boton_borde=True,
                    nota="Aquí puede agregar saldos a la cuenta del cliente ya sea un saldo a favor o descuento (Ejm: -100) o un saldo en contra (Ejm: 100)",
                    volver=f"/clientes/{cid}?tab=facturacion&sub=saldos")
 
