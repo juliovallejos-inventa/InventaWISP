@@ -152,10 +152,28 @@ def router_proteger(rid: int):
     sv = fila("SELECT nodo FROM server WHERE id=:i", i=rid)
     if not sv:
         return JSONResponse({"estado": "error", "salida": "Router no encontrado"})
-    reglas = ['/ip firewall filter add chain=input in-interface=ether-wan protocol=tcp dst-port=8080,3128 action=drop comment="InventaWISP: proteger webproxy"',
-              '/ip firewall filter add chain=input in-interface=ether-wan protocol=udp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"',
-              '/ip firewall filter add chain=input in-interface=ether-wan protocol=tcp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"']
-    return JSONResponse({"estado": "simulacion", "detalle": [f"Router: {sv['nodo']}"] + reglas,
+    wan, puerto_proxy, info = "ether-wan", "8080,3128", [f"Router: {sv['nodo']}"]
+    try:  # si hay conexión API, se leen la interface WAN real (ruta por defecto) y el puerto del web-proxy
+        from . import mikrotik as _mk
+        api = _mk.conectar(rid)
+        try:
+            ruta = [x for x in api.leer("/ip/route/print", "=.proplist=dst-address,gateway,active") if x.get("dst-address") == "0.0.0.0/0" and x.get("active") == "true"]
+            if ruta and "%" in (ruta[0].get("gateway") or ""):
+                wan = ruta[0]["gateway"].split("%")[1]
+            px = (api.leer("/ip/proxy/print", "=.proplist=enabled,port") or [{}])[0]
+            dns = (api.leer("/ip/dns/print", "=.proplist=allow-remote-requests") or [{}])[0]
+            puerto_proxy = px.get("port") or puerto_proxy
+            info += [f"Interface WAN detectada (ruta por defecto): {wan}",
+                     f"Web-proxy: {'activado' if px.get('enabled') == 'true' else 'desactivado'} en el puerto {px.get('port', '?')}",
+                     f"DNS caché para equipos remotos: {'permitido' if dns.get('allow-remote-requests') == 'true' else 'no permitido'}"]
+        finally:
+            api.cerrar()
+    except Exception:  # noqa: BLE001
+        info.append("Sin conexión API: se usa ether-wan y los puertos 8080/3128 (revisa el nombre real de la WAN)")
+    reglas = [f'/ip firewall filter add chain=input in-interface={wan} protocol=tcp dst-port={puerto_proxy} action=drop comment="InventaWISP: proteger webproxy"',
+              f'/ip firewall filter add chain=input in-interface={wan} protocol=udp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"',
+              f'/ip firewall filter add chain=input in-interface={wan} protocol=tcp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"']
+    return JSONResponse({"estado": "simulacion", "detalle": info + reglas,
                          "salida": "Modo prueba: estas son las reglas que se instalarían en el MikroTik. No se envió nada al router."})
 
 
