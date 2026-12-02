@@ -410,16 +410,18 @@ def red_detalle(request: Request, nid: int):
 
 
 # ---------------------------------------------------------------- Monitoreo y Cajas NAP
-CAMPOS_EMISOR = [("Nuevo Equipo", [
-    Campo("nombre", "Nombre Emisor", requerido=True, ayuda="Ej. Emisor principal"), Campo("ip", "Dirección IP", requerido=True),
+CAMPOS_EMISOR = [("", [
+    Campo("nombre", "Nombre Emisor", requerido=True, placeholder="Emisor principal"), Campo("ip", "Dirección IP", requerido=True, placeholder="192.168.1.20"),
     Campo("fabricante", "Fabricante / Tipo", "select", [("0", "MikroTik"), ("1", "Ubiquiti M"), ("2", "Ubiquiti AC"), ("3", "Cambium"),
                                                         ("4", "TP-Link"), ("5", "Mimosa"), ("6", "Otro")]),
-    Campo("equipo", "Modelo/Nombre", ayuda="Ej. RB 1100Ahx2"), Campo("user", "Usuario"), Campo("password", "Contraseña", "clave"),
-    Campo("snmp_comunidad", "Comunidad SNMP", ayuda="public"), Campo("snmp_version", "Versión SNMP", "select", [("1", "Versión 1"), ("2", "Versión 2")]),
+    Campo("equipo", "Modelo/Nombre", placeholder="RB 1100Ahx2"), Campo("user", "Usuario", placeholder="admin"), Campo("password", "Contraseña", "clave"),
+    Campo("snmp", "monitoreo SNMP", "switch"),
+    Campo("snmp_comunidad", "Comunidad SNMP", placeholder="public"), Campo("snmp_version", "Versión SNMP", "select", [("1", "Versión 1"), ("2", "Versión 2")]),
 ])]
-CAMPOS_NAP = [("Nueva Caja NAP", [
-    Campo("descripcion", "Nombre", requerido=True, ayuda="Ej. Caja N1"), Campo("coordenadas", "Coordenadas", ayuda="Lg,Lt"),
-    Campo("ubicacion", "Ubicacion", ayuda="Av xxx 123"), Campo("puertos", "Puertos", "numero"), Campo("detalles", "Detalles", "area", ayuda="Poste 5"),
+CAMPOS_NAP = [("", [
+    Campo("descripcion", "Nombre", requerido=True, placeholder="Caja N1"), Campo("coordenadas", "Coordenadas", placeholder="Lg,Lt"),
+    Campo("ubicacion", "Ubicacion", placeholder="Av xxx 123"), Campo("puertos", "Puertos", "numero", placeholder="16"),
+    Campo("detalles", "Detalles", "area", placeholder="Poste 5"),
 ])]
 
 

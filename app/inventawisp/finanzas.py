@@ -91,11 +91,12 @@ def _campos_gasto():
     provs[0] = ("0", "Ninguno")
     rec = [("0", "Una sola vez"), ("1", "Diario (Todos los días)"), ("2", "Diario (Lunes - Viernes)"), ("3", "Diario (Lunes -Sábado)"),
            ("4", "Mensual (Según la Fecha de registro)"), ("5", "Anual (Misma Fecha de registro)")]
-    return [("Movimiento", [Campo("tipo", "Tipo", "select", [("ingreso", "Ingreso"), ("egreso", "Egreso")]),
+    return [("", [Campo("tipo", "Tipo", "select", [("ingreso", "Ingreso"), ("egreso", "Egreso")]),
                             Campo("idnodo", "Router", "select", pops), Campo("fecha", "Fecha", "fecha", requerido=True),
                             Campo("monto", "Monto", "numero", requerido=True), Campo("proveedor", "Proveedor", "select", provs),
                             Campo("recurrente", "Recurrente", "select", rec), Campo("referencia", "Referencia"),
-                            Campo("descripcion", "Detalles", "area")])]
+                            Campo("adjunto", "Archivo(s) Adjunto(s)", "archivo"),
+                            Campo("descripcion", "Detalles", "area", placeholder="Ingrese mas detalles")])]
 
 
 @r.get("/finanzas/ingresos-egresos")
@@ -145,7 +146,17 @@ def gasto_form(request: Request, gid: int = 0):
 @r.post("/finanzas/ingresos-egresos/{gid:int}")
 async def gasto_guardar(request: Request, gid: int = 0):
     try:
-        d = crud.valores_form([c for _, cs in _campos_gasto() for c in cs], await request.form())
+        form = await request.form()
+        d = crud.valores_form([c for _, cs in _campos_gasto() for c in cs], form)
+        up = form.get("adjunto")
+        if up is not None and getattr(up, "filename", ""):
+            import os as _os
+            carpeta = "/archivos/gastos"
+            _os.makedirs(carpeta, exist_ok=True)
+            nombre = f"{datetime.now():%Y%m%d%H%M%S}-" + "".join(ch for ch in _os.path.basename(up.filename) if ch.isalnum() or ch in "._-")[:100]
+            with open(_os.path.join(carpeta, nombre), "wb") as fh:
+                fh.write(await up.read())
+            d["archivo"] = nombre
         if not gid:
             d.update(idadmin=_op(request), moneda=1, estado=1)
             d = crud.completar("gastos", d)

@@ -40,8 +40,10 @@ G_PROV = [("Proveedor", [Campo("proveedor", "Proveedor", requerido=True), Campo(
 def _g_prod():
     cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo='producto' ORDER BY producto")]
     provs = [("0", "Ninguno")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
-    return [("Producto", [Campo("productoid", "Tipo de producto", "select", cats), Campo("idproveedor", "Proveedor", "select", provs),
-                          Campo("serial_producto", "Nº Serie"), Campo("mac_producto", "Nº MAC"), Campo("costo", "Costo", "numero"),
+    return [("", [Campo("productoid", "Categoría", "select", cats), Campo("idproveedor", "Proveedor", "select", provs),
+                          Campo("costo", "Precio de Venta o Alquiler", "numero", placeholder="Precio de venta"),
+                          Campo("mac_producto", "Nº Mac", placeholder="00:23:12:34:12:10"),
+                          Campo("serial_producto", "Nº Serial /código", placeholder="SN983763527137"),
                           Campo("cantidad", "Cantidad", "numero"), Campo("fecha_ingreso", "Ingreso", "fecha"),
                           Campo("estado", "Estado", "select", [("disponible", "Disponible"), ("no disponible", "No disponible"), ("comodato", "Comodato")]),
                           Campo("userid", "Cliente (ID)", "numero", ayuda="0 = en almacén")])]
@@ -50,8 +52,10 @@ def _g_prod():
 def _g_acc():
     cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo='accesorio' ORDER BY producto")]
     provs = [("0", "Ninguno")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
-    return [("Accesorio", [Campo("productoid", "Accesorio", "select", cats), Campo("cantidad", "Cantidad", "numero", requerido=True),
-                           Campo("costo", "Costo unitario", "numero"), Campo("idproveedor", "Proveedor", "select", provs),
+    return [("", [Campo("productoid", "Categoría", "select", cats),
+                           Campo("costo", "Precio Unitario", "numero", placeholder="Precio de venta"),
+                           Campo("cantidad", "Unidades o Metros", "numero", requerido=True, placeholder="10"),
+                           Campo("idproveedor", "Proveedor", "select", provs),
                            Campo("fecha_ingreso", "Ingreso", "fecha")])]
 
 
