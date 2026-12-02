@@ -19,6 +19,7 @@
 <label>Comisión Cobrador</label><div><input class="f" type="number" step="any" name="comision_cobro" value="{{ v.comision_cobro if v.comision_cobro is not none else '0.00' }}" style="width:100%"><small style="color:#e69a28">* Comisión a pagar por cada pago registrado por el operador.</small></div>
 <label>Horario acceso</label><div><div class="dias">{% set ds = (v.dia_acceso or '1,1,1,1,1,1,1').split(',') %}{% for d in ['DOMINGO','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SÁBADO'] %}<label><span class="sw az"><input type="checkbox" name="dia{{ loop.index0 }}" {{ 'checked' if ds[loop.index0] == '1' }}><span></span></span><small>{{ d }}</small></label>{% endfor %}</div>
 <div style="display:flex;gap:14px;margin-top:6px"><div><small><b>INICIA</b></small><br><input class="f" type="time" name="inicio_acceso" value="{{ v.inicio_acceso or '00:00' }}"></div><div><small><b>TERMINA</b></small><br><input class="f" type="time" name="fin_acceso" value="{{ v.fin_acceso or '23:59' }}"></div></div></div>
+<label>Token API <a href="javascript:;" class="btn" style="height:24px;padding:0 6px" title="Generar token" onclick="genToken()"><i class="fa-solid fa-shuffle"></i></a></label><div><input class="f" name="token_api" id="tok" value="{{ v.token_api or '' }}" style="width:100%" autocomplete="off"><small style="color:#707478">Clave para usar la API (compatible con MikroWISP: /api/v1/…).</small></div>
 <label>Activar acceso API</label><div><label class="sw az"><input type="checkbox" name="api" {{ 'checked' if v.api|string == '1' }}><span></span></label></div></div>
 <h3 class="subt">Nueva Contraseña</h3><div class="form-h">
 <label>Contraseña</label><div><input class="f" type="password" name="clave_nueva" autocomplete="new-password" style="width:100%">{% if v.id %}<small style="color:#707478">Déjala vacía para no cambiarla</small>{% endif %}</div>
@@ -40,6 +41,7 @@
 .perm-col{border-left:1px dotted #b6c2c9;padding-left:10px;min-width:150px}.perm-col b{display:block;color:#6c7a89;margin:0 0 6px -10px;background:#fff}.perm-col label{display:flex;align-items:center;gap:6px;font-weight:400;color:#556;margin:5px 0}</style>
 <script>
 function permCuenta(el){const p=el.closest('.perm'),cs=p.querySelectorAll('.perm-cuerpo input');p.querySelector('.perm-n b').textContent=[...cs].filter(c=>c.checked).length+' de '+cs.length}
+function genToken(){const a=crypto.getRandomValues(new Uint8Array(24));document.getElementById('tok').value=btoa(String.fromCharCode(...a)).replace(/[+/=]/g,'').slice(0,32)}
 function permTodos(a,on){const p=a.closest('.perm');p.querySelectorAll('.perm-cuerpo input').forEach(c=>c.checked=on);permCuenta(p.querySelector('.perm-cuerpo input'))}
 
 /* Igual que MikroWISP: al cambiar el Tipo de Operador se cargan los permisos por defecto de ese tipo */

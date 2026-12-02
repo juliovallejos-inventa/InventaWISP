@@ -238,7 +238,7 @@ def operadores(request: Request):
 @r.get("/ajustes/operadores/{oid:int}")
 @r.get("/ajustes/operadores/nuevo")
 def operador_form(request: Request, oid: int = 0):
-    v = dict(fila("SELECT id, nombre, username, correo, movil, fb, twitter, nodo, privilege, estado, comision_cobro, mail, api, "
+    v = dict(fila("SELECT id, nombre, username, correo, movil, fb, twitter, nodo, privilege, estado, comision_cobro, mail, api, token_api, "
                   "dia_acceso, inicio_acceso, fin_acceso, acceso FROM login WHERE id=:i", i=oid) or {}) if oid else {}
     if not v:
         v = {"estado": 1, "privilege": 1, "nodo": "%%", "acceso": ""}
@@ -254,7 +254,7 @@ async def operador_guardar(request: Request, oid: int = 0):
     try:
         g = lambda k: (form.get(k) or "").strip()  # noqa: E731
         datos = {k: g(k) for k in ("nombre", "username", "correo", "movil", "fb", "twitter", "privilege", "estado",
-                                   "inicio_acceso", "fin_acceso")}
+                                   "inicio_acceso", "fin_acceso", "token_api")}
         if not datos["nombre"] or not datos["username"]:
             raise ValueError("Nombre y Usuario son obligatorios")
         nodos = [x for x in form.getlist("nodo") if x]
@@ -273,7 +273,7 @@ async def operador_guardar(request: Request, oid: int = 0):
         if not oid:
             if not clave:
                 raise ValueError("La contraseña es obligatoria para un operador nuevo")
-            datos.update(password="", chat="0", timeout="0", avatar="", color_avatar="#348fe2", token_api="", recover="",
+            datos.update(password="", chat="0", timeout="0", avatar="", color_avatar="#348fe2", recover="",
                          new_password="", twofactor="")
         oid = crud.guardar("login", "id", oid, datos)
         if clave:

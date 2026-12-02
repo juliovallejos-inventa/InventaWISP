@@ -31,7 +31,7 @@ def fecha(v) -> str:
 plantillas.env.filters["soles"] = soles
 plantillas.env.filters["fecha"] = fecha
 
-PUBLICAS = ("/login", "/static", "/salud")
+PUBLICAS = ("/login", "/static", "/salud", "/api/v1/")
 
 
 @app.on_event("startup")
@@ -600,3 +600,5 @@ app.include_router(_clientes.r)
 app.include_router(_ajustes.r)
 from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
+from . import api as _api  # noqa: E402
+app.include_router(_api.r)
