@@ -203,35 +203,39 @@ def _barra_rango(d: str, h: str) -> str:
             f'<span class="al">al</span><input class="f" type="date" name="hasta" value="{h}"></form>')
 
 
-# ---------------------------------------------------------------- Pagos masivos
+# ---------------------------------------------------------------- Pagos masivos (Excel con la plantilla de MikroWISP)
+# Columnas de la plantilla: A dato a buscar · B ID factura (opcional: vacío = la factura impaga más antigua)
+# · C comisión (opcional) · D fecha y hora (opcional, YYYY-mm-dd H:i:s) · E ID transacción (opcional).
+BUSCAR_POR = [("cedula", "CEDULA,DNI,RUC,CUIT,NIT,SAT,RUT,RTN"), ("id", "ID Cliente"), ("pppuser", "Usuario PPP / Hotspot")]
+
+
 @r.get("/finanzas/pagos-masivos")
 def masivos(request: Request):
-    html = ('<form method="post" enctype="multipart/form-data" class="herr">'
-            '<label>Buscar por <select class="f" name="tipo"><option value="cedula">DNI / RUC</option>'
-            '<option value="factura">ID Factura</option><option value="cliente">ID Cliente</option></select></label>'
-            '<input class="f" type="file" name="archivo" accept=".csv" required>'
-            '<label>Forma de pago <select class="f" name="forma">' +
-            "".join(f"<option>{f}</option>" for f in pagos.FORMAS) + "</select></label>"
-            '<button class="btn prim"><i class="fa-solid fa-play"></i> Revisar</button></form>'
-            '<p><a class="btn" href="/finanzas/pagos-masivos/plantilla"><i class="fa-solid fa-download"></i> Descargar Plantilla</a></p>'
-            '<p>La plantilla tiene las columnas <b>buscar, monto, operacion, fecha</b> (fecha AAAA-MM-DD). Primero se muestra la '
-            'revisión de cada fila y luego confirmas.</p>')
-    return _pagina(request, "lista.html", titulo="Registrar pagos Masivos", pk="x", filas=[], columnas=[], pie=html)
+    return _pagina(request, "pagos_masivos.html", buscar_por=BUSCAR_POR, formas=pagos.FORMAS)
 
 
 @r.get("/finanzas/pagos-masivos/plantilla")
 def plantilla():
-    return Response("buscar,monto,operacion,fecha\n12345678,59.00,000123,2026-12-01\n", media_type="text/csv",
-                    headers={"Content-Disposition": 'attachment; filename="plantilla-pagos-masivos.csv"'})
+    from pathlib import Path
+    datos = (Path(__file__).parent / "static" / "plantillas" / "Registrar-Pagos-Excel-Mikrowisp.xlsx").read_bytes()
+    return Response(datos, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="Registrar-Pagos-Excel-Mikrowisp.xlsx"'})
 
 
-def _resolver(tipo, buscar):
-    if tipo == "factura":
-        return filas("SELECT f.id, f.idcliente, f.total, u.nombre FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
-                     "WHERE f.id=:b AND f.estado='No pagado'", b=buscar)
-    campo = "u.cedula" if tipo == "cedula" else "u.id"
-    return filas(f"SELECT f.id, f.idcliente, f.total, u.nombre FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
-                 f"WHERE {campo}=:b AND f.estado='No pagado' ORDER BY f.vencimiento, f.id", b=buscar)
+def _cliente_por(tipo, dato):
+    if tipo == "id":
+        return fila("SELECT id, nombre FROM usuarios WHERE id=:b", b=int(dato) if str(dato).isdigit() else -1)
+    if tipo == "pppuser":
+        return fila("SELECT u.id, u.nombre FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.pppuser=:b LIMIT 1", b=dato)
+    return fila("SELECT id, nombre FROM usuarios WHERE cedula=:b ORDER BY (estado='ACTIVO') DESC LIMIT 1", b=dato)
+
+
+def _celda(v):
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).strip()
 
 
 @r.post("/finanzas/pagos-masivos")
@@ -239,45 +243,70 @@ async def masivos_revisar(request: Request, archivo: UploadFile | None = None):
     form = await request.form()
     tipo, forma = form.get("tipo", "cedula"), form.get("forma", "BCP")
     if form.get("confirmar") == "1":
-        hechos, errores = 0, 0
+        hechos, errores = 0, []
         for linea in (form.get("datos") or "").split("\n"):
             if not linea.strip():
                 continue
-            cid, fid, oper, fch = linea.split("|")
+            cid, fid, oper, fch, com = linea.split("|")
             try:
-                pagos.registrar(int(cid), [int(fid)], forma, oper, datetime.fromisoformat(fch), _op(request))
+                pagos.registrar(int(cid), [int(fid)], forma, oper, datetime.fromisoformat(fch), _op(request), comision=Decimal(com or 0),
+                                detalle="Pago masivo (Excel)")
                 hechos += 1
-            except Exception:  # noqa: BLE001
-                errores += 1
-        return _ir("/finanzas/pagos-masivos", ok=f"{hechos} pagos registrados" + (f", {errores} con error" if errores else ""))
-    contenido = (await archivo.read()).decode("utf-8-sig", errors="replace")
-    filas_ok, revision = [], []
-    for i, row in enumerate(csv.DictReader(io.StringIO(contenido)), 2):
-        b = (row.get("buscar") or "").strip()
+            except Exception as e:  # noqa: BLE001
+                errores.append(f"factura {fid}: {e}")
+        return _ir("/finanzas/pagos-masivos", ok=f"{hechos} pagos registrados" + (f"; {len(errores)} con error ({'; '.join(errores[:3])})" if errores else ""))
+    nombre = (archivo.filename or "").lower() if archivo else ""
+    if not nombre.endswith(".xlsx"):
+        return _ir("/finanzas/pagos-masivos", error="El archivo debe ser la plantilla Excel (.xlsx)")
+    import openpyxl
+    try:
+        hoja = openpyxl.load_workbook(io.BytesIO(await archivo.read()), read_only=True, data_only=True).active
+        filas_x = list(hoja.iter_rows(min_row=2, max_col=5, values_only=True))
+    except Exception:  # noqa: BLE001
+        return _ir("/finanzas/pagos-masivos", error="No se pudo leer el Excel. Usa la plantilla sin cambiar el orden de las columnas.")
+    filas_ok, revision, usadas = [], [], set()
+    for i, row in enumerate(filas_x, 2):
+        dato, fact, com, fch, trx = (_celda(c) for c in (list(row) + [None] * 5)[:5])
+        if not dato:
+            continue
+        r_ = {"fila": i, "buscar": dato, "cliente": "", "factura": "", "monto": 0, "comision": com or "0", "fecha": "", "transaccion": trx}
+        cl = _cliente_por(tipo, dato)
+        if not cl:
+            revision.append({**r_, "res": "Cliente no encontrado"})
+            continue
+        r_["cliente"] = cl["nombre"]
+        if fact:
+            f = fila("SELECT id, total, estado FROM facturas WHERE id=:f AND idcliente=:c", f=int(fact) if fact.isdigit() else -1, c=cl["id"])
+            if not f or f["estado"] != "No pagado":
+                revision.append({**r_, "factura": fact, "res": "Factura no encontrada o ya pagada"})
+                continue
+        else:
+            f = fila("SELECT id, total FROM facturas WHERE idcliente=:c AND estado='No pagado' " +
+                     ("AND id NOT IN :u " if usadas else "") + "ORDER BY vencimiento, id LIMIT 1", c=cl["id"],
+                     **({"u": tuple(usadas)} if usadas else {}))
+            if not f:
+                revision.append({**r_, "res": "Sin facturas pendientes"})
+                continue
         try:
-            monto = Decimal((row.get("monto") or "0").replace(",", "."))
-            fch = datetime.fromisoformat((row.get("fecha") or date.today().isoformat()).strip())
+            fecha = datetime.fromisoformat(fch) if fch else datetime.now()
+            comi = Decimal(str(com or 0).replace(",", "."))
         except Exception:  # noqa: BLE001
-            revision.append({"fila": i, "buscar": b, "cliente": "", "factura": "", "monto": 0, "res": "Monto o fecha inválidos"})
+            revision.append({**r_, "factura": int(f["id"]), "res": "Fecha o comisión inválida"})
             continue
-        fs = _resolver(tipo, b)
-        if not fs:
-            revision.append({"fila": i, "buscar": b, "cliente": "", "factura": "", "monto": monto, "res": "Sin facturas pendientes"})
-            continue
-        f = fs[0]
-        res = "Listo" if monto >= Decimal(f["total"]) else f"Monto menor a la factura (S/. {f['total']})"
-        revision.append({"fila": i, "buscar": b, "cliente": f["nombre"], "factura": int(f["id"]), "monto": monto, "res": res})
-        if res == "Listo":
-            filas_ok.append(f"{int(f['idcliente'])}|{int(f['id'])}|{(row.get('operacion') or '').strip()}|{fch.isoformat()}")
+        usadas.add(int(f["id"]))
+        revision.append({**r_, "factura": int(f["id"]), "monto": f["total"], "comision": comi, "fecha": fecha.strftime("%d/%m/%Y %H:%M:%S"), "res": "Listo"})
+        filas_ok.append(f"{int(cl['id'])}|{int(f['id'])}|{trx.replace('|', ' ')}|{fecha.isoformat()}|{comi}")
     for x in revision:
         x["res_color"] = "#00acac" if x["res"] == "Listo" else "#ff5b57"
-    pie = (f'<form method="post"><input type="hidden" name="confirmar" value="1"><input type="hidden" name="tipo" value="{tipo}">'
-           f'<input type="hidden" name="forma" value="{forma}"><input type="hidden" name="datos" value="{chr(10).join(filas_ok)}">'
+    esc = __import__("html").escape
+    pie = (f'<form method="post"><input type="hidden" name="confirmar" value="1"><input type="hidden" name="tipo" value="{esc(tipo)}">'
+           f'<input type="hidden" name="forma" value="{esc(forma)}"><input type="hidden" name="datos" value="{esc(chr(10).join(filas_ok))}">'
            f'<p style="margin-top:14px"><button class="btn prim" {"disabled" if not filas_ok else ""}>Registrar {len(filas_ok)} pagos</button> '
            f'<a class="btn" href="/finanzas/pagos-masivos">Cancelar</a></p></form>')
-    return _pagina(request, "lista.html", titulo="Revisión de pagos masivos", pk="fila", filas=revision, pie=pie,
-                   columnas=[("fila", "Fila", ""), ("buscar", "Buscar", ""), ("cliente", "Cliente", ""), ("factura", "Factura", ""),
-                             ("monto", "Monto", "soles"), ("res", "Resultado", "lbl")])
+    return _pagina(request, "lista.html", titulo="Validar archivo · Pagos masivos", pk="fila", filas=revision, pie=pie,
+                   columnas=[("fila", "Fila", ""), ("buscar", "Dato a buscar", ""), ("cliente", "Cliente", ""), ("factura", "Factura", ""),
+                             ("monto", "Monto", "soles"), ("comision", "Comisión", "soles"), ("fecha", "Fecha pago", ""),
+                             ("transaccion", "ID transacción", ""), ("res", "Resultado", "lbl")])
 
 
 # ---------------------------------------------------------------- acciones sobre facturas y pagos
