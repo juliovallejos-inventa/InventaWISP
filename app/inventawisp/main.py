@@ -188,3 +188,78 @@ def factura(request: Request, fid: int):
     sunat = fila("SELECT tipodoc, ruc, razon, total, aceptada_por_sunat, sunat_description, fecha "
                  "FROM factura_electronica_peru WHERE idfactura=:i ORDER BY id DESC LIMIT 1", i=fid)
     return pagina(request, "factura.html", f=f, items=items, pagos=pagos, sunat=sunat)
+
+
+# ---------------- Pagos ----------------
+from datetime import datetime  # noqa: E402
+from urllib.parse import quote  # noqa: E402
+
+from . import pagos as _pagos  # noqa: E402
+
+
+@app.get("/pagos/nuevo", response_class=HTMLResponse)
+def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", error: str = ""):
+    c = fila("SELECT id, nombre, cedula, estado FROM usuarios WHERE id=:i", i=cliente) if cliente else None
+    encontrados = []
+    if q and not c:
+        encontrados = filas(
+            "SELECT u.id, u.nombre, u.cedula, u.estado, "
+            " (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') pend "
+            "FROM usuarios u LEFT JOIN facturas f2 ON f2.id = :qi "
+            "WHERE u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR u.id = f2.idcliente "
+            "GROUP BY u.id ORDER BY u.nombre LIMIT 30",
+            q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
+    pend = _pagos.facturas_pendientes(cliente) if c else []
+    return pagina(request, "pago_nuevo.html", c=c, q=q, encontrados=encontrados, pend=pend,
+                  formas=_pagos.FORMAS, ahora=datetime.now().strftime("%Y-%m-%dT%H:%M"), ok=ok, error=error)
+
+
+@app.post("/pagos/nuevo")
+async def pago_guardar(request: Request):
+    form = await request.form()
+    cliente = int(form.get("cliente") or 0)
+    ids = [int(x) for x in form.getlist("factura")]
+    try:
+        fecha = datetime.strptime(form.get("fecha") or "", "%Y-%m-%dT%H:%M")
+        r = _pagos.registrar(cliente, ids, form.get("forma") or "", (form.get("operacion") or "").strip(),
+                             fecha, request.state.op["id"])
+        msg = f"Pago registrado: {r['facturas']} factura(s) por {soles(r['total'])}, Nº legal {', '.join(map(str, r['legales']))}"
+        return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&ok={quote(msg)}", status_code=303)
+    except (_pagos.ErrorPago, ValueError) as e:
+        return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&error={quote(str(e))}", status_code=303)
+
+
+@app.get("/transacciones", response_class=HTMLResponse)
+def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str = "", operador: int = 0,
+                  pop: int = 0, pagina_n: int = 1):
+    hoy = date.today()
+    desde = desde or hoy.replace(day=1).isoformat()
+    hasta = hasta or hoy.isoformat()
+    cond, p = ["o.fecha_pago >= :d", "o.fecha_pago < DATE_ADD(:h, INTERVAL 1 DAY)"], {"d": desde, "h": hasta}
+    if forma:
+        cond.append("o.forma_pago = :fo")
+        p["fo"] = forma
+    if operador:
+        cond.append("o.operador = :op")
+        p["op"] = operador
+    if pop:
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)")
+        p["pop"] = pop
+    where = " AND ".join(cond)
+    tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(o.cobrado),0) monto, COALESCE(SUM(o.comision),0) comision "
+               f"FROM operaciones o WHERE {where}", **p)
+    por_forma = filas(f"SELECT o.forma_pago, COUNT(*) n, SUM(o.cobrado) monto FROM operaciones o WHERE {where} "
+                      f"GROUP BY o.forma_pago ORDER BY monto DESC", **p)
+    por_pag = 50
+    lista = filas(
+        f"SELECT o.id, o.fecha_pago, o.nfactura, f.legal, o.transaccion, o.forma_pago, o.cobrado, "
+        f" u.id uid, u.nombre, l.username operador FROM operaciones o "
+        f"JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura "
+        f"LEFT JOIN login l ON l.id=o.operador WHERE {where} ORDER BY o.fecha_pago DESC LIMIT :lim OFFSET :off",
+        lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
+    formas = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
+    operadores = filas("SELECT id, username FROM login ORDER BY username")
+    pops = filas("SELECT id, nodo FROM server ORDER BY nodo")
+    return pagina(request, "transacciones.html", lista=lista, tot=tot, por_forma=por_forma, desde=desde,
+                  hasta=hasta, forma=forma, operador=operador, pop=pop, formas=formas, operadores=operadores,
+                  pops=pops, pagina_n=max(pagina_n, 1), paginas=(tot["n"] + por_pag - 1) // por_pag)

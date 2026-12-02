@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}{{ c.nombre }}{% endblock %}{% block cuerpo %}
-<h1>{{ c.nombre }} <span class="chip {{ c.estado }}">{{ c.estado }}</span> <span style="color:#6b7588;font-weight:400">#{{ c.id }}</span></h1>
+<h1>{{ c.nombre }} <span class="chip {{ c.estado }}">{{ c.estado }}</span> <span style="color:#6b7588;font-weight:400">#{{ c.id }}</span> {% if deuda %}<a href="/pagos/nuevo?cliente={{ c.id }}" style="font-size:14px;margin-left:10px">Registrar pago</a>{% endif %}</h1>
 <div class="tarjetas"><div class="tarjeta"><div class="t">Deuda actual</div><div class="v">{{ deuda|soles }}</div></div>
 {% if cobro %}<div class="tarjeta"><div class="t">Día de pago</div><div class="v">{{ '%02d'|format(cobro.diapago|int) }}</div><div class="s">{{ 'Prepago' if cobro.tipopago|int == 1 else 'Postpago' }} · factura {{ cobro.diafactura }} días antes</div></div>
 <div class="tarjeta"><div class="t">Corte</div><div class="v">{{ cobro.meses }} mes(es)</div><div class="s">{{ cobro.corteautomatico }} días de gracia</div></div>{% endif %}</div>

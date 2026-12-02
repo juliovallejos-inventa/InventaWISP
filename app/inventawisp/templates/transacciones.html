@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block titulo %}Transacciones{% endblock %}{% block cuerpo %}
+<h1>Transacciones</h1>
+<form class="filtros"><label>Desde <input type="date" name="desde" value="{{ desde }}"></label><label>hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+<select name="forma"><option value="">Toda forma de pago</option>{% for x in formas %}<option {{ 'selected' if x==forma }}>{{ x }}</option>{% endfor %}</select>
+<select name="operador"><option value="0">Todo operador</option>{% for x in operadores %}<option value="{{ x.id }}" {{ 'selected' if x.id==operador }}>{{ x.username }}</option>{% endfor %}</select>
+<select name="pop"><option value="0">Todos los POP</option>{% for x in pops %}<option value="{{ x.id }}" {{ 'selected' if x.id==pop }}>{{ x.nodo }}</option>{% endfor %}</select><button>Filtrar</button></form>
+<div class="tarjetas"><div class="tarjeta"><div class="t">Total cobrado</div><div class="v">{{ tot.monto|soles }}</div><div class="s">{{ tot.n }} pagos · comisión {{ tot.comision|soles }}</div></div>
+{% for x in por_forma %}<div class="tarjeta"><div class="t">{{ x.forma_pago or 'Sin forma' }}</div><div class="v">{{ x.monto|soles }}</div><div class="s">{{ x.n }} pagos</div></div>{% endfor %}</div>
+<h2>Detalle</h2><table><tr><th>Fecha</th><th>Cliente</th><th>Factura</th><th>Nº legal</th><th>Operación</th><th>Forma</th><th>Operador</th><th class="num">Monto</th></tr>
+{% for x in lista %}<tr><td>{{ x.fecha_pago }}</td><td><a href="/clientes/{{ x.uid }}">{{ x.nombre }}</a></td><td><a href="/facturas/{{ x.nfactura }}">{{ '%08d'|format(x.nfactura|int) }}</a></td><td>{{ x.legal or '' }}</td><td>{{ x.transaccion }}</td><td>{{ x.forma_pago }}</td><td>{{ x.operador or '' }}</td><td class="num">{{ x.cobrado|soles }}</td></tr>{% endfor %}</table>
+{% include "_paginas.html" %}{% endblock %}
