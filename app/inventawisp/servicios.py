@@ -48,9 +48,12 @@ def _grupos_internet():
         ("Configuración General", [
             Campo("plan", "Nombre Plan", requerido=True), Campo("descripcion", "Descripción", "area",
                                                                  ayuda="Texto que va en la factura"),
-            Campo("costo", "Precio Plan", "numero", requerido=True), Campo("impuesto", "Impuesto (%)", "numero"),
+            Campo("new_dsc", "Nueva descripción", "check", ayuda="Aplicar la descripción a todos los servicios con este plan"),
+            Campo("costo", "Precio Plan", "numero", requerido=True),
+            Campo("new_price", "Nuevo precio", "check", ayuda="Aplicar el precio a todos los servicios con este plan"),
+            Campo("impuesto", "Impuesto (%)", "numero"),
             Campo("id_mikrotik", "Routers", "select", routers),
-            Campo("api", "No crear reglas", "select", [("1", "No (crear reglas en el MikroTik)"), ("0", "Sí, no crear reglas")]),
+            Campo("api", "No crear reglas", "select", [("1", "Sí (no crear reglas en el MikroTik)"), ("0", "No (crear reglas)")]),
             Campo("is_disabled", "Desactivar", "select", [("0", "No"), ("1", "Sí")]),
             Campo("reuso", "Reuso", "numero")]),
         ("Velocidad", [
@@ -74,8 +77,6 @@ def internet(request: Request):
         sub, _, baj = (x["velocidad"] or "/").partition("/")
         x["descarga"], x["subida"] = baj.replace("K", ""), sub.replace("K", "")
         x["activos"], x["suspendidos"] = int(x["activos"] or 0), int(x["suspendidos"] or 0)
-        if int(x["is_disabled"] or 0):
-            x["plan"] = f"{x['plan']} (desactivado)"
     return _pagina(request, "lista.html", titulo="Servicios de internet", pk="id", filas=lista, pestanas=PESTANAS,
                    pestana="internet",
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
@@ -108,9 +109,17 @@ async def internet_guardar(request: Request, pid: int = 0):
         if not (baj.isdigit() and sub.isdigit()):
             raise ValueError("Descarga y Subida deben ser números en Kbps (ej. 100000)")
         d["velocidad"] = f"{sub}K/{baj}K"
+        nuevo_precio, nueva_desc = d.pop("new_price", "") == "on", d.pop("new_dsc", "") == "on"
         if not pid:
             d = crud.completar("perfiles", d)
-        crud.guardar("perfiles", "id", pid, d)
+        pid = crud.guardar("perfiles", "id", pid, d)
+        from sqlalchemy import text as _t
+        from .db import engine as _e
+        with _e.begin() as c:
+            if nuevo_precio:
+                c.execute(_t("UPDATE tblservicios SET costo=:c WHERE idperfil=:i"), {"c": d["costo"], "i": pid})
+            if nueva_desc:
+                c.execute(_t("UPDATE tblservicios SET descripcion=:d WHERE idperfil=:i"), {"d": d.get("descripcion", ""), "i": pid})
     except Exception as e:  # noqa: BLE001
         return _ir(f"/planes/{pid or 'nuevo'}", error=str(e))
     return _ir("/planes", ok="Plan guardado")
