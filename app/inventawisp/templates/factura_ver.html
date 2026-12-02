@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titulo %}Ver Factura{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Ver Factura</div><div class="panel-cuerpo fv">
+<div class="fv-cab"><div><small>De</small><b class="fv-n">{{ emp.nombre_empresa }}</b><span>{{ emp.direccion_empresa }}</span><span>Teléfono: {{ emp.telefono_empresa }}</span></div>
+<div><small>Para</small><b class="fv-n">{{ f.nombre }}</b><span>&nbsp;</span><span>Teléfono: {{ f.telefono or '' }}</span><span>Móvil: {{ f.movil or '' }}</span></div>
+<div class="fv-der"><small>Emisión {{ f.emitido|fecha }}</small><b class="fv-v">{{ venc_txt }}</b><b>Nº {{ '%08d'|format(f.id|int) }}</b></div></div>
+<table class="fv-t"><tr><th class="c">Descripción</th><th>Precio</th><th>Imp %</th><th>Cant.</th><th>Total</th></tr>
+{% for x in items %}<tr><td>{{ x.descripcion }}</td><td>{{ x.cantidad|soles }}</td><td>{{ '%.2f'|format((x.impuesto or 0)|float) }}</td><td>{{ x.unidades|int }}</td><td>{{ ((x.cantidad or 0)|float * (x.unidades or 1)|int)|soles }}</td></tr>{% endfor %}</table>
+<div class="fv-pie"><div class="fv-tot"><div><small>SUBTOTAL</small><b>{{ f.sub_total|soles }}</b></div><i>+</i><div><small>Impuestos</small><b>{{ f.iva_igv|soles }}</b></div><i>−</i><div><small>DESCUENTO</small><b>{{ descuento|soles }}</b></div></div>
+<div class="fv-total"><small>TOTAL</small><b>{{ f.total|soles }}</b></div></div>
+</div></div>
+<style>.fv-cab{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;background:#f2f3f4;padding:22px 16px;margin-bottom:10px}.fv-cab small{display:block;font-size:10px;color:#555;margin-bottom:6px}
+.fv-cab span{display:block;font-size:12px}.fv-n{display:block;font-size:16px;font-weight:600;margin-bottom:6px}.fv-der{text-align:right}.fv-v{display:block;font-size:17px;font-weight:600;margin:6px 0 2px}
+.fv-t{width:100%;border-collapse:collapse;font-size:12px}.fv-t th{background:#f2f3f4;padding:9px 4px;text-align:left}.fv-t th.c{text-align:center}.fv-t td{padding:5px 4px;border-bottom:1px solid #e5e7ea}
+.fv-pie{display:flex;margin-top:16px;background:#f2f3f4}.fv-tot{flex:1;display:flex;align-items:center;gap:16px;padding:12px 16px}.fv-tot small{display:block;font-size:11px}.fv-tot b{font-size:17px;font-weight:500}.fv-tot i{font-style:normal;font-size:26px}
+.fv-total{background:#2d353c;color:#fff;padding:12px 16px;min-width:200px;display:flex;justify-content:space-between}.fv-total small{font-size:11px;opacity:.8}.fv-total b{font-size:19px;align-self:center;font-weight:500}
+@media(max-width:700px){.fv-cab{grid-template-columns:1fr}.fv-der{text-align:left}.fv-pie{flex-direction:column}}</style>{% endblock %}

@@ -462,7 +462,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         nom = _html.escape(c["nombre"] or "")
         for x in logs:
             t = _html.escape(x["log"] or "").replace("{{cliente}}", nom).replace("{{ cliente }}", nom)
-            t = _re.sub(r"(Factura ID: (\d+))", lambda m: f'<a href="/facturas/{m.group(2)}" data-modal="lg" style="color:inherit"><b>{m.group(1)}</b></a>', t)
+            t = _re.sub(r"(Factura ID: (\d+))", lambda m: f'<a href="/facturas/{m.group(2)}/ver" data-modal="lg" style="color:inherit"><b>{m.group(1)}</b></a>', t)
             t = _re.sub(r"(Servicio ID: (\d+))", lambda m: f'<a href="/clientes/{cid}/servicios/{m.group(2)}" style="color:inherit;text-decoration:underline"><b>{m.group(1)}</b></a>', t)
             x["detalle"] = t
             x["op_txt"] = x["operador"] or ("[SISTEMA]" if not int(x["idop"] or 0) else "")
@@ -550,6 +550,22 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
                   pops=pops, campo=campo, desde=desde, hasta=hasta, q=q, pagina_n=max(pagina_n, 1),
                   resumen=resumen,
                   por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag, dt=dt)
+
+
+@app.get("/facturas/{fid:int}/ver", response_class=HTMLResponse)
+def factura_ver(request: Request, fid: int):
+    """Ver Factura (ventana como MikroWISP): De / Para, detalle con Precio, Imp %, Cant. y pie de totales."""
+    f = fila("SELECT f.*, u.nombre, u.telefono, u.movil FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE f.id=:i", i=fid)
+    if not f:
+        return HTMLResponse("Factura no encontrada", status_code=404)
+    items = filas("SELECT descripcion, cantidad, unidades, impuesto, montodescuento FROM facturaitems WHERE idfactura=:i ORDER BY id", i=fid)
+    emp = {x["setting"]: x["value"] for x in filas("SELECT setting, value FROM tblconfiguration WHERE setting IN "
+                                                   "('nombre_empresa','direccion_empresa','telefono_empresa')")}
+    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    v = f["vencimiento"]
+    venc_txt = f"{v.day:02d} {meses[v.month - 1]} {v.year}" if hasattr(v, "year") else str(v)
+    desc = sum(float(x["montodescuento"] or 0) for x in items)
+    return pagina(request, "factura_ver.html", f=f, items=items, emp=emp, venc_txt=venc_txt, descuento=desc)
 
 
 @app.get("/facturas/{fid:int}", response_class=HTMLResponse)
