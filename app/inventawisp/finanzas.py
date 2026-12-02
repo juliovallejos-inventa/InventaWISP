@@ -63,24 +63,28 @@ def estadisticas(request: Request, ano: int = 0, pop: int = 0):
         lista.append(x)
     anos = [x["a"] for x in filas("SELECT DISTINCT YEAR(fecha_pago) a FROM operaciones WHERE fecha_pago>'2000-01-01' ORDER BY a DESC")]
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
-    filtros = ('<label>Router <select class="f" name="pop"><option value="0">Todos los Router</option>' +
-               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
-               '</select></label><label>Año <select class="f" name="ano">' +
-               "".join(f'<option {"selected" if a == ano else ""}>{a}</option>' for a in anos) + "</select></label>")
-    mx = max([x["cobrado"] for x in lista] + [1])
-    barras = "".join(f'<div style="flex:1;text-align:center"><div style="height:160px;display:flex;align-items:flex-end;justify-content:center">'
-                     f'<div title="S/. {x["cobrado"]:,.2f}" style="width:70%;background:#348fe2;border-radius:2px 2px 0 0;height:{int(160 * x["cobrado"] / mx)}px"></div></div>'
-                     f'<small>{x["mes"][:3]}</small></div>' for x in lista)
-    pie = (f'<div class="panel" style="margin-top:20px"><div class="panel-cab">Cobrado por mes {ano}</div>'
-           f'<div class="panel-cuerpo" style="display:flex;gap:4px">{barras}</div></div>'
-           f'<table class="t oscura" style="max-width:820px;margin:10px auto 0"><tr><th class="c">Cobrado</th><th class="c">Comisión</th>'
-           f'<th class="c">Ingresos</th><th class="c">Egresos</th><th class="c">Bruto</th><th class="c">Neto</th></tr><tr>' +
-           "".join(f'<td class="c"><b>S/. {tot[k]:,.2f}</b></td>' for k in ("cobrado", "comision", "ingresos", "egresos", "bruto", "neto")) +
-           "</tr></table>")
-    return _pagina(request, "lista.html", titulo=f"RESUMEN DE TRANSACCIONES {ano}", pk="n", filas=lista, filtros=filtros,
+    # como MikroWISP: filtros arriba (se aplican al cambiar), gráfico de barras y luego la tabla
+    form = ('<form class="es-f" onchange="this.submit()"><div><label>Router</label><select class="f" name="pop"><option value="0">Todos los Router</option>' +
+            "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
+            '</select></div><div><label>Año</label><select class="f" name="ano">' +
+            "".join(f'<option {"selected" if a == ano else ""}>{a}</option>' for a in anos) + "</select></div></form>")
+    tope = max([float(x["cobrado"]) for x in lista] + [1])
+    paso = 25000 if tope > 50000 else (10000 if tope > 20000 else (5000 if tope > 5000 else 1000))
+    techo = paso * (int(tope // paso) + 1)
+    lineas = "".join(f'<div class="es-y" style="bottom:{int(220 * v / techo)}px"><span>PEN {v}</span></div>' for v in range(0, techo + 1, paso))
+    barras = "".join(f'<div class="es-b"><div class="es-bar" title="{x["mes"]}: S/. {x["cobrado"]:,.2f}" style="height:{int(220 * float(x["cobrado"]) / techo)}px"></div>'
+                     f'<span class="es-m">{x["mes"]}</span></div>' for x in lista)
+    arriba = (form + f'<div class="es-g"><div class="es-p">{lineas}<div class="es-bs">{barras}</div></div></div>'
+              '<style>.es-f{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:16px;max-width:none}.es-f label{display:block;margin-bottom:6px}.es-f .f{width:100%}'
+              '.es-f>div:last-child .f{max-width:260px}.es-g{height:300px;margin:0 0 20px 70px}.es-p{position:relative;height:220px}.es-y{position:absolute;left:0;right:0;border-top:1px solid #e6e8eb}'
+              '.es-y span{position:absolute;left:-70px;top:-8px;font-size:11px;color:#707478;width:64px;text-align:right}.es-bs{position:absolute;inset:0;display:flex}'
+              '.es-b{flex:1;position:relative}.es-bar{position:absolute;bottom:0;left:30%;width:40%;background:#348fe2}'
+              '.es-m{position:absolute;top:100%;left:50%;transform:translate(-50%,8px) rotate(-90deg);transform-origin:center;font-size:11px;color:#707478;white-space:nowrap;margin-top:22px}'
+              '@media(max-width:700px){.es-f{grid-template-columns:1fr}}</style>')
+    return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=lista, arriba=arriba,
                    columnas=[("n", "#", ""), ("mes", "Mes", ""), ("cobrado", "Cobrado", "soles"), ("comision", "Comisión", "soles"),
                              ("ingresos", "Ingresos", "soles"), ("egresos", "Egresos", "soles"), ("total_op", "Total Op.", "num"),
-                             ("bruto", "Bruto", "soles"), ("neto", "Neto", "soles")], pie=pie)
+                             ("bruto", "Bruto", "soles"), ("neto", "Neto", "soles")])
 
 
 # ---------------------------------------------------------------- Otros ingresos & egresos
