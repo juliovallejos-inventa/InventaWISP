@@ -96,6 +96,8 @@ def internet_form(request: Request, pid: int = 0):
     if pid and v:
         sub, _, baj = (v.get("velocidad") or "/").partition("/")
         v["descarga"], v["subida"] = baj.replace("K", ""), sub.replace("K", "")
+    if not pid:  # «Nuevo Perfil» de MikroWISP: una sola ventana (las pestañas son para Editar)
+        return _pagina(request, "plan_nuevo.html", v=v, prioridad=PRIORIDAD)
     usos = valor("SELECT COUNT(*) FROM tblservicios WHERE idperfil=:i", i=pid) if pid else 0
     nota = f"Este plan lo usan {usos} servicios. Cambiar el precio aquí no cambia el costo ya asignado a cada servicio." if usos else ""
     routers = [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]

@@ -60,6 +60,33 @@ def dias_activos(cid: int, ini: date, fin: date) -> int:
     return dias
 
 
+def rangos_activos(cid: int, ini: date, fin: date) -> list[tuple[date, date]]:
+    """Tramos de días consumidos dentro de [ini, fin] (mismo criterio que dias_activos)."""
+    evs = [e for e in _eventos(cid) if e["f"] <= fin]
+    activo = True
+    for e in evs:
+        if e["f"] < ini:
+            activo = bool(e["activo"])
+    por_dia = defaultdict(list)
+    for e in evs:
+        if ini <= e["f"] <= fin:
+            por_dia[e["f"]].append(bool(e["activo"]))
+    out, d, desde = [], ini, None
+    while d <= fin:
+        usado = activo or any(por_dia.get(d, []))
+        if d in por_dia:
+            activo = por_dia[d][-1]
+        if usado and desde is None:
+            desde = d
+        if not usado and desde is not None:
+            out.append((desde, d - timedelta(days=1)))
+            desde = None
+        d += timedelta(days=1)
+    if desde is not None:
+        out.append((desde, fin))
+    return out
+
+
 def suspendido_al_inicio(cid: int, ini: date) -> bool:
     """¿Llegó suspendido al primer día del periodo? (último log Suspendido/Activado antes de ese día)."""
     previos = [e for e in _eventos(cid) if e["f"] < ini]
@@ -117,6 +144,27 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
             prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
             items = [f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y}) S/ {(Decimal(s['costo']) * act / dias_mes):.2f}"
                      for i, s in zip(nombres, sv)]
+        # días consumidos que no se facturaron: meses sin recibo porque el cliente estaba cortado al emitir
+        # (p. ej. corte 04/09, reconexión 29/10 -> 01-04/09 y 29-31/10) van como 1ª línea de este recibo (Julio 2026-12-02)
+        pend, monto_pend, m_fin = [], Decimal("0"), p_ini - timedelta(days=1)
+        for _ in range(3):
+            m_ini = m_fin.replace(day=1)
+            emi_m = m_fin + timedelta(days=1) - timedelta(days=int(c["diafactura"]))
+            prev_e = [e for e in _eventos(int(c["id"])) if e["f"] <= emi_m]
+            if not prev_e or prev_e[-1]["activo"]:
+                break  # ese mes sí se facturó (estaba activo al emitir)
+            dm = (m_fin - m_ini).days + 1
+            for a_, b_ in rangos_activos(int(c["id"]), m_ini, m_fin):
+                n = (b_ - a_).days + 1
+                pend.insert(0, f"{a_:%d}-{b_:%d/%m}" if a_ != b_ else f"{a_:%d/%m}")
+                monto_pend += sum((Decimal(s_["costo"]) * n / dm for s_ in sv), Decimal("0"))
+            m_fin = m_ini - timedelta(days=1)
+        if pend:
+            monto_pend = monto_pend.quantize(Decimal("0.01"))
+            items.insert(0, f"Días consumidos sin facturar ({' y '.join(pend)}) S/ {monto_pend:.2f}")
+            total += monto_pend
+            prorrateo = prorrateo or {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
+            prorrateo["pendientes"] = pend
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
                     "total": total, "items": items, "prorrateo": prorrateo})
     return out
