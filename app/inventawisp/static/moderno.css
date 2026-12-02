@@ -92,3 +92,10 @@ body.tm-moderno #tm-pan{border-radius:18px 0 0 18px}body.tm-moderno #tm-btn{bord
 .tm-estilo .mini b{width:30%;background:#0f1b2e}.tm-estilo .mini span{flex:1;background:#eef2f7;padding:5px}.tm-estilo .mini span:before{content:"";display:block;height:100%;background:#fff;border-radius:2px}
 .tm-estilo .mini.m span:before{border-radius:6px;box-shadow:0 2px 5px rgba(15,27,46,.12)}.tm-estilo .mini.m b{border-radius:0 6px 6px 0}
 body.tm-moderno .t.nw tr:first-child th:last-child{background:#eef2fb}
+/* pestañas de la ficha del cliente: fila de píldoras sobre el fondo, sin la barra oscura */
+body.tm-moderno .pestanas.inv{background:transparent!important;padding:0 0 4px!important;border-radius:0!important;gap:6px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+body.tm-moderno .pestanas.inv::-webkit-scrollbar{display:none}
+body.tm-moderno .pestanas.inv a{background:#fff!important;color:var(--gris)!important;border-radius:20px!important;padding:8px 15px!important;white-space:nowrap;flex:none;box-shadow:0 2px 8px rgba(15,27,46,.06)}
+body.tm-moderno .pestanas.inv a:hover{color:var(--texto)!important}
+body.tm-moderno .pestanas.inv a.act{background:var(--side)!important;color:#fff!important;box-shadow:0 6px 14px rgba(15,27,46,.22)}
+body.tm-moderno .pestanas.inv+*{margin-top:8px}
