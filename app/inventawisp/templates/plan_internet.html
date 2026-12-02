@@ -2,7 +2,6 @@
 {% macro ig(nombre, val, pre='', suf='', tipo='text', ph='', extra='') %}<div class="ig">{% if pre %}<span class="ig-ad">{{ pre|safe }}</span>{% endif %}<input class="f" type="{{ tipo }}" name="{{ nombre }}" value="{{ val if val is not none else '' }}" placeholder="{{ ph }}" step="any" {{ extra|safe }}>{% if suf %}<span class="ig-ad">{{ suf|safe }}</span>{% endif %}</div>{% endmacro %}
 <h1 class="tit-plan" style="font-size:24px;font-weight:400;margin:0 0 14px">{{ v.plan or 'Nuevo plan de internet' }}</h1>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-{% if nota %}<div class="aviso">{{ nota }}</div>{% endif %}
 <form method="post" id="fplan">
 <div class="ptabs"><a data-t="gen" class="on"><i class="fa-solid fa-gauge-high"></i> Configuración General</a><a data-t="vel"><i class="fa-solid fa-database"></i> Velocidad</a><a data-t="red"><i class="fa-solid fa-arrow-down"></i> Reducir Velocidad</a></div>
 <div class="ptab-c">
