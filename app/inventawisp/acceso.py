@@ -139,6 +139,7 @@ _R = [
     (P, r"/bcp/ajustes", ["modulos/bcp/ajustes"]),
     (G, r"/bcp", ["modulos/bcp/menu", "modulos/bcp/crep"]),
     (G, r"/bcp(/.*)?", ["modulos/bcp/menu"]),
+    (G, r"/modulos/api", ["modulos/api/menu"]),
     (A, r"/sunat(/.*)?", ["ajustes/facturaelectronica"]),
     (G, r"/ciclo", ["modulos/ciclo/menu"]),
     # ---------------- Almacén
@@ -216,7 +217,8 @@ def olvidar(op_id: int | None = None) -> None:
 HEREDA = {"modulos/bcp/menu": "finanzas/registrar-pago-masivo/menu", "modulos/bcp/subir": "finanzas/registrar-pago-masivo/menu",
           "modulos/bcp/procesar": "finanzas/registrar-pago-masivo/menu", "modulos/bcp/editar": "finanzas/registrar-pago-masivo/menu",
           "modulos/bcp/eliminar": "finanzas/registrar-pago-masivo/menu", "modulos/bcp/crep": "finanzas/registrar-pago-masivo/menu",
-          "modulos/bcp/ajustes": "ajustes/pasarela", "modulos/ciclo/menu": "ajustes/facturacion"}
+          "modulos/bcp/ajustes": "ajustes/pasarela", "modulos/ciclo/menu": "ajustes/facturacion",
+          "modulos/api/menu": "ajustes/gestion"}
 _FALTA = object()
 
 

@@ -85,6 +85,7 @@ SECCIONES = [
         ("Pagos BCP · Validar cobros", _g(("modulos", "bcp"), [("menu", M), ("subir", "Importar archivos TXT"), ("procesar", "Procesar / enviar pagos"),
                                                                ("editar", "Editar registros"), ("eliminar", "Eliminar lotes")])),
         ("Pagos BCP · Generar CREP", _g(("modulos", "bcp"), [("crep", "Consultar y generar CREP"), ("ajustes", "Ajustes BCP")])),
+        ("API", _g(("modulos", "api"), [("menu", "Ver documentación de la API")])),
     ]),
     ("Ajustes", [
         ("Ajustes", _g(("ajustes",), [("menu", M), ("general", "General"), ("gestion", "Gestión de personal"), ("correo", "Servidor de correo"),

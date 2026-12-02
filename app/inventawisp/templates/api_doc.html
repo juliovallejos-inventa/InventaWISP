@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block titulo %}API{% endblock %}{% block cuerpo %}
+<div class="migas"><a href="/">Inicio</a> / Módulos / API</div>
+<h1 class="pagina">API <small>· {{ total }} métodos, compatible con la API v1 de MikroWISP</small></h1>
+<style>.ad{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}.ad-nav{position:sticky;top:70px;background:#fff;border-radius:6px;padding:12px 0;max-height:calc(100vh - 90px);overflow:auto}
+.ad-nav b{display:block;font-size:10.5px;text-transform:uppercase;color:#8a96a3;padding:10px 16px 4px;letter-spacing:.5px}.ad-nav a{display:flex;justify-content:space-between;padding:5px 16px;color:#333;font-size:12.5px}
+.ad-nav a:hover{background:#f2f5fa;text-decoration:none}.ad-nav a i{font-style:normal;font-size:10px;color:#fff;background:#43a047;border-radius:3px;padding:0 5px}
+.met{scroll-margin-top:70px}.met h3{margin:0 0 4px;font-size:16px;display:flex;gap:8px;align-items:center}.met h3 code{background:#43a047;color:#fff;border-radius:3px;font-size:11px;padding:2px 7px}
+.met .url{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#f5f7fa;border-radius:4px;padding:6px 10px;margin:8px 0;word-break:break-all}
+pre.ej{background:#0f1b2e;color:#d6e2f5;border-radius:6px;padding:12px 14px;font-size:11.5px;overflow:auto;margin:6px 0 0;max-height:320px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}.dos h4{margin:0;font-size:12px;color:#5d6d82}
+.req{color:#e05545;font-weight:700}.ad .t td,.ad .t th{font-size:12px}.prueba{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media(max-width:900px){.ad{grid-template-columns:1fr}.ad-nav{position:static;max-height:none}.dos{grid-template-columns:1fr}}</style>
+<div class="ad">
+<nav class="ad-nav"><b>Inicio</b><a href="#uso">Cómo usarla</a><a href="#errores">Errores</a>
+{% for g, ms in doc %}<b>{{ g }}</b>{% for m in ms %}<a href="#{{ m[0] }}">{{ m[0] }} <i>POST</i></a>{% endfor %}{% endfor %}</nav>
+<div>
+<div class="panel" id="uso"><div class="panel-cab">Cómo usarla</div><div class="panel-cuerpo">
+<p>Todos los métodos son <b>POST</b> a <code>{{ base }}/api/v1/&lt;Método&gt;</code> con un cuerpo <b>JSON</b> que incluye el <code>token</code>. La respuesta trae <code>"estado": "exito"</code> o <code>"estado": "error"</code> con un <code>mensaje</code>.
+Es la misma API de MikroWISP, así que las aplicaciones que ya la usan (como la de pagos BCP con <code>PaidInvoice</code>) solo cambian la dirección.</p>
+<p><b>Token:</b> en Ajustes › Gestión personal, edita al operador, activa «Acceso API» y copia su «Token API». Lo que se haga por la API queda en el log del cliente con ese operador.</p>
+<table class="t no-dt" style="max-width:620px"><tr><th>Operadores con acceso API</th><th>Estado</th><th>Token</th></tr>
+{% for o in ops %}<tr><td>{{ o.nombre or o.username }} ({{ o.username }})</td><td>{{ 'Habilitado' if o.estado == 1 else 'Deshabilitado' }}</td><td>{{ 'Configurado' if o.con_token else 'Sin token' }}</td></tr>
+{% else %}<tr><td colspan="3" style="color:#707478">Ningún operador tiene acceso API todavía.</td></tr>{% endfor %}</table>
+<pre class="ej">curl -X POST {{ base }}/api/v1/GetClientsDetails \
+  -H "Content-Type: application/json" \
+  -d '{"token": "TU_TOKEN", "cedula": "43000732"}'</pre></div></div>
+
+<div class="panel" id="errores"><div class="panel-cab">Errores</div><div class="panel-cuerpo"><table class="t no-dt"><tr><th>HTTP</th><th>Mensaje</th><th>Qué significa</th></tr>
+{% for c, m, q in errores %}<tr><td>{{ c }}</td><td><code>{{ m }}</code></td><td>{{ q }}</td></tr>{% endfor %}</table></div></div>
+
+{% for g, ms in doc %}{% for nombre, desc, params, ej, resp in ms %}
+<div class="panel met" id="{{ nombre }}"><div class="panel-cab">{{ g }} · {{ nombre }}</div><div class="panel-cuerpo">
+<h3><code>POST</code> {{ nombre }}</h3><div>{{ desc }}</div><div class="url">{{ base }}/api/v1/{{ nombre }}</div>
+<table class="t no-dt"><tr><th>Parámetro</th><th>Tipo</th><th>Obligatorio</th><th>Descripción</th></tr>
+{% for p, t, o, d in params %}<tr><td><code>{{ p }}</code></td><td>{{ t }}</td><td>{% if o %}<span class="req">Sí</span>{% else %}No{% endif %}</td><td>{{ d }}</td></tr>{% endfor %}</table>
+<div class="dos"><div><h4>Ejemplo de petición</h4><pre class="ej">{{ ej|tojson(indent=2) }}</pre></div><div><h4>Ejemplo de respuesta</h4><pre class="ej">{{ resp|tojson(indent=2) }}</pre></div></div>
+<details class="prueba-d" style="margin-top:10px"><summary style="cursor:pointer;color:#2f6fd6">Probar este método</summary>
+<div class="prueba"><textarea class="f" rows="5" style="width:100%;height:auto;font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:8px">{{ ej|tojson(indent=2) }}</textarea>
+<button type="button" class="btn prim" onclick="apiProbar(this,'{{ nombre }}')"><i class="fa-solid fa-play"></i> Enviar</button><small style="color:#707478">Usa tu token. Los métodos que cambian datos sí los cambian.</small>
+<pre class="ej" hidden style="width:100%"></pre></div></details>
+</div></div>{% endfor %}{% endfor %}
+</div></div>
+<script>async function apiProbar(b,m){const box=b.closest('.prueba'),out=box.querySelector('pre');let cuerpo;try{cuerpo=JSON.parse(box.querySelector('textarea').value)}catch(e){out.hidden=false;out.textContent='JSON no válido: '+e.message;return}
+ if(!/^(Get|List|Reportes)/.test(m)&&!confirm('Este método cambia datos. ¿Enviar?'))return;b.disabled=true;
+ try{const r=await fetch('/api/v1/'+m,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cuerpo)});out.hidden=false;out.textContent='HTTP '+r.status+'\n'+JSON.stringify(await r.json(),null,2)}
+ catch(e){out.hidden=false;out.textContent='Error: '+e}finally{b.disabled=false}}</script>
+{% endblock %}
