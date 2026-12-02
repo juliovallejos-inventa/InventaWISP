@@ -35,6 +35,8 @@ PUBLICAS = ("/login", "/static", "/salud")
 @app.on_event("startup")
 def _inicio() -> None:
     seguridad.preparar_tablas()
+    from . import bcp
+    bcp.preparar_tablas()
 
 
 @app.middleware("http")
@@ -263,3 +265,73 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
     return pagina(request, "transacciones.html", lista=lista, tot=tot, por_forma=por_forma, desde=desde,
                   hasta=hasta, forma=forma, operador=operador, pop=pop, formas=formas, operadores=operadores,
                   pops=pops, pagina_n=max(pagina_n, 1), paginas=(tot["n"] + por_pag - 1) // por_pag)
+
+
+# ---------------- BCP ----------------
+from fastapi import UploadFile  # noqa: E402
+from fastapi.responses import Response  # noqa: E402
+
+from . import bcp as _bcp  # noqa: E402
+
+
+@app.get("/bcp", response_class=HTMLResponse)
+def bcp_inicio(request: Request, ok: str = "", error: str = ""):
+    d = _bcp.deudas()
+    resumen = {"n": len(d), "monto": sum(x["monto"] for x in d), "mora": sum(x["mora"] for x in d),
+               "con_mora": sum(1 for x in d if x["mora"])}
+    lotes = filas("SELECT l.*, g.username FROM iw_bcp_lote l LEFT JOIN login g ON g.id=l.subido_por "
+                  "ORDER BY l.id DESC LIMIT 30")
+    return pagina(request, "bcp.html", r=resumen, lotes=lotes, aj=_bcp.ajustes(), etiquetas=_bcp.AJUSTES,
+                  ok=ok, error=error)
+
+
+@app.post("/bcp/ajustes")
+async def bcp_ajustes(request: Request):
+    _bcp.guardar_ajustes(dict(await request.form()))
+    return RedirectResponse("/bcp?ok=" + quote("Ajustes del BCP guardados"), status_code=303)
+
+
+@app.get("/bcp/crep")
+def bcp_crep():
+    try:
+        contenido, info = _bcp.generar_crep(_bcp.deudas())
+    except _bcp.ErrorBCP as e:
+        return RedirectResponse("/bcp?error=" + quote(str(e)), status_code=303)
+    nombre = "CREP" + date.today().strftime("%m%d") + ".txt"
+    return Response(contenido.encode("ascii"), media_type="text/plain",
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+@app.post("/bcp/subir")
+async def bcp_subir(request: Request, archivo: UploadFile):
+    try:
+        datos = await archivo.read()
+        if len(datos) > 5_000_000:
+            raise _bcp.ErrorBCP("El archivo es demasiado grande.")
+        lote = _bcp.guardar_lote(archivo.filename or "pagos.txt", datos, request.state.op["id"])
+    except (_bcp.ErrorBCP, UnicodeDecodeError) as e:
+        return RedirectResponse("/bcp?error=" + quote(str(e)), status_code=303)
+    return RedirectResponse(f"/bcp/lote/{lote}", status_code=303)
+
+
+@app.get("/bcp/lote/{lid}", response_class=HTMLResponse)
+def bcp_lote(request: Request, lid: int, ok: str = ""):
+    lote = fila("SELECT * FROM iw_bcp_lote WHERE id=:i", i=lid)
+    if not lote:
+        return pagina(request, "error.html", mensaje="Lote no encontrado")
+    items = _bcp.revisar(lid)
+    cuenta = {}
+    for it in items:
+        cuenta[it["resultado"]] = cuenta.get(it["resultado"], 0) + 1
+    return pagina(request, "bcp_lote.html", lote=lote, items=items, cuenta=cuenta, ok=ok)
+
+
+@app.post("/bcp/lote/{lid}/aplicar")
+def bcp_aplicar(request: Request, lid: int):
+    lote = fila("SELECT estado FROM iw_bcp_lote WHERE id=:i", i=lid)
+    if not lote or lote["estado"] != "validado":
+        return RedirectResponse(f"/bcp/lote/{lid}", status_code=303)
+    r = _bcp.aplicar(lid, request.state.op["id"])
+    msg = (f"Aplicado: {r['pagados']} pagos por {soles(r['monto'])}, {r['ya_pagadas']} ya estaban pagadas, "
+           f"{r['observados']} observados")
+    return RedirectResponse(f"/bcp/lote/{lid}?ok=" + quote(msg), status_code=303)

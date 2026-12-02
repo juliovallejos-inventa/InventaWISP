@@ -7,5 +7,6 @@
 <a href="/facturas" class="{{ 'activo' if p.startswith('/facturas') }}">Facturas</a>
 <a href="/pagos/nuevo" class="{{ 'activo' if p.startswith('/pagos') }}">Registrar pago</a>
 <a href="/transacciones" class="{{ 'activo' if p.startswith('/transacciones') }}">Transacciones</a>
+<a href="/bcp" class="{{ 'activo' if p.startswith('/bcp') }}">BCP</a>
 </nav><span class="op">{{ op.nombre }}<a href="/salir">Salir</a></span></header>{% endif %}
 <main>{% block cuerpo %}{% endblock %}</main></body></html>
