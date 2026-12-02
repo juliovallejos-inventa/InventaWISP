@@ -27,7 +27,7 @@ SECCIONES = [
     ("facturacion", "fa-solid fa-file-invoice-dollar", "Facturación", "/ajustes/facturacion"),
     ("fe", "fa-solid fa-receipt", "Facturación Electrónica", "/sunat"),
     ("pasarela", "fa-regular fa-credit-card", "Pasarelas de pago", "/ajustes/pasarelas"),
-    ("plantillas", "fa-regular fa-file-code", "Editor plantillas", None),
+    ("plantillas", "fa-regular fa-file-code", "Editor plantillas", "/ajustes/plantillas-formatos"),
     ("portal", "fa-solid fa-globe", "Portal cliente", "/ajustes/portal"),
     ("push", "fa-regular fa-bell", "Notificaciones Push", None),
     ("tickets", "fa-regular fa-life-ring", "Tickets", "/ajustes/tickets"),

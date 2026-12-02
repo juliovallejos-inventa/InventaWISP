@@ -1,7 +1,8 @@
 {% extends "base.html" %}{% block titulo %}Factura {{ f.id }}{% endblock %}{% block cuerpo %}
 <div class="migas"><a href="/">Inicio</a> / <a href="/facturas">Facturas</a> / Factura {{ f.id|int }}</div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-<h1 class="pagina">Factura Nº {{ '%08d'|format(f.id|int) }} <span class="lbl {{ f.estado|replace(' ','') }}">{{ f.estado|upper }}</span></h1>
+<h1 class="pagina">Factura Nº {{ '%08d'|format(f.id|int) }} <span class="lbl {{ f.estado|replace(' ','') }}">{{ f.estado|upper }}</span>
+<span style="float:right;display:flex;gap:6px"><a class="btn" target="_blank" href="/facturas/{{ f.id }}/pdf"><i class="fa-regular fa-file-pdf"></i> Ver PDF</a>{% if f.estado == 'pagado' %}<a class="btn" target="_blank" href="/facturas/{{ f.id }}/recibo"><i class="fa-solid fa-receipt"></i> Recibo</a><a class="btn" target="_blank" href="/facturas/{{ f.id }}/ticket"><i class="fa-solid fa-print"></i> Ticket POS</a>{% endif %}</span></h1>
 <div class="cols"><div class="panel"><div class="panel-cab">Datos</div><div class="panel-cuerpo"><div class="form-h">
 <label>Cliente</label><div class="val"><a href="/clientes/{{ f.idcliente }}">{{ f.nombre }}</a></div><label>Nº Identificación</label><div class="val">{{ f.cedula }}</div>
 <label>Nº Legal</label><div class="val">{{ f.legal|int or '' }}</div><label>Emitido</label><div class="val">{{ f.emitido|fecha }}</div><label>Vencimiento</label><div class="val">{{ f.vencimiento|fecha }}</div>
