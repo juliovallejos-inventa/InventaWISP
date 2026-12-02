@@ -46,14 +46,16 @@ def dias_activos(cid: int, ini: date, fin: date) -> int:
         if e["f"] < ini:
             activo = bool(e["activo"])
     dias, d = 0, ini
-    cambios = {}
+    por_dia = defaultdict(list)
     for e in evs:
         if ini <= e["f"] <= fin:
-            cambios[e["f"]] = bool(e["activo"])  # el último evento del día manda
+            por_dia[e["f"]].append(bool(e["activo"]))
     while d <= fin:
-        if d in cambios:
-            activo = cambios[d]
-        dias += 1 if activo else 0
+        # el día del corte y el día de la reconexión cuentan como consumidos (corte el 04 -> se cobra del 1 al 4)
+        usado = activo or any(por_dia.get(d, []))
+        if d in por_dia:
+            activo = por_dia[d][-1]
+        dias += 1 if usado else 0
         d += timedelta(days=1)
     return dias
 
@@ -82,6 +84,11 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
     elif not ignorar_existentes:
         existentes = {(int(r["idcliente"]), r["vencimiento"]) for r in filas(
             "SELECT idcliente, vencimiento FROM facturas WHERE tipo=2 AND vencimiento > :f", f=fecha)}
+    # meses ya facturados por cliente (para cobrar, en la siguiente factura, los días consumidos de meses que quedaron sin factura
+    # porque el cliente estaba cortado al emitir; ej.: corte 04/05, reconexión 15/06 -> líneas 01-04 de mayo y 15-30 de junio)
+    facturados = {(int(r["c"]), r["v"].year, r["v"].month) for r in filas(
+        "SELECT idcliente c, vencimiento v FROM facturas WHERE tipo=2 AND estado<>'anulado' AND vencimiento > '2000-01-01'"
+        + (" AND emitido < :f" if historico else ""), **({"f": fecha} if historico else {})) if hasattr(r["v"], "year")}
     out = []
     for c in clientes:
         venc = _proximo_pago(fecha, c["diapago"])
@@ -100,12 +107,36 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         act = dias_activos(int(c["id"]), p_ini, min(p_fin, fecha))
         if fecha < p_fin:  # lo que falta del mes desde la emisión se asume activo
             act += (p_fin - fecha).days
-        items = [(s["descripcion"] or s["plan"] or "Servicio de internet").strip() for s in sv]
+        nombres = [(s["descripcion"] or s["plan"] or "Servicio de internet").strip() for s in sv]
+        items = list(nombres)
         prorrateo = None
         if 0 < act < dias_mes:
             total = (total * act / dias_mes).quantize(Decimal("0.01"))
             prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
-            items = [f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y})" for i in items]
+            items = [f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y}) S/ {(Decimal(s['costo']) * act / dias_mes):.2f}"
+                     for i, s in zip(nombres, sv)]
+        # meses anteriores sin factura (hasta 3) en los que estuvo cortado: se agregan sus días consumidos como líneas aparte
+        m_fin = p_ini - timedelta(days=1)
+        for _ in range(3):
+            m_ini = m_fin.replace(day=1)
+            v_m = m_fin + timedelta(days=1)  # vencimiento que tendría la factura de ese mes
+            if (int(c["id"]), v_m.year, v_m.month) in facturados:
+                break
+            # solo si ese mes no se facturó porque el cliente estaba CORTADO el día de emisión de esa factura
+            emi_m = v_m - timedelta(days=int(c["diafactura"]))
+            previos = [e for e in _eventos(int(c["id"])) if e["f"] <= emi_m]
+            if not previos or previos[-1]["activo"]:
+                break
+            d_m = dias_activos(int(c["id"]), m_ini, m_fin)
+            dm = (m_fin - m_ini).days + 1
+            if 0 < d_m < dm:
+                for i, s in zip(nombres, sv):
+                    monto = (Decimal(s["costo"]) * d_m / dm).quantize(Decimal("0.01"))
+                    total += monto
+                    items.insert(0, f"{i} ({d_m} de {dm} días consumidos en {m_ini:%m/%Y}) S/ {monto:.2f}")
+                prorrateo = prorrateo or {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
+                prorrateo.setdefault("anteriores", []).append({"mes": f"{m_ini:%m/%Y}", "dias": d_m})
+            m_fin = m_ini - timedelta(days=1)
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
                     "total": total, "items": items, "prorrateo": prorrateo})
     return out
