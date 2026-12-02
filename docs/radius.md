@@ -40,6 +40,16 @@ Acordado con Julio el 2026-12-02. Vale para cualquier empresa que instale Invent
 2. Router piloto (Cayaltí): RADIUS, secrets locales deshabilitados y Netwatch de respaldo; prueba de caída de RADIUS.
 3. Migración router por router, con OK de Julio en cada uno.
 
+## Administración (Ajustes › Freeradius)
+
+- Estado (Status-Server, no deja rastro) y botones Reiniciar / Detener / Iniciar / Modo debug (60 s con `raddebug`).
+  La app deja el pedido en `/opt/inventawisp/actualizaciones/radius.json` y el servicio systemd `inventawisp-radius.path`
+  ejecuta `deploy/radius-control.sh` en el servidor (la app no toca docker).
+- Pestañas: Log (radius.log, con `auth = yes`: Login OK / Login incorrect, sin contraseñas), Autenticaciones
+  (radpostauth, sin guardar la contraseña), Sesiones (radacct: en línea y por rango de fechas) y Debug (contraseñas
+  reemplazadas por ********). Las tablas son las mismas que usaba MikroWISP, así que su historial también se ve.
+- Logs en `${DATA_DIR}/radius-log` (montado en el contenedor de RADIUS y, solo lectura, en la app).
+
 ## Instalador
 
 `deploy/instalar.sh` debe levantar también el servicio `radius` y generar su secreto de NAS en `.env`

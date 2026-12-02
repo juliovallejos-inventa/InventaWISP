@@ -1,0 +1,9 @@
+[Unit]
+Description=InventaWISP: pedidos de Ajustes › Freeradius (reiniciar, debug)
+
+[Path]
+PathExists=/opt/inventawisp/actualizaciones/radius.json
+Unit=inventawisp-radius.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+[Unit]
+Description=InventaWISP: atender pedido de Ajustes › Freeradius
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash @DIR@/deploy/radius-control.sh
+TimeoutStartSec=120

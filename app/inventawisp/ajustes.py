@@ -854,12 +854,45 @@ def servidor(request: Request):
 
 
 @r.get("/ajustes/freeradius")
-def freeradius(request: Request):
+def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: str = "", q: str = ""):
+    """Servidor Freeradius como en MikroWISP: estado y control (reiniciar / detener / modo debug), log del servidor,
+    autenticaciones (radpostauth) y sesiones (radacct). Las tablas son las mismas que usaba MikroWISP."""
     from . import radius
-    nas = filas("SELECT n.nasname, n.shortname, s.nodo FROM nas n LEFT JOIN server s ON s.id=n.idserver ORDER BY n.id")
-    intentos = filas("SELECT id, authdate, username, reply FROM radpostauth ORDER BY id DESC LIMIT 100")
-    return _pagina(request, "freeradius.html", r=radius.resumen(), nas=nas, intentos=intentos, auto=radius.ajuste("radius_auto") == "on",
-                   prueba=request.query_params.get("p", ""))
+    from .finanzas import _barra_rango, _rango_mes
+    d, h = _rango_mes(desde, hasta)
+    ctx = {"r": radius.resumen(), "est": radius.estado(), "accion": radius.ultima_accion(), "tab": tab, "q": q,
+           "auto": radius.ajuste("radius_auto") == "on", "prueba": request.query_params.get("p", "")}
+    barra = _barra_rango(d, h).replace("</form>", f'<input type="hidden" name="tab" value="{tab}"></form>')
+    if tab == "resumen":
+        ctx["nas"] = filas("SELECT n.nasname, n.shortname, s.nodo FROM nas n LEFT JOIN server s ON s.id=n.idserver ORDER BY n.id")
+    elif tab in ("log", "debug"):
+        ctx["lineas"] = radius.leer_log("debug.log" if tab == "debug" else "radius.log", 500, q)
+    elif tab == "auth":
+        ctx["intentos"] = filas("SELECT p.id, p.authdate, p.username, p.reply, s.idcliente, u.nombre FROM radpostauth p "
+                                "LEFT JOIN tblservicios s ON s.pppuser=p.username LEFT JOIN usuarios u ON u.id=s.idcliente "
+                                "WHERE p.authdate >= :d AND p.authdate < DATE_ADD(:h, INTERVAL 1 DAY) ORDER BY p.id DESC LIMIT 3000", d=d, h=h)
+        ctx["barra"] = barra
+    elif tab == "sesiones":
+        ctx["sesiones"] = filas("SELECT a.radacctid, a.username, a.nasipaddress, a.framedipaddress, a.callingstationid, a.acctstarttime, "
+                                "a.acctstoptime, a.acctsessiontime, ROUND(a.acctinputoctets/1048576,1) sube, ROUND(a.acctoutputoctets/1048576,1) baja, "
+                                "a.acctterminatecause, u.nombre, s.idcliente FROM radacct a LEFT JOIN tblservicios s ON s.pppuser=a.username "
+                                "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE a.acctstoptime IS NULL OR (a.acctstarttime >= :d AND "
+                                "a.acctstarttime < DATE_ADD(:h, INTERVAL 1 DAY)) ORDER BY a.radacctid DESC LIMIT 3000", d=d, h=h)
+        ctx["en_linea"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL") or 0
+        ctx["barra"] = barra
+    return _pagina(request, "freeradius.html", **ctx)
+
+
+@r.post("/ajustes/freeradius/control")
+async def freeradius_control(request: Request):
+    from . import radius
+    acc = (await request.form()).get("accion") or ""
+    if not radius.pedir(acc):
+        return _ir("/ajustes/freeradius", error="Acción no válida o servidor sin el servicio de control instalado")
+    crud.log(0, int(request.state.op["id"]), f"Freeradius: {acc} solicitado")
+    msg = {"reiniciar": "Reiniciando Freeradius…", "detener": "Deteniendo Freeradius…", "iniciar": "Iniciando Freeradius…",
+           "debug": "Modo debug por 60 segundos: haz la prueba ahora y luego abre la pestaña Debug"}[acc]
+    return _ir("/ajustes/freeradius" + ("?tab=debug" if acc == "debug" else ""), ok=msg)
 
 
 @r.post("/ajustes/freeradius/sincronizar")

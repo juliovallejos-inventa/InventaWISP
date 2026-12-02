@@ -1,0 +1,6 @@
+# InventaWISP: socket de control para raddebug (Ajustes › Freeradius › Modo debug). Solo dentro del contenedor.
+listen {
+	type = control
+	socket = ${run_dir}/${name}.sock
+	mode = rw
+}

@@ -138,3 +138,63 @@ def probar(usuario: str, clave: str, host: str = "radius", puerto: int = 1812) -
             resp.append(f"Reply-Message = {v.decode(errors='replace')}")
         i += max(ln, 2)
     return {"ok": codigo == 2, "texto": nombres.get(codigo, f"Código {codigo}"), "atributos": resp}
+
+
+def estado() -> dict:
+    """¿Responde FreeRADIUS? Envía Status-Server (RFC 5997), que no deja rastro en los intentos de autenticación."""
+    import hmac
+    import time as _t
+    secreto = os.environ.get("RADIUS_SECRET", "").encode()
+    if not secreto:
+        return {"activo": False, "texto": "Sin RADIUS_SECRET en el .env"}
+    autent = secrets.token_bytes(16)
+    attrs = _atributo(80, b"\x00" * 16)
+    paquete = struct.pack("!BBH16s", 12, secrets.randbelow(256), 20 + len(attrs), autent) + attrs
+    paquete = paquete[:-16] + hmac.new(secreto, paquete, hashlib.md5).digest()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    t0 = _t.time()
+    try:
+        s.sendto(paquete, ("radius", 1812))
+        s.recvfrom(4096)
+        return {"activo": True, "texto": f"Activo · responde en {(_t.time() - t0) * 1000:.0f} ms"}
+    except OSError as e:
+        return {"activo": False, "texto": f"No responde ({type(e).__name__})"}
+    finally:
+        s.close()
+
+
+ACCIONES = ("reiniciar", "detener", "iniciar", "debug")
+
+
+def pedir(accion: str) -> bool:
+    """Deja el pedido para el servidor (systemd inventawisp-radius.path ejecuta deploy/radius-control.sh)."""
+    import json
+    if accion not in ACCIONES or not os.path.isdir("/actualizaciones"):
+        return False
+    with open("/actualizaciones/radius.json", "w") as f:
+        json.dump({"accion": accion}, f)
+    return True
+
+
+def ultima_accion() -> dict:
+    import json
+    try:
+        return json.load(open("/actualizaciones/radius_estado.json"))
+    except (OSError, ValueError):
+        return {}
+
+
+def leer_log(nombre: str = "radius.log", lineas: int = 400, filtro: str = "") -> list[str]:
+    ruta = f"/radius-log/{'debug.log' if nombre == 'debug.log' else 'radius.log'}"
+    try:
+        with open(ruta, "rb") as f:
+            f.seek(0, 2)
+            tam = f.tell()
+            f.seek(max(0, tam - 400_000))
+            txt = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+    if filtro:
+        txt = [x for x in txt if filtro.lower() in x.lower()]
+    return txt[-lineas:]

@@ -36,6 +36,7 @@ services:
       - /opt/inventawisp/backups:/backups
       - /opt/inventawisp/actualizaciones:/actualizaciones
       - ${DATA_DIR:-/opt/inventawisp/data}/archivos:/archivos
+      - ${DATA_DIR:-/opt/inventawisp/data}/radius-log:/radius-log:ro
     depends_on:
       db:
         condition: service_healthy
@@ -57,6 +58,9 @@ services:
       - ./deploy/radius/clients.conf:/etc/freeradius/clients.conf:ro
       - ./deploy/radius/queries.conf:/etc/freeradius/inventawisp/queries.conf:ro
       - ./deploy/radius/filter:/etc/freeradius/policy.d/filter:ro
+      - ./deploy/radius/radiusd.conf:/etc/freeradius/radiusd.conf:ro
+      - ./deploy/radius/control-socket:/etc/freeradius/sites-enabled/control-socket:ro
+      - ${DATA_DIR:-/opt/inventawisp/data}/radius-log:/var/log/freeradius
     depends_on:
       db:
         condition: service_healthy
