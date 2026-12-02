@@ -157,9 +157,13 @@ EST_T = {"open": ("abierto", "Ticket Abiertos"), "answered": ("respondido", "Tic
 
 
 @r.get("/tickets")
-def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
+def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0, desde: str = "", hasta: str = ""):
     est, titulo = EST_T.get(action, EST_T["open"])
-    cond, p = ["s.estado=:e"], {"e": est}
+    from datetime import date as _date, timedelta as _td
+    hoy = _date.today()
+    desde = desde or hoy.replace(day=1).isoformat()  # como MikroWISP: por defecto el mes actual
+    hasta = hasta or ((hoy.replace(day=1) + _td(days=32)).replace(day=1) - _td(days=1)).isoformat()
+    cond, p = ["s.estado=:e", "s.fecha_soporte >= :fd", "s.fecha_soporte < DATE_ADD(:fh, INTERVAL 1 DAY)"], {"e": est, "fd": desde, "fh": hasta}
     if dp:
         cond.append("s.dp=:dp"); p["dp"] = dp
     if mios:
@@ -185,7 +189,9 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
     dps = filas("SELECT id, dp FROM departamentos ORDER BY id")
     filtros = (f'<input type="hidden" name="action" value="{action}"><select class="f" name="mios"><option value="0">Todos Tickets</option>'
                f'<option value="1" {"selected" if mios else ""}>Mis Tickets</option></select><select class="f" name="dp"><option value="0">Todos departamentos</option>' +
-               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == dp else ""}>{x["dp"]}</option>' for x in dps) + "</select>")
+               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == dp else ""}>{x["dp"]}</option>' for x in dps) + "</select>"
+               f'<span class="grupo"><input class="f" type="date" name="desde" value="{desde}"><span class="al">al</span>'
+               f'<input class="f" type="date" name="hasta" value="{hasta}"></span>')
     pest = [("open", "/tickets?action=open", "Esperando respuesta"), ("answered", "/tickets?action=answered", "Contestados"),
             ("close", "/tickets?action=close", "Cerrados")]
     return _pagina(request, "lista.html", titulo=f"Lista de {titulo}", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana=action,
