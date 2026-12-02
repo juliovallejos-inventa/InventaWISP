@@ -40,11 +40,14 @@ echo "1/5 Respaldo completo..."; RESP=$(deploy/backup.sh); echo "    $RESP"
 echo "2/5 Guardando tablas iw_..."
 docker exec inventawisp-db mariadb-dump -uroot -p"$P" --single-transaction --quick Mikrowisp6 $IW | gzip > "$DIR/iw_tablas_$F.sql.gz"
 echo "    $DIR/iw_tablas_$F.sql.gz"
+# Ajustes de InventaWISP que viven en tablas de MikroWISP (ej. clave SMTP de Ajustes > Servidor de correo): se guardan y se devuelven
+SQL -N -e "SELECT CONCAT('UPDATE tblconfiguration SET value=', QUOTE(value), ' WHERE setting=', QUOTE(setting), ';') FROM tblconfiguration WHERE setting LIKE 'correo\\_%'" > "$DIR/iw_conf_$F.sql"
 echo "3/5 Deteniendo la app y cargando el volcado de MikroWISP (tarda unos minutos)..."
 docker compose stop app
 LEER | SQL
 echo "4/5 Devolviendo las tablas iw_..."
 zcat "$DIR/iw_tablas_$F.sql.gz" | SQL
+SQL < "$DIR/iw_conf_$F.sql"
 # Los objetos creados por InventaWISP en los MikroTik apuntan a ids de servicio de la base vieja: con los datos nuevos esos ids
 # pueden ser de otros clientes. Se guardan aparte (para revisar/limpiar a mano) y se vacía el registro.
 SQL -e "CREATE TABLE IF NOT EXISTS iw_mk_objetos_previos LIKE iw_mk_objetos; INSERT INTO iw_mk_objetos_previos SELECT * FROM iw_mk_objetos; DELETE FROM iw_mk_objetos;" 2>/dev/null || true
