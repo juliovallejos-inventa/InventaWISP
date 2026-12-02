@@ -18,16 +18,16 @@
 <form method="post" action="/clientes/masivo" id="fm"><input type="hidden" name="accion" id="fm_acc"></form>
 <div style="overflow-x:auto"><table class="t nw" id="tu" data-orden="{{ orden }}" data-dir="{{ dir }}"><thead><tr><th style="width:44px"><input type="checkbox" onclick="document.querySelectorAll('.chk').forEach(c=>c.checked=this.checked);selAcc()"></th>{% for k in orden_def %}<th data-col="{{ k }}" {% if k not in ("upago","uvence") %}data-sort="{{ k }}"{% endif %} class="{{ 'num' if k in ('deuda','total') }}">{{ etiquetas[k] }}</th>{% endfor %}<th class="acc-h"></th></tr>
 <tr class="filtro"><th></th>{% for k in orden_def %}<th data-col="{{ k }}">{% if k not in ("upago","uvence") %}<input class="f" form="ff" name="c_{{ k }}" value="{{ fc.get('c_' ~ k, '') }}" placeholder="Buscar" style="width:100%;height:28px">{% endif %}</th>{% endfor %}<th><button form="ff" class="btn prim" style="height:28px"><i class="fa-solid fa-magnifying-glass"></i></button></th></tr></thead>
-{% for c in lista %}{% set ips = (c.ip or '').split(', ') %}{% set us = (c.pppuser or '').split(', ') %}{% set ps = (c.pops or '').split(', ') %}
+{% for c in lista %}{% set ips = (c.ip or '').split(', ') %}{% set us = (c.pppuser or '').split(', ') %}{% set ps = (c.pops or '').split(', ') %}{% set ins = (c.instalados or '').split(', ') %}
 <tr><td><a href="javascript:;" class="mas" onclick="det(this)"><i class="fa-solid fa-circle-plus"></i></a> <input type="checkbox" class="chk" name="ids" value="{{ c.id }}" form="fm" onchange="selAcc()"></td>
-<td data-col="nombre"><a class="nom-c" href="/clientes/{{ c.id }}">{{ c.nombre }}</a> <span class="badge {{ {'ACTIVO':'b-teal','SUSPENDIDO':'b-naranja','RETIRADO':'b-rojo'}.get(c.estado,'b-gris') }} est-b">{{ c.estado }}</span></td>
-<td data-col="ip" title="{{ c.ip or '' }}">{{ ips[0] }}{% if ips|length > 1 %} <span class="badge b-gris">+{{ ips|length - 1 }}</span>{% endif %}</td>
+<td data-col="nombre"><a class="nom-c" href="/clientes/{{ c.id }}">{{ c.nombre }}</a></td>
+<td data-col="ip" title="{{ c.ip or '' }}"><span class="v1">{{ ips[0] }}{% if ips|length > 1 %} <span class="badge b-gris">+{{ ips|length - 1 }}</span>{% endif %}</span><span class="vall">{{ ips|join('<br>')|safe }}</span></td>
 <td data-col="fsusp">{{ c.fecha_suspendido if c.fecha_suspendido and not (c.fecha_suspendido|string).startswith('0000') else '0000-00-00 00:00:00' }}</td>
 <td data-col="deuda" class="num">{% if c.n_deuda %}<span class="badge b-rojo">{{ c.n_deuda }}</span> {{ c.deuda|soles }}{% endif %}</td>
 <td data-col="movil">{{ c.movil }}</td>
-<td data-col="router">{{ ps[0] }}{% if ps|length > 1 %} <span class="badge b-gris">+{{ ps|length - 1 }}</span>{% endif %}</td>
-<td data-col="instalado">{{ c.instalado|fecha }}</td><td data-col="cedula">{{ c.cedula }}</td>
-<td data-col="ppp" title="{{ c.pppuser or '' }}">{{ us[0] }}{% if us|length > 1 %} <span class="badge b-gris">+{{ us|length - 1 }}</span>{% endif %}</td>
+<td data-col="router"><span class="v1">{{ ps[0] }}{% if ps|length > 1 %} <span class="badge b-gris">+{{ ps|length - 1 }}</span>{% endif %}</span><span class="vall">{{ ps|join('<br>')|safe }}</span></td>
+<td data-col="instalado"><span class="v1">{{ c.instalado|fecha }}</span><span class="vall">{{ ins|join('<br>')|safe }}</span></td><td data-col="cedula">{{ c.cedula }}</td>
+<td data-col="ppp" title="{{ c.pppuser or '' }}"><span class="v1">{{ us[0] }}{% if us|length > 1 %} <span class="badge b-gris">+{{ us|length - 1 }}</span>{% endif %}</span><span class="vall">{{ us|join('<br>')|safe }}</span></td>
 <td data-col="total" class="num">{{ c.total_cobrar|soles if c.total_cobrar is not none else '' }}</td><td data-col="zona">{{ c.zona or '' }}</td><td data-col="vendedor">{{ c.vendedor or '' }}</td>
 <td data-col="id">{{ c.id }}</td><td data-col="ipap">{{ c.ipap or '' }}</td><td data-col="upago">{{ c.ultimo_pago|fecha if c.ultimo_pago else '' }}</td><td data-col="uvence">{{ c.ultimo_vencimiento|fecha if c.ultimo_vencimiento else '' }}</td>
 <td data-col="estrato">{{ c.tipo_estrato or '' }}</td><td data-col="dirp">{{ c.direccion_principal or '' }}</td><td data-col="dir">{{ c.direcciones or '' }}</td><td data-col="mac">{{ c.macs or '' }}</td>
@@ -77,8 +77,11 @@ function favBuscar(){const k=document.getElementById('fav-campo').value,v=docume
 function selAcc(){const n=document.querySelectorAll('.chk:checked').length;document.querySelectorAll('.sel-acc').forEach(b=>b.hidden=!n)}
 (()=>{const i=[...document.querySelectorAll('input[form="ff"][name^="c_"]')].find(x=>x.value);if(i){const k=i.name.slice(2),sel=document.getElementById('fav-campo');if([...sel.options].some(o=>o.value==k)){sel.value=k;document.getElementById('fav-q').value=i.value}}})();
 aplicarCols();document.addEventListener('iw:recarga',()=>{aplicarCols();selAcc()});
-function det(a){const tr=a.closest('tr'),d=tr.nextElementSibling,ico=a.querySelector('i');if(d.style.display=='none'){const hd=[...document.querySelectorAll('#tu thead tr:first-child th[data-col]')];
-d.querySelector('.det-ocultas').innerHTML=[...tr.querySelectorAll('td[data-col]')].filter(td=>td.style.display=='none'&&conf().includes(td.dataset.col)).map(td=>'<div><b>'+hd.find(h=>h.dataset.col==td.dataset.col).innerText+'</b>'+(td.innerHTML||'&nbsp;')+'</div>').join('')||'<div>Todas las columnas están visibles</div>';d.style.display='';ico.className='fa-solid fa-circle-minus'}else{d.style.display='none';ico.className='fa-solid fa-circle-plus'}}
+function det(a){const tr=a.closest('tr'),d=tr.nextElementSibling,ico=a.querySelector('i');if(!tr.classList.contains('abierto')){const hd=[...document.querySelectorAll('#tu thead tr:first-child th[data-col]')];
+tr.classList.add('abierto');const htm=td=>{const v=td.querySelector('.vall');return v?v.innerHTML:td.innerHTML};
+const oc=[...tr.querySelectorAll('td[data-col]')].filter(td=>td.style.display=='none'&&conf().includes(td.dataset.col));
+d.querySelector('.det-ocultas').innerHTML=oc.map(td=>'<div><b>'+hd.find(h=>h.dataset.col==td.dataset.col).innerText+'</b><div>'+(htm(td)||'&nbsp;')+'</div></div>').join('');
+d.style.display=oc.length?'':'none';ico.className='fa-solid fa-circle-minus'}else{tr.classList.remove('abierto');d.style.display='none';ico.className='fa-solid fa-circle-plus'}}
 function masivo(a){const n=document.querySelectorAll('.chk:checked').length;if(!n){alert('Selecciona al menos un usuario');return}
  const t={suspender:'Suspender',activar:'Activar',eliminar:'ELIMINAR'}[a];if(!confirm('¿'+t+' '+n+' usuario(s)?'+(a=='eliminar'?' Se borran los clientes y sus servicios.':'')))return;document.getElementById('fm_acc').value=a;document.getElementById('fm').submit()}
-</script>{% endblock %}
+</script><style>#tu .vall{display:none}#tu tr.abierto .vall{display:inline}#tu tr.abierto .v1{display:none}#tu tr.abierto td{vertical-align:middle}.det-ocultas{display:flex;flex-direction:column;gap:12px}.det-ocultas b{display:block;margin-bottom:2px}</style>{% endblock %}

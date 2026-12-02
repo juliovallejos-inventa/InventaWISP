@@ -240,8 +240,9 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
             "LEFT JOIN perfiles p ON p.id=s.idperfil AND s.tiposervicio='internet' "
             "LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona")
     campos = ("SELECT u.id, u.nombre, u.cedula, u.estado, u.movil, a.fecha_suspendido, z.zona, u.Vendedor vendedor, "
-              " GROUP_CONCAT(DISTINCT s.ip SEPARATOR ', ') ip, GROUP_CONCAT(DISTINCT s.pppuser SEPARATOR ', ') pppuser, "
-              " GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR ', ') pops, MIN(s.instalado) instalado, SUM(s.costo) total_cobrar, "
+              " GROUP_CONCAT(s.ip ORDER BY s.id SEPARATOR ', ') ip, GROUP_CONCAT(s.pppuser ORDER BY s.id SEPARATOR ', ') pppuser, "
+              " GROUP_CONCAT(COALESCE(sv.nodo,'') ORDER BY s.id SEPARATOR ', ') pops, MIN(s.instalado) instalado, "
+              " GROUP_CONCAT(DATE_FORMAT(s.instalado,'%d/%m/%Y') ORDER BY s.id SEPARATOR ', ') instalados, SUM(s.costo) total_cobrar, "
               " (SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda, "
               " (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') n_deuda, "
               " GROUP_CONCAT(DISTINCT s.ipap SEPARATOR ', ') ipap, GROUP_CONCAT(DISTINCT p.plan SEPARATOR ', ') planes, "
