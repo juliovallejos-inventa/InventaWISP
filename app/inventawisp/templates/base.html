@@ -216,7 +216,7 @@ iniciarTablas(document.getElementById('cont')||document);
   const s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.onload=ok;document.head.appendChild(s)}));
  ins.forEach(inp=>{if(!inp.placeholder)inp.placeholder='-6.7714000,-79.8409000';
   const w=document.createElement('div');w.className='gps-w';w.innerHTML='<button type="button" class="btn verde gps-ub"><i class="fa-solid fa-location-crosshairs"></i> Ubicación actual</button> <button type="button" class="btn gps-mp"><i class="fa-solid fa-map-location-dot"></i> Mapa</button> <span class="gps-msg"></span><div class="gps-mapa" hidden></div>';
-  inp.after(w);const msg=w.querySelector('.gps-msg'),cont=w.querySelector('.gps-mapa');let mapa=null,marca=null;
+  const env=document.createElement('div');inp.replaceWith(env);env.append(inp,w);const msg=w.querySelector('.gps-msg'),cont=w.querySelector('.gps-mapa');let mapa=null,marca=null;
   const leer=()=>{const p=(inp.value||'').split(',').map(x=>parseFloat(x));return p.length==2&&!isNaN(p[0])&&!isNaN(p[1])?p:null};
   const poner=(la,lo)=>{inp.value=la.toFixed(7)+','+lo.toFixed(7);inp.dispatchEvent(new Event('change',{bubbles:true}))};
   const abrir=async()=>{cont.hidden=false;await leaflet();if(mapa){mapa.invalidateSize();return}const p=leer()||CENTRO;
