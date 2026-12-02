@@ -138,7 +138,7 @@ async def recuperar(request: Request):
     op = fila("SELECT id, username, nombre FROM login WHERE estado=1 AND (LOWER(TRIM(correo))=:m OR LOWER(TRIM(mail))=:m) LIMIT 1", m=correo)
     if op:
         token = _firma.dumps({"i": int(op["id"]), "h": _huella(int(op["id"]))})
-        base = str(request.base_url).rstrip("/")
+        base = (valor("SELECT valor FROM iw_ajustes WHERE clave='sistema_url'") or "").strip().rstrip("/") or str(request.base_url).rstrip("/")
         enlace = f"{base}/login/restablecer?t={token}"
         cuerpo = cuerpo_correo(op, enlace)
         estado = _enviar(correo, "Recuperar contraseña - InventaWISP", cuerpo)

@@ -105,6 +105,11 @@ PAGINAS = {
             Campo("docid_proveedor", "Proveedor", "select", [("decolecta", "Decolecta (antes apis.net.pe)"), ("apisperu", "APIsPERU (apisperu.com)")],
                   ayuda="Botón 🔍 de Nº Identificación en Nuevo cliente"),
             Campo("docid_token", "Token API", "clave", ayuda="Regístrate gratis en el proveedor y pega aquí tu token")]),
+        ("Direcciones de internet (enlaces)", [
+            Campo("sistema_url", "URL del sistema", placeholder="https://wisp.inventa.pe",
+                  ayuda="Dirección con la que se entra a InventaWISP desde internet. Se usa en los enlaces de los correos (recuperar contraseña, avisos al personal)."),
+            Campo("url_portal", "URL Portal cliente", placeholder="https://portal.inventa.pe",
+                  ayuda="La misma de Ajustes › Portal cliente: se usa en los correos, SMS y recibos que llevan al portal del cliente.")]),
         ("Pantalla de ingreso (login)", [
             Campo("login_saludo", "Saludo", placeholder="BIENVENIDO A"),
             Campo("login_titulo", "Título", placeholder="INVENTA", ayuda="Título grande del panel azul del login"),
@@ -167,7 +172,7 @@ PAGINAS = {
                                  Campo("cron_backup", "Backup")]),
     ]),
 }
-PROPIOS = ("portal_", "docid_", "login_")  # ajustes propios de InventaWISP (tabla iw_ajustes, no tblconfiguration)
+PROPIOS = ("portal_", "docid_", "login_", "sistema_")  # ajustes propios de InventaWISP (tabla iw_ajustes, no tblconfiguration)
 PORTAL_DEFECTO = {"portal_comprobantes": "on", "portal_documentos": "on", "portal_reporte": "on", "portal_notificaciones": "on",
                   "portal_autologin": "on", "portal_widget_trafico": "on"}
 
@@ -175,7 +180,7 @@ PORTAL_DEFECTO = {"portal_comprobantes": "on", "portal_documentos": "on", "porta
 def _valores_pagina(slug):
     claves = [c.nombre for _, cs in PAGINAS[slug][2] for c in cs]
     v = crud.ajustes_leer([k for k in claves if not k.startswith(PROPIOS)])
-    port = {r_["clave"]: r_["valor"] for r_ in filas("SELECT clave, valor FROM iw_ajustes WHERE clave LIKE 'portal_%' OR clave LIKE 'docid_%' OR clave LIKE 'login\\_%'")}
+    port = {r_["clave"]: r_["valor"] for r_ in filas("SELECT clave, valor FROM iw_ajustes WHERE clave LIKE 'portal_%' OR clave LIKE 'docid_%' OR clave LIKE 'login\\_%' OR clave LIKE 'sistema\\_%'")}
     for k in claves:
         if k.startswith(PROPIOS):
             v[k] = port.get(k, PORTAL_DEFECTO.get(k, ""))
