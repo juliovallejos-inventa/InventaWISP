@@ -32,17 +32,16 @@
 table{width:100%;border-collapse:collapse;font-size:11px}thead td{background:#eef2fb;padding:12px 20px}thead td:first-child{border-radius:16px 0 0 16px}thead td:last-child{border-radius:0 16px 16px 0}
 tbody td{padding:10px 20px}.r{text-align:right}.c{text-align:center}
 .tl{display:grid;grid-template-columns:150px 1fr 70px;gap:10px;align-items:center;font-size:10px;margin-top:6px}.tl .p{border:1px solid #0f1b2e;border-radius:14px;padding:6px;text-align:center}
-.tl .bar{background:#0f1b2e;color:#fff;text-align:center;border-radius:4px;padding:6px}.sello{position:absolute;right:16mm;top:40mm;border:3px solid #16a37b;color:#16a37b;font-weight:800;font-size:22px;padding:6px 14px;border-radius:8px;transform:rotate(-12deg);opacity:.85}
+.tl .bar{background:#0f1b2e;color:#fff;text-align:center;border-radius:4px;padding:6px}.sello{display:inline-block;margin-top:6px;border:3px solid #16a37b;color:#16a37b;font-weight:800;font-size:22px;padding:6px 14px;border-radius:8px;transform:rotate(-8deg);opacity:.9}
 </style></head><body>
 <div class="noprint" style="position:fixed;top:8px;right:8px;z-index:9"><button onclick="window.print()" style="padding:9px 16px;background:#2f6fd6;color:#fff;border:0;border-radius:6px;cursor:pointer;font-weight:700">Imprimir / Guardar PDF</button></div>
 {% set a = a %}{% set mesU = mes|upper %}
 <div class="hoja">
-<div class="top"><div></div><div class="logo"><img src="/logo/factura" alt=""></div></div>
+<div class="top"><div>{% if pagado %}<div class="sello">PAGADO</div>{% endif %}</div><div class="logo"><img src="/logo/factura" alt=""></div></div>
 <div class="cab"><div class="cli"><div class="et">CLIENTE</div><p>{{ f.nombre }}<br>{{ 'RUC' if (f.cedula or '')|length == 11 else 'DNI' }}: {{ f.cedula }}</p>
 <div class="et">DIRECCIÓN</div><p>{{ f.direccion_principal or '' }}</p><div class="et">CÓDIGO DE CLIENTE</div><p>{{ f.uid|int }}</p></div>
 <div><div class="tot"><div class="a"><small>TOTAL FACTURACIÓN {{ mesU }}</small><b>S/{{ '%.2f'|format(total) }}</b><span>Fecha de vencimiento: {{ venc.strftime('%d/%m/%Y') }}</span></div>
 <div class="b">CÓDIGO DE PAGO (DNI/RUC): {{ f.cedula }}</div></div>{% if plan %}<div class="plan">Tu plan actual es: {{ plan|upper }}</div>{% endif %}</div></div>
-{% if pagado %}<div class="sello">PAGADO</div>{% endif %}
 <div class="cajas"><div class="caja"><div class="tt">Ciclo de facturación - {{ mes|capitalize }} {{ anio }}</div>
 <div class="ciclo"><div><b>{{ emitido.strftime('%d/%m') }}</b>Fecha de<br>emisión</div><div><b>{{ venc.strftime('%d/%m') }}</b>Fecha de<br>vencimiento</div><div class="r"><b>{{ corte.strftime('%d/%m') }}</b>Corte desde<br>el día {{ corte.strftime('%d') }}</div></div></div>
 <div class="caja"><div class="tt">Historial de facturación</div><div class="barras">{% for h in hist %}<div class="{{ 'act' if loop.last }}">S/{{ ('%.2f'|format(h.total|float))|replace('.00','') }}<i style="height:{{ [h.alto*0.55, 4]|max }}px"></i>{{ h.mes }}</div>{% endfor %}</div></div></div>
