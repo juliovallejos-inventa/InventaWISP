@@ -12,22 +12,31 @@ MENU = [
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),
         ("Reportes de pago (Portal cliente)", "/finanzas/reportes-pago"), ("Facturación Electrónica", "/sunat"), ("Estadísticas", "/finanzas/estadisticas")]),
-    ("Almacén", "fa-solid fa-cubes", None, [("Tipos de Productos", None), ("Proveedores", None), ("Productos", None)]),
-    ("Tickets", "fa-regular fa-life-ring", None, [("Esperando respuesta", None), ("Contestados", None), ("Cerrados", None)]),
-    ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", None), ("Mensajes recibidos", None)]),
+    ("Almacén", "fa-solid fa-cubes", None, [("Tipos de Productos", "/almacen/tipos"), ("Proveedores", "/almacen/proveedores"), ("Productos", "/almacen")]),
+    ("Tickets", "fa-regular fa-life-ring", None, [("Esperando respuesta", "/tickets?action=open"), ("Contestados", "/tickets?action=answered"), ("Cerrados", "/tickets?action=close")]),
+    ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", "/mensajeria/enviados"), ("Mensajes recibidos", "/mensajeria/recibidos")]),
     ("Módulos", "fa-solid fa-puzzle-piece", None, [("Recaudación BCP", "/bcp"),
         ("Ciclo de facturación (simulación)", "/ciclo")]),
     ("Ajustes", "fa-solid fa-gears", "/ajustes", None),
 ]
 
 
-def marcar(ruta: str):
+def marcar(ruta: str, query: str = ""):
     """Devuelve el menú con el ítem activo según la ruta actual."""
     out = []
     for nombre, icono, url, subs in MENU:
         if subs:
             def coincide(u):
-                return bool(u) and (ruta == u or ruta.startswith(u + "/") or (u != "/" and ruta.startswith(u)))
+                if not u:
+                    return False
+                if "?" in u:
+                    base, q = u.split("?", 1)
+                    return ruta == base and (q in query or (not query and u == subs_q0.get(base)))
+                return ruta == u or ruta.startswith(u + "/") or (u != "/" and ruta.startswith(u))
+            subs_q0 = {}
+            for _, u0 in subs:
+                if u0 and "?" in u0:
+                    subs_q0.setdefault(u0.split("?")[0], u0)
             mejor = max((len(u) for _, u in subs if coincide(u)), default=0)
             items = [(n, u, coincide(u) and len(u) == mejor) for n, u in subs]
             out.append({"nombre": nombre, "icono": icono, "subs": items, "activo": any(a for _, _, a in items)})

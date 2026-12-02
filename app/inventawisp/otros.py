@@ -1,0 +1,251 @@
+"""Almacén, Tickets y Mensajería, con las mismas pantallas de MikroWISP."""
+import html as _html
+from datetime import datetime
+from urllib.parse import quote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+from . import crud
+from .crud import Campo
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+
+
+def _pagina(request, nombre, **ctx):
+    from .main import pagina
+    return pagina(request, nombre, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""), **ctx)
+
+
+def _ir(url, ok="", error=""):
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(url + ((sep + "ok=" + quote(ok)) if ok else (sep + "error=" + quote(error)) if error else ""), status_code=303)
+
+
+def _op(request):
+    return int(request.state.op["id"])
+
+
+# ================================================================ ALMACÉN
+TIPOS_PROD = [("producto", "Producto (con serie/MAC)"), ("accesorio", "Accesorio"), ("otro", "Servicio / otro")]
+G_TIPO = [("Tipo de producto", [Campo("producto", "Producto", requerido=True), Campo("descripcion", "Descripción", "area"),
+                                Campo("tipo", "Tipo", "select", TIPOS_PROD), Campo("costo", "Costo", "numero"),
+                                Campo("medida", "Unidad de medida"), Campo("impuesto", "Impuesto (%)", "numero")])]
+G_PROV = [("Proveedor", [Campo("proveedor", "Proveedor", requerido=True), Campo("mail", "Email", "correo"),
+                         Campo("telefono", "Teléfono"), Campo("direccion", "Dirección", "area")])]
+
+
+def _g_prod():
+    cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo<>'otro' ORDER BY producto")]
+    provs = [("0", "Ninguno")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
+    return [("Producto", [Campo("productoid", "Tipo de producto", "select", cats), Campo("idproveedor", "Proveedor", "select", provs),
+                          Campo("serial_producto", "Nº Serie"), Campo("mac_producto", "Nº MAC"), Campo("costo", "Costo", "numero"),
+                          Campo("cantidad", "Cantidad", "numero"), Campo("fecha_ingreso", "Ingreso", "fecha"),
+                          Campo("estado", "Estado", "select", [("disponible", "Disponible"), ("no disponible", "No disponible"), ("comodato", "Comodato")]),
+                          Campo("userid", "Cliente (ID)", "numero", ayuda="0 = en almacén")])]
+
+
+@r.get("/almacen/tipos")
+def tipos(request: Request):
+    lista = filas("SELECT p.id, p.producto, p.descripcion, p.tipo, p.impuesto, (SELECT COUNT(*) FROM almacen a WHERE a.productoid=p.id "
+                  "AND a.estado='disponible') disponibles FROM productos p WHERE p.tipo<>'otro' ORDER BY p.id")
+    return _pagina(request, "lista.html", titulo="Categorías", pk="id", filas=lista,
+                   columnas=[("id", "ID", ""), ("producto", "Producto", "link"), ("descripcion", "Descripción", ""), ("tipo", "Tipo", ""),
+                             ("impuesto", "Impuesto (%)", "num"), ("disponibles", "Disponibles", "badge")],
+                   url_nuevo="/almacen/tipos/nuevo", url_editar="/almacen/tipos/{id}", url_eliminar="/almacen/tipos/{id}/eliminar")
+
+
+@r.get("/almacen/proveedores")
+def proveedores(request: Request):
+    lista = filas("SELECT id, proveedor, mail, telefono, direccion FROM proveedores ORDER BY id")
+    return _pagina(request, "lista.html", titulo="Lista de Proveedores", pk="id", filas=lista,
+                   columnas=[("id", "ID", ""), ("proveedor", "Proveedor", "link"), ("mail", "Email", ""), ("telefono", "Teléfono", ""),
+                             ("direccion", "Dirección", "")],
+                   url_nuevo="/almacen/proveedores/nuevo", url_editar="/almacen/proveedores/{id}", url_eliminar="/almacen/proveedores/{id}/eliminar")
+
+
+@r.get("/almacen")
+def productos(request: Request, estado: str = "", cat: int = 0):
+    cond, p = ["1=1"], {}
+    if estado:
+        cond.append("a.estado=:e"); p["e"] = estado
+    if cat:
+        cond.append("a.productoid=:c"); p["c"] = cat
+    lista = filas(f"SELECT a.id, pr.producto, pv.proveedor, a.serial_producto, a.mac_producto, a.costo, a.estado, u.nombre cliente, "
+                  f"a.fecha_ingreso, a.fecha_salida FROM almacen a LEFT JOIN productos pr ON pr.id=a.productoid "
+                  f"LEFT JOIN proveedores pv ON pv.id=a.idproveedor LEFT JOIN usuarios u ON u.id=a.userid WHERE {' AND '.join(cond)} "
+                  f"ORDER BY a.id DESC LIMIT 500", **p)
+    for x in lista:
+        x["estado_color"] = {"disponible": "#43a047", "comodato": "#2f6fd6"}.get(x["estado"], "#b6c2c9")
+        x["estado"] = (x["estado"] or "").upper()
+    cats = filas("SELECT id, producto FROM productos WHERE tipo<>'otro' ORDER BY producto")
+    filtros = ('<select class="f" name="estado"><option value="">Cualquiera</option>' +
+               "".join(f'<option value="{v}" {"selected" if v == estado else ""}>{t}</option>' for v, t in
+                       [("no disponible", "No disponibles"), ("disponible", "Disponible"), ("comodato", "Comodato")]) +
+               '</select><select class="f" name="cat"><option value="0">Cualquiera</option>' +
+               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == cat else ""}>{x["producto"]}</option>' for x in cats) + "</select>")
+    return _pagina(request, "lista.html", titulo="ALMACEN · Productos", pk="id", filas=lista, filtros=filtros,
+                   columnas=[("id", "ID", ""), ("producto", "Producto", "link"), ("proveedor", "Proveedor", ""), ("serial_producto", "Nº Serie", ""),
+                             ("mac_producto", "Nº MAC", ""), ("costo", "Costo", "soles"), ("estado", "Estado", "lbl"), ("cliente", "Cliente", ""),
+                             ("fecha_ingreso", "Ingreso", "fecha"), ("fecha_salida", "Salida", "fecha")],
+                   url_nuevo="/almacen/nuevo", url_editar="/almacen/{id}", url_eliminar="/almacen/{id}/eliminar",
+                   nota="Este es el almacén de MikroWISP tal cual. El almacén a la medida de Inventa (Fase 4) se construirá sobre esta base.")
+
+
+def _crud(ruta, tabla, grupos_fn, volver, extra=None):
+    @r.get(f"{ruta}/nuevo")
+    @r.get(f"{ruta}/{{iid:int}}")
+    def _f(request: Request, iid: int = 0):
+        v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {"fecha_ingreso": datetime.now().date().isoformat(), "cantidad": 1}
+        return _pagina(request, "form.html", titulo=grupos_fn()[0][0], grupos=grupos_fn(), valores=v or {}, volver=volver)
+
+    @r.post(f"{ruta}/nuevo")
+    @r.post(f"{ruta}/{{iid:int}}")
+    async def _g(request: Request, iid: int = 0):
+        try:
+            d = crud.valores_form([c for _, cs in grupos_fn() for c in cs], await request.form())
+            if tabla == "almacen":
+                d["catid"] = d.get("productoid", 0)
+            crud.guardar(tabla, "id", iid, d if iid else crud.completar(tabla, {**d, **(extra or {})}))
+        except Exception as e:  # noqa: BLE001
+            return _ir(f"{ruta}/{iid or 'nuevo'}", error=str(e))
+        return _ir(volver, ok="Guardado")
+
+    @r.post(f"{ruta}/{{iid:int}}/eliminar")
+    def _e(iid: int):
+        crud.eliminar(tabla, "id", iid)
+        return _ir(volver, ok="Eliminado")
+
+
+_crud("/almacen/tipos", "productos", lambda: G_TIPO, "/almacen/tipos")
+_crud("/almacen/proveedores", "proveedores", lambda: G_PROV, "/almacen/proveedores")
+_crud("/almacen", "almacen", _g_prod, "/almacen")
+
+
+# ================================================================ TICKETS
+EST_T = {"open": ("abierto", "Ticket Abiertos"), "answered": ("respondido", "Ticket respondidos"), "close": ("cerrado", "Ticket Cerrados")}
+
+
+@r.get("/tickets")
+def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
+    est, titulo = EST_T.get(action, EST_T["open"])
+    cond, p = ["s.estado=:e"], {"e": est}
+    if dp:
+        cond.append("s.dp=:dp"); p["dp"] = dp
+    if mios:
+        cond.append("s.operador=:op"); p["op"] = request.state.op["usuario"]
+    lista = filas(f"SELECT s.id, d.dp departamento, d.color, u.nombre remitente, u.id uid, s.asunto, s.operador tecnico, s.fecha_soporte fecha, "
+                  f"z.zona ubicacion, s.solicitante abierto_por, s.lastdate ultima FROM soporte s LEFT JOIN departamentos d ON d.id=s.dp "
+                  f"LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona "
+                  f"WHERE {' AND '.join(cond)} ORDER BY s.id DESC LIMIT 500", **p)
+    for x in lista:
+        x["dep"] = f'<span class="lbl" style="background:{x["color"] or "#2f6fd6"}">{_html.escape(x["departamento"] or "")}</span>'
+        x["rem"] = f'<a href="/clientes/{x["uid"]}">{_html.escape(x["remitente"] or "")}</a>' if x["uid"] else ""
+        x["n"] = f'<a href="/tickets/{int(x["id"])}">#{int(x["id"])}</a>'
+    dps = filas("SELECT id, dp FROM departamentos ORDER BY id")
+    filtros = (f'<input type="hidden" name="action" value="{action}"><select class="f" name="mios"><option value="0">Todos Tickets</option>'
+               f'<option value="1" {"selected" if mios else ""}>Mis Tickets</option></select><select class="f" name="dp"><option value="0">Todos departamentos</option>' +
+               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == dp else ""}>{x["dp"]}</option>' for x in dps) + "</select>")
+    pest = [("open", "/tickets?action=open", "Esperando respuesta"), ("answered", "/tickets?action=answered", "Contestados"),
+            ("close", "/tickets?action=close", "Cerrados")]
+    return _pagina(request, "lista.html", titulo=f"Lista de {titulo}", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana=action,
+                   columnas=[("n", "Nº", "html"), ("dep", "Departamento", "html"), ("rem", "Remitente", "html"), ("asunto", "Asunto", ""),
+                             ("tecnico", "Técnico", ""), ("fecha", "Fecha", ""), ("ubicacion", "Ubicación", ""), ("abierto_por", "Abierto por", ""),
+                             ("ultima", "Última Rspta.", "")],
+                   url_nuevo="/tickets/nuevo")
+
+
+@r.get("/tickets/{tid:int}")
+def ticket_ver(request: Request, tid: int):
+    s = fila("SELECT s.*, d.dp departamento, u.nombre cliente FROM soporte s LEFT JOIN departamentos d ON d.id=s.dp "
+             "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE s.id=:i", i=tid)
+    if not s:
+        return _ir("/tickets", error="Ticket no encontrado")
+    msgs = filas("SELECT t.fecha_hora, t.contenido, t.nota, l.nombre tecnico FROM ticket t LEFT JOIN login l ON l.id=t.idtecnico "
+                 "WHERE t.idticket=:i ORDER BY t.id", i=tid)
+    hilo = "".join(f'<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:{"#fff7e6" if int(m["nota"] or 0) else "#f5f7fa"};color:#333">'
+                   f'{m["tecnico"] or "Cliente / sistema"} · {m["fecha_hora"]}{" · NOTA INTERNA" if int(m["nota"] or 0) else ""}</div>'
+                   f'<div class="panel-cuerpo">{_html.unescape(m["contenido"] or "")}</div></div>' for m in msgs)
+    form = (f'<form method="post" action="/tickets/{tid}/responder"><textarea class="f" name="mensaje" rows="4" style="width:100%;height:auto;padding:8px" required></textarea>'
+            f'<p><label><input type="checkbox" name="nota"> Nota interna</label> <button class="btn prim">Responder</button></p></form>'
+            f'<form method="post" action="/tickets/{tid}/cerrar" onsubmit="return confirm(\'¿Cerrar ticket?\')"><button class="btn">Cerrar ticket</button></form>')
+    cab = (f"<p><b>{_html.escape(s['asunto'] or '')}</b> · {s['departamento'] or ''} · Cliente: <a href='/clientes/{int(s['idcliente'])}'>{_html.escape(s['cliente'] or '')}</a>"
+           f" · Estado: <b>{(s['estado'] or '').upper()}</b> · Abierto por {s['solicitante']} el {s['fecha_soporte']}</p>")
+    return _pagina(request, "lista.html", titulo=f"Ticket #{tid}", pk="x", filas=[], columnas=[], nota=cab, pie=hilo + form)
+
+
+@r.post("/tickets/{tid:int}/responder")
+async def ticket_responder(request: Request, tid: int):
+    form = await request.form()
+    nota = 1 if form.get("nota") else 0
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, '', NOW(), :o, 0, :n)"),
+                  {"t": tid, "c": _html.escape(form.get("mensaje") or "").replace("\n", "<br>"), "o": _op(request), "n": nota})
+        if not nota:
+            c.execute(text("UPDATE soporte SET estado='respondido', lastdate=NOW() WHERE id=:i"), {"i": tid})
+    cid = valor("SELECT idcliente FROM soporte WHERE id=:i", i=tid)
+    crud.log(int(cid or 0), _op(request), f"Nueva respuesta de ticket soporte #{tid}")
+    return _ir(f"/tickets/{tid}", ok="Respuesta registrada")
+
+
+@r.post("/tickets/{tid:int}/cerrar")
+def ticket_cerrar(request: Request, tid: int):
+    with engine.begin() as c:
+        c.execute(text("UPDATE soporte SET estado='cerrado', fecha_cerrado=NOW() WHERE id=:i"), {"i": tid})
+    cid = valor("SELECT idcliente FROM soporte WHERE id=:i", i=tid)
+    crud.log(int(cid or 0), _op(request), f"Ticket de soporte cerrado #{tid}")
+    return _ir("/tickets", ok=f"Ticket #{tid} cerrado")
+
+
+@r.get("/tickets/nuevo")
+def ticket_nuevo(request: Request, cliente: int = 0):
+    dps = [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
+    g = [("Nuevo Ticket", [Campo("idcliente", "Cliente (ID)", "numero", requerido=True), Campo("dp", "Departamento", "select", dps),
+                           Campo("asunto", "Asunto", requerido=True), Campo("prioridad", "Prioridad", "select", [("0", "Normal"), ("1", "Alta"), ("2", "Urgente")]),
+                           Campo("mensaje", "Mensaje", "area", requerido=True)])]
+    return _pagina(request, "form.html", titulo="Nuevo Ticket", grupos=g, valores={"idcliente": cliente or ""}, volver="/tickets")
+
+
+@r.post("/tickets/nuevo")
+async def ticket_crear(request: Request):
+    form = await request.form()
+    try:
+        cid = int(form.get("idcliente") or 0)
+        if not valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid):
+            raise ValueError("Cliente no encontrado")
+        d = crud.completar("soporte", {"idcliente": cid, "idsoporte": 0, "asunto": (form.get("asunto") or "")[:150], "fecha_soporte": datetime.now(),
+                                       "estado": "abierto", "operador": request.state.op["usuario"], "solicitante": request.state.op["nombre"],
+                                       "lastdate": datetime.now(), "dp": int(form.get("dp") or 0), "prioridad": int(form.get("prioridad") or 0)})
+        tid = crud.guardar("soporte", "id", 0, d)
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, '', NOW(), :o, 0, 0)"),
+                      {"t": tid, "c": _html.escape(form.get("mensaje") or "").replace("\n", "<br>"), "o": _op(request)})
+        crud.log(cid, _op(request), f"Nuevo Ticket de soporte Agregado #{tid}")
+    except Exception as e:  # noqa: BLE001
+        return _ir("/tickets/nuevo", error=str(e))
+    return _ir(f"/tickets/{tid}", ok="Ticket creado")
+
+
+# ================================================================ MENSAJERÍA
+@r.get("/mensajeria/enviados")
+def sms_enviados(request: Request):
+    lista = filas("SELECT m.id, u.nombre cliente, m.enviado fecha, m.ndestino, m.stado, m.proveedor gateway, m.mensaje FROM smsmensajes m "
+                  "LEFT JOIN usuarios u ON u.id=m.user ORDER BY m.id DESC LIMIT 300")
+    for x in lista:
+        st = (x["stado"] or "").lower()
+        x["stado_color"] = "#43a047" if st in ("enviado", "ok", "success", "sent") else ("#e69a28" if st == "pendiente" else "#e05545")
+        x["stado"] = st.upper()
+    return _pagina(request, "lista.html", titulo="SMS ENVIADOS", pk="id", filas=lista,
+                   columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("ndestino", "Nº Destino", ""),
+                             ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", "")])
+
+
+@r.get("/mensajeria/recibidos")
+def sms_recibidos(request: Request):
+    lista = filas("SELECT s.id, u.nombre cliente, s.fecha, s.numero, IF(s.view=1,'LEÍDO','NUEVO') estado, s.mensaje FROM smsinbox s "
+                  "LEFT JOIN usuarios u ON u.id=s.cliente ORDER BY s.id DESC LIMIT 300")
+    return _pagina(request, "lista.html", titulo="SMS RECIBIDOS", pk="id", filas=lista,
+                   columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("numero", "Nº Móvil", ""),
+                             ("estado", "Estado", "lbl"), ("mensaje", "Mensaje", "")])
