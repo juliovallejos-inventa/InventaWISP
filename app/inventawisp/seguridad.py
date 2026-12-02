@@ -28,6 +28,14 @@ def preparar_tablas() -> None:
             " actualizado TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"
             ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         ))
+        # Índices de rendimiento (no cambian datos; MikroWISP no los tiene)
+        for sql in ("CREATE INDEX IF NOT EXISTS iw_pppuser ON tblservicios (pppuser)",
+                    "CREATE INDEX IF NOT EXISTS iw_radacct_user ON radacct (username)",
+                    "CREATE INDEX IF NOT EXISTS iw_fe_idfactura ON factura_electronica_peru (idfactura)"):
+            try:
+                c.execute(text(sql))
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def autenticar(usuario: str, clave: str) -> dict | None:

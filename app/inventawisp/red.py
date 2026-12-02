@@ -234,11 +234,12 @@ def redes(request: Request):
 
 def _campos_red():
     return [("Red", [
-        Campo("nombre", "Nombre", requerido=True),
+        Campo("nombre", "Nombre", requerido=True, ayuda="nombre de red"),
         Campo("nodo", "Router", "select", [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]),
         Campo("red", "Red", requerido=True, ayuda="Ej. 10.10.0.0"),
-        Campo("cidr", "CIDR", "select", [(str(i), f"/{i}") for i in range(16, 31)]),
-        Campo("tipo", "Tipo", "select", [("0", "PPP/Hotspot (Pool)"), ("1", "Estática")]),
+        Campo("cidr", "CIDR", "select", [(str(i), f"{i} ({ipaddress.ip_network(f'0.0.0.0/{i}').netmask} - "
+                                                f"{2 ** (32 - i) - 2:,} hosts, {2 ** (32 - i):,} IP)") for i in range(8, 31)]),
+        Campo("tipo", "Tipo de Uso", "select", [("0", "PPP/Hotspot (Pool)"), ("1", "Estática")]),
     ])]
 
 
@@ -293,33 +294,44 @@ def red_detalle(request: Request, nid: int):
         lista.append({"ip": str(ip), "cliente": f'<a href="/clientes/{s["uid"]}">{s["nombre"]}</a>' if s else "",
                       "pppuser": s["pppuser"] if s else "", "estado": s["estado"] if s else "LIBRE",
                       "estado_color": None if s else "#b6c2c9"})
-    return _pagina(request, "lista.html", titulo=f"Detalles de red · {x['nombre']} ({n})", pk="ip", filas=lista,
+    def fila_calc(etq, ip):
+        ip = ipaddress.ip_address(ip)
+        return f"<tr><td><b>{etq}</b></td><td>{ip}</td><td>{int(ip):08X}</td><td style='font-family:monospace'>{int(ip):032b}</td></tr>"
+    calc = ("<table class='t' style='max-width:900px;margin-bottom:18px'><tr><th>Detalles Red IPv4 " + str(n) + "</th><th>Valor</th><th>Hex</th><th>Binario</th></tr>"
+            + fila_calc("Dirección IP:", n.network_address) + fila_calc("Máscara de subred:", n.netmask)
+            + fila_calc("Network Portion:", n.network_address) + fila_calc("Host Portion:", ipaddress.ip_address(0))
+            + f"<tr><td><b>Número de direcciones IP:</b></td><td colspan=3>{n.num_addresses:,}</td></tr>"
+            + f"<tr><td><b>Número de IP utilizables:</b></td><td colspan=3>{max(n.num_addresses - 2, 0):,}</td></tr>"
+            + f"<tr><td><b>Rango de direcciones IP:</b></td><td colspan=3>{n.network_address} - {n.broadcast_address}</td></tr>"
+            + f"<tr><td><b>Broadcast :</b></td><td colspan=3>{n.broadcast_address}</td></tr></table>"
+            + f"<h3 class='subt'>Uso de IPs ({len(uso)} ocupadas de {max(n.num_addresses - 2, 0):,})</h3>")
+    return _pagina(request, "lista.html", titulo=f"Detalles Red IPv4 · {x['nombre']}", pk="ip", filas=lista, nota=calc,
                    columnas=[("ip", "IP", ""), ("cliente", "Cliente", "html"), ("pppuser", "User PPP", ""), ("estado", "Estado", "lbl")])
 
 
 # ---------------------------------------------------------------- Monitoreo y Cajas NAP
-CAMPOS_EMISOR = [("Equipo", [
-    Campo("nombre", "Nombre", requerido=True), Campo("equipo", "Equipo / modelo"), Campo("ip", "IP", requerido=True),
-    Campo("port_web", "Puerto web"), Campo("user", "Usuario"), Campo("password", "Contraseña", "clave"),
-    Campo("lglt", "Coordenadas", ayuda="Latitud,Longitud"), Campo("direccion", "Dirección"),
-    Campo("snmp_comunidad", "Comunidad SNMP"), Campo("correos", "Correos de alerta"), Campo("telefonos", "Teléfonos de alerta"),
+CAMPOS_EMISOR = [("Nuevo Equipo", [
+    Campo("nombre", "Nombre Emisor", requerido=True, ayuda="Ej. Emisor principal"), Campo("ip", "Dirección IP", requerido=True),
+    Campo("fabricante", "Fabricante / Tipo", "select", [("0", "MikroTik"), ("1", "Ubiquiti M"), ("2", "Ubiquiti AC"), ("3", "Cambium"),
+                                                        ("4", "TP-Link"), ("5", "Mimosa"), ("6", "Otro")]),
+    Campo("equipo", "Modelo/Nombre", ayuda="Ej. RB 1100Ahx2"), Campo("user", "Usuario"), Campo("password", "Contraseña", "clave"),
+    Campo("snmp_comunidad", "Comunidad SNMP", ayuda="public"), Campo("snmp_version", "Versión SNMP", "select", [("1", "Versión 1"), ("2", "Versión 2")]),
 ])]
-CAMPOS_NAP = [("Caja NAP", [
-    Campo("descripcion", "Nombre", requerido=True), Campo("ubicacion", "Ubicación"),
-    Campo("coordenadas", "Coordenadas", ayuda="Latitud,Longitud"), Campo("puertos", "Puertos", "numero"),
-    Campo("puertoinicio", "Primer puerto", "select", [("1", "1"), ("0", "0")]), Campo("detalles", "Detalles", "area"),
+CAMPOS_NAP = [("Nueva Caja NAP", [
+    Campo("descripcion", "Nombre", requerido=True, ayuda="Ej. Caja N1"), Campo("coordenadas", "Coordenadas", ayuda="Lg,Lt"),
+    Campo("ubicacion", "Ubicacion", ayuda="Av xxx 123"), Campo("puertos", "Puertos", "numero"), Campo("detalles", "Detalles", "area", ayuda="Poste 5"),
 ])]
 
 
 @r.get("/red/monitoreo")
 def emisores(request: Request):
-    lista = filas("SELECT id, nombre, equipo, ip, estado FROM emisores ORDER BY id")
+    lista = filas("SELECT e.id, e.nombre, e.equipo, e.ip, e.estado, 0 online, 0 activos, 0 suspendidos FROM emisores e ORDER BY e.id")
     for x in lista:
         x["estado"] = "ONLINE" if int(x["estado"] or 0) == 1 else "OFFLINE"
         x["estado_color"] = "#00acac" if x["estado"] == "ONLINE" else "#ff5b57"
     return _pagina(request, "lista.html", titulo="Monitoreo", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("equipo", "Equipo", ""), ("ip", "IP", ""),
-                             ("estado", "Estado", "lbl")],
+                             ("estado", "Estado", "lbl"), ("online", "Online", "num"), ("activos", "Activos", "num"), ("suspendidos", "Suspendidos", "num")],
                    url_nuevo="/red/monitoreo/nuevo", url_editar="/red/monitoreo/{id}", url_eliminar="/red/monitoreo/{id}/eliminar",
                    nota="El ping/SNMP periódico a estos equipos se activará con la conexión a la red.")
 
@@ -365,28 +377,65 @@ for _ruta, _tabla, _campos, _tit in [("monitoreo", "emisores", CAMPOS_EMISOR, "e
 
 # ---------------------------------------------------------------- Tráfico y SmartOLT
 @r.get("/red/trafico")
-def trafico(request: Request, pop: int = 0):
-    cond, p = "", {}
+def trafico(request: Request, pop: int = 0, zona: int = 0, plan: int = 0, tab: str = "resumen", ano: int = 0):
+    pest = [("resumen", "/red/trafico", "Resumen"), ("mensual", "/red/trafico?tab=mensual", "Resumen Tráfico")]
+    cond, p = [], {}
     if pop:
-        cond, p = "AND s.nodo=:pop", {"pop": pop}
-    lista = filas(
-        "SELECT r.username, u.id uid, u.nombre, r.framedipaddress ip, r.acctstarttime inicio, r.acctstoptime fin, "
-        " ROUND(r.acctoutputoctets/1048576) bajada, ROUND(r.acctinputoctets/1048576) subida, r.callingstationid mac, "
-        " r.nasipaddress nas FROM (SELECT * FROM radacct ORDER BY radacctid DESC LIMIT 2000) r "
-        "LEFT JOIN tblservicios s ON s.pppuser=r.username "
-        f"LEFT JOIN usuarios u ON u.id=s.idcliente WHERE 1=1 {cond} ORDER BY r.radacctid DESC LIMIT 200", **p)
+        cond.append("s.nodo=:pop"); p["pop"] = pop
+    if zona:
+        cond.append("a.zona=:zona"); p["zona"] = zona
+    if plan:
+        cond.append("s.idperfil=:plan"); p["plan"] = plan
+    w = (" AND " + " AND ".join(cond)) if cond else ""
+    sel = lambda nombre, ops, v: (f'<label>{nombre} <select class="f" name="{nombre.lower()}"><option value="0">Cualquiera</option>' +
+                                  "".join(f'<option value="{i}" {"selected" if i == v else ""}>{t}</option>' for i, t in ops) + "</select></label>")
+    pops = [(x["id"], x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    zonas = [(x["id"], x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY zona")]
+    planes = [(x["id"], x["plan"]) for x in filas("SELECT id, plan FROM perfiles ORDER BY plan")]
+    filtros = (f'<input type="hidden" name="tab" value="{tab}">' + sel("Router", pops, pop).replace('name="router"', 'name="pop"') +
+               sel("Zona", zonas, zona) + sel("Plan", planes, plan))
+    if tab == "mensual":
+        anos = [x["a"] for x in filas("SELECT DISTINCT YEAR(acctstarttime) a FROM radacct ORDER BY a DESC")] or [2023]
+        ano = ano or anos[0]
+        filtros += '<label>Año <select class="f" name="ano">' + "".join(f'<option {"selected" if x == ano else ""}>{x}</option>' for x in anos) + "</select></label>"
+        # radacct (utf8mb4) y tblservicios (latin1) no comparten índice: se filtra por la lista de usuarios PPP
+        extra, pu = "", {}
+        if cond:
+            users = tuple(x["pppuser"] for x in filas(f"SELECT s.pppuser FROM tblservicios s LEFT JOIN tblavisouser a ON a.cliente=s.idcliente "
+                                                       f"WHERE 1=1 {w}", **p) if x["pppuser"]) or ("-",)
+            extra, pu = "AND r.username IN :u", {"u": users}
+        lista = filas(f"SELECT MONTH(r.acctstarttime) mes, COUNT(*) sesiones, ROUND(SUM(r.acctoutputoctets)/1073741824,2) bajada, "
+                      f"ROUND(SUM(r.acctinputoctets)/1073741824,2) subida, COUNT(DISTINCT r.username) clientes FROM radacct r "
+                      f"WHERE r.acctstarttime >= :d0 AND r.acctstarttime < :d1 {extra} GROUP BY mes ORDER BY mes",
+                      d0=f"{ano}-01-01", d1=f"{ano + 1}-01-01", **pu)
+        meses = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+        for x in lista:
+            x["mes"] = meses[int(x["mes"])]
+        return _pagina(request, "lista.html", titulo="Resumen Tráfico", pk="mes", filas=lista, filtros=filtros, pestanas=pest, pestana="mensual",
+                       columnas=[("mes", "Mes", ""), ("clientes", "Clientes", "num"), ("sesiones", "Sesiones", "num"),
+                                 ("bajada", "Descarga GB", "num"), ("subida", "Subida GB", "num")])
+    servs = {x["pppuser"]: x for x in filas(
+        f"SELECT s.pppuser, u.id uid, u.nombre, sv.nodo router FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente "
+        f"LEFT JOIN server sv ON sv.id=s.nodo LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE s.pppuser<>'' {w}", **p)}
+    lista = []
+    for r_ in filas("SELECT radacctid n, username, framedipaddress ip, acctstarttime inicio, SEC_TO_TIME(acctsessiontime) tiempo, "
+                    "ROUND(acctoutputoctets/1048576) bajada, ROUND(acctinputoctets/1048576) subida, callingstationid mac "
+                    "FROM radacct ORDER BY radacctid DESC LIMIT 5000"):
+        sv = servs.get(r_["username"])
+        if cond and not sv:
+            continue
+        r_.update(uid=sv["uid"] if sv else None, nombre=sv["nombre"] if sv else "", router=sv["router"] if sv else "")
+        lista.append(r_)
+        if len(lista) >= 200:
+            break
     for x in lista:
         x["cliente"] = f'<a href="/clientes/{x["uid"]}">{x["nombre"]}</a>' if x["uid"] else ""
-    pops = filas("SELECT id, nodo FROM server ORDER BY id")
-    filtros = ('<label>Router <select class="f" name="pop"><option value="0">Cualquiera</option>' +
-               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
-               "</select></label>")
-    return _pagina(request, "lista.html", titulo="Tráfico (últimas sesiones registradas)", pk="username", filas=lista,
-                   columnas=[("cliente", "Cliente", "html"), ("ip", "IP", ""), ("bajada", "Descarga MB", "num"),
-                             ("subida", "Subida MB", "num"), ("username", "User PPP", ""), ("inicio", "Inicio", ""),
-                             ("fin", "Fin", ""), ("mac", "MAC", ""), ("nas", "Router", "")], filtros=filtros,
-                   nota="Muestra las sesiones guardadas en radacct (MikroWISP dejó de registrarlas en nov-2023). "
-                        "El tráfico en vivo llegará con la conexión a los MikroTik o con la migración a RADIUS.")
+    return _pagina(request, "lista.html", titulo="Tráfico", pk="n", filas=lista, filtros=filtros, pestanas=pest, pestana="resumen",
+                   columnas=[("n", "#", ""), ("cliente", "Cliente", "html"), ("ip", "IP", ""), ("bajada", "Descarga MB", "num"),
+                             ("subida", "Subida MB", "num"), ("username", "User PPP/HS", ""), ("inicio", "Fecha", ""),
+                             ("tiempo", "Tiempo", ""), ("mac", "MAC", ""), ("router", "Router", "")],
+                   nota="Sesiones guardadas en radacct (MikroWISP dejó de registrarlas en nov-2023). El tráfico en vivo llegará con la "
+                        "conexión a los MikroTik o con la migración a RADIUS.")
 
 
 @r.get("/red/smartolt")
