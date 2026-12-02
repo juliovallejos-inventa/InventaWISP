@@ -484,3 +484,17 @@ def resumen(items: list[dict]) -> dict:
             if f:
                 r["faltante"] += max(0.0, float(f["total"]) - x["monto"])
     return {k: (round(v, 2) if isinstance(v, float) else v) for k, v in r.items()}
+
+
+def operacion_libre(op: str, excluir_item: int = 0) -> str | None:
+    """Para corregir una transacción duplicada: op + dígito al final (0, 1 … 9), el primero que no esté usado
+    ni en los pagos BCP del sistema ni en otro registro de los lotes."""
+    op = re.sub(r"\s", "", op or "")
+    for d in "0123456789":
+        cand = op + d
+        if fila("SELECT id FROM operaciones WHERE transaccion=:t AND forma_pago LIKE 'BCP%' LIMIT 1", t=cand):
+            continue
+        if fila("SELECT id FROM iw_bcp_item WHERE operacion=:t AND id<>:i LIMIT 1", t=cand, i=excluir_item):
+            continue
+        return cand
+    return None

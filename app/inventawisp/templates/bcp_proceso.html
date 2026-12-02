@@ -45,7 +45,7 @@
 <label>Código de operación<input class="f" name="operacion" required></label>
 <label>Monto<input class="f" name="monto" required></label>
 <label>Origen de pago<input class="f" name="origen"></label></div>
-<div id="ed-sug" class="aviso" style="display:none;margin-top:12px">Transacción duplicada: el banco reutilizó un Nº de operación que ya está en otra factura. <a href="javascript:;" onclick="anteponer()"><b>Anteponer un 1 a la operación</b></a> (como lo corriges siempre) y guarda.</div><div id="ed-fac"></div><div id="ed-err" class="aviso err" style="display:none"></div></div>
+<div id="ed-sug" class="aviso" style="display:none;margin-top:12px">Transacción duplicada: el banco reutilizó un Nº de operación que ya está en otra factura. <a href="javascript:;" onclick="digitoFinal()"><b>Agregar un dígito al final y guardar</b></a>: prueba 0, 1… 9 hasta encontrar uno que no esté usado, guarda y reenvía.</div><div id="ed-fac"></div><div id="ed-err" class="aviso err" style="display:none"></div></div>
 <div class="bcp-mf"><button type="button" class="btn" onclick="cerrarM()">Cancelar</button><button class="btn bcp-verde">Guardar corrección y reenviar</button></div></form></div>
 
 <style>
@@ -133,7 +133,9 @@ function editar(id){const x=ITEMS.find(y=>y.id==id);editando=id;const f=document
  document.getElementById('ed-err').style.display='none';
  const sug=document.getElementById('ed-sug');sug.style.display=x.estado=='err_duplicada'?'block':'none';
  document.getElementById('m-edi').classList.add('on');verFactura()}
-function anteponer(){const fm=document.querySelector('#m-edi .bcp-mc');if(!/^1/.test(fm.operacion.value)||fm.operacion.value.length<7)fm.operacion.value='1'+fm.operacion.value;fm.operacion.focus()}
+async function digitoFinal(){const fm=document.querySelector('#m-edi .bcp-mc');const x=ITEMS.find(y=>y.id==editando);const base=(x&&x.operacion)||fm.operacion.value;
+ const j=await (await fetch('/bcp/item/'+editando+'/operacion-libre?op='+encodeURIComponent(base))).json();if(!j.ok){iwAviso('error',j.salida);return}
+ fm.operacion.value=j.operacion;fm.requestSubmit()}
 async function verFactura(){const fm=document.querySelector('#m-edi .bcp-mc');const id=fm.factura_id.value.replace(/\D/g,'');const c=document.getElementById('ed-fac');if(!id){c.innerHTML='';return}
  const f=await (await fetch('/bcp/factura/'+id+'.json')).json();
  if(!f.id){c.innerHTML='<div class="bcp-fac"><h4>Información de la factura</h4><b style="color:#b23a3a">La factura '+bEsc(id)+' no existe</b></div>';return}

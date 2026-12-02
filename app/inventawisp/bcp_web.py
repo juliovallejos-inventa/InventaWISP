@@ -188,6 +188,14 @@ async def item_editar(request: Request, iid: int):
         return JSONResponse({"ok": False, "salida": str(e)}, status_code=400)
 
 
+@r.get("/bcp/item/{iid:int}/operacion-libre")
+def item_operacion_libre(iid: int, op: str = ""):
+    libre = bcp.operacion_libre(op, iid)
+    if not libre:
+        return JSONResponse({"ok": False, "salida": "No hay un dígito libre (0-9) para esa operación; corrígela a mano."})
+    return JSONResponse({"ok": True, "operacion": libre})
+
+
 @r.get("/bcp/factura/{fid:int}.json")
 def factura_json(fid: int):
     return JSONResponse(bcp.factura_json(fid))
