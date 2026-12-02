@@ -197,7 +197,8 @@ iniciarTablas(document.getElementById('cont')||document);
  function abrir(url,tam){orig=new URL(url,location.href).pathname;if(!m){m=document.createElement('div');m.id='iw-modal';m.className='mod';
    m.innerHTML='<div class="mod-c"><div class="mod-h"><span></span><a href="javascript:;" onclick="iwModalCerrar()"><i class="fa-solid fa-xmark"></i></a></div><iframe></iframe></div>';document.body.append(m)}
   const u=new URL(url,location.href);u.searchParams.set('modal','1');m.querySelector('.mod-c').className='mod-c mod-'+(tam||'md');m.querySelector('.mod-h span').textContent='Cargando…';
-  m.querySelector('iframe').src=u.toString();m.classList.add('on')}
+  const fr=m.querySelector('iframe');fr.onload=()=>{try{const s=m.querySelector('.mod-h span');if(s.textContent==='Cargando…')s.textContent=(fr.contentDocument.title||'').replace(/ · InventaWISP$/,'')}catch(e){}};
+  fr.src=u.toString();m.classList.add('on')}
  window.iwModalCerrar=()=>{if(m){m.classList.remove('on');m.querySelector('iframe').src='about:blank'}};
  window.iwModalTitulo=t=>{if(m)m.querySelector('.mod-h span').textContent=t};
  window.iwModalAlto=h=>{if(m&&!m.querySelector('.mod-c').classList.contains('mod-full'))m.querySelector('iframe').style.height=Math.min(Math.max(h,120),window.innerHeight*0.82)+'px'};

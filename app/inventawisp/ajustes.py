@@ -27,7 +27,7 @@ SECCIONES = [
     ("correo", "fa-regular fa-envelope", "Servidor de correo", "/ajustes/correo"),
     ("facturacion", "fa-solid fa-file-invoice-dollar", "Facturación", "/ajustes/facturacion"),
     ("fe", "fa-solid fa-receipt", "Facturación Electrónica", "/sunat"),
-    ("pasarela", "fa-regular fa-credit-card", "Pasarelas de pago", "/ajustes/pasarelas"),
+    ("pasarela", "fa-regular fa-credit-card", "Pasarelas de pago", "/ajustes/pasarelas-online"),
     ("plantillas", "fa-regular fa-file-code", "Editor plantillas", "/ajustes/plantillas-formatos"),
     ("portal", "fa-solid fa-globe", "Portal cliente", "/ajustes/portal"),
     ("push", "fa-regular fa-bell", "Notificaciones Push", None),
@@ -315,6 +315,52 @@ TABLAS = {
 }
 
 
+PESTANAS_PASARELA = {"pestanas": [("online", "/ajustes/pasarelas-online", "Formas de pago"), ("otras", "/ajustes/pasarelas", "Otras formas de pago")]}
+NOMBRES_PASARELA = {"mp": "MercadoPago", "paypal": "PayPal", "culqi": "Culqi", "Niubiz": "Niubiz", "NiubizRest": "Niubiz (REST)",
+                    "PagueloFacil": "PagueloFacil", "payu": "PayU", "Stripe": "Stripe", "Openpay": "Openpay", "izipay": "Izipay"}
+
+
+@r.get("/ajustes/pasarelas-online")
+def pasarelas_online(request: Request):
+    lista = filas("SELECT id, tipo, pais, estado, sandbox, comision, porcentaje, fijo FROM pasarela ORDER BY id")
+    for x in lista:
+        x["nombre"] = NOMBRES_PASARELA.get(x["tipo"], (x["tipo"] or "").capitalize())
+        x["est"] = "ACTIVO" if (x["estado"] or "") == "on" else "INACTIVO"
+        x["est_color"] = "#43a047" if x["est"] == "ACTIVO" else "#b6c2c9"
+        x["modo"] = "Pruebas" if (x["sandbox"] or "") == "sandbox" else "Producción"
+        x["com"] = f"{x['porcentaje']}% + {x['fijo']}" if int(x["comision"] or 0) else "No"
+    return _pagina(request, "lista.html", titulo="Pasarelas de pago", pk="id", filas=lista, pestana="online", **PESTANAS_PASARELA,
+                   columnas=[("id", "ID", ""), ("nombre", "Pasarela", "link"), ("pais", "País/Moneda", ""), ("modo", "Modo", ""),
+                             ("com", "Comisión al cliente", ""), ("est", "Estado", "lbl")],
+                   url_editar="/ajustes/pasarelas-online/{id}",
+                   nota="Pasarelas de pago en línea para el portal del cliente. Hoy ninguna está activa en MikroWISP.")
+
+
+def _g_pasarela():
+    return [("Pasarela", [Campo("estado", "Activar", "select", [("on", "Activado"), ("", "Desactivado")]),
+                          Campo("sandbox", "Modo", "select", [("live", "Producción"), ("sandbox", "Pruebas (sandbox)")]),
+                          Campo("cuenta", "Cuenta / Llave pública"), Campo("pin", "Llave privada / Token", "clave"),
+                          Campo("correo", "Correo"), Campo("dias", "Días para pagar", "numero"),
+                          Campo("comision", "Cobrar comisión al cliente", "select", [("0", "No"), ("1", "Sí")]),
+                          Campo("porcentaje", "Comisión %", "numero"), Campo("fijo", "Comisión fija", "numero")])]
+
+
+@r.get("/ajustes/pasarelas-online/{pid:int}")
+def pasarela_form(request: Request, pid: int):
+    v = fila("SELECT * FROM pasarela WHERE id=:i", i=pid) or {}
+    t = NOMBRES_PASARELA.get(v.get("tipo"), (v.get("tipo") or "").capitalize())
+    return _pagina(request, "form.html", titulo=f"Pasarela {t}", grupos=_g_pasarela(), valores=v, volver="/ajustes/pasarelas-online")
+
+
+@r.post("/ajustes/pasarelas-online/{pid:int}")
+async def pasarela_guardar(request: Request, pid: int):
+    try:
+        crud.guardar("pasarela", "id", pid, crud.valores_form(_todos(_g_pasarela()), await request.form()))
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/ajustes/pasarelas-online/{pid}", error=str(e))
+    return _ir("/ajustes/pasarelas-online", ok="Pasarela guardada")
+
+
 def _tabla(slug):
     titulo, tabla, grupos, cols = TABLAS[slug]
 
@@ -332,7 +378,8 @@ def _tabla(slug):
         return _pagina(request, "lista.html", titulo=titulo, pk="id", filas=lista, columnas=columnas,
                        url_nuevo=f"/ajustes/{slug}/nuevo" if grupos else None,
                        url_editar=f"/ajustes/{slug}/{{id}}" if grupos else None,
-                       url_eliminar=f"/ajustes/{slug}/{{id}}/eliminar" if grupos else None)
+                       url_eliminar=f"/ajustes/{slug}/{{id}}/eliminar" if grupos else None,
+                       **(PESTANAS_PASARELA | {"pestana": "otras"} if slug == "pasarelas" else {}))
 
     if not grupos:
         return

@@ -512,9 +512,41 @@ def mapa(request: Request, pop: int = 0):
 def correos(request: Request):
     lista = filas("SELECT m.id, u.nombre cliente, m.asunto, m.enviado fecha, m.mailremitente, m.maildestino, m.estado "
                   "FROM mail m LEFT JOIN usuarios u ON u.id=m.userid ORDER BY m.id DESC LIMIT 300")
+    for x in lista:
+        st = (x["estado"] or "").lower()
+        x["estado_color"] = "#43a047" if st in ("enviado", "ok", "1") else ("#e69a28" if st == "pendiente" else "#e05545")
     return _pagina(request, "lista.html", titulo="Correos Enviados", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("asunto", "Asunto", ""), ("fecha", "Fecha", ""),
-                             ("mailremitente", "Remitente", ""), ("maildestino", "Destinatario", ""), ("estado", "Estado", "")])
+                             ("mailremitente", "Remitente", ""), ("maildestino", "Destinatario", ""), ("estado", "Estado", "lbl")],
+                   acciones=[{"url": "/correos/{id}", "titulo": "Ver correo", "icono": "fa-regular fa-envelope-open", "modal": "lg"},
+                             {"post": "/correos/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
+                              "confirma": "¿Volver a enviar este correo? Quedará en cola como pendiente."}],
+                   nota="Los correos nuevos o reenviados quedan como <b>pendiente</b> hasta activar el envío real.")
+
+
+@r.get("/correos/{mid:int}")
+def correo_ver(request: Request, mid: int):
+    from fastapi.responses import HTMLResponse
+    import html as _h
+    m = fila("SELECT m.*, u.nombre FROM mail m LEFT JOIN usuarios u ON u.id=m.userid WHERE m.id=:i", i=mid)
+    if not m:
+        return HTMLResponse("Correo no encontrado", status_code=404)
+    cab = (f'<div style="font-family:Arial;font-size:13px;padding:10px 14px;background:#f2f3f5;border-bottom:1px solid #ddd">'
+           f'<b>Asunto:</b> {_h.escape(m["asunto"] or "")}<br><b>Para:</b> {_h.escape(m["maildestino"] or "")} ({_h.escape(m["nombre"] or "")})'
+           f'<br><b>Fecha:</b> {m["enviado"]} · <b>Estado:</b> {_h.escape(m["estado"] or "")}</div>')
+    cuerpo = (m["cuerpo"] or "").replace('src="images/', 'src="/static/images/')
+    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>Ver correo</title></head><body style='margin:0'>{cab}<div style='padding:10px'>{cuerpo}</div></body></html>")
+
+
+@r.post("/correos/{mid:int}/reenviar")
+def correo_reenviar(request: Request, mid: int):
+    m = fila("SELECT * FROM mail WHERE id=:i", i=mid)
+    if not m:
+        return _ir("/correos", error="Correo no encontrado")
+    d = {k: v for k, v in dict(m).items() if k != "id"}
+    d.update(estado="pendiente", enviado=datetime.now())
+    crud.guardar("mail", "id", 0, d)
+    return _ir("/correos", ok="Correo en cola para reenviar (pendiente)")
 
 
 @r.get("/contratos")

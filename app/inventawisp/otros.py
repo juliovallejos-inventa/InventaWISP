@@ -38,13 +38,21 @@ G_PROV = [("Proveedor", [Campo("proveedor", "Proveedor", requerido=True), Campo(
 
 
 def _g_prod():
-    cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo<>'otro' ORDER BY producto")]
+    cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo='producto' ORDER BY producto")]
     provs = [("0", "Ninguno")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
     return [("Producto", [Campo("productoid", "Tipo de producto", "select", cats), Campo("idproveedor", "Proveedor", "select", provs),
                           Campo("serial_producto", "Nº Serie"), Campo("mac_producto", "Nº MAC"), Campo("costo", "Costo", "numero"),
                           Campo("cantidad", "Cantidad", "numero"), Campo("fecha_ingreso", "Ingreso", "fecha"),
                           Campo("estado", "Estado", "select", [("disponible", "Disponible"), ("no disponible", "No disponible"), ("comodato", "Comodato")]),
                           Campo("userid", "Cliente (ID)", "numero", ayuda="0 = en almacén")])]
+
+
+def _g_acc():
+    cats = [(str(x["id"]), x["producto"]) for x in filas("SELECT id, producto FROM productos WHERE tipo='accesorio' ORDER BY producto")]
+    provs = [("0", "Ninguno")] + [(str(x["id"]), x["proveedor"]) for x in filas("SELECT id, proveedor FROM proveedores ORDER BY proveedor")]
+    return [("Accesorio", [Campo("productoid", "Accesorio", "select", cats), Campo("cantidad", "Cantidad", "numero", requerido=True),
+                           Campo("costo", "Costo unitario", "numero"), Campo("idproveedor", "Proveedor", "select", provs),
+                           Campo("fecha_ingreso", "Ingreso", "fecha")])]
 
 
 @r.get("/almacen/tipos")
@@ -68,7 +76,7 @@ def proveedores(request: Request):
 
 @r.get("/almacen")
 def productos(request: Request, estado: str = "", cat: int = 0):
-    cond, p = ["1=1"], {}
+    cond, p = ["a.catid<>'accesorio'"], {}
     if estado:
         cond.append("a.estado=:e"); p["e"] = estado
     if cat:
@@ -91,7 +99,22 @@ def productos(request: Request, estado: str = "", cat: int = 0):
                              ("mac_producto", "Nº MAC", ""), ("costo", "Costo", "soles"), ("estado", "Estado", "lbl"), ("cliente", "Cliente", ""),
                              ("fecha_ingreso", "Ingreso", "fecha"), ("fecha_salida", "Salida", "fecha")],
                    url_nuevo="/almacen/nuevo", url_editar="/almacen/{id}", url_eliminar="/almacen/{id}/eliminar",
-                   nota="Este es el almacén de MikroWISP tal cual. El almacén a la medida de Inventa (Fase 4) se construirá sobre esta base.")
+                   nota="Este es el almacén de MikroWISP tal cual. El almacén a la medida de Inventa (Fase 4) se construirá sobre esta base.",
+                   pie=_tabla_accesorios())
+
+
+def _tabla_accesorios():
+    acc = filas("SELECT a.id, pr.producto, a.costo, a.cantidad FROM almacen a LEFT JOIN productos pr ON pr.id=a.productoid "
+                "WHERE a.catid='accesorio' ORDER BY a.id")
+    filas_ = "".join(f'<tr><td>{int(x["id"])}</td><td>{_html.escape(x["producto"] or "")}</td><td class="num">S/. {x["costo"]:,.2f}</td>'
+                     f'<td class="c">{int(x["cantidad"] or 0)}</td><td class="acc"><a href="/almacen/accesorios/{int(x["id"])}" data-modal="sm" title="Editar">'
+                     f'<i class="fa-regular fa-pen-to-square"></i></a><form method="post" action="/almacen/accesorios/{int(x["id"])}/eliminar" '
+                     f'style="display:inline" onsubmit="return confirm(\'¿Eliminar este accesorio?\')"><button class="ib" title="Eliminar">'
+                     f'<i class="fa-regular fa-trash-can"></i></button></form></td></tr>' for x in acc) or \
+        '<tr><td colspan="5" class="c">Ningún registro disponible</td></tr>'
+    return ('<h3 class="subt" style="margin-top:26px">Accesorios <a class="btn prim" style="height:26px;margin-left:10px" href="/almacen/accesorios/nuevo" '
+            'data-modal="sm"><i class="fa-solid fa-plus"></i> Nuevo Accesorio</a></h3><table class="t"><tr><th>ID</th><th>Accesorio</th>'
+            f'<th class="num">Costo unitario</th><th class="c">Cantidad</th><th></th></tr>{filas_}</table>')
 
 
 def _crud(ruta, tabla, grupos_fn, volver, extra=None):
@@ -107,7 +130,7 @@ def _crud(ruta, tabla, grupos_fn, volver, extra=None):
         try:
             d = crud.valores_form([c for _, cs in grupos_fn() for c in cs], await request.form())
             if tabla == "almacen":
-                d["catid"] = d.get("productoid", 0)
+                d["catid"] = valor("SELECT tipo FROM productos WHERE id=:i", i=d.get("productoid") or 0) or "producto"
             crud.guardar(tabla, "id", iid, d if iid else crud.completar(tabla, {**d, **(extra or {})}))
         except Exception as e:  # noqa: BLE001
             return _ir(f"{ruta}/{iid or 'nuevo'}", error=str(e))
@@ -121,6 +144,7 @@ def _crud(ruta, tabla, grupos_fn, volver, extra=None):
 
 _crud("/almacen/tipos", "productos", lambda: G_TIPO, "/almacen/tipos")
 _crud("/almacen/proveedores", "proveedores", lambda: G_PROV, "/almacen/proveedores")
+_crud("/almacen/accesorios", "almacen", _g_acc, "/almacen", extra={"estado": "disponible", "userid": 0})
 _crud("/almacen", "almacen", _g_prod, "/almacen")
 
 
@@ -264,7 +288,21 @@ def sms_enviados(request: Request):
         x["stado"] = st.upper()
     return _pagina(request, "lista.html", titulo="SMS ENVIADOS", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("ndestino", "Nº Destino", ""),
-                             ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", "")])
+                             ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", "")],
+                   acciones=[{"post": "/mensajeria/enviados/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
+                              "confirma": "¿Volver a enviar este SMS? Quedará en cola como pendiente."}],
+                   nota="Los SMS nuevos o reenviados quedan como <b>pendiente</b> hasta activar el envío real.")
+
+
+@r.post("/mensajeria/enviados/{mid:int}/reenviar")
+def sms_reenviar(request: Request, mid: int):
+    m = fila("SELECT * FROM smsmensajes WHERE id=:i", i=mid)
+    if not m:
+        return _ir("/mensajeria/enviados", error="SMS no encontrado")
+    d = {k: v for k, v in dict(m).items() if k != "id"}
+    d.update(stado="pendiente", enviado=datetime.now(), error="")
+    crud.guardar("smsmensajes", "id", 0, d)
+    return _ir("/mensajeria/enviados", ok="SMS en cola para reenviar (pendiente)")
 
 
 @r.get("/mensajeria/recibidos")
