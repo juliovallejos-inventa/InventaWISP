@@ -1,0 +1,270 @@
+"""Control de acceso por operador, con los mismos permisos que MikroWISP (login.acceso).
+
+- REGLAS asocia cada ruta (método + expresión regular) con el/los permisos que la habilitan
+  (basta con tener uno). Una ruta que no está en REGLAS queda libre para cualquier operador con sesión.
+- La misma lista sirve para el servidor (se bloquea la acción) y para la pantalla (se ocultan
+  los enlaces, botones y opciones del menú que el operador no puede usar).
+- Horario de acceso (días y horas) y operador desactivado se revisan en cada pedido.
+- El usuario «admin» (id 1) nunca se bloquea, para no quedarse sin acceso al sistema.
+
+Para un módulo nuevo: agregar sus permisos en permisos.SECCIONES y sus rutas aquí.
+"""
+from __future__ import annotations
+
+import re
+import time
+from datetime import datetime
+
+from . import phpser
+from .db import fila
+
+N = r"\d+"
+G, P, A = ("GET",), ("POST",), ("GET", "POST")
+
+# (métodos, patrón de ruta, permisos alternativos)
+_R = [
+    # ---------------- Gestión de Red
+    (G, r"/red/routers", ["gestion_red/router/menu"]),
+    (A, r"/red/routers/nuevo", ["gestion_red/router/nuevo"]),
+    (P, rf"/red/routers/{N}/eliminar", ["gestion_red/router/eliminar"]),
+    (A, rf"/red/routers/{N}(/.*)?", ["gestion_red/router/editar"]),
+    (G, r"/red/ipv4", ["gestion_red/ipv4/menu"]),
+    (A, r"/red/ipv4/nuevo", ["gestion_red/ipv4/nuevo"]),
+    (P, rf"/red/ipv4/{N}/eliminar", ["gestion_red/ipv4/eliminar"]),
+    (A, rf"/red/ipv4/{N}/escanear", ["gestion_red/ipv4/escanear"]),
+    (P, r"/red/ipv4/ping", ["gestion_red/ipv4/escanear"]),
+    (G, rf"/red/ipv4/{N}/detalle", ["gestion_red/ipv4/menu"]),
+    (A, rf"/red/ipv4/{N}", ["gestion_red/ipv4/editar"]),
+    (G, r"/red/monitoreo", ["gestion_red/monitoreo/menu"]),
+    (A, r"/red/monitoreo/nuevo", ["gestion_red/monitoreo/nuevo"]),
+    (P, rf"/red/monitoreo/{N}/eliminar", ["gestion_red/monitoreo/eliminar"]),
+    (A, rf"/red/monitoreo/{N}", ["gestion_red/monitoreo/editar"]),
+    (G, r"/red/nap", ["gestion_red/nap/menu"]),
+    (A, r"/red/nap/nuevo", ["gestion_red/nap/nuevo"]),
+    (P, rf"/red/nap/{N}/eliminar", ["gestion_red/nap/eliminar"]),
+    (A, rf"/red/nap/{N}", ["gestion_red/nap/editar"]),
+    (G, r"/red/trafico", ["gestion_red/trafico/lista", "gestion_red/trafico/lista_visitadas"]),
+    (G, r"/red/smartolt", ["gestion_red/router/menu", "clientes/servicios/editar-servicio"]),
+    # ---------------- Servicios (planes)
+    (G, r"/planes", ["servicios/internet/menu"]),
+    (A, r"/planes/nuevo", ["servicios/internet/nuevo"]),
+    (P, rf"/planes/{N}/eliminar", ["servicios/internet/eliminar"]),
+    (A, rf"/planes/{N}", ["servicios/internet/editar"]),
+    (G, r"/planes/voz", ["servicios/voz/menu"]),
+    (A, r"/planes/voz/nuevo", ["servicios/voz/nuevo"]),
+    (P, rf"/planes/voz/{N}/eliminar", ["servicios/voz/eliminar"]),
+    (A, rf"/planes/voz/{N}", ["servicios/voz/editar"]),
+    (G, r"/planes/otros", ["servicios/personalizado/menu"]),
+    (A, r"/planes/otros/nuevo", ["servicios/personalizado/nuevo"]),
+    (A, rf"/planes/otros/{N}/masivo", ["servicios/personalizado/nuevo"]),
+    (P, rf"/planes/otros/{N}/eliminar", ["servicios/personalizado/eliminar"]),
+    (A, rf"/planes/otros/{N}", ["servicios/personalizado/editar"]),
+    # ---------------- Clientes
+    (G, r"/clientes", ["clientes/usuarios/menu"]),
+    (G, r"/clientes/buscar\.json", ["clientes/usuarios/buscador", "clientes/usuarios/menu"]),
+    (A, r"/clientes/nuevo(/.*)?", ["clientes/usuarios/nuevo"]),
+    (P, r"/clientes/validar-doc", ["clientes/usuarios/nuevo", "clientes/usuarios/editarsave"]),
+    (P, r"/clientes/masivo", ["clientes/usuarios/activar"]),
+    (P, rf"/clientes/{N}/eliminar", ["clientes/usuarios/eliminar"]),
+    (P, rf"/clientes/{N}/estado/(suspender|activar)", ["clientes/usuarios/activar"]),
+    (P, rf"/clientes/{N}/estado/retirar", ["clientes/usuarios/retirar"]),
+    (P, rf"/clientes/{N}/(datos|editar)", ["clientes/usuarios/editarsave"]),
+    (P, rf"/clientes/{N}/cobro", ["clientes/facturacion/configuracion-factura"]),
+    (A, rf"/clientes/{N}/servicios/nuevo", ["clientes/servicios/nuevo-servicio"]),
+    (P, rf"/clientes/{N}/servicios/{N}/eliminar", ["clientes/servicios/eliminar-servicio"]),
+    (A, rf"/clientes/{N}/servicios/{N}", ["clientes/servicios/editar-servicio"]),
+    (A, rf"/clientes/{N}/voip/nuevo", ["clientes/servicios/nuevo-servicio"]),
+    (P, rf"/clientes/{N}/voip/{N}/eliminar", ["clientes/servicios/eliminar-servicio"]),
+    (A, rf"/clientes/{N}/voip/{N}", ["clientes/servicios/editar-servicio"]),
+    (A, rf"/clientes/{N}/recurrente/nuevo", ["clientes/servicios/nuevo-servicio"]),
+    (P, rf"/clientes/{N}/recurrente/{N}/eliminar", ["clientes/servicios/eliminar-servicio"]),
+    (A, rf"/clientes/{N}/saldo/nuevo", ["clientes/facturacion/agregar-saldo"]),
+    (P, rf"/clientes/{N}/saldo/{N}/eliminar", ["clientes/facturacion/eliminar-saldo"]),
+    (A, rf"/clientes/{N}/contrato/nuevo", ["clientes/contrato/nuevo", "clientes/contratos/nuevo"]),
+    (P, rf"/clientes/{N}/contrato/{N}/eliminar", ["clientes/contrato/eliminar", "clientes/contratos/eliminar"]),
+    (G, rf"/clientes/{N}/documento/nuevo", ["clientes/doc/nuevo-documento"]),
+    (G, rf"/clientes/{N}/nota/nueva", ["clientes/doc/nuevo-nota"]),
+    (P, rf"/clientes/{N}/notas", ["clientes/doc/nuevo-documento", "clientes/doc/nuevo-nota"]),
+    (P, rf"/clientes/{N}/notas/{N}/eliminar", ["clientes/doc/eliminar-documento", "clientes/doc/eliminar-nota"]),
+    (A, rf"/clientes/{N}/correo(/nuevo)?", ["clientes/email/nuevo-correo"]),
+    (A, rf"/clientes/{N}/sms(/nuevo)?", ["clientes/email/nuevo-sms"]),
+    (G, rf"/clientes/{N}(/editar)?", ["clientes/usuarios/editar"]),
+    (G, r"/contratos", ["clientes/contratos/menu"]),
+    (G, r"/mapa", ["clientes/mapa"]),
+    (G, r"/anuncios", ["clientes/anuncios/menu"]),
+    (A, r"/anuncios/nuevo", ["clientes/anuncios/nuevo-anuncio"]),
+    (P, rf"/anuncios/{N}/eliminar", ["clientes/anuncios/eliminar-anuncio"]),
+    (G, r"/instalaciones", ["clientes/instalaciones/menu"]),
+    (A, r"/instalaciones/nuevo", ["clientes/instalaciones/nuevo-instalacion"]),
+    (P, rf"/instalaciones/{N}/eliminar", ["clientes/instalaciones/eliminar-registro-instalacion", "clientes/instalaciones/eliminar-instalacion"]),
+    (G, rf"/instalaciones/{N}/aceptar", ["clientes/instalaciones/aceptar-instalacion"]),
+    (G, rf"/instalaciones/{N}/hoja", ["clientes/instalaciones/menu"]),
+    (A, rf"/instalaciones/{N}", ["clientes/instalaciones/editar-registro-instalacion", "clientes/instalaciones/editar-instalacion"]),
+    (G, r"/correos(/total)?", ["clientes/correo/menu"]),
+    (A, r"/correos/nuevo", ["clientes/correo/nuevo-correo-masivo"]),
+    (P, r"/correos/reenviar", ["clientes/correo/reenviar-correo-masivo"]),
+    (P, rf"/correos/{N}/reenviar", ["clientes/correo/reenviar-correo-masivo", "clientes/email/reenviar-correo"]),
+    # ---------------- Tareas
+    (A, r"/tareas/nueva", ["tareas/nuevo"]),
+    (P, rf"/tareas/{N}/eliminar", ["tareas/eliminar"]),
+    (A, rf"/tareas/{N}", ["tareas/editar"]),
+    # ---------------- Finanzas
+    (G, r"/facturas", ["finanzas/facturas/menu"]),
+    (A, r"/facturas/herramientas(/.*)?", ["finanzas/facturas/herramientas"]),
+    (A, r"/facturas/nueva", ["clientes/facturacion/nuevo-factura"]),
+    (P, rf"/facturas/{N}/anular", ["finanzas/facturas/anular", "clientes/facturacion/null-factura"]),
+    (P, rf"/facturas/{N}/eliminar", ["finanzas/facturas/eliminar", "clientes/facturacion/eliminar-factura"]),
+    (A, rf"/facturas/{N}/editar", ["finanzas/facturas/editar", "clientes/facturacion/editar-factura"]),
+    (G, rf"/facturas/{N}/pagar", ["finanzas/facturas/pagar", "clientes/facturacion/pagar-factura", "finanzas/registrar-pago/pagar"]),
+    (G, r"/pagos/nuevo", ["finanzas/registrar-pago/menu"]),
+    (P, r"/pagos/nuevo", ["finanzas/registrar-pago/pagar", "finanzas/facturas/pagar", "clientes/facturacion/pagar-factura"]),
+    (P, rf"/pagos/promesas/{N}/eliminar", ["finanzas/registrar-pago/promesa"]),
+    (A, r"/finanzas/pagos-masivos(/.*)?", ["finanzas/registrar-pago-masivo/menu"]),
+    (G, r"/transacciones", ["finanzas/transacciones/menu"]),
+    (G, r"/transacciones/resumen", ["finanzas/transacciones/resumen"]),
+    (A, rf"/transacciones/{N}/editar", ["finanzas/transacciones/editar", "finanzas/registrar-pago/editar", "clientes/facturacion/editar-pago-factura"]),
+    (P, rf"/transacciones/{N}/eliminar", ["finanzas/transacciones/eliminar", "finanzas/registrar-pago/eliminar", "clientes/facturacion/eliminar-pago-factura"]),
+    (G, r"/finanzas/estadisticas", ["finanzas/transacciones/estadisticas"]),
+    (G, r"/finanzas/ingresos-egresos", ["finanzas/ingresos/nuevo", "finanzas/ingresos/editar", "finanzas/ingresos/eliminar"]),
+    (A, r"/finanzas/ingresos-egresos/nuevo", ["finanzas/ingresos/nuevo"]),
+    (P, rf"/finanzas/ingresos-egresos/{N}/eliminar", ["finanzas/ingresos/eliminar"]),
+    (A, rf"/finanzas/ingresos-egresos/{N}", ["finanzas/ingresos/editar"]),
+    (G, r"/finanzas/reportes-pago", ["finanzas/reporte/marcar", "finanzas/reporte/pagar"]),
+    (A, r"/bcp(/.*)?", ["finanzas/registrar-pago-masivo/menu"]),
+    (A, r"/sunat(/.*)?", ["ajustes/facturaelectronica"]),
+    (G, r"/ciclo", ["ajustes/facturacion"]),
+    # ---------------- Almacén
+    (G, r"/almacen/tipos", ["almacen/categorias/menu"]),
+    (A, r"/almacen/tipos/nuevo", ["almacen/categorias/nuevo"]),
+    (P, rf"/almacen/tipos/{N}/eliminar", ["almacen/categorias/eliminar"]),
+    (A, rf"/almacen/tipos/{N}", ["almacen/categorias/editar"]),
+    (G, r"/almacen(/proveedores)?", ["almacen/productos/menu"]),
+    (A, r"/almacen/(proveedores/|accesorios/)?nuevo", ["almacen/productos/nuevo"]),
+    (P, rf"/almacen/(proveedores/|accesorios/)?{N}/eliminar", ["almacen/productos/eliminar"]),
+    (A, rf"/almacen/(proveedores/|accesorios/)?{N}", ["almacen/productos/editar"]),
+    # ---------------- Tickets
+    (G, r"/tickets", ["soporte/menu"]),
+    (A, r"/tickets/nuevo", ["soporte/nuevo", "clientes/soporte/nuevo-soporte"]),
+    (P, rf"/tickets/{N}/eliminar", ["soporte/eliminar", "clientes/soporte/eliminar-soporte"]),
+    (P, rf"/tickets/{N}/cerrar", ["soporte/cerrar", "clientes/soporte/cerrar-soporte"]),
+    (P, rf"/tickets/{N}/mensaje/{N}/eliminar", ["soporte/remove/respuestas"]),
+    (P, rf"/tickets/{N}/(responder|opciones)", ["soporte/editar", "clientes/soporte/editar-soporte"]),
+    (G, rf"/tickets/{N}(/.*)?", ["soporte/menu", "soporte/editar", "clientes/soporte/editar-soporte"]),
+    # ---------------- Mensajería
+    (G, r"/mensajeria/(enviados|recibidos)", ["sms/menu"]),
+    (P, rf"/mensajeria/enviados/{N}/reenviar", ["sms/reenviar", "clientes/email/reenviar-sms"]),
+    # ---------------- Ajustes
+    (G, r"/ajustes", ["ajustes/menu"]),
+    (A, r"/ajustes/(general|campos|mensajes-factura)(/.*)?", ["ajustes/general"]),
+    (A, r"/ajustes/operadores(/.*)?", ["ajustes/gestion"]),
+    (A, r"/ajustes/correo(/.*)?", ["ajustes/correo"]),
+    (A, r"/ajustes/facturacion", ["ajustes/facturacion"]),
+    (A, r"/ajustes/facturacion-electronica", ["ajustes/facturaelectronica"]),
+    (A, r"/ajustes/pasarelas(-online)?(/.*)?", ["ajustes/pasarela"]),
+    (A, r"/ajustes/plantillas-(formatos|modernas|copias|nuevo)(/.*)?", ["ajustes/plantillas"]),
+    (A, r"/ajustes/plantillas(/.*)?", ["ajustes/predeterminada"]),
+    (A, r"/ajustes/portal", ["ajustes/portal"]),
+    (A, r"/ajustes/tickets(/.*)?", ["ajustes/soporte"]),
+    (A, r"/ajustes/zonas(/.*)?", ["ajustes/ubicaciones"]),
+    (A, r"/ajustes/sms(/.*)?", ["ajustes/sms"]),
+    (A, r"/ajustes/google", ["ajustes/google"]),
+    (A, r"/ajustes/base-datos", ["ajustes/base-datos"]),
+    (A, r"/ajustes/masivos", ["ajustes/cambiomasivo"]),
+    (A, r"/ajustes/crontab", ["ajustes/crontab"]),
+    (A, r"/ajustes/logs", ["ajustes/log"]),
+    (A, r"/ajustes/sistema(/.*)?", ["ajustes/sistema"]),
+    (A, r"/ajustes/(servidor|freeradius)", ["ajustes/servidor"]),
+]
+REGLAS = [(set(m), re.compile(f"^{p}$"), perms) for m, p, perms in _R]
+
+_cache: dict[int, tuple[float, dict]] = {}
+
+
+def datos(op_id: int) -> dict:
+    """acceso (dict) + horario del operador, con caché de 30 s."""
+    t = _cache.get(op_id)
+    if t and time.time() - t[0] < 30:
+        return t[1]
+    x = fila("SELECT acceso, estado, dia_acceso, inicio_acceso, fin_acceso FROM login WHERE id=:i", i=op_id) or {}
+    d = {"acceso": phpser.loads(x.get("acceso") or "") or {}, "estado": int(x.get("estado") or 0),
+         "dias": (x.get("dia_acceso") or "1,1,1,1,1,1,1").split(","), "ini": x.get("inicio_acceso") or "00:00",
+         "fin": x.get("fin_acceso") or "23:59"}
+    _cache[op_id] = (time.time(), d)
+    return d
+
+
+def olvidar(op_id: int | None = None) -> None:
+    if op_id is None:
+        _cache.clear()
+    else:
+        _cache.pop(int(op_id), None)
+
+
+def tiene(acc: dict, permiso: str) -> bool:
+    d = acc
+    for k in permiso.split("/"):
+        if not isinstance(d, dict):
+            return False
+        d = d.get(k, "")
+    return str(d) == "1"
+
+
+def es_libre(op: dict | None) -> bool:
+    return bool(op) and int(op.get("id") or 0) == 1
+
+
+def en_horario(op: dict) -> tuple[bool, str]:
+    if es_libre(op):
+        return True, ""
+    d = datos(int(op["id"]))
+    if not d["estado"]:
+        return False, "Tu usuario está desactivado."
+    ahora = datetime.now()
+    dia = (ahora.weekday() + 1) % 7  # 0 = domingo, como en Gestión de personal
+    if dia < len(d["dias"]) and d["dias"][dia] != "1":
+        return False, "Tu usuario no tiene acceso al sistema este día."
+    hm = ahora.strftime("%H:%M")
+    if not (d["ini"] <= hm <= d["fin"]):
+        return False, f"Tu horario de acceso es de {d['ini']} a {d['fin']}."
+    return True, ""
+
+
+def regla(metodo: str, ruta: str):
+    for ms, rx, perms in REGLAS:
+        if metodo in ms and rx.match(ruta):
+            return perms
+    return None
+
+
+def puede(op: dict | None, metodo: str, ruta: str) -> bool:
+    if not op:
+        return False
+    if es_libre(op):
+        return True
+    perms = regla(metodo, ruta)
+    if perms is None:
+        return True
+    acc = datos(int(op["id"]))["acceso"]
+    return any(tiene(acc, p) for p in perms)
+
+
+def puede_permiso(op: dict | None, permiso: str) -> bool:
+    if es_libre(op):
+        return True
+    return bool(op) and tiene(datos(int(op["id"]))["acceso"], permiso)
+
+
+def negadas(op: dict | None) -> list[list[str]]:
+    """Reglas que el operador NO tiene, para ocultar enlaces y botones en la pantalla: [[métodos, patrón], ...]."""
+    if not op or es_libre(op):
+        return []
+    acc = datos(int(op["id"]))["acceso"]
+    return [["|".join(sorted(m)), f"^{p}$"] for m, p, perms in _R if not any(tiene(acc, x) for x in perms)]
+
+
+def reglas_js(op: dict | None) -> list:
+    """Todas las reglas en orden con su resultado para este operador: [[métodos, patrón, permitido], ...]."""
+    if not op or es_libre(op):
+        return []
+    acc = datos(int(op["id"]))["acceso"]
+    return [["|".join(sorted(m)), f"^{p}$", any(tiene(acc, x) for x in perms)] for m, p, perms in _R]

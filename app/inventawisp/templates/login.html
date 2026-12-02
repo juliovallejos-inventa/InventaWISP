@@ -64,7 +64,7 @@ body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;d
   <p class="hola">{{ tl.saludo }}</p>
   <img class="logo" src="/logo/principal" alt="Inventa">
   <p class="sub">{{ tl.subtitulo }}</p>
-  {% if request.query_params.get("ok") %}<div class="ok"><i class="fa-solid fa-circle-check"></i> {{ request.query_params.get("ok") }}</div>{% endif %}{% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
+  {% if request.query_params.get("ok") %}<div class="ok"><i class="fa-solid fa-circle-check"></i> {{ request.query_params.get("ok") }}</div>{% endif %}{% set error = error or request.query_params.get("error") %}{% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
   <div class="campo"><i class="fa-regular fa-user"></i><input name="usuario" placeholder="Usuario" autocomplete="username" autofocus required></div>
   <div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
    <button type="button" class="ojo" title="Mostrar contraseña" onclick="const c=document.getElementById('clave');c.type=c.type=='password'?'text':'password';this.firstChild.className=c.type=='password'?'fa-regular fa-eye':'fa-regular fa-eye-slash'"><i class="fa-regular fa-eye"></i></button></div>

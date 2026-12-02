@@ -300,6 +300,8 @@ async def operador_guardar(request: Request, oid: int = 0):
             datos.update(password="", chat="0", timeout="0", avatar="", color_avatar="#348fe2", recover="",
                          new_password="", twofactor="")
         oid = crud.guardar("login", "id", oid, datos)
+        from . import acceso as _acceso
+        _acceso.olvidar(oid)  # los permisos nuevos rigen de inmediato
         if clave:
             h = bcrypt.hashpw(clave.encode(), bcrypt.gensalt()).decode()
             with engine.begin() as c:

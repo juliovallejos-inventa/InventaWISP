@@ -323,4 +323,19 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
   if(cambio)history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)});
 })();
 </script>
+<script>
+/* Permisos del operador (como MikroWISP): se ocultan enlaces, botones y opciones de menú que no puede usar. El servidor igual lo bloquea. */
+(function(){const R=({{ (acceso_js or [])|tojson }}).map(r=>[r[0].split('|'),new RegExp(r[1]),r[2]]);window.iwPuede=()=>true;if(!R.length)return;
+ window.iwPuede=(m,u)=>{let p;try{const x=new URL(u,location.href);if(x.origin!==location.origin)return true;p=x.pathname}catch(e){return true}for(const [ms,rx,ok] of R){if(ms.includes(m)&&rx.test(p))return ok}return true};
+ function aplicar(raiz){
+  raiz.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(!h||h[0]=='#'||h.startsWith('javascript'))return;if(!iwPuede('GET',h)){const li=a.closest('#lat li');(li&&li.querySelector('a')===a?li:a).style.display='none'}});
+  raiz.querySelectorAll('form[action]').forEach(f=>{if((f.getAttribute('method')||'get').toUpperCase()!='POST'||iwPuede('POST',f.getAttribute('action')))return;
+   if(f.closest('td.acc')||f.style.display=='inline'||f.querySelector('button.ib'))f.style.display='none';else f.querySelectorAll('button:not([type=button]),input[type=submit]').forEach(b=>b.style.display='none')});
+  raiz.querySelectorAll('[onclick*="accionCliente("]').forEach(e=>{const m=e.getAttribute('onclick').match(/accionCliente\('(\w+)',\s*(\d+)/);if(!m)return;
+   const u=m[1]=='eliminar'?'/clientes/'+m[2]+'/eliminar':'/clientes/'+m[2]+'/estado/'+m[1];if(!iwPuede('POST',u))e.style.display='none'});}
+ aplicar(document);
+ document.querySelectorAll('#lat li').forEach(li=>{const sub=li.querySelector('ul');if(sub&&![...sub.querySelectorAll(':scope>li')].some(x=>x.style.display!='none'&&x.querySelector('a[href]:not([href^="javascript"])')))li.style.display='none'});
+ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType==1)aplicar(n)}))).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body></html>

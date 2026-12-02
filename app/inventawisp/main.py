@@ -62,7 +62,31 @@ async def _sesion(request: Request, call_next):
     request.state.op = seguridad.leer_cookie(request.cookies.get(seguridad.COOKIE))
     if not request.state.op and not request.url.path.startswith(PUBLICAS):
         return RedirectResponse("/login", status_code=303)
+    op = request.state.op
+    if op and not request.url.path.startswith(PUBLICAS):
+        from . import acceso
+        ok, motivo = acceso.en_horario(op)
+        if not ok:  # fuera de horario o usuario desactivado: se cierra la sesión
+            r = RedirectResponse("/login?error=" + quote(motivo), status_code=303)
+            r.delete_cookie(seguridad.COOKIE)
+            return r
+        if not acceso.puede(op, request.method, request.url.path):
+            return _sin_permiso(request)
     return await call_next(request)
+
+
+def _sin_permiso(request: Request):
+    """El operador no tiene el permiso: aviso como MikroWISP, sin hacer la acción."""
+    msg = "No tienes permiso para esta acción. Pide acceso al administrador."
+    acepta = request.headers.get("accept", "")
+    if request.url.path.endswith(".json") or "application/json" in acepta and "text/html" not in acepta:
+        return JSONResponse({"estado": "error", "salida": msg}, status_code=403)
+    if request.method != "GET":
+        ref = request.headers.get("referer") or "/"
+        u = ref.split("#")[0]
+        u = re.sub(r"([?&])(ok|error)=[^&]*&?", r"\1", u).rstrip("?&")
+        return RedirectResponse(u + ("&" if "?" in u else "?") + "error=" + quote(msg), status_code=303)
+    return pagina(request, "sin_permiso.html", mensaje=msg, status_code=403)
 
 
 TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0}
@@ -84,8 +108,11 @@ def tema_de(op) -> dict:
 def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     from .menu import marcar
     op = getattr(request.state, "op", None)
+    from . import acceso
+    status = ctx.pop("status_code", 200)
     return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": marcar(request.url.path, request.url.query),
-                                                         "tema": tema_de(op) if op else TEMA_DEF, **ctx})
+                                                         "tema": tema_de(op) if op else TEMA_DEF, "acceso_js": acceso.reglas_js(op),
+                                                         "puede": lambda p: acceso.puede_permiso(op, p), **ctx}, status_code=status)
 
 
 @app.post("/tema")
