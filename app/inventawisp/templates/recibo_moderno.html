@@ -58,7 +58,7 @@ tbody td{padding:10px 20px}.r{text-align:right}.c{text-align:center}
 <p>Indica el DNI o RUC del titular ({{ f.cedula }}) como código de pago. Más detalles en {{ a.url_formas_pago|replace('https://','') }}</p></div>
 <div class="canal"><h3>Canales de Atención al Cliente</h3><div>💬 WhatsApp <b>{{ a.contacto_whatsapp }}</b> · ☎ {{ a.contacto_telefonos }}</div>
 <div>{{ a.contacto_correo }} · {{ a.contacto_web }} · facebook.com/{{ a.contacto_facebook }}</div><small>{{ a.contacto_direccion }}</small></div>
-<div class="pie">{{ a.nombre_empresa|upper }} RUC {{ a.ruc_empresa }} - {{ a.direccion_empresa|upper }}</div></div>
+{% if mensaje_personalizado %}<div style="position:absolute;bottom:14mm;left:13mm;right:13mm;background:#eef2fb;border-radius:12px;padding:8px 14px;font-size:10px;color:#0f1b2e;text-align:center">{{ mensaje_personalizado|safe }}</div>{% endif %}<div class="pie">{{ a.nombre_empresa|upper }} RUC {{ a.ruc_empresa }} - {{ a.direccion_empresa|upper }}</div></div>
 
 <div class="hoja">
 <div class="cab2"><div><div class="et">CLIENTE</div><p>{{ f.nombre }}</p><p>{{ 'RUC' if (f.cedula or '')|length == 11 else 'DNI' }}: {{ f.cedula }}</p><p><span class="et">CÓDIGO DE CLIENTE:</span> {{ f.uid|int }}</p><br><div class="et">DIRECCIÓN</div><p>{{ f.direccion_principal or '' }}</p></div>

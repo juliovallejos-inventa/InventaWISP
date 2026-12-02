@@ -149,7 +149,16 @@ def datos_factura(fid: int) -> dict:
         "forma_pago": ultimo.get("forma_pago", "") or (f["forma"] or ""), "transaccion": ultimo.get("transaccion", ""),
         "operador": ultimo.get("username", "") or "",
         "items": fila5, "items2": fila2, "items3": fila1, "itempos": pos, "operaciones": ops,
+        "mensaje_personalizado": _msj(int(f["uid"])),
     }
+
+
+def _msj(cid: int) -> str:
+    from .mensajes_factura import para_cliente
+    try:
+        return para_cliente(cid)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _hoja(p) -> str:

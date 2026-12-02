@@ -78,7 +78,12 @@ def contexto(fid: int) -> dict:
     return {"f": f, "a": ajustes(), "mes": MESES[periodo.month - 1], "anio": periodo.year, "emitido": emit, "venc": venc, "corte": corte,
             "ini": ini, "fin": fin, "items": items, "plan": (plan or {}).get("plan") or "", "total": total, "sub": sub, "igv": total - sub,
             "deuda": deuda, "pagos": cobrado, "a_pagar": (total - cobrado if f["estado"] == "No pagado" else Decimal(0)) + deuda,
-            "hist": hist, "pagado": f["estado"] == "pagado", "nombre_corto": (f["nombre"] or "").split()[0].title() if f["nombre"] else ""}
+            "hist": hist, "pagado": f["estado"] == "pagado", "mensaje_personalizado": _msj(cid), "nombre_corto": (f["nombre"] or "").split()[0].title() if f["nombre"] else ""}
+
+
+def _msj(cid: int) -> str:
+    from .plantillas import _msj as m
+    return m(cid)
 
 
 def qr_svg(texto: str, escala: int = 3) -> str:

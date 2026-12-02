@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
-from . import crud, permisos
+from . import crud, mensajes_factura, permisos
 from .crud import Campo
 from .db import engine, fila, filas, valor
 
@@ -40,7 +40,7 @@ SECCIONES = [
     ("zonas", "fa-solid fa-location-dot", "Ubicaciones", "/ajustes/zonas"),
     ("personalizados", "fa-solid fa-list-check", "Campos personalizados", "/ajustes/campos"),
     ("sms", "fa-regular fa-comments", "Mensajeria", "/ajustes/sms"),
-    ("cloud", "fa-solid fa-cloud", "Cloud", None),
+    ("cloud", "fa-solid fa-cloud", "Cloud", "/ajustes/cloud"),
     ("google", "fa-brands fa-google", "Google", "/ajustes/google"),
     ("database", "fa-solid fa-database", "Base de datos", "/ajustes/base-datos"),
     ("crontab", "fa-regular fa-clock", "Crontab", "/ajustes/crontab"),
@@ -167,10 +167,10 @@ PAGINAS = {
                            Campo("recapcha_secreta", "Clave Secreta", "clave", ayuda="* Obligatorio para el portal del cliente")]),
     ]),
     "crontab": ("Crontab", "Crontab", [
-        ("Notificaciones", [Campo("cron_pago1", "Recordatorio de pago #1"), Campo("cron_pago2", "Recordatorio de pago #2"),
-                            Campo("cron_pago3", "Recordatorio de pago #3"), Campo("cron_pantalla", "Aviso en pantalla")]),
-        ("Facturación & Corte", [Campo("cron_corte", "Aplicar corte"), Campo("cron_factura", "Crear Facturas/Aplicar mora"),
-                                 Campo("cron_backup", "Backup")]),
+        ("Notificaciones", [Campo("cron_pago1", "Recordatorio de pago #1", "hora"), Campo("cron_pago2", "Recordatorio de pago #2", "hora"),
+                            Campo("cron_pago3", "Recordatorio de pago #3", "hora"), Campo("cron_pantalla", "Aviso en pantalla", "hora")]),
+        ("Facturación & Corte", [Campo("cron_corte", "Aplicar corte", "hora"), Campo("cron_factura", "Crear Facturas/Aplicar mora", "hora"),
+                                 Campo("cron_backup", "Backup", "hora")]),
     ]),
 }
 PROPIOS = ("portal_", "docid_", "login_", "sistema_")  # ajustes propios de InventaWISP (tabla iw_ajustes, no tblconfiguration)
@@ -336,10 +336,20 @@ TABLAS = {
                      Campo("portal", "Mostrar en portal cliente", "switch")])],
                 [("id", "ID", ""), ("dp", "Nombre departamento", "link"), ("dsp", "Descripción", "html"), ("maildp", "Correo", "")]),
     "zonas": ("Lista Ubicaciones", "zonas", [("", [Campo("zona", "Nombre Ubicación", requerido=True)])],
-              [("id", "ID", ""), ("zona", "Ubicación", "link"), ("activos", "Activos", "badge"), ("suspendidos", "Suspendidos", "")]),
-    "mensajes-factura": ("Mensajes en factura", "notificaciones_factura", None, None),
-    "campos": ("Campos personalizados", "campos_personalizados", None, None),
+              [("id", "ID", ""), ("zona", "Ubicación", "link"), ("activos", "Activos", "badge"), ("suspendidos", "Suspendidos", "badge3")]),
+    "mensajes-factura": ("Mensajes en factura", "notificaciones_factura",
+                         [("", [Campo("nombre", "Nombre", requerido=True), Campo("vencimiento", "Activa hasta", "fecha", requerido=True),
+                                Campo("filtro", "Aplicado a", "select", []), Campo("mensaje", "Mensaje", "area", requerido=True)])],
+                         [("id", "ID", ""), ("nombre", "Nombre", "link"), ("vencimiento", "Activa hasta", "fecha"),
+                          ("aplicado", "Aplicado a", ""), ("aplicados", "Usuarios", "badge"), ("mensaje", "Mensaje", "")]),
+    "campos": ("Campos", "newcampos", [("", [Campo("tabla", "Aplica a lista", "lectura"),
+                                             Campo("campos", "Campos", "area", nota="Un campo por línea. Se agregan como columnas extra en esa lista.")])],
+               [("id", "ID", ""), ("tabla", "Aplica a lista", "link"), ("campos_txt", "Campos", "")]),
 }
+ENCABEZADOS = {"zonas": "Ubicaciones", "mensajes-factura": "Mensajes Facturas", "campos": "Campos personalizados",
+               "tickets": "Departamentos", "pasarelas": None}
+NOTAS = {"mensajes-factura": "Permite crear Mensajes Personalizados que serán Mostrados en los PDF de las Facturas/recibos. "
+                             "Para esto necesita Agregar el Tag en su plantilla de Factura/Recibo llamado <b>{mensaje_personalizado}</b>"}
 
 
 PESTANAS_PASARELA = {"pestanas": [("online", "/ajustes/pasarelas-online", "Formas de pago"), ("otras", "/ajustes/pasarelas", "Otras formas de pago")]}
@@ -390,6 +400,10 @@ async def pasarela_guardar(request: Request, pid: int):
 
 def _grupos_de(slug, grupos, iid):
     """Departamentos: al editar, MikroWISP agrega «Asuntos predeterminados» (uno por línea)."""
+    if slug == "mensajes-factura":
+        cs = list(grupos[0][1])
+        cs[2] = Campo("filtro", "Aplicado a", "select", mensajes_factura.opciones_filtro())
+        return [("", cs)]
     if slug == "tickets" and iid:
         cs = list(grupos[0][1])
         cs.insert(2, Campo("asuntos", "Asuntos predeterminados", "area", nota="Un asunto por línea."))
@@ -398,7 +412,8 @@ def _grupos_de(slug, grupos, iid):
 
 
 # títulos y tamaño de ventana (nuevo, editar) medidos en MikroWISP
-VENTANAS = {"pasarelas": ("Nueva forma de pago", "Editar Forma de pago", "md", "md"),
+VENTANAS = {"mensajes-factura": ("Nuevo mensaje", "Editar mensaje", "md", "md"), "campos": ("Campos", "Editar campos", "md", "md"),
+            "pasarelas": ("Nueva forma de pago", "Editar Forma de pago", "md", "md"),
             "tickets": ("Nuevo departamento", "Editar departamento", "md", "lg"),
             "zonas": ("Nueva Ubicación", "Editar Zona", "sm", "sm")}
 
@@ -417,11 +432,24 @@ def _tabla(slug):
                 x["activos"], x["suspendidos"] = int(x["activos"] or 0), int(x["suspendidos"] or 0)
         else:
             lista = filas(f"SELECT * FROM {tabla} ORDER BY 1 LIMIT 500")
+        if slug == "mensajes-factura":
+            nombres = dict(mensajes_factura.opciones_filtro())
+            for x in lista:
+                x["aplicado"] = nombres.get(x["filtro"] or "todos", x["filtro"])
+        if slug == "campos":
+            import json as _json
+            for x in lista:
+                try:
+                    v = _json.loads(x["campos"] or "[]") or []
+                except ValueError:
+                    v = []
+                x["campos_txt"] = ", ".join(str(c.get("nombre", c) if isinstance(c, dict) else c) for c in v)
         columnas = cols or [(k, k.replace("_", " ").capitalize(), "") for k in (lista[0].keys() if lista else ["id"])][:8]
         return _pagina(request, "lista.html", titulo=titulo, pk="id", filas=lista, columnas=columnas,
-                       url_nuevo=f"/ajustes/{slug}/nuevo" if grupos else None,
+                       url_nuevo=f"/ajustes/{slug}/nuevo" if grupos and slug != "campos" else None,
+                       encabezado=ENCABEZADOS.get(slug, titulo), miga=MIGA(ENCABEZADOS.get(slug) or titulo), nota=NOTAS.get(slug, ""),
                        url_editar=f"/ajustes/{slug}/{{id}}" if grupos else None,
-                       url_eliminar=f"/ajustes/{slug}/{{id}}/eliminar" if grupos else None, modal_tam=tam_n, modal_tam_editar=tam_e,
+                       url_eliminar=f"/ajustes/{slug}/{{id}}/eliminar" if grupos and slug != "campos" else None, modal_tam=tam_n, modal_tam_editar=tam_e,
                        **(PESTANAS_PASARELA | {"pestana": "otras"} if slug == "pasarelas" else {}))
 
     if not grupos:
@@ -431,6 +459,13 @@ def _tabla(slug):
     @r.get(f"/ajustes/{slug}/nuevo")
     def _form(request: Request, iid: int = 0):
         v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {}
+        if slug == "campos" and v:
+            import json as _json
+            try:
+                lst = _json.loads(v["campos"] or "[]") or []
+            except ValueError:
+                lst = []
+            v = dict(v, campos="\n".join(str(c.get("nombre", c) if isinstance(c, dict) else c) for c in lst))
         return _pagina(request, "form.html", titulo=t_editar if iid else t_nuevo, grupos=_grupos_de(slug, grupos, iid), valores=v,
                        volver=f"/ajustes/{slug}")
 
@@ -441,6 +476,13 @@ def _tabla(slug):
             datos = crud.valores_form(_todos(_grupos_de(slug, grupos, iid)), await request.form())
             if slug == "tickets" and not iid:
                 datos.setdefault("asuntos", "")
+            if slug == "mensajes-factura":
+                datos["filtro"] = datos.get("filtro") or "todos"
+                datos["aplicados"] = mensajes_factura.contar(datos["filtro"])
+            if slug == "campos":
+                import json as _json
+                datos.pop("tabla", None)
+                datos["campos"] = _json.dumps([x.strip() for x in (datos.get("campos") or "").splitlines() if x.strip()], ensure_ascii=False)
             crud.guardar(tabla, "id", iid, datos)
         except Exception as e:  # noqa: BLE001
             return _ir(f"/ajustes/{slug}/{iid or 'nuevo'}", error=str(e))
@@ -651,32 +693,51 @@ def base_datos(request: Request):
     lista = filas("SELECT table_name tabla, table_rows filas_n, ROUND((data_length+index_length)/1048576,1) mb "
                   "FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY (data_length+index_length) DESC")
     total = sum(float(x["mb"] or 0) for x in lista)
-    return _pagina(request, "lista.html", titulo=f"Tablas Base de datos · Tamaño {total:.1f} MB", pk="tabla", filas=lista,
+    barra = '<a class="btn" href="/ajustes/base-datos/descargar"><i class="fa-solid fa-download"></i> Descargar base de datos</a>'
+    return _pagina(request, "lista.html", titulo=f"Tablas Base de datos · Tamaño {total:.1f} MB", pk="tabla", filas=lista, barra=barra,
+                   encabezado="Base de datos", miga=MIGA("Base de datos"),
                    columnas=[("tabla", "Nombre de la tabla", ""), ("filas_n", "Filas", "num"), ("mb", "Tamaño MB", "num")])
 
 
+@r.get("/ajustes/base-datos/descargar")
+def base_datos_descargar():
+    """Descarga el respaldo completo más reciente (el de las 11:55 o uno hecho a mano)."""
+    import os
+    arch = [n for n in os.listdir("/backups") if n.startswith("Backup_inventawisp_")] if os.path.isdir("/backups") else []
+    if not arch:
+        return _ir("/ajustes/base-datos", error="Aún no hay respaldos")
+    return descargar_backup(max(arch, key=lambda n: os.stat(f"/backups/{n}").st_mtime))
+
+
 @r.get("/ajustes/logs")
-def logs(request: Request, desde: str = "", hasta: str = "", q: str = "", tab: str = "sistema"):
-    pest = [("sistema", "/ajustes/logs", "Log sistema"), ("acceso", "/ajustes/logs?tab=acceso", "Log acceso")]
+def logs(request: Request, desde: str = "", hasta: str = "", tab: str = "sistema"):
+    """Log sistema y Log acceso, como MikroWISP: rango de fechas en la barra (por defecto el mes actual)."""
+    from .finanzas import _barra_rango, _rango_mes
+    d, h = _rango_mes(desde, hasta)
+    pest = [("sistema", f"/ajustes/logs?desde={d}&hasta={h}", "Log sistema"), ("acceso", f"/ajustes/logs?tab=acceso&desde={d}&hasta={h}", "Log acceso")]
+    barra = _barra_rango(d, h)
+    barra = barra.replace('</form>', f'<input type="hidden" name="tab" value="{"acceso" if tab == "acceso" else "sistema"}"></form>')
     if tab == "acceso":
-        lista = filas("SELECT id, fecha, ipadmin ip, idadmin usuario, error detalle FROM loglogin ORDER BY id DESC LIMIT 300")
-        cols = [("fecha", "Fecha", ""), ("ip", "IP", ""), ("usuario", "Usuario", ""), ("detalle", "Detalle", "")]
-        return _pagina(request, "lista.html", titulo="Log", pk=cols[0][0], filas=lista, columnas=cols, pestanas=pest, pestana="acceso")
-    cond, p = ["1=1"], {}
-    if desde:
-        cond.append("l.fechalog >= :d"); p["d"] = desde
-    if hasta:
-        cond.append("l.fechalog < DATE_ADD(:h, INTERVAL 1 DAY)"); p["h"] = hasta
-    if q:
-        cond.append("l.log LIKE :q"); p["q"] = f"%{q}%"
-    lista = filas(f"SELECT l.id, l.fechalog, u.nombre cliente, l.log, l.data_cambios cambios, g.username operador FROM logsistema l "
-                  f"LEFT JOIN usuarios u ON u.id=l.idcliente LEFT JOIN login g ON g.id=l.operador "
-                  f"WHERE {' AND '.join(cond)} ORDER BY l.id DESC LIMIT 300", **p)
-    filtros = (f'<input class="f" type="date" name="desde" value="{desde}"><input class="f" type="date" name="hasta" value="{hasta}">'
-               f'<input class="f" name="q" value="{q}" placeholder="Buscar...">')
-    return _pagina(request, "lista.html", titulo="Log", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana="sistema",
+        lista = filas("SELECT l.id, DATE_FORMAT(l.fecha,'%d/%m/%Y %H:%i:%s') fecha, l.ipadmin ip, COALESCE(g.username, l.idadmin) usuario, l.error detalle "
+                      "FROM loglogin l LEFT JOIN login g ON l.idadmin REGEXP '^[0-9]+$' AND g.id=l.idadmin "
+                      "WHERE l.fecha >= :d AND l.fecha < DATE_ADD(:h, INTERVAL 1 DAY) ORDER BY l.id DESC LIMIT 5000", d=d, h=h)
+        for x in lista:
+            x["detalle_color"] = "#00acac" if "xito" in (x["detalle"] or "") else "#ff5b57"
+        cols = [("fecha", "Fecha", ""), ("ip", "IP", ""), ("usuario", "Usuario", ""), ("detalle", "Detalle", "lbl")]
+        return _pagina(request, "lista.html", titulo="Log", encabezado="Log", miga=MIGA("Log"), pk="id", filas=lista, columnas=cols,
+                       pestanas=pest, pestana="acceso", barra=barra)
+    lista = filas("SELECT l.id, DATE_FORMAT(l.fechalog,'%d/%m/%Y %h:%i:%s %p') fechalog, u.nombre cliente, l.log, l.data_cambios cambios, "
+                  "COALESCE(g.username, '[SISTEMA]') operador FROM logsistema l "
+                  "LEFT JOIN usuarios u ON u.id=l.idcliente LEFT JOIN login g ON g.id=l.operador "
+                  "WHERE l.fechalog >= :d AND l.fechalog < DATE_ADD(:h, INTERVAL 1 DAY) ORDER BY l.id DESC LIMIT 5000", d=d, h=h)
+    return _pagina(request, "lista.html", titulo="Log", encabezado="Log", miga=MIGA("Log"), pk="id", filas=lista, pestanas=pest,
+                   pestana="sistema", barra=barra,
                    columnas=[("fechalog", "Fecha", ""), ("cliente", "Cliente", ""), ("log", "Detalle", "html"),
                              ("cambios", "Cambios", ""), ("operador", "Operador", "")])
+
+
+def MIGA(x):  # noqa: N802
+    return f'<a href="/">Inicio</a> / <a href="/ajustes">Ajustes</a> / <span style="color:#2f6fd6">{x}</span>'
 
 
 @r.get("/ajustes/sistema")
@@ -688,30 +749,98 @@ def sistema(request: Request, tab: str = "backup"):
                  {"id": 2, "que": "Correos guardados", "n": valor("SELECT COUNT(*) FROM mail")},
                  {"id": 3, "que": "Log del sistema", "n": valor("SELECT COUNT(*) FROM logsistema")},
                  {"id": 4, "que": "SMS enviados", "n": valor("SELECT COUNT(*) FROM smsmensajes")}]
-        return _pagina(request, "lista.html", titulo="Sistema · Mantenimiento", pk="id", filas=lista, pestanas=pest, pestana="mant",
+        return _pagina(request, "lista.html", titulo="Sistema · Mantenimiento", encabezado="Sistema", miga=MIGA("sistema"), pk="id", filas=lista, pestanas=pest, pestana="mant",
                        columnas=[("que", "Registros", ""), ("n", "Total", "num")],
                        nota="La purga de registros antiguos se habilitará en producción, después de una copia de seguridad.")
     lista = []
     if os.path.isdir("/backups"):
-        for n in sorted(os.listdir("/backups"), reverse=True):
-            if n.endswith(".sql.gz"):
-                st = os.stat(f"/backups/{n}")
-                from datetime import datetime as _dt
-                lista.append({"archivo": n, "fecha": _dt.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M:%S"),
-                              "tam": f"{st.st_size / 1048576:.1f} MB",
-                              "dl": f'<a href="/ajustes/sistema/backup/{n}" title="Descargar"><i class="fa-solid fa-download"></i></a>'})
-    return _pagina(request, "lista.html", titulo="Sistema · Backup Sistema", pk="archivo", filas=lista, pestanas=pest, pestana="backup",
+        from datetime import datetime as _dt
+        arch = [n for n in os.listdir("/backups") if n.endswith((".sql.gz", ".zip", ".sql"))]
+        for n in sorted(arch, key=lambda n: os.stat(f"/backups/{n}").st_mtime, reverse=True):
+            st = os.stat(f"/backups/{n}")
+            lista.append({"archivo": n, "fecha": _dt.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M:%S"),
+                          "tam": f"{st.st_size / 1048576:.1f} MB",
+                          "dl": f'<a href="/ajustes/sistema/backup/{n}" title="Descargar"><i class="fa-solid fa-download"></i></a>'})
+    barra = ('<form method="post" action="/ajustes/sistema/subir" enctype="multipart/form-data" style="margin:0">'
+             '<label class="btn" title="Sube una copia (.sql.gz, .sql o .zip) para guardarla junto a los respaldos">'
+             '<i class="fa-solid fa-plus"></i> Subir Backup <small style="color:#ff5b57">(Max. 20M)</small>'
+             '<input type="file" name="archivo" accept=".gz,.sql,.zip" hidden onchange="this.form.submit()"></label></form>')
+    return _pagina(request, "lista.html", titulo="Sistema · Backup Sistema", encabezado="Sistema", miga=MIGA("sistema"), pk="archivo",
+                   filas=lista, pestanas=pest, pestana="backup", barra=barra,
                    columnas=[("archivo", "Archivo", ""), ("fecha", "Fecha", ""), ("tam", "Tamaño", ""), ("dl", "", "html")],
-                   nota="Copia diaria automática de la base de datos (se conservan 14 días).")
+                   nota="Copia diaria automática de la base de datos a las 11:55 (se conservan 14 días).")
+
+
+@r.post("/ajustes/sistema/subir")
+async def subir_backup(request: Request):
+    import os
+    import re as _re
+    f = (await request.form()).get("archivo")
+    nombre = _re.sub(r"[^A-Za-z0-9._-]", "_", getattr(f, "filename", "") or "")
+    if not nombre or not nombre.endswith((".sql.gz", ".sql", ".zip")):
+        return _ir("/ajustes/sistema", error="Sube un archivo .sql.gz, .sql o .zip")
+    datos = await f.read()
+    if len(datos) > 20 * 1048576:
+        return _ir("/ajustes/sistema", error="El archivo supera 20 MB")
+    os.makedirs("/backups", exist_ok=True)
+    with open(f"/backups/subido_{nombre}", "wb") as fh:
+        fh.write(datos)
+    return _ir("/ajustes/sistema", ok=f"Backup subido: subido_{nombre}")
 
 
 @r.get("/ajustes/sistema/backup/{nombre}")
 def descargar_backup(nombre: str):
     import os
     from fastapi.responses import FileResponse
-    if "/" in nombre or not nombre.endswith(".sql.gz") or not os.path.isfile(f"/backups/{nombre}"):
+    if "/" in nombre or not nombre.endswith((".sql.gz", ".sql", ".zip")) or not os.path.isfile(f"/backups/{nombre}"):
         return _ir("/ajustes/sistema", error="Archivo no encontrado")
-    return FileResponse(f"/backups/{nombre}", filename=nombre, media_type="application/gzip")
+    return FileResponse(f"/backups/{nombre}", filename=nombre)
+
+
+# ---------------------------------------------------------------- Servidores Cloud (tabla cloud de MikroWISP)
+_G = "https://console.cloud.google.com"
+NUBES = {
+    "dropbox": ("Dropbox", "", [], []),
+    "box": ("box", "", [], []),
+    "google_drive": ("Google Drive", "/static/images/drive.svg",
+                     [("idcarpeta", "Carpeta Drive ID", "", "*Determina a que carpeta enviará los respaldos."), ("token", "JSON KEY", "area", "")],
+                     [("upbackup", "Backup Base de datos"), ("upvisitadas", "Backup IP visitadas"), ("estado", "Activar cloud")]),
+    "DriveOAuth": ("Google Drive OAuth 2.0", "/static/images/drive.svg",
+                   [("idcarpeta", "Carpeta Drive ID", "", "*Determina a que carpeta enviará los respaldos."), ("clienteid", "ID Cliente", "", ""),
+                    ("clientesecret", "Secret Cliente", "clave", ""), ("tokenupdate", "Refresh token", "clave", "")],
+                   [("upbackup", "Backup Base de datos"), ("upvisitadas", "Backup IP visitadas"), ("estado", "Activar cloud")]),
+}
+
+
+@r.get("/ajustes/cloud")
+def cloud(request: Request):
+    nubes = []
+    for x in filas("SELECT * FROM cloud ORDER BY id"):
+        if x["tipo"] not in NUBES:
+            continue
+        t, ic, campos, sws = NUBES[x["tipo"]]
+        nubes.append({"id": x["id"], "titulo": t, "icono": ic, "campos": campos, "switches": sws, "v": x, "url": _G,
+                      "abierto": bool(campos)})
+    return _pagina(request, "cloud.html", nubes=nubes)
+
+
+@r.post("/ajustes/cloud/{cid:int}")
+async def cloud_guardar(request: Request, cid: int):
+    x = fila("SELECT tipo FROM cloud WHERE id=:i", i=cid)
+    if not x or x["tipo"] not in NUBES or not NUBES[x["tipo"]][2]:
+        return _ir("/ajustes/cloud", error="Servidor cloud no válido")
+    f = await request.form()
+    _, _, campos, sws = NUBES[x["tipo"]]
+    datos = {}
+    for k, _et, tipo, _n in campos:
+        v = (f.get(k) or "").strip()
+        if tipo in ("area", "clave") and not v:
+            continue  # se conserva la clave guardada
+        datos[k] = v
+    for k, _et in sws:
+        datos[k] = "on" if f.get(k) else ""
+    crud.guardar("cloud", "id", cid, datos)
+    return _ir("/ajustes/cloud", ok="Cambios guardados")
 
 
 @r.get("/ajustes/servidor")

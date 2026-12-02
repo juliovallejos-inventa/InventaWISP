@@ -32,7 +32,7 @@ services:
       DB_URL: mysql+pymysql://inventawisp:${MARIADB_PASSWORD}@db:3306/Mikrowisp6?charset=utf8mb4
       APP_SECRET: ${APP_SECRET}
     volumes:
-      - /opt/inventawisp/backups:/backups:ro
+      - /opt/inventawisp/backups:/backups
       - /opt/inventawisp/actualizaciones:/actualizaciones
       - ${DATA_DIR:-/opt/inventawisp/data}/archivos:/archivos
     depends_on:

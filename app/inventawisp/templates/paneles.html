@@ -14,7 +14,7 @@
 {% elif c.tipo == 'html' %}<textarea name="{{ c.nombre }}" class="iw-html" style="display:none">{{ v }}</textarea><div class="iw-html-ed"></div>
 {% elif c.tipo == 'area' %}<textarea class="f" name="{{ c.nombre }}" rows="5" style="width:100%;height:auto;padding:6px 10px">{{ v }}</textarea>
 {% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}" placeholder="{{ '•••••• (sin cambios)' if v else '' }}" autocomplete="new-password" style="width:100%">
-{% else %}<input class="f" type="{{ {'numero':'number','correo':'email'}.get(c.tipo,'text') }}" step="any" name="{{ c.nombre }}" value="{{ v }}" style="width:100%" {{ 'required' if c.requerido }}>{% endif %}
+{% else %}<input class="f" type="{{ {'numero':'number','correo':'email','hora':'time'}.get(c.tipo,'text') }}" step="any" name="{{ c.nombre }}" value="{{ v }}" style="width:100%" {{ 'required' if c.requerido }}>{% endif %}
 {% if c.ayuda %}<small style="color:#707478">{{ c.ayuda }}</small>{% endif %}</div>{% endfor %}</div>
 <div style="text-align:right;margin-top:14px">{% if slug == 'correo' %}<button type="button" class="btn" id="b-probar" style="border-radius:16px;margin-right:6px" onclick="probarCorreo(this)"><i class="fa-regular fa-paper-plane"></i> Probar configuración</button>{% endif %}<button class="btn" style="border-radius:16px;border-color:#2f6fd6;color:#2f6fd6"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form>{% endif %}
 </div></div>{% endfor %}</div>

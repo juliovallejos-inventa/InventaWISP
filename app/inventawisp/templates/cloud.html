@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block titulo %}Servidores Cloud{% endblock %}{% block cuerpo %}
+<div class="migas"><a href="/">Inicio</a> / <a href="/ajustes">Ajustes</a> / Cloud</div>
+<h1 class="pagina">Servidores Cloud</h1>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<style>.cl{max-width:1100px}.cl .panel-cab{justify-content:center;text-align:center;background:#f5f7fa;color:#2f6fd6;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;height:54px}
+.cl .panel-cab img{height:26px}.cl .det{color:#2f6fd6;text-align:center;font-size:12.5px;margin:0 0 10px}.cl label.t{display:block;margin:10px 0 4px}
+.cl small.n{color:#f59c1a;font-size:10.5px}.cl .sws{display:grid;grid-template-columns:auto 40px;gap:12px 14px;justify-content:center;align-items:center;margin:16px 0}
+.sw{position:relative;display:inline-block;width:38px;height:20px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:20px;transition:.2s;cursor:pointer}
+.sw span:before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(18px)}</style>
+<div class="cl">
+{% for c in nubes %}<div class="panel"><div class="panel-cab" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">{% if c.icono %}<img src="{{ c.icono }}" alt="">{% endif %}{{ c.titulo }}</div>
+<div class="panel-cuerpo" {% if not c.abierto %}hidden{% endif %}>
+{% if c.campos %}<form method="post" action="/ajustes/cloud/{{ c.id }}">
+<p class="det">Mas detalles: <a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.url }}</a></p>
+{% for k, et, tipo, nota in c.campos %}<label class="t">{{ et }}</label>
+{% if tipo == 'area' %}<textarea class="f" name="{{ k }}" rows="8" style="width:100%;height:auto;padding:6px 10px" placeholder="{{ '•••••• (guardado, déjalo vacío para no cambiarlo)' if c.v[k] else '' }}"></textarea>
+{% elif tipo == 'clave' %}<input class="f" type="password" name="{{ k }}" style="width:100%" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if c.v[k] else '' }}">
+{% else %}<input class="f" name="{{ k }}" value="{{ c.v[k] or '' }}" style="width:100%">{% endif %}
+{% if nota %}<small class="n">{{ nota }}</small>{% endif %}{% endfor %}
+<div class="sws">{% for k, et in c.switches %}<span>{{ et }}</span><label class="sw"><input type="checkbox" name="{{ k }}" {{ 'checked' if c.v[k] == 'on' }}><span></span></label>{% endfor %}</div>
+<hr style="border:0;border-top:1px solid #e2e7eb"><div style="text-align:right"><button class="btn" style="border-radius:16px;border-color:#2f6fd6;color:#2f6fd6"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
+</form>{% else %}<p style="text-align:center;color:#707478">Inventa no usa {{ c.titulo }}. Los respaldos se guardan en el servidor (Ajustes › Sistema) y en Google Drive si lo activas.</p>{% endif %}
+</div></div>{% endfor %}
+<div class="aviso">La copia diaria se guarda siempre en el servidor. La subida automática a Google Drive se activará cuando se configure la cuenta de servicio (JSON KEY) o el OAuth 2.0.</div>
+</div>{% endblock %}
