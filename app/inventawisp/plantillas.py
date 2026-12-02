@@ -91,8 +91,16 @@ def _fecha(v):
     return v.strftime("%d/%m/%Y") if hasattr(v, "strftime") else str(v)
 
 
+def limpiar(h: str) -> str:
+    """Algunas plantillas de MikroWISP están guardadas con el HTML escapado (&lt;div…)."""
+    h = (h or "").replace("\\n", "\n").replace("\\t", "\t")
+    if "&lt;" in h[:400] and "<" not in h[:400]:
+        h = _html.unescape(h)
+    return h
+
+
 def render(plantilla_html: str, datos: dict) -> str:
-    out = plantilla_html.replace("\\n", "\n").replace("\\t", "\t")
+    out = limpiar(plantilla_html)
     out = out.replace('src="images/', 'src="/static/images/').replace("src='images/", "src='/static/images/")
     out = re.sub(r"<barcode[^>]*>\s*</barcode>", "", out)
     for clave in ("items", "items2", "items3", "itempos"):
@@ -213,7 +221,7 @@ def editar(request: Request, pid: int):
     muestra = fila("SELECT id FROM facturas WHERE estado='pagado' ORDER BY id DESC LIMIT 1")
     datos = datos_factura(int(muestra["id"])) if muestra else {}
     import json
-    contenido = (p["html"] or "").replace("\\n", "\n").replace("\\t", "\t")
+    contenido = limpiar(p["html"])
     es_sms = p["tipoaviso"].startswith(("sms", "tl"))
     html = f'''
 <form method="post"><div class="form-h" style="max-width:900px">

@@ -421,3 +421,58 @@ async def masivo(request: Request):
         crud.log(cid, _op(request), ("Servicio Suspendido" if nuevo == "SUSPENDIDO" else "Servicio Activado") +
                  " (masivo, pendiente de aplicar en el MikroTik)")
     return _ir("/clientes", ok=f"{len(ids)} usuario(s) {nuevo.lower()}(s). Aún no se aplica en el MikroTik.")
+
+
+@r.post("/clientes/{cid:int}/eliminar")
+def eliminar_cliente(request: Request, cid: int):
+    nombre = valor("SELECT nombre FROM usuarios WHERE id=:i", i=cid)
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM tblservicios WHERE idcliente=:i"), {"i": cid})
+        c.execute(text("DELETE FROM tblavisouser WHERE cliente=:i"), {"i": cid})
+        c.execute(text("DELETE FROM usuarios WHERE id=:i"), {"i": cid})
+    crud.log(0, _op(request), f"Cliente eliminado ({nombre}) #{cid}")
+    return _ir("/clientes", ok=f"Cliente {nombre} eliminado")
+
+
+# ---------------------------------------------------------------- Email & SMS (se guardan como PENDIENTE: aún no se envían)
+def _contexto_cliente(cid: int) -> dict:
+    from .plantillas import datos_factura
+    f = fila("SELECT id FROM facturas WHERE idcliente=:c ORDER BY id DESC LIMIT 1", c=cid)
+    if f:
+        return datos_factura(int(f["id"]))
+    u = fila("SELECT * FROM usuarios WHERE id=:i", i=cid) or {}
+    return {"nombre_cliente": u.get("nombre", ""), "id_cliente": cid, "codigo_cliente": cid, "cedula_cliente": u.get("cedula", "")}
+
+
+@r.get("/plantillas/{pid:int}/cliente/{cid:int}")
+def plantilla_cliente(pid: int, cid: int):
+    from fastapi.responses import JSONResponse
+    from .plantillas import render
+    p = fila("SELECT html, asuntofactura FROM formatos WHERE id=:i", i=pid) or {"html": "", "asuntofactura": ""}
+    ctx = _contexto_cliente(cid)
+    return JSONResponse({"html": render(p["html"] or "", ctx), "asunto": render(p["asuntofactura"] or "", ctx)})
+
+
+@r.post("/clientes/{cid:int}/sms")
+async def nuevo_sms(request: Request, cid: int):
+    form = await request.form()
+    movil = valor("SELECT movil FROM usuarios WHERE id=:i", i=cid) or ""
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
+                       "VALUES (:u, NOW(), :n, 'pendiente', :m, '', 'Envío desactivado en InventaWISP (copia de prueba)', '', NOW(), 0, '')"),
+                  {"u": cid, "n": movil, "m": (form.get("mensaje") or "")[:500]})
+    crud.log(cid, _op(request), f"SMS registrado (pendiente de envío) a {movil}")
+    return _ir(f"/clientes/{cid}?tab=mensajes", ok="SMS guardado como PENDIENTE. El envío real se activa al pasar a producción.")
+
+
+@r.post("/clientes/{cid:int}/correo")
+async def nuevo_correo(request: Request, cid: int):
+    form = await request.form()
+    destino = valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or ""
+    remitente = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
+                       "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', 0)"),
+                  {"u": cid, "a": (form.get("asunto") or "")[:250], "b": form.get("cuerpo") or "", "r": remitente, "d": destino})
+    crud.log(cid, _op(request), f"Correo registrado (pendiente de envío) a {destino}")
+    return _ir(f"/clientes/{cid}?tab=mensajes", ok="Correo guardado como PENDIENTE. El envío real se activa al pasar a producción.")
