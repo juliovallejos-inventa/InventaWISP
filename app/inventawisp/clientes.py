@@ -868,3 +868,38 @@ def recurrente_eliminar(request: Request, cid: int, aid: int):
         c.execute(text("DELETE FROM alquileres WHERE id=:i AND userid=:c"), {"i": aid, "c": cid})
     crud.log(cid, _op(request), "Producto/servicio recurrente eliminado")
     return _ir(f"/clientes/{cid}?tab=servicios", ok="Eliminado")
+
+
+# ---------------------------------------------------------------- Enviar comprobante (icono "compartir" de la factura)
+@r.post("/facturas/{fid:int}/enviar")
+async def factura_enviar(request: Request, fid: int):
+    """Confirmación de pago por correo (Recibo o Factura), o emitir la boleta SUNAT (en simulación)."""
+    from .plantillas import datos_factura, render
+    form = await request.form()
+    tipo = form.get("tipo") or "recibo"
+    f = fila("SELECT id, idcliente FROM facturas WHERE id=:i", i=fid)
+    if not f:
+        return JSONResponse({"estado": "error", "salida": "Factura no encontrada"})
+    cid = int(f["idcliente"])
+    if tipo == "sunat":
+        from . import sunat
+        try:
+            r = sunat.enviar(fid)
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"estado": "error", "salida": str(e)})
+        crud.log(cid, _op(request), f"Comprobante SUNAT de la factura {fid} ({r['estado']})")
+        return JSONResponse({"estado": "ok", "salida": "Boleta armada en modo simulación (no se envió a SUNAT)."
+                             if r["estado"] == "simulacion" else "Comprobante enviado a SUNAT"})
+    p = fila("SELECT asuntofactura, html FROM formatos WHERE tipoaviso='confirmacion' ORDER BY id LIMIT 1") or {}
+    datos = datos_factura(fid)
+    destino = valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or ""
+    if not destino:
+        return JSONResponse({"estado": "error", "salida": "El cliente no tiene correo registrado"})
+    remitente = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
+                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', :f)"),
+                  {"u": cid, "a": render(p.get("asuntofactura") or "Confirmación de Pago", datos)[:250],
+                   "b": render(p.get("html") or "", datos), "adj": tipo, "r": remitente, "d": destino, "f": fid})
+    crud.log(cid, _op(request), f"Confirmación de pago ({tipo}) de la factura {fid} registrada para {destino}")
+    return JSONResponse({"estado": "ok", "salida": f"Correo con el {tipo} guardado como PENDIENTE para {destino}"})
