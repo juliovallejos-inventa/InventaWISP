@@ -48,6 +48,9 @@ cat > .env <<EOF
 MARIADB_ROOT_PASSWORD=$(aleatorio)
 MARIADB_PASSWORD=$(aleatorio)
 APP_SECRET=$(openssl rand -hex 32)
+RADIUS_SECRET=$(openssl rand -hex 16)
+RADIUS_DB_PASS=$(aleatorio)
+COMPOSE_PROFILES=radius
 DOMINIO_WEB=${DOMINIO:-$IP}
 DATA_DIR=/opt/inventawisp/data
 EOF
@@ -58,10 +61,21 @@ docker compose up -d db >/dev/null
 for i in $(seq 1 60); do docker inspect -f '{{.State.Health.Status}}' inventawisp-db 2>/dev/null | grep -q healthy && break; sleep 3; done
 P=$(grep '^MARIADB_ROOT_PASSWORD=' .env | cut -d= -f2)
 case "$VOLCADO" in *.gz) zcat "$VOLCADO";; *) cat "$VOLCADO";; esac | docker exec -i inventawisp-db mariadb -uroot -p"$P" Mikrowisp6
+# usuario de base para FreeRADIUS: solo lee usuarios/routers y escribe sesiones (docs/radius.md)
+RP=$(grep '^RADIUS_DB_PASS=' .env | cut -d= -f2)
+docker exec -i inventawisp-db mariadb -uroot -p"$P" <<SQL
+CREATE USER IF NOT EXISTS 'radius'@'%' IDENTIFIED BY '$RP';
+GRANT SELECT ON Mikrowisp6.radcheck TO 'radius'@'%'; GRANT SELECT ON Mikrowisp6.radreply TO 'radius'@'%';
+GRANT SELECT ON Mikrowisp6.radusergroup TO 'radius'@'%'; GRANT SELECT ON Mikrowisp6.radgroupcheck TO 'radius'@'%';
+GRANT SELECT ON Mikrowisp6.radgroupreply TO 'radius'@'%'; GRANT SELECT ON Mikrowisp6.nas TO 'radius'@'%';
+GRANT SELECT, INSERT, UPDATE ON Mikrowisp6.radacct TO 'radius'@'%'; GRANT INSERT ON Mikrowisp6.radpostauth TO 'radius'@'%';
+FLUSH PRIVILEGES;
+SQL
 
 echo "6/7 Levantando InventaWISP…"
 docker compose up -d --build >/dev/null
 for i in $(seq 1 60); do curl -fs http://127.0.0.1:8000/salud >/dev/null 2>&1 && break; sleep 3; done
+docker exec inventawisp-app python -c "from inventawisp import radius; print('RADIUS:', radius.sincronizar())" || true
 
 echo "7/7 Activando respaldo diario y actualizador…"
 bash deploy/instalar-servicios.sh >/dev/null

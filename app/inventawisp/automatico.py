@@ -154,7 +154,16 @@ def ejecutar(tarea: str, fecha: date, m: str, por: str = "automático") -> dict:
 # ---------------------------------------------------------------- reloj (hilo dentro de la app; un solo proceso uvicorn)
 def _bucle():
     time.sleep(20)
+    vuelta = 0
     while True:
+        vuelta += 1
+        if vuelta % 20 == 1:  # cada ~10 minutos: usuarios RADIUS al día (si está activado en Ajustes › Freeradius)
+            try:
+                from . import radius
+                if radius.ajuste("radius_auto") == "on":
+                    radius.sincronizar()
+            except Exception:  # noqa: BLE001
+                pass
         try:
             m = modo()
             if m != "apagado":

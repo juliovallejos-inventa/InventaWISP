@@ -53,6 +53,8 @@ SQL < "$DIR/iw_conf_$F.sql"
 SQL -e "CREATE TABLE IF NOT EXISTS iw_mk_objetos_previos LIKE iw_mk_objetos; INSERT INTO iw_mk_objetos_previos SELECT * FROM iw_mk_objetos; DELETE FROM iw_mk_objetos;" 2>/dev/null || true
 echo "5/5 Levantando la app..."
 docker compose start app
+# las tablas RADIUS se derivan de clientes/servicios: se vuelven a llenar desde InventaWISP
+sleep 8; docker exec inventawisp-app python -c "from inventawisp import radius; print('RADIUS:', radius.sincronizar())" 2>/dev/null || true
 DESPUES=$(SQL -N -e "SELECT CONCAT((SELECT COUNT(*) FROM usuarios),' clientes, ',(SELECT COUNT(*) FROM facturas),' facturas, última factura ',(SELECT MAX(id) FROM facturas))")
 IW2=$(SQL -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='Mikrowisp6' AND table_name LIKE 'iw\\_%'")
 echo

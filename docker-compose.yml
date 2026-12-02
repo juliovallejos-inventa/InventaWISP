@@ -31,6 +31,7 @@ services:
       TZ: America/Lima
       DB_URL: mysql+pymysql://inventawisp:${MARIADB_PASSWORD}@db:3306/Mikrowisp6?charset=utf8mb4
       APP_SECRET: ${APP_SECRET}
+      RADIUS_SECRET: ${RADIUS_SECRET:-}
     volumes:
       - /opt/inventawisp/backups:/backups
       - /opt/inventawisp/actualizaciones:/actualizaciones
@@ -40,6 +41,26 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
+
+  # FreeRADIUS: valida PPPoE/Hotspot con los usuarios que escribe InventaWISP (docs/radius.md).
+  # Fase 1: sin puertos publicados (solo lo prueba InventaWISP por la red interna). Fase 2: se publican 1812/1813 udp.
+  radius:
+    image: freeradius/freeradius-server:3.2.7
+    container_name: inventawisp-radius
+    restart: unless-stopped
+    environment:
+      TZ: America/Lima
+      RADIUS_DB_PASS: ${RADIUS_DB_PASS:-}
+      RADIUS_SECRET: ${RADIUS_SECRET:-}
+    volumes:
+      - ./deploy/radius/sql:/etc/freeradius/mods-enabled/sql:ro
+      - ./deploy/radius/clients.conf:/etc/freeradius/clients.conf:ro
+      - ./deploy/radius/queries.conf:/etc/freeradius/inventawisp/queries.conf:ro
+      - ./deploy/radius/filter:/etc/freeradius/policy.d/filter:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["radius"]
 
   # Proxy HTTPS (Caddy) con certificado propio, como InventaOLT: https://10.240.0.29
   proxy:

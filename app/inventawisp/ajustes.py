@@ -855,10 +855,45 @@ def servidor(request: Request):
 
 @r.get("/ajustes/freeradius")
 def freeradius(request: Request):
-    lista = filas("SELECT id, authdate, username, reply FROM radpostauth ORDER BY id DESC LIMIT 200")
-    return _pagina(request, "lista.html", titulo="Servidor Freeradius · intentos de autenticación", pk="id", filas=lista,
-                   columnas=[("authdate", "Fecha", ""), ("username", "Usuario", ""), ("reply", "Respuesta", "")],
-                   nota="Se llenará cuando empiece la migración controlada de PPPoE a RADIUS.")
+    from . import radius
+    nas = filas("SELECT n.nasname, n.shortname, s.nodo FROM nas n LEFT JOIN server s ON s.id=n.idserver ORDER BY n.id")
+    intentos = filas("SELECT id, authdate, username, reply FROM radpostauth ORDER BY id DESC LIMIT 100")
+    return _pagina(request, "freeradius.html", r=radius.resumen(), nas=nas, intentos=intentos, auto=radius.ajuste("radius_auto") == "on",
+                   prueba=request.query_params.get("p", ""))
+
+
+@r.post("/ajustes/freeradius/sincronizar")
+def freeradius_sync(request: Request):
+    from . import radius
+    x = radius.sincronizar()
+    crud.log(0, int(request.state.op["id"]), f"RADIUS sincronizado: {x['usuarios']} usuarios, {x['morosos']} morosos")
+    return _ir("/ajustes/freeradius", ok=f"Sincronizado: {x['usuarios']} usuarios, {x['atributos']} atributos, {x['morosos']} morosos, "
+               f"{x['routers']} routers" + (f" · {x['duplicados']} usuarios PPPoE repetidos (se tomó el primero)" if x["duplicados"] else ""))
+
+
+@r.post("/ajustes/freeradius/ajustes")
+async def freeradius_ajustes(request: Request):
+    f = await request.form()
+    lista = (f.get("lista") or "morosos").strip()[:60]
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_lista_morosos', :v)"), {"v": lista})
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_auto', :v)"), {"v": "on" if f.get("auto") else ""})
+    return _ir("/ajustes/freeradius", ok="Ajustes RADIUS guardados")
+
+
+@r.post("/ajustes/freeradius/probar")
+async def freeradius_probar(request: Request):
+    """Prueba real contra FreeRADIUS con el usuario PPPoE de un cliente (Nº de cliente o usuario PPPoE)."""
+    import json as _json
+    from . import radius
+    q = ((await request.form()).get("q") or "").strip()
+    s = fila("SELECT s.pppuser, s.ppppass FROM tblservicios s WHERE s.pppuser=:u OR s.idcliente=:i ORDER BY s.id LIMIT 1",
+             u=q, i=int(q) if q.isdigit() else -1)
+    if not s or not s["pppuser"]:
+        return _ir("/ajustes/freeradius", error="No encontré ese cliente o usuario PPPoE")
+    res = radius.probar(s["pppuser"], s["ppppass"] or "")
+    res["usuario"] = s["pppuser"]
+    return RedirectResponse("/ajustes/freeradius?p=" + quote(_json.dumps(res, ensure_ascii=False)), status_code=303)
 
 
 # ---------------------------------------------------------------- Probar configuración de correo

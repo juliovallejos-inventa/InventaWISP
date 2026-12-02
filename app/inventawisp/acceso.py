@@ -184,7 +184,7 @@ _R = [
     (A, r"/ajustes/facturacion-automatica(/.*)?", ["ajustes/crontab"]),
     (A, r"/ajustes/logs", ["ajustes/log"]),
     (A, r"/ajustes/sistema(/.*)?", ["ajustes/sistema"]),
-    (A, r"/ajustes/(servidor|freeradius)", ["ajustes/servidor"]),
+    (A, r"/ajustes/(servidor|freeradius)(/.*)?", ["ajustes/servidor"]),
     (A, r"/ajustes/actualizar(/.*)?", ["ajustes/actualizar"]),
 ]
 REGLAS = [(set(m), re.compile(f"^{p}$"), perms) for m, p, perms in _R]

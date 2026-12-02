@@ -1,5 +1,6 @@
 """InventaWISP: aplicación web."""
 import html as _html
+import json
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -45,6 +46,7 @@ def _phpdes(v):
 plantillas.env.filters["phpdes"] = _phpdes
 plantillas.env.globals["timedelta"] = timedelta
 plantillas.env.filters["fecha"] = fecha
+plantillas.env.filters["fromjson"] = lambda v: json.loads(v) if v else {}
 
 PUBLICAS = ("/login", "/admin/login", "/clientes/login", "/static", "/salud", "/api/v1/", "/logo/", "/portal")
 # Lo que se puede abrir en el dominio del portal (ej. clientes.empresa.pe): solo el portal del cliente.
