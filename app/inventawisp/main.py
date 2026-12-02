@@ -535,10 +535,11 @@ def ciclo_vista(request: Request, fecha: str = "", comparar: str = ""):
 
 
 from . import ajustes as _ajustes, clientes as _clientes, finanzas as _finanzas, red as _red, servicios as _servicios  # noqa: E402
-from . import plantillas as _plantillas  # noqa: E402
+from . import plantillas as _plantillas, tareas as _tareas  # noqa: E402
 
 app.include_router(_red.r)
 app.include_router(_plantillas.r)
+app.include_router(_tareas.r)
 app.include_router(_servicios.r)
 app.include_router(_finanzas.r)
 app.include_router(_clientes.r)

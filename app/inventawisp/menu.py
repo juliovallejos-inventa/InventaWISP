@@ -8,7 +8,7 @@ MENU = [
     ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", "/planes/voz"), ("Personalizado", "/planes/otros")]),
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", "/mapa"), ("Anuncios", "/anuncios"),
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
-    ("Tareas", "fa-regular fa-calendar-days", None, None),
+    ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),
         ("Reportes de pago (Portal cliente)", "/finanzas/reportes-pago"), ("Facturación Electrónica", "/sunat"), ("Estadísticas", "/finanzas/estadisticas")]),
