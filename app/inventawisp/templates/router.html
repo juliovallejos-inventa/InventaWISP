@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% block titulo %}Router {{ v.nodo }}{% endblock %}{% block cuerpo %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="migas"><a href="/">Inicio</a> / <a href="/red/routers">Lista Routers</a> / Editar router</div>
+<h1 class="pagina" style="font-weight:600">Configuración de Router</h1>
+{% set tabs = [('datos','fa-solid fa-desktop','Datos & Configuración'),('bloqueo','fa-solid fa-user-xmark','Bloqueo de Páginas'),('mikrotik','fa-solid fa-circle-info','Mikrotik'),('graficos','fa-solid fa-chart-line','Gráficos'),('log','fa-solid fa-gear','Log')] %}
+<div class="pestanas">{% for k,i,n in tabs %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}</div>
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
+
+{% if tab == 'datos' %}
+<form method="post"><div class="cols">
+<div><div class="form-h">
+<label>Nombre Router</label><input class="f" name="nodo" value="{{ v.nodo }}" required>
+<label>Tipo Router</label><select class="f"><option>MikroTik</option></select>
+<label>Ubicación <i class="fa-solid fa-street-view"></i></label><input class="f" name="coordenadas" value="{{ v.coordenadas or '' }}" placeholder="Coordenadas Latitud,Longitud">
+<label>IP / Host</label><input class="f" name="ip" value="{{ v.ip }}" required>
+<label>Seguridad</label><select class="f" name="seguridad">{% for a,b in SEGURIDAD %}<option value="{{ a }}" {{ 'selected' if a == v.seguridad|string|trim }}>{{ b }}</option>{% endfor %}</select>
+<label>Seguridad alterna</label><select class="f" name="seguridad2">{% for a,b in SEGURIDAD2 %}<option value="{{ a }}" {{ 'selected' if a == v.seguridad2|string|trim }}>{{ b }}</option>{% endfor %}</select></div>
+<h3 class="subt" style="text-align:center;border-top:1px solid var(--borde);padding-top:16px;margin-top:18px">Configuración Radius</h3><div class="form-h">
+<label>Radius Secret <i class="fa-solid fa-lock"></i></label><input class="f" name="secret_radius" value="{{ v.secret_radius or '' }}">
+<label>Radius NAS IP</label><input class="f" name="ip_radius" value="{{ v.ip_radius or '' }}"></div></div>
+<div><h3 class="subt" style="text-align:center;font-weight:700">MIKROTIK</h3><div class="form-h">
+<label>Usuario (API)</label><input class="f" type="password" name="user" placeholder="•••••• (guardado cifrado por MikroWISP)" autocomplete="off">
+<label>Contraseña (API)</label><span class="grupo" style="width:100%"><input class="f" type="password" name="pass" id="apipass" placeholder="•••••• (sin cambios)" autocomplete="new-password" style="flex:1"><button type="button" class="btn" onclick="const i=document.getElementById('apipass');i.type=i.type=='password'?'text':'password'" style="border-radius:0 3px 3px 0"><i class="fa-regular fa-eye"></i></button></span>
+<label>Registro de tráfico</label><select class="f" name="flow">{% for a,b in FLOW %}<option value="{{ a }}" {{ 'selected' if a == v.flow|string|trim }}>{{ b }}</option>{% endfor %}</select>
+<label>Control Velocidad</label><select class="f" name="velocidad">{% for a,b in VELOCIDAD %}<option value="{{ a }}" {{ 'selected' if a == v.velocidad }}>{{ b }}</option>{% endfor %}</select>
+<label>Guardar IP Visitadas</label><div><input type="checkbox" name="ipvisitadas" {{ 'checked' if ipvisitadas }}></div></div>
+<div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar Cambios</button></div></div></div></form>
+
+{% elif tab == 'bloqueo' %}
+<div class="herr"><button type="button" class="btn" onclick="document.getElementById('nr').style.display='flex'"><i class="fa-solid fa-plus"></i> Nuevo</button><button type="button" class="btn" disabled title="Próximamente"><i class="fa-solid fa-file-import"></i> Importar</button></div>
+<table class="t"><tr><th>#</th><th>Nombre/Host</th><th>Tipo</th><th>IP/Regexp</th><th class="c">Estado</th><th></th></tr>
+{% for x in d.reglas %}<tr><td>{{ x.id }}</td><td>{{ x.ip }}</td><td>{{ 'Filter + Layer 7' if x.tipo|int == 1 else 'Filter + Address Lists' }}</td><td>{{ x.valor }}</td><td class="c"><span class="lbl" style="background:{{ '#43a047' if x.estado == 'activo' else '#e69a28' }}">{{ x.estado|upper }}</span></td>
+<td class="acc"><form method="post" action="/red/routers/{{ v.id }}/bloqueo/{{ x.id }}/eliminar" onsubmit="return confirm('¿Eliminar la regla?')"><button class="ib" style="border:0;background:none;cursor:pointer"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>{% else %}<tr><td colspan="6" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+<div id="nr" class="modal-fondo" style="display:none" onclick="if(event.target===this)this.style.display='none'"><div class="modal-caja"><div class="modal-cab">Nueva regla firewall<a href="javascript:;" onclick="document.getElementById('nr').style.display='none'" style="margin-left:auto;color:#333">✕</a></div>
+<form method="post" action="/red/routers/{{ v.id }}/bloqueo" class="modal-cuerpo"><div class="form-h"><label>Nombre/Host</label><input class="f" name="host" placeholder="pagina.com" required>
+<label>Tipo de Bloqueo</label><select class="f" name="tipo"><option value="0">Filter + Address Lists</option><option value="1">Filter + Layer 7</option></select>
+<label>IP/Layer 7</label><div><input class="f" name="valor" placeholder="190.100.2.55" style="width:100%" required><small>Ejm: <b>190.10.10.90</b> - <b>190.10.10.0/24</b> - <b>^.+(pagina.com).*$?</b></small></div></div>
+<div style="text-align:right;margin-top:14px"><button type="button" class="btn" onclick="document.getElementById('nr').style.display='none'">Cerrar</button> <button class="btn prim">Registrar</button></div></form></div></div>
+
+{% elif tab == 'mikrotik' %}
+<div class="cols"><div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Información del Router</div>
+<ul class="lista">{% for k,val in [('version',v.version),('board-name',v.modelo),('platform','MikroTik'),('IP',v.ip)] %}<li>{{ k }} <span>{{ val or '' }}</span></li>{% endfor %}
+{% for k in ['uptime','cpu','cpu-count','cpu-load','free-memory','total-memory','free-hdd-space'] %}<li>{{ k }} <span style="color:#707478">— sin conexión</span></li>{% endfor %}</ul></div>
+<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Tráfico Actual</div><div class="panel-cuerpo">
+<div class="aviso">La información en vivo (uptime, CPU, memoria y tráfico por interface) se mostrará cuando InventaWISP tenga un usuario API para conectarse a los MikroTik.</div></div></div></div>
+
+{% elif tab == 'graficos' %}<div class="aviso">Los gráficos por interface se generarán con la conexión API a los MikroTik.</div>
+
+{% else %}<div class="aviso">El log del propio MikroTik (conexiones PPPoE, logins de API) se leerá en vivo con la conexión API. Mientras tanto, estos son los registros del sistema que mencionan este router.</div>
+<table class="t"><tr><th>ID</th><th>Fecha</th><th>Log</th></tr>{% for x in d.log %}<tr><td>{{ x.id }}</td><td>{{ x.fechalog }}</td><td>{{ x.log|safe }}</td></tr>{% else %}<tr><td colspan="3" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>{% endif %}
+</div></div>
+<style>.modal-fondo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding-top:90px}.modal-caja{background:#fff;border-radius:6px;width:620px;max-width:95vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}.modal-cab{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--borde);font-size:15px;background:#f5f7fa;border-radius:6px 6px 0 0}.modal-cuerpo{padding:16px}</style>
+{% endblock %}

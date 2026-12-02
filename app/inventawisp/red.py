@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 
 from . import crud
 from .crud import Campo
-from .db import fila, filas
+from .db import fila, filas, valor
 
 r = APIRouter()
 
@@ -66,51 +66,90 @@ def _pagina(request, nombre, **ctx):
 
 
 # ---------------------------------------------------------------- Routers
+def _subtitulo(seg, vel):
+    s_ = {"0": "", "1": "PPPoe", "2": "Hotspot", "3": "Hotspot Radius", "4": "PPPoe Radius"}.get(str(seg), "")
+    v_ = {"queues": "Colas Simples Estáticas", "pcq": "PCQ + Addresslist", "profile": "Colas simples Dinámicas",
+          "lease": "DHCP Lease", "ninguno": ""}.get(vel or "", "")
+    return " + ".join(x for x in (s_, v_) if x)
+
+
 @r.get("/red/routers")
 def routers(request: Request):
     lista = filas(
-        "SELECT sv.id, sv.nodo, sv.ip, sv.modelo, sv.version, sv.estado, sv.mantenimiento, "
-        " (SELECT COUNT(DISTINCT s.idcliente) FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
-        "  WHERE s.nodo=sv.id AND u.estado<>'RETIRADO') clientes FROM server sv ORDER BY sv.id")
+        "SELECT sv.id, sv.nodo, sv.ip, sv.modelo, sv.version, sv.estado, sv.mantenimiento, sv.seguridad, sv.velocidad, "
+        " (SELECT COUNT(*) FROM tblservicios s WHERE s.nodo=sv.id) clientes FROM server sv ORDER BY sv.nodo")
     for x in lista:
-        x["estado_color"] = "#00acac" if x["estado"] == "CONECTADO" else "#ff5b57"
+        x["nombre_html"] = (f'<a href="/red/routers/{x["id"]}">{x["nodo"]}</a><br>'
+                            f'<small style="color:#e69a28">{_subtitulo(x["seguridad"], x["velocidad"])}</small>')
+        x["estado_color"] = "#43a047" if x["estado"] == "CONECTADO" else "#e05545"
         if int(x["mantenimiento"] or 0):
-            x["estado"], x["estado_color"] = "MANTENIMIENTO", "#f59c1a"
+            x["estado"], x["estado_color"] = "MANTENIMIENTO", "#e69a28"
     return _pagina(request, "lista.html", titulo="Lista de Router", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("nodo", "Nombre", "link"), ("ip", "IP", ""), ("modelo", "Modelo", ""),
+                   columnas=[("id", "ID", ""), ("nombre_html", "Nombre", "html"), ("ip", "IP", ""), ("modelo", "Modelo", ""),
                              ("version", "Versión", ""), ("clientes", "Clientes", "badge"), ("estado", "Estado", "lbl")],
-                   url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}",
-                   nota="El estado y la versión son los últimos que registró MikroWISP. La conexión en vivo con los "
-                        "MikroTik (información, tráfico, reparar, mantenimiento) se activa cuando lo apruebes.")
+                   url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}", url_eliminar="/red/routers/{id}/eliminar",
+                   acciones=[{"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
+                              "icono": "fa-solid fa-screwdriver-wrench"}],
+                   nota="Estado y versión según el último registro de MikroWISP. Reparar router y la información en vivo "
+                        "se activan con la conexión a los MikroTik.")
+
+
+CAMPOS_NUEVO = [("Nuevo Router", [Campo("nodo", "Nombre", requerido=True), Campo("ip", "IP Mikrotik", requerido=True,
+                                                                                 ayuda="Ip o url de conexión (IP:puerto)"),
+                                  Campo("user", "Usuario Mikrotik"), Campo("pass", "Contraseña Mikrotik", "clave")])]
+
+
+@r.get("/red/routers/nuevo")
+def router_nuevo(request: Request):
+    return _pagina(request, "form.html", titulo="Nuevo Router", grupos=CAMPOS_NUEVO, valores={}, volver="/red/routers")
+
+
+@r.post("/red/routers/nuevo")
+async def router_nuevo_guardar(request: Request):
+    try:
+        d = crud.valores_form(_todos(CAMPOS_NUEVO), await request.form())
+        d.update(seguridad="1", seguridad2="0", velocidad="profile", flow="1", port_api="8728", estado="", version="")
+        nid = crud.guardar("server", "id", 0, crud.completar("server", d))
+    except Exception as e:  # noqa: BLE001
+        return _msg("/red/routers/nuevo", error=str(e))
+    return _msg(f"/red/routers/{nid}", ok="Router registrado")
 
 
 @r.get("/red/routers/{rid:int}")
-@r.get("/red/routers/nuevo")
-def router_form(request: Request, rid: int = 0):
-    v = fila("SELECT * FROM server WHERE id=:i", i=rid) if rid else {}
-    tab = request.query_params.get("tab", "datos")
-    pest = [("datos", f"/red/routers/{rid}", "Datos & Configuración"), ("log", f"/red/routers/{rid}?tab=log", "Log")] if rid else []
-    if tab == "log" and rid:
-        log = filas("SELECT fechalog, log FROM logsistema WHERE id > (SELECT MAX(id) - 100000 FROM logsistema) "
-                    "AND log LIKE :n ORDER BY id DESC LIMIT 200", n=f"%{v['nodo']}%")
-        return _pagina(request, "lista.html", titulo=f"Log · {v['nodo']}", pk="fechalog", filas=log,
-                       columnas=[("fechalog", "Fecha", ""), ("log", "Log", "")], pestanas=pest, pestana="log")
-    return _pagina(request, "form.html", titulo=("Editar Router · " + v["nodo"]) if rid else "Nuevo Router",
-                   grupos=CAMPOS_ROUTER, valores=v or {"seguridad": "1", "velocidad": "profile", "port_api": "8728", "flow": "1"},
-                   volver="/red/routers", pestanas=pest, pestana="datos")
+def router_ver(request: Request, rid: int, tab: str = "datos"):
+    v = fila("SELECT * FROM server WHERE id=:i", i=rid)
+    if not v:
+        return _msg("/red/routers", error="Router no encontrado")
+    d = {}
+    if tab == "bloqueo":
+        d["reglas"] = filas("SELECT id, ip, valor, estado, tipo FROM firewall WHERE nodo=:i ORDER BY id DESC", i=rid)
+    elif tab == "log":
+        d["log"] = filas("SELECT id, fechalog, log FROM logsistema WHERE id > (SELECT MAX(id) - 150000 FROM logsistema) "
+                         "AND (log LIKE :n OR log LIKE :ip) ORDER BY id DESC LIMIT 300",
+                         n=f"%{v['nodo']}%", ip=f"%{(v['ip'] or '').split(':')[0]}%")
+    ipv = valor("SELECT valor FROM iw_ajustes WHERE clave=:k", k=f"router_{rid}_ipvisitadas") if tab == "datos" else ""
+    return _pagina(request, "router.html", v=v, tab=tab, d=d, ipvisitadas=ipv == "on", SEGURIDAD=SEGURIDAD,
+                   SEGURIDAD2=SEGURIDAD2, VELOCIDAD=VELOCIDAD, FLOW=FLOW)
 
 
 @r.post("/red/routers/{rid:int}")
-@r.post("/red/routers/nuevo")
-async def router_guardar(request: Request, rid: int = 0):
+async def router_guardar(request: Request, rid: int):
+    form = await request.form()
+    campos = [Campo("nodo", "Nombre Router", requerido=True), Campo("coordenadas", "Ubicación"),
+              Campo("ip", "IP / Host", requerido=True), Campo("seguridad", "Seguridad"), Campo("seguridad2", "Seguridad alterna"),
+              Campo("secret_radius", "Radius Secret"), Campo("ip_radius", "Radius NAS IP"),
+              Campo("user", "Usuario (API)", "clave"), Campo("pass", "Contraseña (API)", "clave"),
+              Campo("flow", "Registro de tráfico"), Campo("velocidad", "Control Velocidad")]
     try:
-        datos = crud.valores_form(_todos(CAMPOS_ROUTER), await request.form())
-        if not rid:
-            datos.update(estado="", version="", conexiones="", seguridad2=datos.get("seguridad2", "0"))
-        nid = crud.guardar("server", "id", rid, datos)
+        crud.guardar("server", "id", rid, crud.valores_form(campos, form))
+        from sqlalchemy import text as _t
+        from .db import engine as _e
+        with _e.begin() as c:
+            c.execute(_t("REPLACE INTO iw_ajustes (clave, valor) VALUES (:k, :v)"),
+                      {"k": f"router_{rid}_ipvisitadas", "v": "on" if form.get("ipvisitadas") else ""})
     except Exception as e:  # noqa: BLE001
-        return _msg(f"/red/routers/{rid or 'nuevo'}", error=str(e))
-    return _msg(f"/red/routers/{nid}", ok="Router guardado")
+        return _msg(f"/red/routers/{rid}", error=str(e))
+    return _msg(f"/red/routers/{rid}", ok="Cambios guardados")
 
 
 @r.post("/red/routers/{rid:int}/eliminar")
@@ -120,6 +159,36 @@ def router_eliminar(rid: int):
         return _msg("/red/routers", error=f"No se puede eliminar: tiene {n} servicios asignados")
     crud.eliminar("server", "id", rid)
     return _msg("/red/routers", ok="Router eliminado")
+
+
+@r.get("/red/routers/{rid:int}/mantenimiento")
+def router_mantenimiento(rid: int):
+    from sqlalchemy import text as _t
+    from .db import engine as _e
+    with _e.begin() as c:
+        c.execute(_t("UPDATE server SET mantenimiento=IF(mantenimiento=1,0,1) WHERE id=:i"), {"i": rid})
+    m = fila("SELECT nodo, mantenimiento FROM server WHERE id=:i", i=rid)
+    return _msg("/red/routers", ok=f"{m['nodo']}: modo mantenimiento {'activado' if int(m['mantenimiento']) else 'desactivado'}")
+
+
+@r.post("/red/routers/{rid:int}/bloqueo")
+async def bloqueo_nuevo(request: Request, rid: int):
+    form = await request.form()
+    host, val = (form.get("host") or "").strip(), (form.get("valor") or "").strip()
+    if not host or not val:
+        return _msg(f"/red/routers/{rid}?tab=bloqueo", error="Completa Nombre/Host e IP/Layer 7")
+    from sqlalchemy import text as _t
+    from .db import engine as _e
+    with _e.begin() as c:
+        c.execute(_t("INSERT INTO firewall (ip, valor, estado, nodo, tipo) VALUES (:h, :v, 'pendiente', :n, :t)"),
+                  {"h": host[:150], "v": val, "n": rid, "t": int(form.get("tipo") or 0)})
+    return RedirectResponse(f"/red/routers/{rid}?tab=bloqueo&ok=" + quote("Regla registrada (se aplicará en el MikroTik al activar la conexión)"), status_code=303)
+
+
+@r.post("/red/routers/{rid:int}/bloqueo/{fid:int}/eliminar")
+def bloqueo_eliminar(rid: int, fid: int):
+    crud.eliminar("firewall", "id", fid)
+    return RedirectResponse(f"/red/routers/{rid}?tab=bloqueo&ok=" + quote("Regla eliminada"), status_code=303)
 
 
 # ---------------------------------------------------------------- Redes IPv4
