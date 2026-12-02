@@ -456,10 +456,14 @@ async def herramientas_descargar(request: Request):
 
 
 @r.get("/transacciones/resumen")
-def transacciones_resumen(desde: str = "", hasta: str = "", forma: str = "", operador: int = 0, pop: int = 0, zona: int = 0):
+def transacciones_resumen(desde: str = "", hasta: str = "", forma: str = "", operador: int = 0, pop: int = 0, zona: int = 0,
+                          hdesde: str = "00:00", hhasta: str = "23:59"):
+    """Resumen PDF (Reporte de Transacciones) con el formato de MikroWISP: hoja horizontal, 15 columnas, numeración de página."""
     hoy = date.today()
     desde, hasta = desde or hoy.replace(day=1).isoformat(), hasta or hoy.isoformat()
     cond, p = ["o.fecha_pago >= :d", "o.fecha_pago < DATE_ADD(:h, INTERVAL 1 DAY)"], {"d": desde, "h": hasta}
+    if (hdesde or "00:00") > "00:00" or (hhasta or "23:59") < "23:59":
+        cond.append("TIME(o.fecha_pago) BETWEEN :hd AND :hh"); p.update(hd=(hdesde or "00:00") + ":00", hh=(hhasta or "23:59") + ":59")
     if forma:
         cond.append("o.forma_pago=:fo"); p["fo"] = forma
     if operador:
@@ -469,25 +473,37 @@ def transacciones_resumen(desde: str = "", hasta: str = "", forma: str = "", ope
     if zona:
         cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=o.idcliente AND a.zona=:z)"); p["z"] = zona
     w = " AND ".join(cond)
-    lista = filas(f"SELECT o.id, o.fecha_pago, o.nfactura, o.transaccion, o.forma_pago, o.cobrado, o.comision, u.nombre, l.username operador "
-                  f"FROM operaciones o JOIN usuarios u ON u.id=o.idcliente LEFT JOIN login l ON l.id=o.operador WHERE {w} ORDER BY o.fecha_pago", **p)
-    porf = filas(f"SELECT o.forma_pago, COUNT(*) n, SUM(o.cobrado) monto FROM operaciones o WHERE {w} GROUP BY o.forma_pago ORDER BY monto DESC", **p)
-    emp = ajustes_leer(["nombre_empresa", "ruc_empresa"])
+    lista = filas(f"SELECT o.id, o.fecha_pago, o.nfactura, o.forma_pago, o.cobrado, o.comision, o.meses, o.descripcion_pago, f.legal, f.saldo, "
+                  f"u.nombre, u.cedula, l.username operador, "
+                  f"(SELECT GROUP_CONCAT(DISTINCT p2.plan SEPARATOR '<br>') FROM tblservicios s2 JOIN perfiles p2 ON p2.id=s2.idperfil WHERE s2.idcliente=o.idcliente) plan, "
+                  f"(SELECT GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR '<br>') FROM tblservicios s3 JOIN server sv ON sv.id=s3.nodo WHERE s3.idcliente=o.idcliente) router "
+                  f"FROM operaciones o JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura LEFT JOIN login l ON l.id=o.operador "
+                  f"WHERE {w} ORDER BY o.fecha_pago DESC", **p)
     esc = _html.escape
-    tot = sum((Decimal(x["cobrado"] or 0) for x in lista), Decimal(0))
-    com = sum((Decimal(x["comision"] or 0) for x in lista), Decimal(0))
-    filas_ = "".join(f"<tr><td>{int(x['id'])}</td><td>{x['fecha_pago']}</td><td>{esc(x['nombre'] or '')}</td><td>{int(x['nfactura'] or 0)}</td>"
-                     f"<td>{esc(x['transaccion'] or '')}</td><td>{esc(x['forma_pago'] or '')}</td><td>{esc(x['operador'] or '')}</td>"
-                     f"<td style='text-align:right'>S/. {Decimal(x['cobrado'] or 0):,.2f}</td></tr>" for x in lista)
-    res = "".join(f"<tr><td>{esc(x['forma_pago'] or '')}</td><td style='text-align:center'>{x['n']}</td><td style='text-align:right'>S/. {Decimal(x['monto'] or 0):,.2f}</td></tr>" for x in porf)
-    return HTMLResponse(f"""<html><head><meta charset="utf-8"><title>Resumen de transacciones</title><style>body{{font-family:Arial;font-size:11px;margin:20px}}
-table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ccc;padding:4px 6px}}th{{background:#10203a;color:#fff}}@media print{{.noprint{{display:none}}}}</style></head><body>
-<div class="noprint" style="text-align:right"><button onclick="window.print()" style="padding:8px 14px;background:#2f6fd6;color:#fff;border:0;border-radius:4px">Imprimir / Guardar PDF</button></div>
-<h2 style="margin:0">{esc(emp['nombre_empresa'] or '')}</h2><div>RUC {esc(emp['ruc_empresa'] or '')}</div><h3>Resumen de transacciones del {desde} al {hasta}</h3>
-<table style="width:auto;margin-bottom:14px"><tr><th>Forma de pago</th><th>Pagos</th><th>Total cobrado</th></tr>{res}
-<tr><td><b>TOTAL COBRADO</b></td><td style='text-align:center'><b>{len(lista)}</b></td><td style='text-align:right'><b>S/. {tot:,.2f}</b></td></tr>
-<tr><td><b>TOTAL COMISIÓN</b></td><td></td><td style='text-align:right'>S/. {com:,.2f}</td></tr><tr><td><b>TOTAL NETO</b></td><td></td><td style='text-align:right'><b>S/. {tot - com:,.2f}</b></td></tr></table>
-<table><tr><th>ID</th><th>Fecha &amp; Hora</th><th>Cliente</th><th># Factura</th><th># Transacción</th><th>Tipo</th><th>Operador</th><th>Cobrado</th></tr>{filas_}</table></body></html>""")
+    meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+
+    def largo(t):
+        d = date.fromisoformat(t)
+        return f"{d.day} de {meses[d.month - 1]} del {d.year}"
+    s_ = lambda v: f"S/. {Decimal(v or 0):,.2f}"  # noqa: E731
+    filas_ = [f"<tr><td>{esc(x['nombre'] or '')}</td><td>{x['fecha_pago'].strftime('%d/%m/%Y %H:%M:%S') if hasattr(x['fecha_pago'], 'strftime') else x['fecha_pago']}</td>"
+              f"<td>{s_(x['cobrado'])}</td><td>{s_(x['comision'])}</td><td>{s_(Decimal(x['cobrado'] or 0) - Decimal(x['comision'] or 0))}</td>"
+              f"<td class=c>{x['meses'] or 1}</td><td class=c>{int(x['nfactura'] or 0)}</td><td class=c>{int(x['legal'] or 0) or ''}</td><td>{esc(x['cedula'] or '')}</td>"
+              f"<td>{x['plan'] or ''}</td><td>{s_(x['saldo'])}</td><td>{x['router'] or ''}</td><td>{esc(x['operador'] or '')}</td>"
+              f"<td>{esc(x['descripcion_pago'] or '')}</td><td>{esc(x['forma_pago'] or '')}</td></tr>" for x in lista]
+    por = 55
+    paginas = [filas_[i:i + por] for i in range(0, len(filas_), por)] or [[]]
+    cab = ("<tr><th>Cliente</th><th>Fecha Pago</th><th>Cobrado</th><th>Comisión</th><th>Neto</th><th>Meses</th><th>ID Factura</th><th>N°Legal</th>"
+           "<th>Cédula</th><th>Plan</th><th>Saldo</th><th>Router</th><th>Operador</th><th>Detalles</th><th>F.Pago</th></tr>")
+    hojas = "".join(f'<div class="hoja"><div class="tit"><span>Reporte de Transacciones</span><span>Desde {largo(desde)} hasta {largo(hasta)}</span>'
+                    f'<span>{i + 1} / {len(paginas)}</span></div><table>{cab}{"".join(pg)}</table></div>' for i, pg in enumerate(paginas))
+    return HTMLResponse(f"""<html><head><meta charset="utf-8"><title>Reporte Transacciones</title><style>@page{{size:A4 landscape;margin:10mm}}
+body{{font-family:'Times New Roman',serif;font-size:9px;margin:0;background:#525659}}.hoja{{background:#fff;width:277mm;min-height:190mm;margin:10px auto;padding:8mm;page-break-after:always;box-sizing:content-box}}
+.tit{{display:flex;justify-content:space-between;border:2px solid #000;padding:3px 4px;font-weight:bold;font-style:italic;font-size:12px;margin-bottom:8px}}
+table{{border-collapse:collapse;width:100%}}th{{background:#2b2b2b;color:#fff;padding:3px;font-size:9px}}td{{padding:1px 3px;vertical-align:middle}}td.c{{text-align:center}}
+tr:nth-child(odd) td{{background:#f2f2f2}}@media print{{body{{background:#fff}}.hoja{{margin:0;padding:0}}.noprint{{display:none}}}}</style></head><body>
+<div class="noprint" style="position:fixed;top:8px;right:12px"><button onclick="window.print()" style="padding:8px 14px;background:#2f6fd6;color:#fff;border:0;border-radius:4px;cursor:pointer;font-family:Arial">Imprimir / Guardar PDF</button></div>
+{hojas}</body></html>""")
 
 
 # ---------------------------------------------------------------- formatos modernos editables (varias versiones + "en uso")
