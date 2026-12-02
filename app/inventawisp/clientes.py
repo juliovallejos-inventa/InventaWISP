@@ -403,12 +403,13 @@ def _campos_inst():
 def instalaciones(request: Request, tab: str = "registro", desde: str = "", hasta: str = ""):
     from datetime import timedelta
     hoy = date.today()
-    desde = desde or (hoy - timedelta(days=30)).isoformat()
-    hasta = hasta or hoy.isoformat()
+    # como MikroWISP: desde hace un mes hasta fin del mes siguiente
+    desde = desde or (hoy.replace(day=1) - timedelta(days=1)).replace(day=min(hoy.day, 28)).isoformat()
+    hasta = hasta or ((hoy.replace(day=1) + timedelta(days=62)).replace(day=1) - timedelta(days=1)).isoformat()
     pest = [("registro", f"/instalaciones?desde={desde}&hasta={hasta}", "Registro"),
             ("instalaciones", f"/instalaciones?tab=instalaciones&desde={desde}&hasta={hasta}", "Instalaciones")]
-    filtros = (f'<input type="hidden" name="tab" value="{tab}"><span class="grupo"><input class="f" type="date" name="desde" value="{desde}">'
-               f'<span class="al">al</span><input class="f" type="date" name="hasta" value="{hasta}"></span>')
+    barra = (f'<form class="grupo" onchange="this.submit()" style="margin:0"><input type="hidden" name="tab" value="{tab}">'
+             f'<input class="f" type="date" name="desde" value="{desde}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{hasta}"></form>')
     base = ("SELECT i.id, i.cliente, z.zona, i.fecha_ingreso, i.cedula, i.fecha_instalacion, i.telefono, i.movil, i.email, "
             "i.direccion, i.notas, i.Vendedor, i.Telefonos, i.origen, l.username tecnico, i.estate, i.userid FROM instalaciones i "
             "LEFT JOIN zonas z ON z.id=i.zona LEFT JOIN login l ON l.id=i.idtecnico ")
@@ -417,22 +418,44 @@ def instalaciones(request: Request, tab: str = "registro", desde: str = "", hast
         colores = {"INSTALADO": "#43a047", "NO INSTALADO": "#e05545", "RETIRADO": "#b6c2c9"}
         for x in lista:
             x["estate_color"] = colores.get(x["estate"])
-        return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana="instalaciones",
-                       columnas=[("id", "ID", ""), ("cliente", "Cliente", "link"), ("tecnico", "Técnico", ""), ("zona", "Ubicación", ""),
-                                 ("fecha_ingreso", "Fecha", "fecha"), ("cedula", "Nº Cedula", ""), ("fecha_instalacion", "Fecha Instalación", ""),
+        for x in lista:
+            x["finst"] = _fdmy(x["fecha_instalacion"])
+        return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, barra=barra, pestanas=pest, pestana="instalaciones",
+                       columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("tecnico", "Técnico", ""), ("zona", "Ubicación", ""),
+                                 ("fecha_ingreso", "Fecha", "fecha"), ("cedula", "Nº Cedula", ""), ("finst", "Fecha Instalación", ""),
                                  ("telefono", "Teléfono", ""), ("movil", "Móvil", ""), ("email", "Correo", ""), ("direccion", "Dirección", ""),
                                  ("notas", "Notas", ""), ("estate", "Estado", "lbl"), ("Vendedor", "Vendedor", ""), ("origen", "origen", "")],
+                       ocultas=["origen"],
                        url_editar="/instalaciones/{id}",
                        acciones=[{"url": "/instalaciones/{id}/hoja", "titulo": "Imprimir hoja de instalación", "icono": "fa-solid fa-print"}])
     lista = filas(base + "WHERE i.estate='PENDIENTE' AND i.fecha_ingreso BETWEEN :d AND :h ORDER BY i.id DESC", d=desde, h=hasta)
-    return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana="registro",
-                   columnas=[("id", "ID", ""), ("cliente", "Cliente", "link"), ("zona", "Ubicación", ""), ("fecha_ingreso", "Fecha", "fecha"),
-                             ("cedula", "Nº Cedula", ""), ("fecha_instalacion", "Fecha Instalación", ""), ("telefono", "Teléfono", ""),
+    for x in lista:
+        x["finst"] = _fdmy(x["fecha_instalacion"])
+    return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, barra=barra, pestanas=pest, pestana="registro",
+                   columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("zona", "Ubicación", ""), ("fecha_ingreso", "Fecha", "fecha"),
+                             ("cedula", "Nº Cedula", ""), ("finst", "Fecha Instalación", ""), ("telefono", "Teléfono", ""),
                              ("movil", "Móvil", ""), ("email", "Correo", ""), ("direccion", "Dirección", ""), ("notas", "Notas", ""),
                              ("Vendedor", "Vendedor", ""), ("Telefonos", "Telefonos", ""), ("origen", "origen", "")],
-                   url_nuevo="/instalaciones/nuevo", url_editar="/instalaciones/{id}",
-                   acciones=[{"url": "/instalaciones/{id}/aceptar", "titulo": "Aceptar instalación (crear cliente)",
-                              "icono": "fa-solid fa-user-check"}])
+                   ocultas=["Telefonos", "origen"], url_nuevo="/instalaciones/nuevo",
+                   acciones=[{"post": "/instalaciones/{id}/eliminar", "titulo": "Eliminar", "icono": "fa-regular fa-trash-can",
+                              "confirma": "¿Eliminar este pre registro de instalación?"},
+                             {"url": "/instalaciones/{id}", "titulo": "Editar", "icono": "fa-regular fa-pen-to-square", "modal": "md"},
+                             {"url": "/instalaciones/{id}/aceptar", "titulo": "Aceptar instalación (crear cliente)",
+                              "icono": "fa-regular fa-circle-check"}])
+
+
+def _fdmy(v) -> str:
+    """Fecha y hora como MikroWISP: 07/11/2026 08:40:00."""
+    if hasattr(v, "strftime"):
+        return v.strftime("%d/%m/%Y %H:%M:%S")
+    t = str(v or "")
+    return "" if not t or t.startswith("0000") else (f"{t[8:10]}/{t[5:7]}/{t[:4]}{t[10:19]}" if len(t) >= 10 and t[4] == "-" else t)
+
+
+@r.post("/instalaciones/{iid:int}/eliminar")
+def instalacion_eliminar(request: Request, iid: int):
+    crud.eliminar("instalaciones", "id", iid)
+    return _ir("/instalaciones", ok="Pre registro eliminado")
 
 
 @r.get("/instalaciones/{iid:int}/hoja")

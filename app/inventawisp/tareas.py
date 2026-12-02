@@ -23,6 +23,9 @@ def _pagina(request, nombre, **ctx):
 
 @r.get("/tareas")
 def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vista: str = ""):
+    from datetime import date as _d
+    if "fecha" not in request.query_params:
+        fecha = _d.today().isoformat()  # como MikroWISP: por defecto las tareas de hoy (la X quita el filtro)
     cond, p = ["1=1"], {}
     if fecha:
         cond.append("DATE(t.fecha_inicio)=:f"); p["f"] = fecha
@@ -37,15 +40,18 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vi
         e = str(x["estado"])
         x["estado"], x["estado_color"] = dict(ESTADOS).get(e, e), COLORES.get(e)
         x["duracion"] = f"{int(x['horas'] or 0)}h {int(x['minutos'] or 0)}m"
-    filtros = (f'<a class="btn verde" href="/tareas/nueva" data-modal="md"><i class="fa-solid fa-plus"></i> Agregar Tarea</a>'
-               f'<span class="grupo"><a class="btn {"prim" if vista == "crono" else ""}" href="/tareas?vista=crono&fecha={fecha}">Cronología</a>'
-               f'<a class="btn {"prim" if vista != "crono" else ""}" href="/tareas?fecha={fecha}">Tareas</a></span>'
-               f'<a class="btn {"prim" if not mias else ""}" href="/tareas?fecha={fecha}">Todas las tareas</a>'
-               f'<a class="btn {"prim" if mias else ""}" href="/tareas?fecha={fecha}&mias=1">Mis Tareas</a>'
-               f'<input type="hidden" name="mias" value="{mias}"><input class="f" type="date" name="fecha" value="{fecha}">'
-               '<select class="f" name="estado"><option value="">Estado</option>' +
-               "".join(f'<option value="{v}" {"selected" if v == estado else ""}>{t}</option>' for v, t in ESTADOS) + "</select>"
-               '<a class="btn" href="/tareas">Limpiar filtros</a>')
+    q = lambda **k: "/tareas?" + "&".join(f"{a}={b}" for a, b in {"fecha": fecha, "mias": mias, "vista": vista, "estado": estado, **k}.items() if b not in ("", 0, None))  # noqa: E731
+    antes = (f'<div class="ta-top"><a class="btn" href="/tareas/nueva" data-modal="md"><i class="fa-solid fa-plus"></i> Agregar Tarea</a>'
+             f'<span class="ta-der"><span class="grupo"><a class="btn {"prim" if not mias else ""}" href="{q(mias=0)}">Todas las tareas</a>'
+             f'<a class="btn {"prim" if mias else ""}" href="{q(mias=1)}">Mis Tareas</a></span>'
+             f'<span class="grupo"><a class="btn {"prim" if vista == "crono" else ""}" href="{q(vista="crono")}">Cronología</a>'
+             f'<a class="btn {"prim" if vista != "crono" else ""}" href="{q(vista="")}">Tareas</a></span></span></div>'
+             '<style>.ta-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.ta-der{display:flex;gap:12px}</style>')
+    barra = (f'<form style="display:flex;gap:6px;align-items:center;margin:0 0 0 auto" onchange="this.submit()"><input type="hidden" name="mias" value="{mias}">'
+             f'<input type="hidden" name="vista" value="{vista}"><a href="/tareas?fecha=&mias={mias}" title="Quitar fecha" style="color:#333;font-size:16px">'
+             f'<i class="fa-solid fa-xmark"></i></a><input class="f" type="date" name="fecha" value="{fecha}">'
+             '<select class="f" name="estado"><option value="">Estado</option>' +
+             "".join(f'<option value="{v}" {"selected" if v == estado else ""}>{t}</option>' for v, t in ESTADOS) + "</select></form>")
     if vista == "crono":
         import html as _h
         dias = {}
@@ -57,8 +63,9 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vi
             f'<small>{_h.escape(x["operador"] or "")} · {x["duracion"]}{" · " + _h.escape(x["cliente"]) if x["cliente"] else ""}</small></div>'
             for x in sorted(v, key=lambda y: str(y["fecha_inicio"]))) for d, v in sorted(dias.items(), reverse=True)) or "<p>No hay tareas.</p>"
         crono += '<style>.crono-i{padding:8px 10px;border-left:3px solid #2f6fd6;margin:0 0 6px 6px;background:#f7f9fb}.crono-h{font-weight:700;margin-right:8px}</style>'
-        return _pagina(request, "lista.html", titulo="Tareas · Cronología", pk="id", filas=[], columnas=[], filtros=filtros, pie=crono)
-    return _pagina(request, "lista.html", titulo="Tareas", pk="id", filas=filas_, filtros=filtros,
+        return _pagina(request, "lista.html", titulo="Tareas · Cronología", pk="id", filas=[], columnas=[], antes=antes, pie=crono,
+                       arriba=barra.replace("margin:0 0 0 auto", "margin:0 0 12px auto"))
+    return _pagina(request, "lista.html", titulo="Tareas", pk="id", filas=filas_, antes=antes, barra=barra,
                    columnas=[("titulo", "Título", "link"), ("estado", "Estado", "lbl"), ("fecha_inicio", "Fecha", ""),
                              ("duracion", "Duración", ""), ("operador", "Operador", ""), ("departamento", "Departamento", ""),
                              ("cliente", "Cliente", "")],
