@@ -465,10 +465,13 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
         f"ORDER BY {orden_sql}, f.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
-    orden = {"Pagadas": 0, "No pagadas": 1, "Vencidas": 2, "Anuladas": 3}
+    # resumen como MikroWISP: siempre las 4 filas y TOTALES
+    por_g = {x["grupo"]: x for x in resumen}
+    resumen = [por_g.get(g) or {"grupo": g, "n": 0, "imp": 0, "total": 0, "cobrado": 0} for g in ("Pagadas", "No pagadas", "Vencidas", "Anuladas")]
+    resumen.append({"grupo": "TOTALES", **{k: sum((x[k] or 0) for x in resumen) for k in ("n", "imp", "total", "cobrado")}})
     return pagina(request, "facturas.html", lista=lista, tot=tot, total_filas=tot["n"], estado=estado, pop=pop, hoy=date.today().isoformat(),
                   pops=pops, campo=campo, desde=desde, hasta=hasta, q=q, pagina_n=max(pagina_n, 1),
-                  resumen=sorted(resumen, key=lambda x: orden.get(x["grupo"], 9)),
+                  resumen=resumen,
                   por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag, dt=dt)
 
 

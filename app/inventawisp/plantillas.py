@@ -6,7 +6,7 @@ recibo POS, correos, SMS, avisos, contrato…
 """
 import html as _html
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import quote
 
@@ -231,8 +231,8 @@ def ticket_pos(fid: int):
 # Pestañas y tarjetas iguales a MikroWISP (Ajustes > Editor plantillas)
 PESTANAS = [
     ("doc", "fa-regular fa-file-pdf", "Plantillas Documentos", [
-        ("factura", "FACTURA"), ("recibo", "RECIBO"), ("recibopos", "RECIBO POS"), ("afip", "FACTURA AFIP"),
-        ("dian", "FACTURA DIAN"), ("instalacion", "HOJA INSTALACIÓN"), ("printsoporte", "IMPRESÍON TICKET"), ("contrato", None)]),
+        ("factura", "FACTURA"), ("recibo", "RECIBO"), ("recibopos", "RECIBO POS"),
+        ("instalacion", "HOJA INSTALACIÓN"), ("printsoporte", "IMPRESÍON TICKET"), ("contrato", None)]),
     ("correo", "fa-regular fa-envelope", "Plantillas Correos", [
         ("avisosms", "AVISO PAGO 1"), ("avisosms2", "AVISO PAGO 2"), ("avisosms3", "AVISO PAGO 3"),
         ("confirmacion", "CONFIRMACIÓN PAGO"), ("newfactura", "FACTURA GENERADA"), ("newuser", "BIENVENIDA"),
@@ -381,30 +381,64 @@ def eliminar(pid: int):
 from .crud import Campo  # noqa: E402
 
 
+def _herr_rango(clave: str):
+    hoy = date.today()
+    ini = hoy.replace(day=1)
+    if clave == "anterior":
+        fin = ini - timedelta(days=1)
+        return fin.replace(day=1), fin
+    if clave == "hoy":
+        return hoy, hoy
+    if clave == "todo":
+        return date(2000, 1, 1), date(2100, 1, 1)
+    return ini, (ini + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+
+def _herr_ids(f) -> list[int]:
+    d, h = _herr_rango(f.get("venc") or "mes")
+    cond, p = ["f.vencimiento BETWEEN :d AND :h"], {"d": d, "h": h}
+    if f.get("statef"):
+        cond.append("f.estado=:e"); p["e"] = f.get("statef")
+    if int(f.get("nodo") or 0):
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=f.idcliente AND s.nodo=:n)"); p["n"] = int(f.get("nodo"))
+    return [int(x["id"]) for x in filas(f"SELECT f.id FROM facturas f WHERE {' AND '.join(cond)} ORDER BY f.id LIMIT 3000", **p)]
+
+
 @r.get("/facturas/herramientas")
 def herramientas(request: Request):
+    """Herramientas Facturas (ventana chica como MikroWISP): Descargar o enviar por Email las facturas filtradas."""
     pops = [("0", "Cualquiera")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
-    formas = [("", "Cualquiera")] + [(x["forma_pago"], x["forma_pago"]) for x in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
-    hoy = date.today()
-    g = [("Herramientas Facturas", [Campo("nodo", "Router(nodo)", "select", pops),
-                                    Campo("statef", "Estado de factura", "select", [("No pagado", "Facturas No pagadas"), ("pagado", "Facturas Pagadas")]),
-                                    Campo("formapago", "Forma de pago", "select", formas),
-                                    Campo("desde", "Fecha desde", "fecha"), Campo("hasta", "Fecha hasta", "fecha")])]
-    return _pagina(request, "form.html", titulo="Herramientas Facturas", grupos=g, accion="/facturas/herramientas/descargar",
-                   valores={"desde": hoy.replace(day=1).isoformat(), "hasta": hoy.isoformat(), "statef": "No pagado"},
-                   nota="Descarga en un solo documento las facturas que cumplan los filtros (por fecha de vencimiento), "
-                        "listo para imprimir o guardar como PDF. Máximo 300 facturas por descarga.", boton="Descargar", target="_blank")
+    return _pagina(request, "herramientas_facturas.html", titulo="Herramientas Facturas", pops=pops)
+
+
+@r.post("/facturas/herramientas/email")
+async def herramientas_email(request: Request):
+    """Deja en la cola de correos (pendiente, sin envío real) el aviso de cada factura filtrada a su cliente."""
+    from .diseno import correo_html
+    f = await request.form()
+    ids = _herr_ids(f)
+    remitente = fila("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or {}
+    hechos = sin = 0
+    with engine.begin() as c:
+        for fid in ids:
+            u = fila("SELECT u.id, u.correo FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE f.id=:i", i=fid) or {}
+            if not (u.get("correo") or "").strip():
+                sin += 1
+                continue
+            asunto, cuerpo = correo_html(fid, "factura")
+            c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
+                           "VALUES (:u, :a, :b, 'factura', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', :f)"),
+                      {"u": u["id"], "a": asunto[:250], "b": cuerpo, "r": remitente.get("value") or "", "d": u["correo"].strip(), "f": fid})
+            hechos += 1
+    return _pagina(request, "herramientas_facturas.html", titulo="Herramientas Facturas", pops=[], resultado=
+                   f"{hechos} correos quedaron en la cola como PENDIENTE (el envío real está desactivado)."
+                   + (f" {sin} clientes no tienen correo." if sin else "") if ids else "No hay facturas con esos filtros.")
 
 
 @r.post("/facturas/herramientas/descargar")
 async def herramientas_descargar(request: Request):
     f = await request.form()
-    cond, p = ["f.estado=:e", "f.vencimiento BETWEEN :d AND :h"], {"e": f.get("statef") or "No pagado", "d": f.get("desde"), "h": f.get("hasta")}
-    if int(f.get("nodo") or 0):
-        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=f.idcliente AND s.nodo=:n)"); p["n"] = int(f.get("nodo"))
-    if f.get("formapago"):
-        cond.append("EXISTS (SELECT 1 FROM operaciones o WHERE o.nfactura=f.id AND o.forma_pago=:fp)"); p["fp"] = f.get("formapago")
-    ids = [int(x["id"]) for x in filas(f"SELECT f.id FROM facturas f WHERE {' AND '.join(cond)} ORDER BY f.id LIMIT 300", **p)]
+    ids = _herr_ids(f)[:500]
     pl = formato("factura")
     if not ids or not pl:
         return HTMLResponse("<p style='font-family:Arial;padding:20px'>No hay facturas con esos filtros.</p>")

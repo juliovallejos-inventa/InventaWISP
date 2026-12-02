@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo herr-f">
+{% if resultado %}<div class="aviso ok">{{ resultado }}</div>
+{% if request.query_params.get('modal') == '1' or True %}<div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar?parent.iwModalCerrar():history.back()">Cerrar</button></div>{% endif %}
+{% else %}<form method="post" id="fh" action="/facturas/herramientas/descargar" target="_blank">
+<label>Router(nodo)</label><select class="f" name="nodo">{% for v,t in pops %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>
+<label>Estado de factura</label><select class="f" name="statef"><option value="No pagado">Facturas No pagadas</option><option value="pagado">Facturas Pagadas</option><option value="">Todas</option></select>
+<label>Fecha de Vencimiento</label><select class="f" name="venc"><option value="mes">Este mes</option><option value="anterior">Mes anterior</option><option value="hoy">Hoy</option><option value="todo">Todas</option></select>
+<p class="herr-n">** Estas operaciones son "Masivas" y pueden tardar varios minutos si tenemos muchas facturas por enviar o Descargar.</p>
+<div class="herr-b"><button class="btn" type="submit"><i class="fa-solid fa-download"></i><span>Descargar</span></button>
+<button class="btn" type="submit" formaction="/facturas/herramientas/email{{ '?modal=1' if request.query_params.get('modal') == '1' }}" formtarget="_self" onclick="return confirm('¿Dejar en la cola el correo de cada factura filtrada? (el envío real está desactivado)')"><i class="fa-regular fa-envelope"></i><span>Email</span></button></div>
+</form>{% endif %}</div></div>
+<style>.herr-f label{display:block;margin:10px 0 6px}.herr-f .f{width:100%}.herr-n{color:#e05545;font-size:11px;text-align:center;margin:14px 6px}
+.herr-b{display:flex;gap:10px;justify-content:center;margin-top:6px}.herr-b .btn{flex-direction:column;height:auto;padding:8px 18px;gap:3px;min-width:84px}
+body.en-modal .panel-cuerpo>.modal-pie{margin:22px -29px -29px;padding:12px 20px}</style>
+{% endblock %}

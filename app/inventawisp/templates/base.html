@@ -131,7 +131,7 @@ window.iniciarTablas=function(raiz){
     ths.forEach(th=>{const c=document.createElement('th');const k=th.dataset.sort;if(k){const inp=document.createElement('input');inp.placeholder='Buscar';inp.value=fc[k]||'';inp.dataset.k=k;
      const ir=inm=>{const u=new URL(location.href);fr.querySelectorAll('input').forEach(x=>{if(x.value.trim())u.searchParams.set('c_'+x.dataset.k,x.value.trim());else u.searchParams.delete('c_'+x.dataset.k)});u.searchParams.set('pagina_n',1);buscarServidor(inp,u.toString(),inm)};
      inp.addEventListener('input',()=>ir(false));inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ir(true)}});c.append(inp)}fr.append(c)});
-    cab.after(fr);const n=document.createElement('div');n.className='dt-nota';n.textContent='Busca en toda la lista mientras escribes';tb.before(n)}
+    cab.after(fr)}
    return}
   ths.forEach((th,i)=>{if(!th.textContent.trim()||th.querySelector('input'))return;th.classList.add('ord');
    th.addEventListener('click',()=>{const dir=th.classList.contains('asc')?'desc':'asc';ths.forEach(x=>x.classList.remove('asc','desc'));th.classList.add(dir);
