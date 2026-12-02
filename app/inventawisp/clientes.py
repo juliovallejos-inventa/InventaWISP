@@ -89,10 +89,15 @@ def _campos_servicio():
             Campo("tipoipv4", "Tipo IPv4", "select", [("1", "IP dinámica (Pool IPs)"), ("0", "IP fija (Estática)"),
                                                       ("2", "Ninguno (router asignará IP)")]),
             Campo("ip", "IPv4"), Campo("mac", "Mac"),
-            Campo("pppuser", "User PPP/HS", requerido=True), Campo("ppppass", "password PPP/HS", "clave"),
+            Campo("pppuser", "User PPP/HS", requerido=True), Campo("ppppass", "password PPP/HS"),
             Campo("idnap", "Caja Nap", "select", naps), Campo("portnap", "Puerto Nap", "numero"),
             Campo("direccion", "Dirección"), Campo("coordenadas", "Coordenadas", ayuda="Latitud,Longitud"),
-            Campo("instalado", "Fecha Instalación", "fecha"), Campo("onu_sn", "Serie ONU")]
+            Campo("instalado", "Fecha Instalación", "fecha"), Campo("onu_sn", "Serie ONU"),
+            Campo("firewall_state", "Excluir Firewall", "switch"), Campo("redipv4", "Redes IPv4", "numero"),
+            Campo("ipv6_duid", "IPv6 DUID"), Campo("ipv6", "IPv6"), Campo("ppp_localaddress", "Local Address"),
+            Campo("ppp_routes", "Routes"), Campo("emisor", "Conectado A", "numero"), Campo("ipap", "IP administración"),
+            Campo("antena", "Tipo antena", "numero"), Campo("snmp_comunidad", "Comunidad SNMP"),
+            Campo("user_ubnt", "Usuario antena"), Campo("pass_ubnt", "Contraseña antena")]
 
 
 # ---------------------------------------------------------------- alta de cliente
@@ -329,8 +334,18 @@ def servicio_form(request: Request, cid: int, sid: int = 0):
         "tipoipv4": "1", "instalado": date.today().isoformat()}
     if v and v.get("instalado") and not isinstance(v["instalado"], str):
         v["instalado"] = v["instalado"].isoformat() if str(v["instalado"]) > "1900" else ""
-    return _pagina(request, "form.html", titulo="Editar servicio" if sid else "Nuevo servicio", valores=v or {},
-                   volver=f"/clientes/{cid}?tab=servicios", grupos=[("Servicio de internet", _campos_servicio())])
+    v = dict(v or {})
+    cli = fila("SELECT cedula, direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
+    if not sid:
+        v.update({"pppuser": f"{cli.get('cedula') or cid}@ftth", "ppppass": cli.get("cedula") or _azar(6), "costo": "",
+                  "direccion": cli.get("direccion_principal") or "", "antena": 0, "snmp_comunidad": "public"})
+    return _pagina(request, "servicio.html", v=v, sid=sid, cid=cid,
+                   pops=filas("SELECT id, nodo FROM server ORDER BY id"),
+                   planes=filas("SELECT id, plan, costo, descripcion, id_mikrotik FROM perfiles WHERE is_disabled=0 OR id=:p ORDER BY plan",
+                                p=v.get("idperfil") or 0),
+                   naps=filas("SELECT id, descripcion, puertos, puertoinicio FROM nap ORDER BY descripcion"),
+                   emisores=filas("SELECT id, nombre FROM emisores ORDER BY nombre"),
+                   sug_user=f"{cli.get('cedula') or cid}@ftth", dir_cliente=cli.get("direccion_principal") or "")
 
 
 @r.post("/clientes/{cid:int}/servicios/nuevo")
@@ -765,3 +780,91 @@ async def nuevo_correo(request: Request, cid: int):
                   {"u": cid, "a": (form.get("asunto") or "")[:250], "b": form.get("cuerpo") or "", "r": remitente, "d": destino})
     crud.log(cid, _op(request), f"Correo registrado (pendiente de envío) a {destino}")
     return _ir(f"/clientes/{cid}?tab=mensajes", ok="Correo guardado como PENDIENTE. El envío real se activa al pasar a producción.")
+
+
+# ---------------------------------------------------------------- Servicios Voip y Productos recurrentes (como MikroWISP)
+def _campos_voip():
+    planes = [(str(x["id"]), x["plan"]) for x in filas("SELECT id, plan FROM perfilesvoip ORDER BY plan")]
+    return [Campo("idperfil", "Plan", "select", planes or [("0", "Sin planes de voz (crea uno en Servicios > Voz)")]),
+            Campo("costo", "Costo", "numero"), Campo("server", "Primary SIP Server"), Campo("sipuser", "SIP User ID"),
+            Campo("sipid", "Authenticate ID"), Campo("contrasena", "Contraseña"), Campo("codigoverificacion", "Código de verificación"),
+            Campo("numerotelefono", "Número Telefono"), Campo("instalacion", "Fecha Instalación", "fecha"),
+            Campo("descripcion", "Descripción", "area", nota="(Texto para factura.)"), Campo("notas", "Notas", "area")]
+
+
+@r.get("/clientes/{cid:int}/voip/nuevo")
+@r.get("/clientes/{cid:int}/voip/{vid:int}")
+def voip_form(request: Request, cid: int, vid: int = 0):
+    v = fila("SELECT * FROM tblserviciosvoip WHERE id=:i AND cliente=:c", i=vid, c=cid) if vid else {"instalacion": date.today().isoformat()}
+    return _pagina(request, "form.html", titulo="Editar servicio Voip" if vid else "Nuevo servicio Voip", valores=dict(v or {}),
+                   grupos=[("", _campos_voip())], volver=f"/clientes/{cid}?tab=servicios")
+
+
+@r.post("/clientes/{cid:int}/voip/nuevo")
+@r.post("/clientes/{cid:int}/voip/{vid:int}")
+async def voip_guardar(request: Request, cid: int, vid: int = 0):
+    try:
+        d = crud.valores_form(_campos_voip(), await request.form())
+        if not vid:
+            if not d.get("costo") or d["costo"] == "0":
+                d["costo"] = valor("SELECT costo FROM perfilesvoip WHERE id=:i", i=d["idperfil"]) or 0
+            d = crud.completar("tblserviciosvoip", {**d, "cliente": cid})
+        crud.guardar("tblserviciosvoip", "id", vid, d)
+        crud.log(cid, _op(request), "Servicio Voip " + ("editado" if vid else "agregado"))
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}/voip/{vid or 'nuevo'}", error=str(e))
+    return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio Voip guardado")
+
+
+@r.post("/clientes/{cid:int}/voip/{vid:int}/eliminar")
+def voip_eliminar(request: Request, cid: int, vid: int):
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM tblserviciosvoip WHERE id=:i AND cliente=:c"), {"i": vid, "c": cid})
+    crud.log(cid, _op(request), "Servicio Voip eliminado")
+    return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio Voip eliminado")
+
+
+TIPOS_PAGO = [("1", "Un solo pago"), ("0", "Mensualmente")] + [(str(n), f"Pago en {n} Cuotas") for n in range(2, 13)]
+
+
+@r.get("/clientes/{cid:int}/recurrente/nuevo")
+def recurrente_form(request: Request, cid: int):
+    prods = filas("SELECT p.id, p.producto, p.costo, p.tipo, COALESCE(c.categoria, IF(p.tipo='otro', p.producto, p.tipo)) cat "
+                  "FROM productos p LEFT JOIN categorias c ON c.id=p.catid WHERE p.tipo IN ('producto','otro') ORDER BY cat, p.producto") \
+        if valor("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='productos' AND column_name='catid'") \
+        else filas("SELECT id, producto, costo, tipo, producto cat FROM productos WHERE tipo IN ('producto','otro') ORDER BY producto")
+    cats = sorted({p["cat"] for p in prods})
+    ops = "".join(f'<option value="{p["id"]}" data-cat="{p["cat"]}" data-costo="{p["costo"]}">{p["producto"]}</option>' for p in prods)
+    extra = ("<script>const S=document.querySelector('[name=cat]'),P=document.querySelector('[name=productoid]'),M=document.querySelector('[name=monto]');"
+             f"P.innerHTML={ops!r};function f(){{[...P.options].forEach(o=>o.hidden=S.value&&o.dataset.cat!==S.value);const v=[...P.options].find(o=>!o.hidden);if(v){{P.value=v.value;M.value=v.dataset.costo}}}}"
+             "S.onchange=f;P.onchange=()=>{M.value=P.selectedOptions[0].dataset.costo};f();</script>")
+    g = [("", [Campo("cat", "Categoria producto", "select", [("", "")] + [(c, c) for c in cats]),
+               Campo("productoid", "Producto", "select", []), Campo("totalcuota", "Tipo de pago", "select", TIPOS_PAGO),
+               Campo("monto", "Monto", "numero")])]
+    return _pagina(request, "form.html", titulo="Agregar Servicios Recurrentes", grupos=g, valores={}, extra=extra,
+                   boton="Registrar", volver=f"/clientes/{cid}?tab=servicios")
+
+
+@r.post("/clientes/{cid:int}/recurrente/nuevo")
+async def recurrente_guardar(request: Request, cid: int):
+    f = await request.form()
+    try:
+        tc = int(f.get("totalcuota") or 1)
+        d = crud.completar("alquileres", {"userid": cid, "fechaingreso": date.today().isoformat(), "fechaproxima": date.today().isoformat(),
+                                          "productoid": int(f.get("productoid") or 0), "ciclo": 0, "tipoa": "mensual" if tc == 0 else "cuotas",
+                                          "totalcuota": tc, "ncuota": 0, "monto": f.get("monto") or 0, "state": "activo", "idinstall": 0})
+        if not d["productoid"]:
+            raise ValueError("Elige un producto")
+        crud.guardar("alquileres", "id", 0, d)
+        crud.log(cid, _op(request), "Producto/servicio recurrente agregado")
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}/recurrente/nuevo", error=str(e))
+    return _ir(f"/clientes/{cid}?tab=servicios", ok="Agregado. Se cobrará en el ciclo de facturación.")
+
+
+@r.post("/clientes/{cid:int}/recurrente/{aid:int}/eliminar")
+def recurrente_eliminar(request: Request, cid: int, aid: int):
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM alquileres WHERE id=:i AND userid=:c"), {"i": aid, "c": cid})
+    crud.log(cid, _op(request), "Producto/servicio recurrente eliminado")
+    return _ir(f"/clientes/{cid}?tab=servicios", ok="Eliminado")

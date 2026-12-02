@@ -283,8 +283,11 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
                 "corte": pago + timedelta(days=int(cobro["corteautomatico"] or 0))}
     d = {}
     if tab == "servicios":
-        d["equipos"] = filas("SELECT a.id, a.serial_producto serie, a.mac_producto mac, a.fecha_salida fecha, a.costo, a.estado "
-                             "FROM almacen a WHERE a.userid=:i", i=cid)
+        d["equipos"] = filas("SELECT a.id, a.serial_producto serie, a.mac_producto mac, a.fecha_salida fecha, a.costo, a.estado, "
+                             "p.producto equipo FROM almacen a LEFT JOIN productos p ON p.id=a.productoid WHERE a.userid=:i", i=cid)
+        d["voip"] = filas("SELECT v.*, p.plan FROM tblserviciosvoip v LEFT JOIN perfilesvoip p ON p.id=v.idperfil WHERE v.cliente=:i", i=cid)
+        d["alquileres"] = filas("SELECT a.*, p.producto FROM alquileres a LEFT JOIN productos p ON p.id=a.productoid WHERE a.userid=:i "
+                                "ORDER BY a.id DESC", i=cid)
     elif tab == "facturacion":
         if sub == "facturas":
             d["facturas"] = filas("SELECT f.id, f.legal, f.emitido, f.vencimiento, f.pago, f.total, f.iva_igv, f.cobrado, f.estado, f.forma, f.tipo, "

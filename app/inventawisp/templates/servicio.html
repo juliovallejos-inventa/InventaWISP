@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% block titulo %}{{ 'Editar Servicio' if sid else 'Nuevo servicio internet' }}{% endblock %}{% block cuerpo %}
+{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form method="post" id="fsv" autocomplete="off"><div class="sv2">
+<div class="form-h sv-col">
+<label>Router</label><div><select class="f" name="nodo" id="sv-nodo" style="width:100%" onchange="cargarRedes();filtrarPlanes()">{% for x in pops %}<option value="{{ x.id }}" {{ 'selected' if x.id|string == v.nodo|string }}>{{ x.nodo }}</option>{% endfor %}</select></div>
+<label>Excluir Firewall</label><div><label class="sw az"><input type="checkbox" name="firewall_state" {{ 'checked' if v.firewall_state in ('on','1') }}><span></span></label></div>
+<label>Perfil Internet</label><div><select class="f" name="idperfil" id="sv-plan" style="width:100%" onchange="ponCosto()">{% for p in planes %}<option value="{{ p.id }}" data-costo="{{ p.costo }}" data-nodos="{{ p.id_mikrotik or '0' }}" data-desc="{{ p.descripcion or p.plan }}" {{ 'selected' if p.id|string == v.idperfil|string }}>{{ p.plan }}</option>{% endfor %}</select></div>
+<label>Descripción</label><div><textarea class="f" name="descripcion" id="sv-desc" rows="3" style="width:100%;height:auto;padding:6px 10px">{{ v.descripcion or '' }}</textarea><small style="color:#707478;font-size:11px">* Texto para facturación</small></div>
+<label>Costo</label><div><input class="f" type="number" step="any" name="costo" id="sv-costo" value="{{ v.costo or '' }}" style="width:100%"></div>
+<label>Tipo IPv4</label><div><select class="f" name="tipoipv4" id="sv-tipo" style="width:100%" onchange="verTipo()">{% for k,t in [('0','IP fija (Estática)'),('1','IP dinámica (Pool IPs)'),('2','Ninguno (router asignará IP)')] %}<option value="{{ k }}" {{ 'selected' if k == v.tipoipv4|string }}>{{ t }}</option>{% endfor %}</select></div>
+<label class="ip4">Redes IPv4</label><div class="ip4"><select class="f" id="sv-red" style="width:100%" onchange="cargarIps()"></select><input type="hidden" name="redipv4" id="sv-redid" value="{{ v.redipv4 or 0 }}"></div>
+<label class="ip4">IPv4</label><div class="ip4"><select class="f" name="ip" id="sv-ip" style="width:100%" data-actual="{{ v.ip or '' }}"><option value="{{ v.ip or '' }}">{{ v.ip or '' }}</option></select></div>
+<label>IPv6 DUID</label><div><span class="ig"><input class="f" name="ipv6_duid" value="{{ v.ipv6_duid or '' }}"><button type="button" class="ig-ad" disabled title="Requiere conexión con el MikroTik"><i class="fa-solid fa-magnifying-glass"></i></button></span><small style="color:#ff5b57;font-size:11px">* Buscar el DUID si desea fijar la direccion en Bindings.</small></div>
+<label>IPv6</label><div><input class="f" name="ipv6" value="{{ v.ipv6 or '' }}" style="width:100%"></div>
+<label>Mac <i class="fa-regular fa-circle-question tip" title="MAC del equipo del cliente (opcional)"></i></label><div><input class="f" name="mac" value="{{ v.mac or '' }}" style="width:100%"></div>
+<label>User PPP/HS <a href="javascript:;" class="ib2" title="Usar el Nº de identificación" onclick="document.getElementById('sv-pu').value='{{ sug_user }}'"><i class="fa-regular fa-user"></i></a></label><div><input class="f" name="pppuser" id="sv-pu" value="{{ v.pppuser or '' }}" required style="width:100%"></div>
+<label>password PPP/HS <a href="javascript:;" class="ib2" title="Generar contraseña" onclick="document.getElementById('sv-pp').value=Math.random().toString(36).slice(2,8)"><i class="fa-solid fa-lock"></i></a></label><div><input class="f" name="ppppass" id="sv-pp" value="{{ v.ppppass or '' }}" style="width:100%"></div>
+<label class="dyn">Local Address</label><div class="dyn"><input class="f" name="ppp_localaddress" value="{{ v.ppp_localaddress or '' }}" placeholder="Ejm: 192.168.1.1" style="width:100%"><small style="color:#f59c1a;font-size:11px">* Dato Opcional, por defecto se toma del Profile</small></div>
+<label>Routes</label><div><input class="f" name="ppp_routes" value="{{ v.ppp_routes or '' }}" placeholder="Ejm: 192.168.10.0/24" style="width:100%"><small style="color:#f59c1a;font-size:11px">* Dato Opcional</small></div>
+<label>Caja Nap</label><div><select class="f" name="idnap" id="sv-nap" style="width:100%" onchange="puertosNap()"><option value="0" data-p="0">Ninguno</option>{% for n in naps %}<option value="{{ n.id }}" data-p="{{ n.puertos or 0 }}" data-i="{{ n.puertoinicio or 1 }}" {{ 'selected' if n.id|string == v.idnap|string }}>{{ n.descripcion }}</option>{% endfor %}</select></div>
+<label>Puerto Nap</label><div><select class="f" name="portnap" id="sv-port" style="width:100%" data-actual="{{ v.portnap or 0 }}"><option value="0">Ninguno</option></select></div>
+</div>
+<div class="form-h sv-col">
+<label>Dirección <a href="javascript:;" class="ib2" title="Usar la dirección principal del cliente" onclick="document.getElementById('sv-dir').value={{ (dir_cliente or '')|tojson|forceescape }}"><i class="fa-solid fa-download"></i></a></label><div><input class="f" name="direccion" id="sv-dir" value="{{ v.direccion or '' }}" style="width:100%"></div>
+<label>Coordenadas</label><div><input class="f" name="coordenadas" value="{{ v.coordenadas or '' }}" style="width:100%"><small style="color:#707478;font-size:11px">* Latitud,longitud</small></div>
+<label>Fecha Instalación</label><div><input class="f" type="date" name="instalado" value="{{ v.instalado or '' }}" style="width:100%"></div>
+<h4 class="sv-h">OTROS DATOS</h4>
+<label>Serie ONU</label><div><input class="f" name="onu_sn" value="{{ v.onu_sn or '' }}" style="width:100%"></div>
+<h4 class="sv-h">EQUIPO RECEPTOR</h4>
+<label>Conectado A</label><div><select class="f" name="emisor" style="width:100%"><option value="0">Ninguno</option>{% for e in emisores %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == v.emisor|string }}>{{ e.nombre }}</option>{% endfor %}</select></div>
+<label>IP administración</label><div><input class="f" name="ipap" value="{{ v.ipap or '' }}" style="width:100%"><small style="color:#707478;font-size:11px">* Ip antena/Equipo del cliente</small></div>
+<label>Tipo antena</label><div><select class="f" name="antena" id="sv-ant" style="width:100%" onchange="verAnt()">{% for k,t in [('0','Otro'),('1','Ubiquiti® M'),('2','Ubiquiti® AC'),('3','Mikrotik'),('4','Cambium Networks (ePMP)')] %}<option value="{{ k }}" {{ 'selected' if k == (v.antena or 0)|string }}>{{ t }}</option>{% endfor %}</select></div>
+<label class="ant">Comunidad SNMP</label><div class="ant"><input class="f" name="snmp_comunidad" value="{{ v.snmp_comunidad or 'public' }}" style="width:100%"></div>
+<label class="ant">Usuario antena</label><div class="ant"><input class="f" name="user_ubnt" value="{{ v.user_ubnt or '' }}" style="width:100%"></div>
+<label class="ant">Contraseña antena</label><div class="ant"><input class="f" name="pass_ubnt" value="{{ v.pass_ubnt or '' }}" style="width:100%"></div>
+</div></div>
+{% if request.query_params.get('modal') == '1' %}<div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button><button class="btn prim">{{ 'Guardar cambios' if sid else 'Registrar' }}</button></div>
+{% else %}<div class="pie-c"><a class="btn" href="/clientes/{{ cid }}?tab=servicios">Cerrar</a> <button class="btn prim">{{ 'Guardar cambios' if sid else 'Registrar' }}</button></div>{% endif %}
+</form>
+<style>.sv2{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}.sv-col{grid-template-columns:130px 1fr!important;max-width:none!important;align-content:start}.sv-h{grid-column:1/-1;font-weight:400;font-size:15px;margin:14px 0 4px}.ib2{color:#333;margin-left:4px}.sv-col>label{text-align:right}
+@media(max-width:820px){.sv2{grid-template-columns:1fr}}</style>
+<script>
+const $=id=>document.getElementById(id);
+function verTipo(){const t=$('sv-tipo').value;document.querySelectorAll('.ip4').forEach(e=>e.style.display=t=='0'?'':'none');document.querySelectorAll('.dyn').forEach(e=>e.style.display=t=='0'?'none':'')}
+function verAnt(){const a=$('sv-ant').value;document.querySelectorAll('.ant').forEach(e=>e.style.display=a=='0'?'none':'')}
+function ponCosto(){const o=$('sv-plan').selectedOptions[0];if(!o)return;$('sv-costo').value=o.dataset.costo;$('sv-desc').value=o.dataset.desc}
+function filtrarPlanes(){const n=$('sv-nodo').value;[...$('sv-plan').options].forEach(o=>{const ns=(o.dataset.nodos||'0').split(',');o.hidden=!(ns.includes('0')||ns.includes(n))})}
+async function cargarRedes(){const s=$('sv-red');s.innerHTML='';const g=await (await fetch('/clientes/nuevo/redes.json?nodo='+$('sv-nodo').value)).json();const ip=$('sv-ip').dataset.actual,pref=ip.split('.').slice(0,3).join('.')+'.0';let sel=null;
+ for(const gr of g){const og=document.createElement('optgroup');og.label=gr.titulo;for(const r of gr.redes){const o=new Option(r.texto,r.valor);if(ip&&r.valor.endsWith('|'+pref)&&!sel){o.selected=true;sel=o}og.append(o)}s.append(og)}
+ if(!g.length)s.add(new Option('Sin redes IPv4 en este router',''));cargarIps()}
+async function cargarIps(){const r=$('sv-red').value,s=$('sv-ip'),act=s.dataset.actual;$('sv-redid').value=(r.split('|')[0]||0);s.innerHTML='';
+ const ips=r?await (await fetch('/clientes/nuevo/ips.json?red='+encodeURIComponent(r))).json():[];if(act&&act.startsWith(r.split('|')[1]?.split('.').slice(0,3).join('.')+'.'))s.add(new Option(act+' (actual)',act,true,true));ips.forEach(i=>s.add(new Option(i,i)))
+ if(!s.options.length&&act)s.add(new Option(act,act,true,true))}
+function puertosNap(){const o=$('sv-nap').selectedOptions[0],s=$('sv-port'),act=s.dataset.actual;s.innerHTML='<option value="0">Ninguno</option>';const n=+o.dataset.p||0,i=+o.dataset.i||1;for(let k=0;k<n;k++){const p=i+k;s.add(new Option('Puerto '+p,p,false,String(p)==act))}}
+verTipo();verAnt();filtrarPlanes();puertosNap();cargarRedes();
+</script>{% endblock %}
