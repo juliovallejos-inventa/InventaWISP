@@ -545,3 +545,5 @@ app.include_router(_servicios.r)
 app.include_router(_finanzas.r)
 app.include_router(_clientes.r)
 app.include_router(_ajustes.r)
+from . import cuenta as _cuenta  # noqa: E402
+app.include_router(_cuenta.r)

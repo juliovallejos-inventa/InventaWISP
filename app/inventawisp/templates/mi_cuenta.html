@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block titulo %}Mi perfil{% endblock %}{% block cuerpo %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="mc-grid">
+<div class="mc-card"><div class="mc-top"><div class="mc-av"><i class="fa-solid fa-user"></i></div><h2>{{ v.nombre }}</h2><div class="mc-rol">{{ rol }}</div>
+<div class="mc-soc">{% if v.fb %}<a class="btn" href="https://facebook.com/{{ v.fb }}" target="_blank" rel="noopener"><i class="fa-brands fa-facebook-f"></i>acebook</a>{% else %}<span class="btn"><i class="fa-brands fa-facebook-f"></i>acebook</span>{% endif %}
+{% if v.twitter %}<a class="btn" href="https://twitter.com/{{ v.twitter|replace('@','') }}" target="_blank" rel="noopener"><i class="fa-brands fa-twitter"></i> Twitter</a>{% else %}<span class="btn"><i class="fa-brands fa-twitter"></i> Twitter</span>{% endif %}</div></div>
+<div class="mc-info"><small><i class="fa-regular fa-envelope"></i> Email</small><div>{{ v.correo }}</div><small><i class="fa-solid fa-mobile-screen"></i> Teléfono Móvil</small><div>{{ v.movil }}</div></div></div>
+<div class="mc-card"><div class="mc-tabs"><a href="javascript:;" data-t="datos" class="{{ 'act' if tab != 'config' }}">Mis datos</a><a href="javascript:;" data-t="config" class="{{ 'act' if tab == 'config' }}">Configuración</a></div>
+<div class="mc-pane" id="t-datos" {% if tab == 'config' %}style="display:none"{% endif %}><form method="post" action="/mi-cuenta" class="mc-form">
+<label>Nombres Completos</label><input name="nombre" value="{{ v.nombre or '' }}" required>
+<label><i class="fa-regular fa-envelope"></i> Email</label><input type="email" name="correo" value="{{ v.correo or '' }}">
+<label><i class="fa-solid fa-mobile-screen"></i> Teléfono Móvil</label><input name="movil" value="{{ v.movil or '' }}">
+<label><i class="fa-brands fa-facebook-f"></i> Usuario Facebook</label><input name="fb" value="{{ v.fb or '' }}" placeholder="pepito123">
+<label><i class="fa-brands fa-twitter"></i> Usuario twitter</label><input name="twitter" value="{{ v.twitter or '' }}" placeholder="@luisito">
+<div><button class="btn prim">Actualizar datos</button></div></form></div>
+<div class="mc-pane" id="t-config" {% if tab != 'config' %}style="display:none"{% endif %}><form method="post" action="/mi-cuenta/config" class="mc-form">
+<label>Desconectar por inactividad</label><div style="display:flex;align-items:center;gap:8px"><input type="number" min="0" name="timeout" value="{{ v.timeout or 0 }}" style="max-width:140px"> <small>* minutos, 0 = Desactivado</small></div>
+<label>Preferencias Tablas</label><div><button type="button" class="btn" onclick="Object.keys(localStorage).filter(k=>k.startsWith('iw_')).forEach(k=>localStorage.removeItem(k));alert('Preferencias de tablas eliminadas')"><i class="fa-regular fa-trash-can"></i> Eliminar preferencias</button></div>
+<div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form></div>
+</div></div>
+<style>.mc-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:20px;align-items:start}@media(max-width:1000px){.mc-grid{grid-template-columns:1fr}}
+.mc-card{background:#fff;border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.05)}.mc-top{text-align:center;padding:34px 20px 26px;border-bottom:1px solid var(--borde)}
+.mc-av{width:96px;height:96px;border-radius:50%;background:#c6ced5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:52px;overflow:hidden}
+.mc-top h2{margin:14px 0 4px;font-weight:400;font-size:22px}.mc-rol{font-weight:600;margin-bottom:16px}.mc-soc{display:flex;gap:8px;justify-content:center}
+.mc-info{padding:20px}.mc-info small{display:block;color:#707478;margin-top:8px}.mc-info div{font-size:14px;margin-bottom:4px}
+.mc-tabs{display:flex;border-bottom:1px solid var(--borde)}.mc-tabs a{padding:14px 20px;color:#707478}.mc-tabs a.act{color:#222;border-bottom:3px solid #2f6fd6;margin-bottom:-1px}
+.mc-pane{padding:24px 40px 30px}.mc-form{display:flex;flex-direction:column;gap:6px}.mc-form label{margin-top:14px}
+.mc-form input{border:0;border-bottom:1px solid #c9d1d9;padding:8px 2px;font:inherit;outline:0}.mc-form input:focus{border-bottom-color:#2f6fd6}.mc-form .btn{margin-top:14px}</style>
+<script>document.querySelectorAll('.mc-tabs a').forEach(a=>a.onclick=()=>{document.querySelectorAll('.mc-tabs a').forEach(x=>x.classList.toggle('act',x===a));
+document.getElementById('t-datos').style.display=a.dataset.t=='datos'?'':'none';document.getElementById('t-config').style.display=a.dataset.t=='config'?'':'none'})</script>
+{% endblock %}

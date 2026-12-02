@@ -2,11 +2,25 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=8"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=9"></head><body>
 {% if op %}
 <div id="cab"><div class="logo"><a href="/"><img src="/static/logo.png" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes"><input name="q" placeholder="Buscar cliente..."><i class="fa-solid fa-magnifying-glass"></i></form>
-<div class="usuario"><span class="av"><i class="fa-solid fa-user"></i></span>{{ op.usuario|upper }} <a href="/salir" title="Cerrar sesión"><i class="fa-solid fa-right-from-bracket"></i></a></div></div>
+<div class="cab-ic">
+<a class="ci" title="Telegram (próximamente)" style="opacity:.45;cursor:default"><i class="fa-solid fa-paper-plane"></i></a>
+<a class="ci" href="/pagos/nuevo" title="Registrar pago"><i class="fa-solid fa-dollar-sign"></i></a>
+<a class="ci" href="javascript:;" title="Notificaciones" onclick="notiGeneral()"><i class="fa-regular fa-bell"></i><span class="cnt" id="n-gen" hidden></span></a>
+<span class="dd-w"><a class="ci" href="javascript:;" title="Notificaciones soporte" onclick="ddToggle(this)"><i class="fa-solid fa-truck-ramp-box"></i><span class="cnt" id="n-sop" hidden></span></a>
+<div class="dd noti"><div class="dd-cab">NOTIFICACIONES</div><div id="l-sop"><div class="dd-vacio">Cargando…</div></div></div></span>
+<span class="dd-w"><a class="usuario" href="javascript:;" onclick="ddToggle(this)"><span class="av"><i class="fa-solid fa-user"></i></span>{{ op.usuario|upper }} <i class="fa-solid fa-caret-down"></i></a>
+<div class="dd menu-u"><a href="/mi-cuenta"><i class="fa-regular fa-user"></i> Mi cuenta</a><a href="javascript:;" onclick="modalClave()"><i class="fa-solid fa-key"></i> Cambiar contraseña</a><a href="/salir"><i class="fa-solid fa-power-off"></i> <b>Cerrar sesión</b></a></div></span>
+</div></div>
+<div id="drawer"><div class="dr-cab"><span>Notificaciones</span> <button class="btn" style="height:26px;padding:0 8px" onclick="notiEliminar()"><i class="fa-regular fa-trash-can"></i> Eliminar todo</button><a href="javascript:;" onclick="document.body.classList.remove('dr-on')" class="dr-x"><i class="fa-solid fa-xmark"></i></a></div><div id="l-gen"></div></div><div id="dr-fondo" onclick="document.body.classList.remove('dr-on')"></div>
+<div id="m-clave" class="mod"><div class="mod-c"><div class="mod-h">Cambio Contraseña <a href="javascript:;" onclick="this.closest('.mod').classList.remove('on')"><i class="fa-solid fa-xmark"></i></a></div>
+<div class="mod-b"><label>Contraseña Antigua</label><input class="f" type="password" id="c-ant" autocomplete="current-password"><label>Nueva contraseña</label>
+<div style="display:flex"><input class="f" type="password" id="c-nue" autocomplete="new-password" style="flex:1;border-radius:4px 0 0 4px"><button type="button" class="btn" style="border-radius:0 4px 4px 0" onclick="const i=document.getElementById('c-nue');i.type=i.type=='password'?'text':'password'"><i class="fa-solid fa-eye"></i></button></div>
+<div id="c-msg" style="margin-top:8px"></div></div>
+<div class="mod-f"><button class="btn" onclick="this.closest('.mod').classList.remove('on')">Cerrar</button> <button class="btn prim" onclick="guardarClave()">Cambiar</button></div></div></div>
 <div id="lat"><div class="perfil"><div class="av"><i class="fa-solid fa-user"></i></div><b>{{ op.nombre }}</b><small>{{ 'Administrador' if op.nivel == 0 else 'Operador' }}</small></div>
 <div class="tit">Menú</div><ul>
 {% for m in menu %}{% if m.subs %}<li class="{{ 'activo abierto' if m.activo }}"><span onclick="this.parentNode.classList.toggle('abierto')"><i class="ic {{ m.icono }}"></i>{{ m.nombre }}<i class="flecha fa-solid fa-chevron-right"></i></span><ul>
@@ -65,5 +79,22 @@ document.querySelectorAll('select[multiple][data-tagsel]').forEach(sel=>{
       if(o.value==='%%'){[...sel.options].forEach(x=>x.selected=false)}else{const t=[...sel.options].find(x=>x.value==='%%');if(t)t.selected=false}o.selected=true;w.classList.remove('abierto');pintar()};ul.append(d)})};
   box.onclick=()=>w.classList.toggle('abierto');document.addEventListener('click',e=>{if(!w.contains(e.target))w.classList.remove('abierto')});pintar();
 });
+</script>
+<script>
+function esc(t){const d=document.createElement('div');d.textContent=t==null?'':t;return d.innerHTML}
+function ddToggle(a){const w=a.closest('.dd-w');const on=!w.classList.contains('on');document.querySelectorAll('.dd-w.on').forEach(x=>x.classList.remove('on'));if(on)w.classList.add('on')}
+document.addEventListener('click',e=>{if(!e.target.closest('.dd-w'))document.querySelectorAll('.dd-w.on').forEach(x=>x.classList.remove('on'))});
+let NOTI=null;
+async function notiCargar(){try{NOTI=await (await fetch('/notificaciones.json')).json()}catch(e){return}
+ const cnt=(id,n)=>{const e=document.getElementById(id);e.textContent=n;e.hidden=!n};cnt('n-gen',NOTI.general.total);cnt('n-sop',NOTI.soporte.total);
+ document.getElementById('l-sop').innerHTML=NOTI.soporte.items.map(x=>`<a class="ni" href="${x.url}"><span class="ni-ic"><i class="fa-solid fa-life-ring"></i></span><span><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small><em>${esc(x.hace)}</em></span></a>`).join('')||'<div class="dd-vacio">Sin notificaciones</div>';
+ document.getElementById('l-gen').innerHTML=NOTI.general.items.map(x=>`<div class="gi"><b><span class="gi-ic ${x.conectado?'ok':'err'}"><i class="fa-solid fa-wifi"></i></span>${esc(x.titulo)}</b><div>${esc(x.detalle)}</div><em>${esc(x.hace)}</em></div>`).join('')||'<div class="dd-vacio">Sin notificaciones</div>';}
+function notiGeneral(){document.body.classList.add('dr-on')}
+async function notiEliminar(){if(!confirm('¿Eliminar todas las notificaciones?'))return;await fetch('/notificaciones/eliminar',{method:'POST'});notiCargar()}
+function modalClave(){document.querySelectorAll('.dd-w.on').forEach(x=>x.classList.remove('on'));document.getElementById('c-ant').value='';document.getElementById('c-nue').value='';document.getElementById('c-msg').innerHTML='';document.getElementById('m-clave').classList.add('on')}
+async function guardarClave(){const fd=new FormData();fd.append('antigua',document.getElementById('c-ant').value);fd.append('nueva',document.getElementById('c-nue').value);
+ const r=await (await fetch('/mi-cuenta/clave',{method:'POST',body:fd})).json();document.getElementById('c-msg').innerHTML='<div class="aviso '+(r.ok?'ok':'err')+'">'+esc(r.msg)+'</div>';if(r.ok)setTimeout(()=>document.getElementById('m-clave').classList.remove('on'),1200)}
+notiCargar();setInterval(notiCargar,120000);
+(async()=>{try{const t=(await (await fetch('/mi-cuenta/timeout.json')).json()).timeout;if(!t)return;let h;const r=()=>{clearTimeout(h);h=setTimeout(()=>location='/salir',t*60000)};['mousemove','keydown','click','scroll'].forEach(e=>document.addEventListener(e,r,{passive:true}));r()}catch(e){}})();
 </script>
 </body></html>
