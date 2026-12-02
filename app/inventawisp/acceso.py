@@ -130,9 +130,13 @@ _R = [
     (P, rf"/finanzas/ingresos-egresos/{N}/eliminar", ["finanzas/ingresos/eliminar"]),
     (A, rf"/finanzas/ingresos-egresos/{N}", ["finanzas/ingresos/editar"]),
     (G, r"/finanzas/reportes-pago", ["finanzas/reporte/marcar", "finanzas/reporte/pagar"]),
-    (A, r"/bcp(/.*)?", ["finanzas/registrar-pago-masivo/menu"]),
+    (P, r"/bcp/subir", ["modulos/bcp/subir"]),
+    (P, rf"/bcp/lote/[^/]+/aplicar", ["modulos/bcp/aplicar"]),
+    (G, r"/bcp/crep", ["modulos/bcp/crep"]),
+    (P, r"/bcp/ajustes", ["modulos/bcp/ajustes"]),
+    (G, r"/bcp(/.*)?", ["modulos/bcp/menu"]),
     (A, r"/sunat(/.*)?", ["ajustes/facturaelectronica"]),
-    (G, r"/ciclo", ["ajustes/facturacion"]),
+    (G, r"/ciclo", ["modulos/ciclo/menu"]),
     # ---------------- Almacén
     (G, r"/almacen/tipos", ["almacen/categorias/menu"]),
     (A, r"/almacen/tipos/nuevo", ["almacen/categorias/nuevo"]),
@@ -200,13 +204,28 @@ def olvidar(op_id: int | None = None) -> None:
         _cache.pop(int(op_id), None)
 
 
-def tiene(acc: dict, permiso: str) -> bool:
+# Permisos propios de InventaWISP (no existen en MikroWISP): mientras el operador no los tenga guardados,
+# se heredan del permiso de MikroWISP más parecido (así nadie pierde acceso al sincronizar).
+HEREDA = {"modulos/bcp/menu": "finanzas/registrar-pago-masivo/menu", "modulos/bcp/subir": "finanzas/registrar-pago-masivo/menu",
+          "modulos/bcp/aplicar": "finanzas/registrar-pago-masivo/menu", "modulos/bcp/crep": "finanzas/registrar-pago-masivo/menu",
+          "modulos/bcp/ajustes": "ajustes/pasarela", "modulos/ciclo/menu": "ajustes/facturacion"}
+_FALTA = object()
+
+
+def _valor(acc: dict, permiso: str):
     d = acc
     for k in permiso.split("/"):
-        if not isinstance(d, dict):
-            return False
-        d = d.get(k, "")
-    return str(d) == "1"
+        if not isinstance(d, dict) or k not in d:
+            return _FALTA
+        d = d[k]
+    return d
+
+
+def tiene(acc: dict, permiso: str) -> bool:
+    v = _valor(acc, permiso)
+    if v is _FALTA and permiso in HEREDA:
+        v = _valor(acc, HEREDA[permiso])
+    return v is not _FALTA and str(v) == "1"
 
 
 def es_libre(op: dict | None) -> bool:

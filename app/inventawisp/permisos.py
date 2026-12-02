@@ -81,6 +81,11 @@ SECCIONES = [
                          + [(("soporte", "remove", "respuestas"), "Eliminar Respuestas y Notas"),
                             (("soporte", "listar"), "Ver Todos los tickets (Solo para técnicos)")])]),
     ("SMS", [("SMS", _g(("sms",), [("menu", M), ("nuevo", N), ("reenviar", "Reenviar")]))]),
+    ("Módulos", [
+        ("Recaudación BCP", _g(("modulos", "bcp"), [("menu", M), ("subir", "Subir archivo CREP"), ("aplicar", "Aplicar pagos"),
+                                                    ("crep", "Generar CREP de deudas"), ("ajustes", "Ajustes BCP")])),
+        ("Ciclo de facturación", _g(("modulos", "ciclo"), [("menu", M)])),
+    ]),
     ("Ajustes", [
         ("Ajustes", _g(("ajustes",), [("menu", M), ("general", "General"), ("gestion", "Gestión de personal"), ("correo", "Servidor de correo"),
                                       ("facturacion", "Facturación"), ("facturaelectronica", "Factura Electrónica"), ("pasarela", "Pasarelas de pago"),
@@ -125,7 +130,8 @@ def vista(acceso: str):
         for ct, items in cols:
             its = []
             for ruta, et in items:
-                on = str(_leer(d, ruta)) == "1"
+                from .acceso import tiene
+                on = tiene(d, "/".join(ruta))  # incluye los permisos nuevos heredados
                 act += on; tot += 1
                 its.append({"campo": campo(ruta), "etiqueta": et, "on": on})
             cs.append({"titulo": ct, "permisos": its})
