@@ -1,0 +1,15 @@
+services:
+  db:
+    image: mariadb:10.11
+    container_name: inventawisp-db
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: America/Lima
+      MARIADB_DATABASE: Mikrowisp6
+      MARIADB_USER: inventawisp
+    command: ["--character-set-server=utf8mb4","--collation-server=utf8mb4_general_ci","--sql-mode=NO_ENGINE_SUBSTITUTION","--max_allowed_packet=256M","--innodb_buffer_pool_size=2G"]
+    volumes:
+      - /opt/inventawisp/data/mariadb:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3306:3306"
