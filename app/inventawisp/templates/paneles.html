@@ -2,7 +2,7 @@
 <div class="migas"><a href="/">Inicio</a> / <a href="/ajustes">Ajustes</a> / {{ miga }}</div>
 <h1 class="pagina">{{ titulo }}</h1>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-<div class="cols" style="align-items:start">{% for nombre, campos in paneles %}
+<div class="cols" style="align-items:start{{ ';grid-template-columns:minmax(0,1fr);max-width:1100px' if paneles|length == 1 }}">{% for nombre, campos in paneles %}
 <div class="panel"><div class="panel-cab">{{ nombre }}</div><div class="panel-cuerpo">
 {% if nombre.startswith('Logo') %}<div style="text-align:center"><img src="/static/logo.png" style="height:40px"><p><small>Logo principal</small></p><img src="/static/images/logofactura.png" style="height:40px"><p><small>Logo Facturas &amp; Recibo</small></p><small style="color:#e69a28">El cambio de logo se hará al pasar a producción (se usan los mismos de MikroWISP).</small></div>
 {% else %}<form method="post"><input type="hidden" name="__panel" value="{{ loop.index0 }}"><div class="form-h" style="grid-template-columns:170px 1fr">
@@ -11,12 +11,27 @@
 {% elif c.tipo == 'radio' %}{% for ov, ot in c.opciones %}<label style="margin-right:12px;font-weight:400"><input type="radio" name="{{ c.nombre }}" value="{{ ov }}" {{ 'checked' if ov|string == v|string }}> {{ ot }}</label>{% endfor %}
 {% elif c.tipo == 'switch' %}<label class="sw"><input type="checkbox" name="{{ c.nombre }}" {{ 'checked' if v in ('on','1','true','SI') }}><span></span></label>
 {% elif c.tipo == 'tags' %}<input class="f" name="{{ c.nombre }}" value="{{ v }}" data-tags style="width:100%">
+{% elif c.tipo == 'html' %}<textarea name="{{ c.nombre }}" class="iw-html" style="display:none">{{ v }}</textarea><div class="iw-html-ed"></div>
 {% elif c.tipo == 'area' %}<textarea class="f" name="{{ c.nombre }}" rows="5" style="width:100%;height:auto;padding:6px 10px">{{ v }}</textarea>
 {% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}" placeholder="{{ '•••••• (sin cambios)' if v else '' }}" autocomplete="new-password" style="width:100%">
 {% else %}<input class="f" type="{{ {'numero':'number','correo':'email'}.get(c.tipo,'text') }}" step="any" name="{{ c.nombre }}" value="{{ v }}" style="width:100%" {{ 'required' if c.requerido }}>{% endif %}
 {% if c.ayuda %}<small style="color:#707478">{{ c.ayuda }}</small>{% endif %}</div>{% endfor %}</div>
-<div style="text-align:right;margin-top:14px"><button class="btn" style="border-radius:16px;border-color:#2f6fd6;color:#2f6fd6"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form>{% endif %}
+<div style="text-align:right;margin-top:14px">{% if slug == 'correo' %}<button type="button" class="btn" id="b-probar" style="border-radius:16px;margin-right:6px" onclick="probarCorreo(this)"><i class="fa-regular fa-paper-plane"></i> Probar configuración</button>{% endif %}<button class="btn" style="border-radius:16px;border-color:#2f6fd6;color:#2f6fd6"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form>{% endif %}
 </div></div>{% endfor %}</div>
 <style>.sw{position:relative;display:inline-block;width:38px;height:20px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:20px;transition:.2s;cursor:pointer}
 .sw span:before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(18px)}</style>
+
+{% if slug == 'correo' %}<link rel="stylesheet" href="/static/vendor/jodit/jodit.fat.min.css"><script src="/static/vendor/jodit/jodit.fat.min.js"></script>
+<div id="toast-c" style="position:fixed;top:60px;right:20px;z-index:99"></div>
+<script>
+/* Editor moderno (Jodit) para la firma: se edita el cuerpo y se conserva la cabecera del HTML */
+document.querySelectorAll('textarea.iw-html').forEach(t=>{const m=t.value.match(/^([\s\S]*?<body[^>]*>)([\s\S]*?)(<\/body>[\s\S]*)$/i);const pre=m?m[1]:'',post=m?m[3]:'';
+ const host=t.nextElementSibling,ta=document.createElement('textarea');host.append(ta);
+ const j=Jodit.make(ta,{height:260,language:'es',toolbarAdaptive:false,toolbarSticky:false,askBeforePasteHTML:false,askBeforePasteFromWord:false,showCharsCounter:false,showWordsCounter:false,uploader:{insertImageAsBase64URI:true}});
+ j.value=m?m[2]:t.value;const ref=j.value;t.form.addEventListener('submit',()=>{if(j.value!==ref)t.value=pre+j.value+post});t._jodit=()=>j.value!==ref?pre+j.value+post:t.value});
+async function probarCorreo(b){const f=b.closest('form');const fd=new FormData(f);f.querySelectorAll('textarea.iw-html').forEach(t=>fd.set(t.name,t._jodit()));
+ const h=b.innerHTML;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
+ try{const r=await (await fetch('/ajustes/correo/probar',{method:'POST',body:fd})).json();const d=document.createElement('div');d.className='aviso '+(r.estado=='ok'?'ok':'err');d.style.minWidth='300px';d.textContent=r.salida;document.getElementById('toast-c').append(d);setTimeout(()=>d.remove(),8000)}
+ catch(e){alert('No se pudo probar')}finally{b.disabled=false;b.innerHTML=h}}
+</script>{% endif %}
 {% endblock %}

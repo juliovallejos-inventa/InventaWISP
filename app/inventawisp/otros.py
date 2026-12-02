@@ -154,7 +154,7 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0):
                    columnas=[("n", "Nº", "html"), ("dep", "Departamento", "html"), ("rem", "Remitente", "html"), ("asunto", "Asunto", ""),
                              ("tecnico", "Técnico", ""), ("fecha", "Fecha", ""), ("ubicacion", "Ubicación", ""), ("abierto_por", "Abierto por", ""),
                              ("ultima", "Última Rspta.", "")],
-                   url_nuevo="/tickets/nuevo")
+                   url_nuevo="/tickets/nuevo", modal_tam="lg")
 
 
 @r.get("/tickets/{tid:int}")

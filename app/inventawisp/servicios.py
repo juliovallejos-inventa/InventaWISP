@@ -82,7 +82,7 @@ def internet(request: Request):
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
                              ("subida", "Subida Kbps", "num"), ("costo", "Precio", "soles"), ("activos", "Activos", "badge"),
                              ("suspendidos", "Suspendidos", "num")],
-                   url_nuevo="/planes/nuevo", url_editar="/planes/{id}", url_eliminar="/planes/{id}/eliminar")
+                   url_nuevo="/planes/nuevo", url_editar="/planes/{id}", modal_tam="lg", url_eliminar="/planes/{id}/eliminar")
 
 
 @r.get("/planes/nuevo")

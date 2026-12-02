@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=14"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=15"></head><body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}">
 {% if op %}
 <div id="cab"><div class="logo"><a href="/"><img src="/static/logo.png" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -159,5 +159,28 @@ iniciarTablas(document.getElementById('cont')||document);
  i.addEventListener('keydown',e=>{if(!dd.classList.contains('on'))return;if(e.key=='ArrowDown'){sel=Math.min(sel+1,res.length-1);pintar();e.preventDefault()}
   else if(e.key=='ArrowUp'){sel=Math.max(sel-1,0);pintar();e.preventDefault()}else if(e.key=='Enter'&&sel>=0&&res[sel]){e.preventDefault();location='/clientes/'+res[sel].id}else if(e.key=='Escape')dd.classList.remove('on')});
  document.addEventListener('click',e=>{if(!e.target.closest('.buscar'))dd.classList.remove('on')});})();
+</script>
+<script>
+/* Ventanas emergentes como MikroWISP: los enlaces con data-modal abren la página en una ventana sobre la lista */
+(function(){
+ const enModal=document.body.classList.contains('en-modal');
+ if(window.top!==window&&window.parent.iwModalFin){
+  if(!enModal){window.parent.iwModalFin(location.href)}
+  else{document.querySelectorAll('a').forEach(a=>{if(/^(Volver|Cancelar|Cerrar)$/i.test(a.textContent.trim()))a.onclick=e=>{e.preventDefault();window.parent.iwModalCerrar()}});
+   const h=document.querySelector('#cont h3.subt'),nv=/\/nuev[oa]$/.test(location.pathname);
+   window.parent.iwModalTitulo(h&&!/^\d/.test(h.textContent.trim())?(nv?'Nuevo: ':'Editar: ')+h.textContent.trim():(document.title||'').replace(/ · InventaWISP$/,''));
+   const aj=()=>window.parent.iwModalAlto(document.documentElement.scrollHeight);aj();setTimeout(aj,400);new ResizeObserver(aj).observe(document.body)}
+  return}
+ let m=null,orig='';
+ function abrir(url,tam){orig=new URL(url,location.href).pathname;if(!m){m=document.createElement('div');m.id='iw-modal';m.className='mod';
+   m.innerHTML='<div class="mod-c"><div class="mod-h"><span></span><a href="javascript:;" onclick="iwModalCerrar()"><i class="fa-solid fa-xmark"></i></a></div><iframe></iframe></div>';document.body.append(m)}
+  const u=new URL(url,location.href);u.searchParams.set('modal','1');m.querySelector('.mod-c').className='mod-c mod-'+(tam||'md');m.querySelector('.mod-h span').textContent='Cargando…';
+  m.querySelector('iframe').src=u.toString();m.classList.add('on')}
+ window.iwModalCerrar=()=>{if(m){m.classList.remove('on');m.querySelector('iframe').src='about:blank'}};
+ window.iwModalTitulo=t=>{if(m)m.querySelector('.mod-h span').textContent=t};
+ window.iwModalAlto=h=>{if(m&&!m.querySelector('.mod-c').classList.contains('mod-full'))m.querySelector('iframe').style.height=Math.min(Math.max(h,120),window.innerHeight*0.82)+'px'};
+ window.iwModalFin=url=>{const u=new URL(url);if(u.pathname===orig){u.searchParams.set('modal','1');m.querySelector('iframe').src=u.toString();return}iwModalCerrar();const c=new URL(location.href);['ok','error'].forEach(k=>{c.searchParams.delete(k);if(u.searchParams.get(k))c.searchParams.set(k,u.searchParams.get(k))});location=c.toString()};
+ document.addEventListener('click',e=>{const a=e.target.closest('a[data-modal]');if(!a||e.ctrlKey||e.metaKey)return;e.preventDefault();abrir(a.href,a.dataset.modal)});
+})();
 </script>
 </body></html>

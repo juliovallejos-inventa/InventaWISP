@@ -87,11 +87,75 @@ def routers(request: Request):
     return _pagina(request, "lista.html", titulo="Lista de Router", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("nombre_html", "Nombre", "html"), ("ip", "IP", ""), ("modelo", "Modelo", ""),
                              ("version", "Versión", ""), ("clientes", "Clientes", "badge"), ("estado", "Estado", "lbl")],
-                   url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}", url_eliminar="/red/routers/{id}/eliminar",
-                   acciones=[{"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
+                   url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}", sin_modal_editar=True, url_eliminar="/red/routers/{id}/eliminar",
+                   acciones=[{"js": "accionRouter('reparar',{id})", "titulo": "Reparar Router", "icono": "fa-solid fa-wrench"},
+                             {"js": "accionRouter('proteger',{id})", "titulo": "Proteger Router (Bloquea el acceso externo del webproxy y DNS caché)",
+                              "icono": "fa-solid fa-shield-halved"},
+                             {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
                               "icono": "fa-solid fa-screwdriver-wrench"}],
-                   nota="Estado y versión según el último registro de MikroWISP. Reparar router y la información en vivo "
-                        "se activan con la conexión a los MikroTik.")
+                   nota="Estado y versión según el último registro de MikroWISP. Reparar y Proteger funcionan en <b>modo prueba</b>: "
+                        "muestran lo que se haría en el MikroTik sin enviarlo, hasta activar la conexión a los routers.",
+                   pie=_DIALOGO_ROUTER)
+
+
+_DIALOGO_ROUTER = """
+<div id="dlg-rt" class="dlg-osc" hidden><div class="dlg-c"><a class="dlg-x" href="javascript:;" onclick="document.getElementById('dlg-rt').hidden=true">&times;</a>
+<h2 id="dlg-t"></h2><div id="dlg-m"></div><div id="dlg-r"></div><div class="dlg-b"><button class="btn" id="dlg-ok"></button></div></div></div>
+<style>.dlg-osc{position:fixed;inset:0;background:rgba(16,32,58,.96);z-index:120;display:flex;align-items:center;justify-content:center}.dlg-osc[hidden]{display:none}
+.dlg-c{color:#fff;max-width:620px;text-align:center;padding:20px;position:relative}.dlg-c h2{font-weight:400;font-size:22px}.dlg-x{position:absolute;right:0;top:0;color:#fff;font-size:26px}
+.dlg-b .btn{background:transparent;color:#fff;border:1px solid #fff;margin-top:16px}#dlg-r{margin-top:12px;text-align:left;font-size:12px;max-height:40vh;overflow:auto;background:rgba(255,255,255,.08);border-radius:4px}#dlg-r:empty{display:none}#dlg-r div{padding:3px 10px}</style>
+<script>
+const TXT_RT={reparar:['<i class="fa-solid fa-circle-question"></i> REPARAR ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación InventaWISP realizará cambios en su mikrotik según la configuración de sus planes de internet (Crear/editar Colas simples, pppoe, hotspot, etc.)<br><br><b>Esta operación puede tardar un tiempo en terminar, esperar la confirmación de finalizado.</b>','Iniciar'],
+ proteger:['<i class="fa-solid fa-circle-question"></i> PROTEGER ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación InventaWISP creará reglas de DROP en su filter para proteger el webproxy y DNS caché de Mikrotik.<br><b>Las reglas instaladas apuntan con IN INTERFACE=ETHER-WAN; si no apuntan a la interface correcta puede editarlas manualmente.</b>','Instalar Reglas']};
+function accionRouter(acc,id){const d=document.getElementById('dlg-rt'),t=TXT_RT[acc],b=document.getElementById('dlg-ok');document.getElementById('dlg-t').innerHTML=t[0];document.getElementById('dlg-m').innerHTML=t[1];document.getElementById('dlg-r').innerHTML='';
+ b.textContent=t[2];b.disabled=false;b.style.display='';d.hidden=false;b.onclick=async()=>{b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
+ const r=await (await fetch('/red/routers/'+id+'/'+acc,{method:'POST'})).json();document.getElementById('dlg-m').innerHTML='<b></b>';document.querySelector('#dlg-m b').textContent=r.salida;
+ const z=document.getElementById('dlg-r');(r.detalle||[]).forEach(x=>{const e=document.createElement('div');e.textContent=x;z.append(e)});b.style.display='none'}}
+</script>"""
+
+
+def _plan_reparar(rid):
+    sv = fila("SELECT id, nodo, seguridad, velocidad FROM server WHERE id=:i", i=rid)
+    servs = filas("SELECT s.pppuser, s.ip, s.idperfil, p.plan, p.velocidad, u.estado FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
+                  "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.nodo=:n", n=rid)
+    seg = {"0": "Ninguno", "1": "PPPoE", "2": "Hotspot", "3": "Hotspot Radius", "4": "PPPoE Radius"}.get(str(sv["seguridad"]), str(sv["seguridad"]))
+    activos = sum(1 for x in servs if x["estado"] == "ACTIVO")
+    susp = sum(1 for x in servs if x["estado"] == "SUSPENDIDO")
+    planes = sorted({x["plan"] for x in servs if x["plan"]})
+    det = [f"Router: {sv['nodo']} · Seguridad: {seg} · Control de velocidad: {sv['velocidad']}",
+           f"Servicios en este router: {len(servs)} ({activos} activos, {susp} suspendidos)"]
+    if str(sv["seguridad"]) in ("1", "4"):
+        det.append(f"PPP > Secrets: crear/actualizar {len(servs)} usuarios PPPoE con su contraseña, perfil y Remote Address (IP fija)")
+    if (sv["velocidad"] or "") in ("queues", "profile", "pcq"):
+        det.append(f"Queues > Simple Queues: crear/actualizar {len(servs)} colas con la velocidad de cada plan")
+    det.append(f"PPP > Profiles / planes usados: {len(planes)} ({', '.join(planes[:6])}{'…' if len(planes) > 6 else ''})")
+    det.append(f"Firewall > Address List 'morosos': {susp} IPs de clientes suspendidos (corte de servicio)")
+    sin_ip = sum(1 for x in servs if not (x["ip"] or "").strip())
+    if sin_ip:
+        det.append(f"Aviso: {sin_ip} servicios no tienen IP asignada")
+    return det
+
+
+@r.post("/red/routers/{rid:int}/reparar")
+def router_reparar(rid: int):
+    from fastapi.responses import JSONResponse
+    if not fila("SELECT id FROM server WHERE id=:i", i=rid):
+        return JSONResponse({"estado": "error", "salida": "Router no encontrado"})
+    return JSONResponse({"estado": "simulacion", "detalle": _plan_reparar(rid),
+                         "salida": "Modo prueba: esto es lo que se aplicaría en el MikroTik. No se envió nada al router."})
+
+
+@r.post("/red/routers/{rid:int}/proteger")
+def router_proteger(rid: int):
+    from fastapi.responses import JSONResponse
+    sv = fila("SELECT nodo FROM server WHERE id=:i", i=rid)
+    if not sv:
+        return JSONResponse({"estado": "error", "salida": "Router no encontrado"})
+    reglas = ['/ip firewall filter add chain=input in-interface=ether-wan protocol=tcp dst-port=8080,3128 action=drop comment="InventaWISP: proteger webproxy"',
+              '/ip firewall filter add chain=input in-interface=ether-wan protocol=udp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"',
+              '/ip firewall filter add chain=input in-interface=ether-wan protocol=tcp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"']
+    return JSONResponse({"estado": "simulacion", "detalle": [f"Router: {sv['nodo']}"] + reglas,
+                         "salida": "Modo prueba: estas son las reglas que se instalarían en el MikroTik. No se envió nada al router."})
 
 
 CAMPOS_NUEVO = [("Nuevo Router", [Campo("nodo", "Nombre", requerido=True), Campo("ip", "IP Mikrotik", requerido=True,

@@ -108,13 +108,16 @@ PAGINAS = {
     ]),
     "correo": ("Configuración correo", "Servidor de correo", [
         ("Datos del servidor correo", [
-            Campo("correo_autentificacion", "Tipo de autenticación", "select", [("1", "Usuario y Contraseña"), ("2", "OAuth2 Google Gmail")]),
-            Campo("correo_host", "Host/servidor"), Campo("correo_secure", "Seguridad", "select", [("ssl", "SSL"), ("tls", "TLS"), ("", "NINGUNO")]),
-            Campo("correo_user", "Usuario/Correo"), Campo("correo_pass", "Contraseña", "clave"), Campo("correo_port", "Puerto"),
+            Campo("correo_autentificacion", "Tipo de autenticación", "select", [("0", "Usuario y Contraseña"), ("1", "OAuth2 Google Gmail")]),
+            Campo("correo_host", "Host/servidor"), Campo("correo_secure", "Seguridad", "select", [("ssl", "SSL"), ("tls", "TLS"), ("libre", "NINGUNO")]),
+            Campo("correo_user", "Usuario/Correo"),
+            Campo("oauth_id", "ID Cliente", ayuda="Solo para OAuth2 Google Gmail"), Campo("oauth_secret", "Secret Cliente", "clave", ayuda="Solo para OAuth2 Google Gmail"),
+            Campo("oauth_token", "Refresh token", "clave", ayuda="Solo para OAuth2 Google Gmail"),
+            Campo("correo_pass", "Contraseña", "clave"), Campo("correo_port", "Puerto"),
             Campo("correo_aun", "Autentificación", "select", [("true", "SI"), ("false", "NO")]),
             Campo("limite_mail", "Límite de envío", "select", [("libre", "Sin Límites"), ("dia", "Límite por día"), ("hora", "Límite por hora"), ("minuto", "Límite por Minuto")]),
             Campo("valor_limite_mail", "Límite de correos", "numero"), Campo("url_logo", "Logo correo"),
-            Campo("correo_firma", "FIRMA CORREO", "area")]),
+            Campo("correo_firma", "FIRMA CORREO", "html")]),
     ]),
     "facturacion": ("Facturación", "Facturación", [
         ("Moneda", [Campo("moneda_letra", "Moneda Letras"), Campo("moneda_unidad", "Moneda unidad"),
@@ -228,7 +231,7 @@ def operadores(request: Request):
     return _pagina(request, "lista.html", titulo="Gestión personal", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("username", "Usuario", ""),
                              ("correo", "Correo", ""), ("rol", "Rol", ""), ("est", "Estado", "lbl")],
-                   url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}",
+                   url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}", sin_modal_nuevo=True, sin_modal_editar=True,
                    url_eliminar="/ajustes/operadores/{id}/eliminar")
 
 
@@ -617,3 +620,50 @@ def freeradius(request: Request):
     return _pagina(request, "lista.html", titulo="Servidor Freeradius · intentos de autenticación", pk="id", filas=lista,
                    columnas=[("authdate", "Fecha", ""), ("username", "Usuario", ""), ("reply", "Respuesta", "")],
                    nota="Se llenará cuando empiece la migración controlada de PPPoE a RADIUS.")
+
+
+# ---------------------------------------------------------------- Probar configuración de correo
+@r.post("/ajustes/correo/probar")
+async def correo_probar(request: Request):
+    """Envía un correo de prueba a la propia cuenta configurada (Usuario/Correo) con los datos del formulario."""
+    import smtplib
+    import ssl
+    from email.message import EmailMessage
+    from fastapi.responses import JSONResponse
+    f = await request.form()
+    guardado = crud.ajustes_leer(["correo_pass", "correo_host", "correo_port", "correo_user", "correo_secure", "correo_aun"])
+    g = lambda k: (f.get(k) or "").strip() or (guardado.get(k) or "")  # noqa: E731
+    host, usuario, seg = g("correo_host"), g("correo_user"), g("correo_secure") or "ssl"
+    clave = (f.get("correo_pass") or "") or guardado.get("correo_pass") or ""
+    try:
+        puerto = int(g("correo_port") or (465 if seg == "ssl" else 587))
+    except ValueError:
+        return JSONResponse({"estado": "error", "salida": "El puerto no es válido"})
+    if (f.get("correo_autentificacion") or "0") == "1":
+        return JSONResponse({"estado": "error", "salida": "La prueba con OAuth2 Google aún no está disponible; usa Usuario y Contraseña"})
+    if not host or not usuario:
+        return JSONResponse({"estado": "error", "salida": "Completa Host/servidor y Usuario/Correo"})
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "Prueba de configuración - InventaWISP", usuario, usuario
+    msg.set_content("Este es un correo de prueba enviado desde InventaWISP (Ajustes > Servidor de correo).")
+    msg.add_alternative("<p>Este es un correo de prueba enviado desde <b>InventaWISP</b> (Ajustes &gt; Servidor de correo).</p>" +
+                        (f.get("correo_firma") or ""), subtype="html")
+    try:
+        ctx = ssl.create_default_context()
+        if seg == "ssl":
+            srv = smtplib.SMTP_SSL(host, puerto, timeout=20, context=ctx)
+        else:
+            srv = smtplib.SMTP(host, puerto, timeout=20)
+            srv.ehlo()
+            if seg == "tls":
+                srv.starttls(context=ctx)
+                srv.ehlo()
+        with srv:
+            if (g("correo_aun") or "true") == "true":
+                srv.login(usuario, clave)
+            srv.send_message(msg)
+    except smtplib.SMTPAuthenticationError as e:
+        return JSONResponse({"estado": "error", "salida": f"El servidor rechazó el usuario o la contraseña ({e.smtp_code})"})
+    except (smtplib.SMTPException, OSError) as e:
+        return JSONResponse({"estado": "error", "salida": f"No se pudo enviar: {type(e).__name__}: {str(e)[:200]}"})
+    return JSONResponse({"estado": "ok", "salida": f"Correo de prueba enviado a {usuario}"})
