@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block titulo %}Clientes{% endblock %}{% block cuerpo %}
+<h1>Clientes <span style="color:#6b7588;font-weight:400">({{ total }})</span></h1>
+<form class="filtros"><input name="q" value="{{ q }}" placeholder="Nombre, DNI/RUC, ID o usuario PPPoE" size="34">
+<select name="estado"><option value="">Todos</option>{% for e in ['ACTIVO','SUSPENDIDO','RETIRADO'] %}<option {{ 'selected' if e==estado }}>{{ e }}</option>{% endfor %}</select><button>Buscar</button></form>
+<table><tr><th>ID</th><th>Cliente</th><th>DNI/RUC</th><th>Plan</th><th>POP</th><th>Estado</th><th class="num">Deuda</th></tr>
+{% for c in lista %}<tr><td>{{ c.id }}</td><td><a href="/clientes/{{ c.id }}">{{ c.nombre }}</a></td><td>{{ c.cedula }}</td><td>{{ c.planes or '' }}</td><td>{{ c.pops or '' }}</td><td><span class="chip {{ c.estado }}">{{ c.estado }}</span></td><td class="num">{{ c.deuda|soles if c.deuda else '' }}</td></tr>{% endfor %}</table>
+{% include "_paginas.html" %}{% endblock %}

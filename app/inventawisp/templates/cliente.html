@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block titulo %}{{ c.nombre }}{% endblock %}{% block cuerpo %}
+<h1>{{ c.nombre }} <span class="chip {{ c.estado }}">{{ c.estado }}</span> <span style="color:#6b7588;font-weight:400">#{{ c.id }}</span></h1>
+<div class="tarjetas"><div class="tarjeta"><div class="t">Deuda actual</div><div class="v">{{ deuda|soles }}</div></div>
+{% if cobro %}<div class="tarjeta"><div class="t">Día de pago</div><div class="v">{{ '%02d'|format(cobro.diapago|int) }}</div><div class="s">{{ 'Prepago' if cobro.tipopago|int == 1 else 'Postpago' }} · factura {{ cobro.diafactura }} días antes</div></div>
+<div class="tarjeta"><div class="t">Corte</div><div class="v">{{ cobro.meses }} mes(es)</div><div class="s">{{ cobro.corteautomatico }} días de gracia</div></div>{% endif %}</div>
+<div class="cols"><div><h2>Datos</h2><dl><dt>DNI/RUC</dt><dd>{{ c.cedula }}</dd><dt>Dirección</dt><dd>{{ c.direccion_principal }}</dd><dt>Móvil</dt><dd>{{ c.movil }}</dd><dt>Teléfono</dt><dd>{{ c.telefono }}</dd><dt>Correo</dt><dd>{{ c.correo }}</dd><dt>Código de pago</dt><dd>{{ c.codigo }}</dd><dt>Vendedor</dt><dd>{{ c.Vendedor }}</dd><dt>Origen</dt><dd>{{ c.origen }}</dd></dl></div>
+<div><h2>Servicios</h2><table><tr><th>Plan</th><th>POP</th><th>PPPoE</th><th>IP</th><th class="num">Precio</th></tr>
+{% for s in servicios %}<tr><td>{{ s.plan }}<br><small style="color:#6b7588">{{ s.velocidad }}</small></td><td>{{ s.nodo }}</td><td>{{ s.pppuser }}</td><td>{{ s.ip }}</td><td class="num">{{ s.costo|soles }}</td></tr>{% endfor %}</table></div></div>
+<h2>Facturas</h2><table><tr><th>Nº</th><th>Nº legal</th><th>Emitido</th><th>Vence</th><th>Pagado</th><th>Forma</th><th>Estado</th><th class="num">Total</th></tr>
+{% for f in facturas %}<tr><td><a href="/facturas/{{ f.id }}">{{ '%08d'|format(f.id) }}</a></td><td>{{ f.legal or '' }}</td><td>{{ f.emitido|fecha }}</td><td>{{ f.vencimiento|fecha }}</td><td>{{ f.pago|fecha }}</td><td>{{ f.forma }}</td><td><span class="chip {{ f.estado|replace(' ','') }}">{{ f.estado }}</span></td><td class="num">{{ f.total|soles }}</td></tr>{% endfor %}</table>
+<h2>Pagos</h2><table><tr><th>Fecha</th><th>Factura</th><th>Forma</th><th>Operación</th><th class="num">Monto</th></tr>
+{% for p in pagos %}<tr><td>{{ p.fecha_pago }}</td><td>{{ p.nfactura }}</td><td>{{ p.forma_pago }}</td><td>{{ p.transaccion }}</td><td class="num">{{ p.cobrado|soles }}</td></tr>{% endfor %}</table>
+{% endblock %}

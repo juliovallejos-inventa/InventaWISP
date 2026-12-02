@@ -1,0 +1,4 @@
+{% if paginas > 1 %}<div class="pag">{% set qs = request.query_params %}
+{% if pagina_n > 1 %}<a href="?{% for k,v in qs.items() if k!='pagina_n' %}{{k}}={{v|urlencode}}&{% endfor %}pagina_n={{ pagina_n-1 }}">« Anterior</a>{% endif %}
+<span>Página {{ pagina_n }} de {{ paginas }}</span>
+{% if pagina_n < paginas %}<a href="?{% for k,v in qs.items() if k!='pagina_n' %}{{k}}={{v|urlencode}}&{% endfor %}pagina_n={{ pagina_n+1 }}">Siguiente »</a>{% endif %}</div>{% endif %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block titulo %}Facturas{% endblock %}{% block cuerpo %}
+<h1>Facturas <span style="color:#6b7588;font-weight:400">({{ tot.n }} · {{ tot.monto|soles }})</span></h1>
+<form class="filtros"><select name="estado"><option value="">Todas</option>{% for e in ['No pagado','pagado','anulado'] %}<option {{ 'selected' if e==estado }}>{{ e }}</option>{% endfor %}</select>
+<select name="pop"><option value="0">Todos los POP</option>{% for x in pops %}<option value="{{ x.id }}" {{ 'selected' if x.id==pop }}>{{ x.nodo }}</option>{% endfor %}</select>
+<label>Emitido desde <input type="date" name="desde" value="{{ desde }}"></label><label>hasta <input type="date" name="hasta" value="{{ hasta }}"></label><button>Filtrar</button></form>
+<table><tr><th>Nº</th><th>Nº legal</th><th>Cliente</th><th>Emitido</th><th>Vence</th><th>Pagado</th><th>Forma</th><th>Estado</th><th class="num">Total</th></tr>
+{% for f in lista %}<tr><td><a href="/facturas/{{ f.id }}">{{ '%08d'|format(f.id) }}</a></td><td>{{ f.legal or '' }}</td><td><a href="/clientes/{{ f.uid }}">{{ f.nombre }}</a></td><td>{{ f.emitido|fecha }}</td><td>{{ f.vencimiento|fecha }}</td><td>{{ f.pago|fecha }}</td><td>{{ f.forma }}</td><td><span class="chip {{ f.estado|replace(' ','') }}">{{ f.estado }}</span></td><td class="num">{{ f.total|soles }}</td></tr>{% endfor %}</table>
+{% include "_paginas.html" %}{% endblock %}

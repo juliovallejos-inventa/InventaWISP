@@ -1,0 +1,38 @@
+# InventaWISP: base de datos (copia de Mikrowisp6) y aplicación web.
+services:
+  db:
+    image: mariadb:10.11
+    container_name: inventawisp-db
+    restart: unless-stopped
+    environment:
+      TZ: America/Lima
+      MARIADB_DATABASE: Mikrowisp6
+      MARIADB_USER: inventawisp
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_general_ci",
+              "--sql-mode=NO_ENGINE_SUBSTITUTION", "--max_allowed_packet=256M",
+              "--innodb_buffer_pool_size=2G"]
+    volumes:
+      - ${DATA_DIR:-/opt/inventawisp/data}/mariadb:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: ./app
+    container_name: inventawisp-app
+    restart: unless-stopped
+    environment:
+      TZ: America/Lima
+      DB_URL: mysql+pymysql://inventawisp:${MARIADB_PASSWORD}@db:3306/Mikrowisp6?charset=utf8mb4
+      APP_SECRET: ${APP_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "80:8000"

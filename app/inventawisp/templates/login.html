@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block cuerpo %}<form class="login" method="post" action="/login">
+<h1>InventaWISP</h1>{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<input name="usuario" placeholder="Usuario" autofocus required><input name="clave" type="password" placeholder="Contraseña" required>
+<button>Ingresar</button><div class="s" style="color:#6b7588;font-size:12px;text-align:center">Mismo usuario y clave que en MikroWISP</div></form>{% endblock %}

@@ -1,0 +1,9 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block titulo %}InventaWISP{% endblock %}</title><link rel="stylesheet" href="/static/estilo.css"></head><body>
+{% if op %}<header><span class="marca">InventaWISP</span><nav>
+{% set p = request.url.path %}
+<a href="/" class="{{ 'activo' if p == '/' }}">Inicio</a>
+<a href="/clientes" class="{{ 'activo' if p.startswith('/clientes') }}">Clientes</a>
+<a href="/facturas" class="{{ 'activo' if p.startswith('/facturas') }}">Facturas</a>
+</nav><span class="op">{{ op.nombre }}<a href="/salir">Salir</a></span></header>{% endif %}
+<main>{% block cuerpo %}{% endblock %}</main></body></html>
