@@ -3,7 +3,8 @@ Las rutas en None aún no existen en InventaWISP y se muestran atenuadas."""
 MENU = [
     ("Inicio", "fa-solid fa-house", "/", None),
     ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", "/red/routers"), ("SMARTOLT", "/red/smartolt"), ("Redes IPv4", "/red/ipv4"),
-        ("Monitoreo", "/red/monitoreo"), ("Cajas Nap", "/red/nap"), ("Tráfico", "/red/trafico")]),
+        ("Monitoreo", "/red/monitoreo"), ("Cajas Nap", "/red/nap"), ("Tráfico", "/red/trafico"),
+        ("Ips Visitadas", None), ("Monitor BlackList", None)]),
     ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", "/planes/voz"), ("Personalizado", "/planes/otros")]),
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", "/mapa"), ("Anuncios", "/anuncios"),
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
