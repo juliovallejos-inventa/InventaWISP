@@ -274,12 +274,11 @@ def lista(request: Request):
                 base = f"/ajustes/plantillas-modernas/{clave}/{v['id']}"
                 modernas.append({"id": f"{clave}-{v['id']}", "titulo": f"{m['titulo']} <small>{_html.escape(v['nombre'])}</small>",
                                  "tipo": "moderna", "moderna": True, "vista": base + "/vista", "editor": base, "accion": base,
-                                 "en_uso": act == str(v["id"]), "borrable": v["id"] != 0})
-            modernas.append({"nuevo": True, "titulo": m["titulo"], "accion": f"/ajustes/plantillas-modernas/{clave}/0"})
+                                 "en_uso": act == str(v["id"]), "borrable": v["id"] != 0, "grupo": clave})
         if k == "doc":
             for c in cards:
                 if c["tipo"] in ("factura", "recibo"):
-                    c.update({"en_uso": not moderno, "accion": "/ajustes/plantillas-modernas/recibo/mikrowisp", "mikrowisp": True})
+                    c.update({"en_uso": not moderno, "accion": "/ajustes/plantillas-modernas/recibo/mikrowisp", "mikrowisp": True, "grupo": "recibo"})
                     c["titulo"] += " <small>Formato MikroWISP</small>"
         tabs.append({"k": k, "icono": ic, "titulo": titulo, "cards": modernas + cards})
     return _pagina(request, "plantillas.html", tabs=tabs, activa=request.query_params.get("tab", "doc"), moderno=moderno)
