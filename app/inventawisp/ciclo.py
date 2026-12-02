@@ -70,7 +70,7 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
     _EVS.clear()
     clientes = filas(
         "SELECT u.id, u.nombre, u.estado, a.diapago, a.diafactura, a.tipopago FROM usuarios u "
-        "JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado IN ('ACTIVO','SUSPENDIDO') AND a.diafactura > 0")
+        "JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado='ACTIVO' AND a.diafactura > 0")
     servicios = defaultdict(list)
     for s in filas("SELECT s.idcliente, s.costo, s.descripcion, p.plan FROM tblservicios s "
                    "LEFT JOIN perfiles p ON p.id=s.idperfil"):
@@ -105,12 +105,7 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         dias_mes = (p_fin - p_ini).days + 1
         # se cobran solo los días consumidos: los días con el servicio cortado se descuentan (Julio 2026-12-02)
         act = dias_activos(int(c["id"]), p_ini, min(p_fin, fecha))
-        if historico:  # estado de ese día según los logs
-            prev = [e for e in _eventos(int(c["id"])) if e["f"] <= fecha]
-            activo_hoy = bool(prev[-1]["activo"]) if prev else True
-        else:
-            activo_hoy = c["estado"] == "ACTIVO"
-        if activo_hoy and fecha < p_fin:  # lo que falta del mes desde la emisión: activo si hoy está activo
+        if fecha < p_fin:  # lo que falta del mes desde la emisión se asume activo  # lo que falta del mes desde la emisión: activo si hoy está activo
             act += (p_fin - fecha).days
         if act <= 0:
             continue  # todo el mes cortado: no hay recibo
@@ -122,19 +117,6 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
             prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
             items = [f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y}) S/ {(Decimal(s['costo']) * act / dias_mes):.2f}"
                      for i, s in zip(nombres, sv)]
-        # si en el ciclo anterior estaba cortado y reconectó DESPUÉS de esa emisión (p. ej. el 29), esos días del mes
-        # anterior no se cobraron: van en un recibo aparte (Julio 2026-12-02: «otro recibo del día que activa a fin de mes»)
-        ant_fin = p_ini - timedelta(days=1)
-        ant_emi = p_ini - timedelta(days=int(c["diafactura"]))
-        prev = [e for e in _eventos(int(c["id"])) if e["f"] <= ant_emi]
-        if prev and not prev[-1]["activo"] and ant_emi < ant_fin:
-            extra = dias_activos(int(c["id"]), ant_emi + timedelta(days=1), ant_fin)
-            dm_ant = (ant_fin - ant_fin.replace(day=1)).days + 1
-            if extra > 0:
-                monto = sum(((Decimal(s["costo"]) * extra / dm_ant).quantize(Decimal("0.01")) for s in sv), Decimal("0"))
-                out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc, "total": monto,
-                            "items": [f"{i} ({extra} de {dm_ant} días consumidos en {ant_fin:%m/%Y}, desde la reconexión)" for i in nombres],
-                            "prorrateo": {"dias": extra, "dias_mes": dm_ant, "desde": ant_emi + timedelta(days=1), "hasta": ant_fin, "mes_anterior": True}})
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
                     "total": total, "items": items, "prorrateo": prorrateo})
     return out
