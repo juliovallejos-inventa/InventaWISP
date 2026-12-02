@@ -200,13 +200,17 @@ for _c in PAGINAS:
 # ---------------------------------------------------------------- Gestión personal
 def _campos_op():
     pops = [("%%", "Todos los Routers")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
-    return [("Operador", [Campo("nombre", "Nombre", requerido=True), Campo("username", "Usuario", requerido=True),
-                          Campo("correo", "Email", "correo"), Campo("movil", "Teléfono móvil"),
-                          Campo("nodo", "Permisos Router", "select", pops),
-                          Campo("privilege", "Tipo de Operador", "select", ROLES),
-                          Campo("estado", "Estado", "select", [("1", "Habilitado"), ("0", "Deshabilitado")]),
-                          Campo("comision_cobro", "Comisión cobrador", "numero")]),
-            ("Contraseña", [Campo("clave_nueva", "Contraseña", "clave", ayuda="Déjala vacía para no cambiarla")])]
+    return [("Datos del operador", [Campo("nombre", "Nombre", requerido=True), Campo("username", "Usuario", requerido=True),
+                                    Campo("correo", "Email", "correo"), Campo("movil", "Télefono móvil"),
+                                    Campo("nodo", "Permisos Router", "select", pops),
+                                    Campo("privilege", "Tipo de Operador", "select", ROLES),
+                                    Campo("estado", "Estado", "select", [("1", "Habilitado"), ("0", "Deshabilitado")]),
+                                    Campo("mail", "Recibir correo soporte", "select", [("", "NO"), ("on", "SI")]),
+                                    Campo("comision_cobro", "Comisión Cobrador", "numero", ayuda="% de comisión por cobro")]),
+            ("Horario acceso", [Campo("dia_acceso", "Días", ayuda="Ej. 1,2,3,4,5,6 (vacío = todos)"),
+                                Campo("inicio_acceso", "Desde", ayuda="HH:MM"), Campo("fin_acceso", "Hasta", ayuda="HH:MM")]),
+            ("Contraseña", [Campo("clave_nueva", "Contraseña", "clave", ayuda="Déjala vacía para no cambiarla"),
+                            Campo("clave_repite", "Repite contraseña", "clave")])]
 
 
 @r.get("/ajustes/operadores")
@@ -225,7 +229,7 @@ def operadores(request: Request):
 @r.get("/ajustes/operadores/{oid:int}")
 @r.get("/ajustes/operadores/nuevo")
 def operador_form(request: Request, oid: int = 0):
-    v = fila("SELECT id, nombre, username, correo, movil, nodo, privilege, estado, comision_cobro FROM login WHERE id=:i", i=oid) if oid else {"estado": "1", "privilege": "1", "nodo": "%%"}
+    v = fila("SELECT id, nombre, username, correo, movil, nodo, privilege, estado, comision_cobro, mail, dia_acceso, inicio_acceso, fin_acceso FROM login WHERE id=:i", i=oid) if oid else {"estado": "1", "privilege": "1", "nodo": "%%"}
     return _pagina(request, "form.html", titulo="Editar Operador" if oid else "Nuevo Operador", grupos=_campos_op(),
                    valores=v, volver="/ajustes/operadores")
 
@@ -237,6 +241,8 @@ async def operador_guardar(request: Request, oid: int = 0):
     try:
         datos = crud.valores_form(_todos(_campos_op()), form)
         clave = datos.pop("clave_nueva", "")
+        if clave != datos.pop("clave_repite", ""):
+            raise ValueError("Las contraseñas no coinciden")
         if not oid:
             if not clave:
                 raise ValueError("La contraseña es obligatoria para un operador nuevo")
@@ -377,17 +383,69 @@ OPC_CONFIG = [
     Campo("tipoaviso", "Aviso nueva factura", "select", [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"), ("5", "Correo + SMS"), ("6", "Telegram + SMS")]),
     Campo("tiporecordatorio", "Recordatorios de pago", "select", [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"), ("5", "Correo + SMS"), ("6", "Telegram + SMS")]),
     Campo("avisosms", "Recordatorio #1", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")]),
+    Campo("limit_velocidad", "Bajar Velocidad", "select", [("0", "Desactivado"), ("1", "Activar")]),
     Campo("avisosms2", "Recordatorio #2", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")]),
 ]
 
 
+def _campos_plantilla():
+    extra = [Campo("avisopantalla", "Aviso en Pantalla", "select", [("0", "Desactivado")] + DIAS[1:11]),
+             Campo("avisosms3", "Recordatorio #3", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")])]
+    imp = [Campo(f"imp{i}", f"Impuesto #{i} (%)", "numero", ayuda="* Dejar en 0 (cero) para quedar deshabilitado") for i in (1, 2, 3)]
+    return [("Plantilla", [Campo("nombre", "Nombre Plantilla", requerido=True)]),
+            ("Facturación", [c for c in OPC_CONFIG if c.nombre in ("tipopago", "diapago", "diafactura", "impuesto", "corteautomatico", "meses", "mora", "reconexion")]),
+            ("Otros Impuestos", imp),
+            ("Notificaciones", [c for c in OPC_CONFIG if c.nombre in ("tipoaviso", "tiporecordatorio", "avisosms", "avisosms2")] + extra)]
+
+
 @r.get("/ajustes/plantillas")
-def plantillas(request: Request):
-    lista = filas("SELECT id, nombre FROM predeterminado ORDER BY id")
-    return _pagina(request, "lista.html", titulo="Plantillas de configuración", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("nombre", "Nombre", "")],
-                   nota="Son las plantillas que se aplican al crear un cliente nuevo. Para cambiar la configuración "
-                        "de cobro de muchos clientes a la vez usa <a href='/ajustes/masivos'>Cambios Masivos</a>.")
+def plantillas(request: Request, pid: int = 0):
+    from . import phpser
+    lista = filas("SELECT id, nombre, data FROM predeterminado ORDER BY id")
+    sel = next((x for x in lista if int(x["id"]) == pid), lista[0] if lista else None)
+    v = {}
+    if sel:
+        d = phpser.loads(sel["data"] or "")
+        v = {**(d.get("config") or {}), "nombre": sel["nombre"]}
+        for i, x in (d.get("impuestos") or {}).items():
+            v[f"imp{i}"] = x
+    selector = ('<form class="herr"><label>Seleccionar Plantilla <select class="f" name="pid" onchange="this.form.submit()">' +
+                "".join(f'<option value="{x["id"]}" {"selected" if sel and x["id"] == sel["id"] else ""}>{x["nombre"]}</option>' for x in lista) +
+                '</select></label></form>')
+    return _pagina(request, "form.html", titulo="Plantillas de configuración", grupos=_campos_plantilla(), valores=v,
+                   volver="/ajustes", accion=f"/ajustes/plantillas?pid={sel['id'] if sel else 0}", nota=selector +
+                   "Se aplica al crear un cliente nuevo (\"Cargar desde plantilla\"). Para guardar como plantilla nueva, cambia el nombre.")
+
+
+@r.post("/ajustes/plantillas")
+async def plantillas_guardar(request: Request, pid: int = 0):
+    from . import phpser
+    form = await request.form()
+    campos = [c for _, cs in _campos_plantilla() for c in cs]
+    d = crud.valores_form(campos, form)
+    nombre = d.pop("nombre")
+    imp = {i: d.pop(f"imp{i}", "0") or "0" for i in (1, 2, 3)}
+    cfg = {"tipopago": "1", "diapago": "1", "diafactura": "8", "impuesto": "NO", "corteautomatico": "3", "meses": "1",
+           "mora": "", "reconexion": "", "afip": "", "afip_punto_venta": "", "afip_condicion_iva": "Consumidor Final",
+           "afip_condicion_venta": "Contado", "afip_automatico": "0", "tipoaviso": "0", "avisopantalla": "0",
+           "tiporecordatorio": "0", "avisosms": "0", "avisosms2": "0", "avisosms3": "0"}
+    cfg.update({k: str(v_) for k, v_ in d.items()})
+    data = phpser.dumps({"config": cfg, "impuestos": imp})
+    actual = fila("SELECT id, nombre FROM predeterminado WHERE id=:i", i=pid)
+    with engine.begin() as c:
+        if actual and actual["nombre"] == nombre:
+            c.execute(text("UPDATE predeterminado SET data=:d WHERE id=:i"), {"d": data, "i": pid})
+        else:
+            pid = c.execute(text("INSERT INTO predeterminado (nombre, data) VALUES (:n, :d)"), {"n": nombre, "d": data}).lastrowid
+    return _ir(f"/ajustes/plantillas?pid={pid}", ok="Plantilla guardada")
+
+
+@r.get("/ajustes/plantillas/{pid:int}.json")
+def plantilla_json(pid: int):
+    from fastapi.responses import JSONResponse
+    from . import phpser
+    x = fila("SELECT data FROM predeterminado WHERE id=:i", i=pid)
+    return JSONResponse((phpser.loads(x["data"]).get("config") or {}) if x else {})
 
 
 @r.get("/ajustes/masivos")
@@ -397,7 +455,8 @@ def masivos(request: Request):
     zonas = [("", "Cualquiera")] + [(str(x["id"]), x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY id")]
     filtros = [Campo("f_nodo", "Router", "select", pops), Campo("f_perfil", "Plan", "select", planes),
                Campo("f_estado", "Estado", "select", [("", "Cualquiera"), ("ACTIVO", "ACTIVO"), ("SUSPENDIDO", "SUSPENDIDO"), ("RETIRADO", "RETIRADO")]),
-               Campo("f_zona", "Ubicación", "select", zonas)]
+               Campo("f_zona", "Ubicación", "select", zonas),
+               Campo("f_diapago", "Día de pago", "select", [("", "Cualquiera")] + [(str(i), f"{i:02d}") for i in range(1, 29)])]
     cambios = [Campo(c.nombre, c.etiqueta, "select", [("__", "— no cambiar —")] + c.opciones) for c in OPC_CONFIG]
     return _pagina(request, "form.html", titulo="Cambios masivos", grupos=[("Aplicar a los clientes que cumplan", filtros),
                                                                             ("Cambiar", cambios)],
@@ -411,6 +470,8 @@ def _filtro_masivo(form):
         cond.append("u.estado=:e"); p["e"] = form["f_estado"]
     if form.get("f_zona"):
         cond.append("a.zona=:z"); p["z"] = form["f_zona"]
+    if form.get("f_diapago"):
+        cond.append("a.diapago=:dp"); p["dp"] = form["f_diapago"]
     if form.get("f_nodo"):
         cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.nodo=:n)"); p["n"] = form["f_nodo"]
     if form.get("f_perfil"):

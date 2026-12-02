@@ -101,7 +101,13 @@ def nuevo(request: Request, desde_instalacion: int = 0):
                  telefono=i.get("telefono", ""), movil=i.get("movil", ""), correo=i.get("email", ""),
                  Vendedor=i.get("Vendedor", ""), Telefonos=i.get("Telefonos", ""), origen=i.get("origen", ""),
                  zona=str(i.get("zona", "")), direccion=i.get("direccion", ""), tipo_estrato=str(i.get("tipo_estrato", "4")))
-    return _pagina(request, "form.html", titulo="Nuevo cliente", valores=v, volver="/clientes",
+    pls = filas("SELECT id, nombre FROM predeterminado ORDER BY id")
+    nota = ('<label>Cargar desde plantilla <select class="f" onchange="cargarPlantilla(this.value)"><option value=""></option>' +
+            "".join(f'<option value="{x["id"]}">{x["nombre"]}</option>' for x in pls) + '</select></label>'
+            '<script>async function cargarPlantilla(id){if(!id)return;const r=await fetch("/ajustes/plantillas/"+id+".json");'
+            'const c=await r.json();for(const [k,v] of Object.entries(c)){const e=document.querySelector("[name="+k+"]");'
+            'if(!e)continue;if(e.type=="checkbox")e.checked=(v=="on");else e.value=v}}</script>')
+    return _pagina(request, "form.html", titulo="Nuevo cliente", valores=v, volver="/clientes", nota=nota,
                    accion=f"/clientes/nuevo?desde_instalacion={desde_instalacion}",
                    grupos=[("1 · Datos personales", _campos_datos(True)),
                            ("2 · Facturación y Notificaciones", _campos_cobro()),
