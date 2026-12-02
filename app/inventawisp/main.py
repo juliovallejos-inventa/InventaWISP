@@ -46,7 +46,27 @@ plantillas.env.filters["phpdes"] = _phpdes
 plantillas.env.globals["timedelta"] = timedelta
 plantillas.env.filters["fecha"] = fecha
 
-PUBLICAS = ("/login", "/static", "/salud", "/api/v1/", "/logo/", "/portal")
+PUBLICAS = ("/login", "/admin/login", "/clientes/login", "/static", "/salud", "/api/v1/", "/logo/", "/portal")
+# Lo que se puede abrir en el dominio del portal (ej. clientes.empresa.pe): solo el portal del cliente.
+DEL_PORTAL = ("/portal", "/clientes/login", "/static", "/salud", "/logo/", "/favicon")
+_dominios: dict = {"t": 0.0, "admin": "", "portal": ""}
+
+
+def dominios() -> tuple[str, str]:
+    """Dominio del sistema (Ajustes › General › URL del sistema) y del portal (URL Portal cliente). Caché 60 s.
+    Con una IP o «localhost» no se separa nada: así en la red local se entra por cualquiera de los dos."""
+    import time as _t
+    from urllib.parse import urlparse
+    if _t.time() - _dominios["t"] > 60:
+        try:
+            a = valor("SELECT valor FROM iw_ajustes WHERE clave='sistema_url'") or ""
+            p = valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'") or ""
+        except Exception:  # noqa: BLE001
+            a = p = ""
+        es_nombre = lambda h: bool(h) and not re.fullmatch(r"[\d.]+|localhost|\[[0-9a-f:]+\]", h)  # noqa: E731
+        ha, hp = (urlparse(a).hostname or "").lower(), (urlparse(p).hostname or "").lower()
+        _dominios.update(t=_t.time(), admin=ha if es_nombre(ha) else "", portal=hp if es_nombre(hp) else "", url_portal=p)
+    return _dominios["admin"], _dominios["portal"]
 
 
 @app.on_event("startup")
@@ -59,9 +79,17 @@ def _inicio() -> None:
 
 @app.middleware("http")
 async def _sesion(request: Request, call_next):
+    h_admin, h_portal = dominios()
+    host = (request.headers.get("host") or "").split(":")[0].lower()
+    ruta = request.url.path
+    if h_portal and host == h_portal and h_portal != h_admin:  # dominio del portal: solo el portal, con su login adelante
+        if not ruta.startswith(DEL_PORTAL):
+            return RedirectResponse("/clientes/login", status_code=303)
+    elif h_portal and h_admin and host == h_admin and ruta.startswith(("/portal", "/clientes/login")) and h_portal != h_admin:
+        return RedirectResponse(f"https://{h_portal}/clientes/login", status_code=303)
     request.state.op = seguridad.leer_cookie(request.cookies.get(seguridad.COOKIE))
     if not request.state.op and not request.url.path.startswith(PUBLICAS):
-        return RedirectResponse("/login", status_code=303)
+        return RedirectResponse("/admin/login", status_code=303)
     op = request.state.op
     if op and not request.url.path.startswith(PUBLICAS):
         from . import acceso
@@ -153,11 +181,18 @@ def _textos_login() -> dict:
             "subtitulo": v.get("login_subtitulo") or "Ingresa con tu usuario del sistema para gestionar clientes, red y facturación."}
 
 
+@app.get("/admin")
+def admin_inicio():
+    return RedirectResponse("/", status_code=303)
+
+
+@app.get("/admin/login", response_class=HTMLResponse)
 @app.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
     return pagina(request, "login.html", error=None, tl=_textos_login())
 
 
+@app.post("/admin/login")
 @app.post("/login")
 def login(request: Request, usuario: str = Form(...), clave: str = Form(...)):
     op = seguridad.autenticar(usuario, clave)
@@ -171,7 +206,7 @@ def login(request: Request, usuario: str = Form(...), clave: str = Form(...)):
 
 @app.get("/salir")
 def salir():
-    r = RedirectResponse("/login", status_code=303)
+    r = RedirectResponse("/admin/login", status_code=303)
     r.delete_cookie(seguridad.COOKIE)
     return r
 

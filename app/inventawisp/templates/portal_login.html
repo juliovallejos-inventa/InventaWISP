@@ -48,7 +48,7 @@ body{font-family:Poppins,system-ui,sans-serif;background:#120a2b;color:#fff;over
 <div class="esc"><div class="estrellas"></div><div class="estrellas2"></div><div class="planeta p1"></div><div class="anillo"></div><div class="planeta p2"></div><div class="planeta p3"></div><div class="fugaz"></div><div class="fugaz f2"></div>
 <div class="marca"><img src="/logo/principal" alt="Inventa"></div>
 <div class="lema">TU INTERNET,<span>EN TUS MANOS</span><small>{{ emp.nombre_empresa }} · {{ emp.direccion_empresa }}</small></div></div>
-<div class="form"><form class="caja" method="post" action="/portal/login" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> Ingresando…'">
+<div class="form"><form class="caja" method="post" action="/clientes/login" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> Ingresando…'">
 <h1>MI CUENTA</h1><p class="sub">Portal de clientes · consulta tus recibos y servicios</p>
 {% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
 <div class="campo"><i class="fa-regular fa-id-card"></i><input name="usuario" placeholder="Nº de usuario, Email o DNI/RUC" autocomplete="username" autofocus required></div>

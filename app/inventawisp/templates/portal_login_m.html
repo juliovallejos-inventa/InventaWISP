@@ -45,7 +45,7 @@ body{font-family:Poppins,system-ui,sans-serif;color:var(--tx);background:var(--c
 <div class="muestra"><div class="tot"><div class="a"><small>TOTAL A PAGAR</small><b>S/ 75.00</b></div><div class="b">Vence el 05 de cada mes</div></div>
 <div class="pasos"><div><i class="fa-regular fa-file-lines"></i>Recibos en PDF al instante</div><div><i class="fa-solid fa-receipt"></i>Informa tu pago con foto del voucher</div><div><i class="fa-regular fa-life-ring"></i>Soporte técnico en línea</div></div></div>
 <div class="pie-izq">{{ emp.nombre_empresa }} · {{ emp.direccion_empresa }}</div></div>
-<div class="der"><form class="caja" method="post" action="/portal/login" onsubmit="const b=this.querySelector('.btn-in');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> Ingresando…'">
+<div class="der"><form class="caja" method="post" action="/clientes/login" onsubmit="const b=this.querySelector('.btn-in');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> Ingresando…'">
 <div class="ic"><i class="fa-solid fa-wifi"></i></div>
 <h1>{{ o.titulo_portal or 'Acceso Clientes' }}</h1><p class="sub">Ingresa con tu Nº de cliente, correo o DNI/RUC.</p>
 {% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}

@@ -62,12 +62,14 @@ def _ir(url, ok="", error=""):
 
 
 # ---------------------------------------------------------------- ingreso
+@r.get("/clientes/login", response_class=HTMLResponse)
 @r.get("/portal/login", response_class=HTMLResponse)
 def login_form(request: Request, error: str = ""):
     o = opciones()
     return _pagina(request, "portal_login_m.html" if _moderno(o) else "portal_login.html", error=error, o=o)
 
 
+@r.post("/clientes/login")
 @r.post("/portal/login")
 def login(request: Request, usuario: str = Form(...), clave: str = Form(...), recordar: str = Form("")):
     o = opciones()
@@ -91,8 +93,21 @@ def login(request: Request, usuario: str = Form(...), clave: str = Form(...), re
 
 @r.get("/portal/salir")
 def salir():
-    resp = RedirectResponse("/portal/login", status_code=303)
+    resp = RedirectResponse("/clientes/login", status_code=303)
     resp.delete_cookie(COOKIE)
+    return resp
+
+
+@r.get("/clientes/{cid:int}/portal")
+def vista_previa(request: Request, cid: int):
+    """Desde el panel (Herramientas › Portal cliente): abre el portal como ese cliente, sin pedir su contraseña.
+    Solo operadores con sesión (la ruta no es pública); queda en el log del cliente."""
+    op = getattr(request.state, "op", None)
+    if not op or not valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid):
+        return RedirectResponse("/clientes", status_code=303)
+    crud.log(cid, int(op["id"]), "Vista previa del portal del cliente desde el panel")
+    resp = RedirectResponse("/portal", status_code=303)
+    resp.set_cookie(COOKIE, _firma.dumps(cid), httponly=True, samesite="lax")
     return resp
 
 
@@ -120,7 +135,7 @@ def _resumen(cid: int) -> dict:
 
 def _con_cliente(request: Request):
     c = _cliente(request)
-    return (c, None) if c else (None, RedirectResponse("/portal/login", status_code=303))
+    return (c, None) if c else (None, RedirectResponse("/clientes/login", status_code=303))
 
 
 def _vista(request, seccion, c, **ctx):
@@ -168,7 +183,7 @@ def servicios(request: Request):
 def factura(request: Request, fid: int):
     c = _cliente(request)
     if not c:
-        return RedirectResponse("/portal/login", status_code=303)
+        return RedirectResponse("/clientes/login", status_code=303)
     if not valor("SELECT COUNT(*) FROM facturas WHERE id=:f AND idcliente=:c", f=fid, c=int(c["id"])):
         return _ir("/portal/comprobantes", error="Comprobante no encontrado")
     from .diseno import recibo

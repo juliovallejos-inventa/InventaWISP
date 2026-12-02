@@ -801,8 +801,6 @@ def descargar_backup(nombre: str):
 # ---------------------------------------------------------------- Servidores Cloud (tabla cloud de MikroWISP)
 _G = "https://console.cloud.google.com"
 NUBES = {
-    "dropbox": ("Dropbox", "", [], []),
-    "box": ("box", "", [], []),
     "google_drive": ("Google Drive", "/static/images/drive.svg",
                      [("idcarpeta", "Carpeta Drive ID", "", "*Determina a que carpeta enviará los respaldos."), ("token", "JSON KEY", "area", "")],
                      [("upbackup", "Backup Base de datos"), ("upvisitadas", "Backup IP visitadas"), ("estado", "Activar cloud")]),
