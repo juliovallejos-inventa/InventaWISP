@@ -22,6 +22,8 @@ ESTRATO = [(str(i), t) for i, t in enumerate(["", "1 - Bajo-bajo", "2 - Bajo", "
 AVISOS = [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"),
           ("5", "Correo + SMS"), ("6", "Telegram + SMS")]
 DIAS_ANTES = [("0", "Desactivado")] + [(str(i), f"{i} Día{'s' if i > 1 else ''} antes") for i in range(1, 16)]
+# Recordatorios: MikroWISP guarda -N para "N días antes" y 1 para "1 día después"
+RECORDATORIO = [("0", "Desactivado")] + [(f"-{i}", f"{i} Día{'s' if i > 1 else ''} Antes") for i in range(1, 11)] + [("1", "1 Día después")]
 
 
 def _pagina(request, nombre, **ctx):
@@ -65,9 +67,9 @@ def _campos_cobro():
             Campo("invoice_electronic", "Emitir Factura/Boleta", "select", [("1", "Activado"), ("0", "Desactivado")]),
             Campo("tipoaviso", "Aviso nueva factura", "select", AVISOS),
             Campo("tiporecordatorio", "Recordatorios de pago", "select", AVISOS),
-            Campo("avisosms", "Recordatorio #1", "select", DIAS_ANTES[:11]),
-            Campo("avisosms2", "Recordatorio #2", "select", DIAS_ANTES[:11]),
-            Campo("avisosms3", "Recordatorio #3", "select", DIAS_ANTES[:11])]
+            Campo("avisosms", "Recordatorio #1", "select", RECORDATORIO),
+            Campo("avisosms2", "Recordatorio #2", "select", RECORDATORIO),
+            Campo("avisosms3", "Recordatorio #3", "select", RECORDATORIO)]
 
 
 def _campos_servicio():
@@ -91,7 +93,7 @@ def _campos_servicio():
 def nuevo(request: Request, desde_instalacion: int = 0):
     v = {"tipopago": "1", "diapago": "1", "diafactura": "8", "impuesto": "NO", "corteautomatico": "3", "meses": "1",
          "mora": "on", "reconexion": "on", "invoice_electronic": "1", "tipoaviso": "2", "tiporecordatorio": "2",
-         "avisosms": "7", "avisosms2": "1", "avisosms3": "0", "tipo_estrato": "4", "tipoipv4": "1",
+         "avisosms": "-7", "avisosms2": "-1", "avisosms3": "0", "tipo_estrato": "1", "tipoipv4": "1",
          "instalado": date.today().isoformat()}
     if desde_instalacion:
         i = fila("SELECT * FROM instalaciones WHERE id=:i", i=desde_instalacion) or {}
@@ -355,3 +357,67 @@ def anuncios(request: Request):
     return _pagina(request, "lista.html", titulo="Anuncios en pantalla", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("imagen", "Imagen", ""), ("url", "Enlace", ""), ("orden", "Orden", ""), ("time", "Fecha", "")],
                    nota="Los avisos en pantalla al navegador del cliente requieren la conexión con los MikroTik.")
+
+
+# ---------------------------------------------------------------- guardado desde la ficha (pestañas)
+@r.post("/clientes/{cid:int}/datos")
+async def guardar_datos(request: Request, cid: int):
+    form = await request.form()
+    try:
+        d = crud.valores_form(_campos_datos(), form)
+        clave = (form.get("codigo") or "").strip()
+        if clave:
+            d["codigo"] = clave
+        crud.guardar("usuarios", "id", cid, d)
+        z = form.get("zona")
+        e = form.get("tipo_estrato")
+        with engine.begin() as c:
+            c.execute(text("UPDATE tblavisouser SET zona=:z, tipo_estrato=:e WHERE cliente=:i"),
+                      {"z": z or 0, "e": e or 4, "i": cid})
+        crud.log(cid, _op(request), "Datos del cliente Actualizados")
+    except Exception as ex:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}", error=str(ex))
+    return _ir(f"/clientes/{cid}", ok="Datos guardados")
+
+
+@r.post("/clientes/{cid:int}/cobro")
+async def guardar_cobro(request: Request, cid: int):
+    try:
+        cobro = crud.valores_form([c for c in _campos_cobro() if c.nombre not in ("zona", "tipo_estrato")], await request.form())
+        aid = valor("SELECT id FROM tblavisouser WHERE cliente=:i", i=cid)
+        crud.guardar("tblavisouser", "id", aid or 0, cobro if aid else crud.completar("tblavisouser", {**cobro, "cliente": cid}))
+        crud.log(cid, _op(request), "Cambio en configuración facturación y notificaciones")
+    except Exception as ex:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}?tab=facturacion&sub=configuracion", error=str(ex))
+    return _ir(f"/clientes/{cid}?tab=facturacion&sub=configuracion", ok="Configuración guardada")
+
+
+@r.post("/clientes/{cid:int}/notas")
+async def agregar_nota(request: Request, cid: int):
+    form = await request.form()
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO notas (idcliente, asunto, mensaje, fecha, adjuntos, idoperador, imagen, tipo, portal) "
+                       "VALUES (:c, :a, :m, NOW(), '', :o, '', 0, 0)"),
+                  {"c": cid, "a": form.get("asunto", "")[:150], "m": form.get("mensaje", ""), "o": _op(request)})
+    return _ir(f"/clientes/{cid}?tab=documentos", ok="Nota agregada")
+
+
+def campos_cobro_ficha():
+    return [c for c in _campos_cobro() if c.nombre not in ("zona", "tipo_estrato")]
+
+
+@r.post("/clientes/masivo")
+async def masivo(request: Request):
+    form = await request.form()
+    ids = [int(x) for x in form.getlist("ids")]
+    nuevo = {"suspender": "SUSPENDIDO", "activar": "ACTIVO"}.get(form.get("accion", ""))
+    if not ids or not nuevo:
+        return _ir("/clientes", error="Nada seleccionado")
+    for cid in ids:
+        with engine.begin() as c:
+            c.execute(text("UPDATE usuarios SET estado=:e WHERE id=:i AND estado<>'RETIRADO'"), {"e": nuevo, "i": cid})
+            if nuevo == "SUSPENDIDO":
+                c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
+        crud.log(cid, _op(request), ("Servicio Suspendido" if nuevo == "SUSPENDIDO" else "Servicio Activado") +
+                 " (masivo, pendiente de aplicar en el MikroTik)")
+    return _ir("/clientes", ok=f"{len(ids)} usuario(s) {nuevo.lower()}(s). Aún no se aplica en el MikroTik.")

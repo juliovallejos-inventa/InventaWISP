@@ -1,0 +1,1 @@
+<select class="f" name="n" onchange="this.form.submit()" title="Registros por página" style="width:64px">{% for x in [15,25,50,100] %}<option {{ 'selected' if x == (por_pag or 15) }}>{{ x }}</option>{% endfor %}</select>

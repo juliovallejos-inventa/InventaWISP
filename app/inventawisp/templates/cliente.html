@@ -1,42 +1,79 @@
 {% extends "base.html" %}{% block titulo %}{{ c.nombre }}{% endblock %}{% block cuerpo %}
-<div class="migas"><a href="/">Inicio</a> / <a href="/clientes?estado={{ c.estado }}">Lista usuarios ({{ c.estado|capitalize }}s)</a> / Ver usuario</div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="migas"><a href="/">Inicio</a> / <a href="/clientes?estado={{ c.estado }}">Lista usuarios ({{ c.estado|capitalize }}s)</a> / Editar usuario</div>
 <div class="ficha-cab"><div class="avatar">{{ (c.nombre or '?').split()[:2]|map('first')|join|upper }}</div><h1>{{ c.nombre }} <small>(#{{ '%06d'|format(c.id|int) }})</small></h1>
-<div style="margin-left:auto;display:flex;gap:6px"><a class="btn" href="/clientes/{{ c.id }}/editar"><i class="fa-regular fa-pen-to-square"></i> Editar</a>
+<div style="margin-left:auto;display:flex;gap:6px">
 {% for acc,ic,txt,est in [('suspender','fa-solid fa-ban','Suspender','ACTIVO'),('activar','fa-solid fa-power-off','Activar','SUSPENDIDO'),('retirar','fa-solid fa-user-xmark','Retirar','')] %}{% if (est and c.estado == est) or (not est and c.estado != 'RETIRADO') %}
 <form method="post" action="/clientes/{{ c.id }}/estado/{{ acc }}" onsubmit="return confirm('¿{{ txt }} a este cliente?')"><button class="btn"><i class="{{ ic }}"></i> {{ txt }}</button></form>{% endif %}{% endfor %}</div></div>
-{% set tabs = [('resumen','fa-solid fa-circle-info','Resumen'),('servicios','fa-solid fa-cart-shopping','Servicios'),('facturacion','fa-solid fa-hand-holding-dollar','Facturación'),('log','fa-solid fa-list','Log')] %}
+{% set tabs = [('resumen','fa-solid fa-circle-info','Resumen'),('servicios','fa-solid fa-cart-shopping','Servicios'),('facturacion','fa-solid fa-hand-holding-dollar','Facturación'),('tickets','fa-regular fa-life-ring','Tickets'),('mensajes','fa-regular fa-envelope','Email & SMS'),('documentos','fa-regular fa-file-lines','Documentos'),('estadisticas','fa-solid fa-chart-column','Estadisticas'),('log','fa-solid fa-list','Log')] %}
 <div class="pestanas">{% for k,i,n in tabs %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}</div>
 <div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
-{% if tab == 'resumen' %}<div class="cols"><div><h3 class="subt"><i class="fa-solid fa-angles-right"></i> Datos del cliente</h3><div class="form-h">
+
+{% if tab == 'resumen' %}
+<form method="post" action="/clientes/{{ c.id }}/datos"><div class="cols"><div><h3 class="subt"><i class="fa-solid fa-angles-right"></i> Datos del cliente</h3><div class="form-h">
 <label>Estado</label><div><span class="lbl {{ c.estado }}">{{ c.estado }}</span></div>
 <label>Conectado al Router(s)</label><div>{{ servicios|map(attribute='nodo')|select|unique|join(', ') }}</div>
-<label>ID</label><div class="val">{{ c.id|int }}</div>
-<label>Nº Identificación</label><div class="val">{{ c.cedula }}</div>
-<label>Cliente</label><div class="val">{{ c.nombre }}</div>
-<label>Dirección Principal</label><div class="val">{{ c.direccion_principal }}</div>
-<label>Teléfono fijo</label><div class="val">{{ c.telefono }}</div>
-<label>Teléfono Movil</label><div class="val">{{ c.movil }}</div>
-<label>E-mail</label><div class="val">{{ c.correo }}</div>
-<label>Ubicación</label><div class="val">{{ zona or '' }}</div></div></div>
+<label>ID</label><div class="val" style="max-width:220px">{{ c.id|int }}</div>
+<label>Contraseña <i class="fa-solid fa-lock"></i></label><div><input class="f" type="password" name="codigo" placeholder="•••••• (portal del cliente)" style="width:220px" autocomplete="new-password"></div>
+<label>Nº Identificación</label><div><input class="f" name="cedula" value="{{ c.cedula }}" style="width:220px"><br><small style="color:#707478">CEDULA,DNI,RUC,ETC.</small></div>
+<label>Cliente</label><input class="f" name="nombre" value="{{ c.nombre }}" required>
+<label>Dirección Principal</label><input class="f" name="direccion_principal" value="{{ c.direccion_principal }}">
+<label>Tipo estrato</label><select class="f" name="tipo_estrato">{% for v,t in [('1','1 - Bajo-bajo'),('2','2 - Bajo'),('3','3 - Medio-bajo'),('4','4 - Medio'),('5','5 - Medio-Alto'),('6','6 - Alto')] %}<option value="{{ v }}" {{ 'selected' if cobro and v == cobro.tipo_estrato|string }}>{{ t }}</option>{% endfor %}</select>
+<label>Teléfono fijo</label><input class="f" name="telefono" value="{{ c.telefono }}">
+<label>Teléfono Movil</label><input class="f" name="movil" value="{{ c.movil }}">
+<label>E-mail</label><input class="f" name="correo" value="{{ c.correo }}">
+<label>Ubicación</label><select class="f" name="zona"><option value="0"></option>{% for z in zonas %}<option value="{{ z.id }}" {{ 'selected' if cobro and z.id == cobro.zona|int }}>{{ z.zona }}</option>{% endfor %}</select>
+</div></div>
 <div><h3 class="subt"><i class="fa-solid fa-angles-right"></i> Información adicional</h3><div class="form-h">
-<label>Vendedor</label><div class="val">{{ c.Vendedor }}</div><label>Telefonos</label><div class="val">{{ c.Telefonos }}</div><label>origen</label><div class="val">{{ c.origen }}</div></div>
+<label>Vendedor</label><input class="f" name="Vendedor" value="{{ c.Vendedor }}"><label>Telefonos</label><input class="f" name="Telefonos" value="{{ c.Telefonos }}"><label>origen</label><input class="f" name="origen" value="{{ c.origen }}"></div>
 <h3 class="subt" style="margin-top:20px"><i class="fa-solid fa-angles-right"></i> Resumen Notificaciones</h3><div class="tiles">
-{% if prox %}<div class="tile" style="background:#348fe2"><i class="fa-regular fa-calendar"></i><div><b>{{ prox.pago|fecha }}</b><small>Día de Pago</small></div></div>
-<div class="tile" style="background:#f59c1a"><i class="fa-regular fa-envelope"></i><div><b>{{ prox.factura|fecha }}</b><small>Crear &amp; Enviar Factura</small></div></div>
-<div class="tile" style="background:#ff5b57"><i class="fa-solid fa-ban"></i><div><b>{{ prox.corte|fecha }}</b><small>Próximo Corte de Servicios</small></div></div>{% endif %}
-<div class="tile" style="background:#348fe2"><i class="fa-regular fa-credit-card"></i><div><b>{{ deuda|soles }}</b><small>Deuda Actual</small></div></div>
-<div class="tile" style="background:#b75fb2"><i class="fa-regular fa-credit-card"></i><div><b>{{ saldo|soles }}</b><small>Saldos</small></div></div></div>
-{% if deuda %}<p style="margin-top:16px"><a class="btn prim" href="/pagos/nuevo?cliente={{ c.id }}"><i class="fa-solid fa-dollar-sign"></i> Registrar pago</a></p>{% endif %}</div></div>
-{% elif tab == 'servicios' %}<div class="herr"><a class="btn prim" href="/clientes/{{ c.id }}/servicios/nuevo"><i class="fa-solid fa-plus"></i> Nuevo servicio</a></div>
-<table class="t"><tr><th>Plan</th><th>Descripción</th><th>Velocidad</th><th>Router</th><th>User PPP</th><th>IP</th><th>Instalado</th><th>Dirección</th><th class="num">Costo</th><th></th></tr>
-{% for s in servicios %}<tr><td>{{ s.plan }}</td><td>{{ s.descripcion }}</td><td>{{ s.velocidad }}</td><td>{{ s.nodo }}</td><td>{{ s.pppuser }}</td><td>{{ s.ip }}</td><td>{{ s.instalado|fecha }}</td><td>{{ s.direccion }}</td><td class="num">{{ s.costo|soles }}</td>
-<td class="acc"><a href="/clientes/{{ c.id }}/servicios/{{ s.id }}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a><form method="post" action="/clientes/{{ c.id }}/servicios/{{ s.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar este servicio?')"><button style="border:0;background:none;cursor:pointer" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>{% endfor %}</table>
-{% elif tab == 'log' %}<table class="t"><tr><th>Fecha</th><th>Detalle</th><th>Operador</th></tr>{% for l in logs %}<tr><td>{{ l.fechalog }}</td><td>{{ l.log|safe }}</td><td>{{ l.operador or 'Sistema' }}</td></tr>{% endfor %}</table>
-{% else %}
-{% if cobro %}<div class="aviso" style="background:#eef5fc;border-color:#cfe3f6;color:#1f4e8c">{{ 'Prepago (Adelantado)' if cobro.tipopago|int == 0 else 'Postpago (Vencido)' }} · Día de pago {{ '%02d'|format(cobro.diapago|int) }} · Crear factura {{ cobro.diafactura }} días antes · Días de gracia {{ cobro.corteautomatico }} · Corte con {{ cobro.meses }} mes(es) vencido(s)</div>{% endif %}
-<table class="t"><tr><th>Nº Factura</th><th>Nº Fiscal</th><th>Emitido</th><th>Vencimiento</th><th class="c">Estado</th><th class="num">Total</th><th>Pagado</th><th>Forma pago</th></tr>
-{% for f in facturas %}<tr><td><a href="/facturas/{{ f.id }}">{{ '%08d'|format(f.id|int) }}</a></td><td>{{ f.legal or '' }}</td><td>{{ f.emitido|fecha }}</td><td>{{ f.vencimiento|fecha }}</td><td class="c"><span class="lbl {{ f.estado|replace(' ','') }}">{{ f.estado }}</span></td><td class="num">{{ f.total|soles }}</td><td>{{ f.pago|fecha }}</td><td>{{ f.forma }}</td></tr>{% endfor %}</table>
-<h3 class="subt" style="margin-top:20px">Transacciones</h3><table class="t"><tr><th>Fecha</th><th>Factura</th><th>Forma</th><th>Operación</th><th class="num">Monto</th></tr>
-{% for p in pagos %}<tr><td>{{ p.fecha_pago }}</td><td>{{ p.nfactura }}</td><td>{{ p.forma_pago }}</td><td>{{ p.transaccion }}</td><td class="num">{{ p.cobrado|soles }}</td></tr>{% endfor %}</table>{% endif %}
+{% if prox %}<div class="tile" style="background:#2f6fd6"><i class="fa-regular fa-calendar"></i><div><b>{{ prox.pago|fecha }}</b><small>Día de Pago</small></div></div>
+<div class="tile" style="background:#e69a28"><i class="fa-regular fa-envelope"></i><div><b>{{ prox.factura|fecha }} 03:30:00 am</b><small>Crear &amp; Enviar Factura</small></div></div>
+<div class="tile" style="background:#43a047"><i class="fa-solid fa-desktop"></i><div><b>{{ 'Desactivado' if not cobro.avisopantalla|int else 'Activado' }}</b><small>Aviso en pantalla</small></div></div>
+<div class="tile" style="background:#6d5bd0"><i class="fa-regular fa-comments"></i><div><b>{{ prox.sms|fecha }} 08:30:00 am</b><small>Aviso SMS</small></div></div>
+<div class="tile" style="background:#e05545"><i class="fa-solid fa-ban"></i><div><b>{{ prox.corte|fecha }} 02:30:00 am</b><small>Próximo Corte de Servicios</small></div></div>{% endif %}
+<div class="tile" style="background:#2f6fd6"><i class="fa-regular fa-credit-card"></i><div><b>{{ deuda|soles }}</b><small>Deuda Actual</small></div></div>
+<div class="tile" style="background:#b75fb2"><i class="fa-regular fa-credit-card"></i><div><b>{{ saldo|soles }}</b><small>Saldos</small></div></div></div></div></div>
+<div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos</button>{% if deuda %} <a class="btn verde" href="/pagos/nuevo?cliente={{ c.id }}"><i class="fa-solid fa-dollar-sign"></i> Registrar pago</a>{% endif %}</div></form>
+
+{% elif tab == 'servicios' %}
+<h3 class="subt"><i class="fa-solid fa-angles-right"></i> Servicios de Internet</h3>
+<div class="herr"><a class="btn prim" href="/clientes/{{ c.id }}/servicios/nuevo"><i class="fa-solid fa-plus"></i> Nuevo</a></div>
+<table class="t"><tr><th>ID</th><th>Plan</th><th class="num">Costo</th><th>IP</th><th>Router</th><th>Instalado</th><th>Dirección</th><th class="c">Estado</th><th></th></tr>
+{% for s in servicios %}<tr><td>{{ s.id }}</td><td>{{ s.descripcion or s.plan }}<br><small style="color:#707478">{{ s.plan }} · {{ s.velocidad }} · PPP: {{ s.pppuser }}</small></td><td class="num">{{ s.costo|soles }}</td><td>{{ s.ip }}</td><td>{{ s.nodo }}</td><td>{{ s.instalado|fecha }}</td><td>{{ s.direccion }}</td>
+<td class="c"><span class="lbl {{ 'ACTIVO' if c.estado=='ACTIVO' else c.estado }}">{{ c.estado }}</span></td>
+<td class="acc"><a href="/clientes/{{ c.id }}/servicios/{{ s.id }}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a><form method="post" action="/clientes/{{ c.id }}/servicios/{{ s.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar este servicio?')"><button style="border:0;background:none;cursor:pointer" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>{% else %}<tr><td colspan="9" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+<h3 class="subt" style="margin-top:22px"><i class="fa-solid fa-angles-right"></i> Equipos Asignados</h3>
+<table class="t"><tr><th>Nº Serie</th><th>Nº MAC</th><th>Fecha</th><th class="num">Costo</th><th>Estado</th></tr>{% for e in d.equipos or [] %}<tr><td>{{ e.serie }}</td><td>{{ e.mac }}</td><td>{{ e.fecha|fecha }}</td><td class="num">{{ e.costo|soles }}</td><td>{{ e.estado }}</td></tr>{% else %}<tr><td colspan="5" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+
+{% elif tab == 'facturacion' %}
+<div class="herr">{% for k,n in [('facturas','Facturas'),('configuracion','Configuración'),('transacciones','Transacciones'),('saldos','Saldos')] %}<a class="btn {{ 'prim' if sub==k }}" href="?tab=facturacion&sub={{ k }}">{{ n }}</a>{% endfor %}
+<span style="margin-left:auto"></span><a class="btn" href="/facturas/nueva?cliente={{ c.id }}"><i class="fa-solid fa-plus"></i> Factura Libre</a>{% if deuda %}<a class="btn verde" href="/pagos/nuevo?cliente={{ c.id }}"><i class="fa-solid fa-dollar-sign"></i> Registrar pago</a>{% endif %}</div>
+{% if sub == 'facturas' %}<table class="t"><tr><th>Nº Factura</th><th>Nº Fiscal</th><th>Emitido</th><th>Vencimiento</th><th class="c">Estado</th><th class="num">Total</th><th class="num">Impuesto</th><th>Tipo</th><th class="num">Pagado</th><th>Fecha Pago</th><th>Forma pago</th></tr>
+{% for f in d.facturas %}<tr><td><a href="/facturas/{{ f.id }}">{{ '%08d'|format(f.id|int) }}</a></td><td>{{ f.legal|int or '' }}</td><td>{{ f.emitido|fecha }}</td><td>{{ f.vencimiento|fecha }}</td><td class="c"><span class="lbl {{ f.estado|replace(' ','') }}">{{ f.estado|upper }}</span></td><td class="num">{{ f.total|soles }}</td><td class="num">{{ f.iva_igv|soles }}</td><td>{{ 'SERVICIOS' if f.tipo|int==2 else 'LIBRE' }}</td><td class="num">{{ f.cobrado|soles }}</td><td>{{ f.pago|fecha }}</td><td>{{ f.forma }}</td></tr>{% else %}<tr><td colspan="11" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+{% elif sub == 'configuracion' %}<form method="post" action="/clientes/{{ c.id }}/cobro"><div class="form-h" style="max-width:760px">
+{% for f in campos_cobro %}{% set v = cobro[f.nombre] if cobro else '' %}<label>{{ f.etiqueta }}</label><div>{% if f.tipo == 'check' %}<input type="checkbox" name="{{ f.nombre }}" {{ 'checked' if v == 'on' }}>{% else %}<select class="f" name="{{ f.nombre }}" style="width:100%">{% for ov, ot in f.opciones %}<option value="{{ ov }}" {{ 'selected' if ov|string == v|string }}>{{ ot }}</option>{% endfor %}</select>{% endif %}</div>{% endfor %}</div>
+<div style="max-width:760px;text-align:center;margin-top:14px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form>
+{% elif sub == 'transacciones' %}<table class="t"><tr><th>ID</th><th>Fecha</th><th>Factura</th><th>Forma</th><th># Transacción</th><th>Operador</th><th class="num">Cobrado</th></tr>
+{% for p in d.pagos %}<tr><td>{{ p.id|int }}</td><td>{{ p.fecha_pago }}</td><td><a href="/facturas/{{ p.nfactura }}">{{ p.nfactura|int }}</a></td><td>{{ p.forma_pago }}</td><td>{{ p.transaccion }}</td><td>{{ p.operador or '' }}</td><td class="num">{{ p.cobrado|soles }}</td></tr>{% else %}<tr><td colspan="7" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+{% else %}<table class="t"><tr><th>ID</th><th>Fecha</th><th>Descripción</th><th>Estado</th><th class="num">Monto</th></tr>{% for x in d.saldos %}<tr><td>{{ x.id }}</td><td>{{ x.fecha|fecha }}</td><td>{{ x.descripcion }}</td><td>{{ x.estado }}</td><td class="num">{{ x.monto|soles }}</td></tr>{% else %}<tr><td colspan="5" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>{% endif %}
+
+{% elif tab == 'tickets' %}<table class="t"><tr><th>Nº</th><th>Departamento</th><th>Asunto</th><th>Técnico</th><th>Fecha</th><th class="c">Estado</th><th>Abierto por</th><th>Última Rspta.</th></tr>
+{% for t in d.tickets %}<tr><td>{{ t.id|int }}</td><td>{{ t.departamento }}</td><td>{{ t.asunto }}</td><td>{{ t.tecnico }}</td><td>{{ t.fecha_soporte }}</td><td class="c"><span class="lbl" style="background:{{ {'abierto':'#e69a28','respondido':'#2f6fd6','cerrado':'#b6c2c9'}.get(t.estado,'#999') }}">{{ t.estado|upper }}</span></td><td>{{ t.solicitante }}</td><td>{{ t.lastdate }}</td></tr>{% else %}<tr><td colspan="8" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+
+{% elif tab == 'mensajes' %}<h3 class="subt"><i class="fa-solid fa-angles-right"></i> Correo Enviados</h3><table class="t"><tr><th>ID</th><th>Asunto</th><th>Fecha</th><th>Remitente</th><th>Destino</th><th>Estado</th></tr>
+{% for m in d.correos %}<tr><td>{{ m.id }}</td><td>{{ m.asunto }}</td><td>{{ m.enviado }}</td><td>{{ m.mailremitente }}</td><td>{{ m.maildestino }}</td><td>{{ m.estado }}</td></tr>{% else %}<tr><td colspan="6" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+<h3 class="subt" style="margin-top:22px"><i class="fa-solid fa-angles-right"></i> Mensajes de texto</h3><table class="t"><tr><th>ID</th><th>Fecha envío</th><th># Destino</th><th>Estado</th><th>Mensaje</th></tr>
+{% for m in d.sms %}<tr><td>{{ m.id }}</td><td>{{ m.enviado }}</td><td>{{ m.ndestino }}</td><td>{{ m.stado }}</td><td>{{ m.mensaje }}</td></tr>{% else %}<tr><td colspan="5" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+
+{% elif tab == 'documentos' %}<h3 class="subt"><i class="fa-solid fa-angles-right"></i> Contratos</h3><table class="t"><tr><th>Nº</th><th>Nº Externo</th><th>Título</th><th>Creado</th><th>Inicio</th><th>Finaliza</th><th>Duración</th><th>Firmado</th><th>Estado</th></tr>
+{% for x in d.contratos %}<tr><td>{{ x.id }}</td><td>{{ x.numero_externo }}</td><td>{{ x.titulo }}</td><td>{{ x.fecha }}</td><td>{{ x.inicio }}</td><td>{{ x.fin }}</td><td>{{ x.meses }}</td><td>{{ x.firmado }}</td><td>{{ x.estado }}</td></tr>{% else %}<tr><td colspan="9" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+<h3 class="subt" style="margin-top:22px"><i class="fa-solid fa-angles-right"></i> Notas</h3>
+<form method="post" action="/clientes/{{ c.id }}/notas" class="herr"><input class="f" name="asunto" placeholder="Asunto" required><input class="f" name="mensaje" placeholder="Nota" style="flex:1" required><button class="btn prim"><i class="fa-solid fa-plus"></i> Agrega Nota</button></form>
+<table class="t"><tr><th>Fecha</th><th>Asunto</th><th>Nota</th><th>Operador</th></tr>{% for n in d.notas %}<tr><td>{{ n.fecha }}</td><td>{{ n.asunto }}</td><td>{{ n.mensaje }}</td><td>{{ n.operador or '' }}</td></tr>{% else %}<tr><td colspan="4" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+
+{% elif tab == 'estadisticas' %}<table class="t"><tr><th>Conectado</th><th>Desconectado</th><th class="num">Tiempo (h)</th><th class="num">Descarga MB</th><th class="num">Subida MB</th><th>IPv4</th><th>MAC</th><th>IP Router</th></tr>
+{% for x in d.sesiones %}<tr><td>{{ x.acctstarttime }}</td><td>{{ x.acctstoptime or '' }}</td><td class="num">{{ ((x.acctsessiontime or 0)/3600)|round(1) }}</td><td class="num">{{ x.bajada }}</td><td class="num">{{ x.subida }}</td><td>{{ x.framedipaddress }}</td><td>{{ x.callingstationid }}</td><td>{{ x.nasipaddress }}</td></tr>{% else %}<tr><td colspan="8" class="c">Sin sesiones registradas (MikroWISP dejó de registrarlas en nov-2023)</td></tr>{% endfor %}</table>
+
+{% else %}<table class="t"><tr><th>Fecha</th><th>Detalle</th><th>Cambios</th><th>Operador</th></tr>{% for l in d.logs %}<tr><td style="white-space:nowrap">{{ l.fechalog }}</td><td>{{ l.log|safe }}</td><td><small>{{ l.data_cambios|truncate(120) }}</small></td><td>{{ l.operador or 'Sistema' }}</td></tr>{% else %}<tr><td colspan="4" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>{% endif %}
 </div></div>{% endblock %}

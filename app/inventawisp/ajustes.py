@@ -335,8 +335,8 @@ OPC_CONFIG = [
     Campo("reconexion", "Aplicar Reconexión", "select", [("", "NO cobrar reconexión"), ("on", "SI cobrar reconexión")]),
     Campo("tipoaviso", "Aviso nueva factura", "select", [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"), ("5", "Correo + SMS"), ("6", "Telegram + SMS")]),
     Campo("tiporecordatorio", "Recordatorios de pago", "select", [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"), ("5", "Correo + SMS"), ("6", "Telegram + SMS")]),
-    Campo("avisosms", "Recordatorio #1", "select", [("0", "Desactivado")] + DIAS[1:11]),
-    Campo("avisosms2", "Recordatorio #2", "select", [("0", "Desactivado")] + DIAS[1:11]),
+    Campo("avisosms", "Recordatorio #1", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")]),
+    Campo("avisosms2", "Recordatorio #2", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")]),
 ]
 
 
