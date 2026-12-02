@@ -1,0 +1,32 @@
+# Certificado propio del servidor (gratis, se renueva solo). El navegador confía en él cuando se instala
+# una sola vez el certificado raíz: http://<IP>/inventawisp-raiz.crt
+# HTTPS hace falta para que el navegador entregue la "Ubicación actual" (GPS).
+{
+	admin off
+	auto_https disable_redirects
+	default_sni {$DOMINIO_WEB}
+	skip_install_trust
+}
+
+(sitio) {
+	handle /inventawisp-raiz.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=inventawisp-raiz.crt"
+		file_server
+	}
+	handle {
+		reverse_proxy app:8000
+	}
+}
+
+# HTTP sigue funcionando por la IP (no se fuerza HTTPS)
+http:// {
+	import sitio
+}
+
+https://{$DOMINIO_WEB} {
+	tls internal
+	import sitio
+}

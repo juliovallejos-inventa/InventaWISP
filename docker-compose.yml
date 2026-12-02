@@ -37,4 +37,21 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "80:8000"
+      - "127.0.0.1:8000:8000"
+
+  # Proxy HTTPS (Caddy) con certificado propio, como InventaOLT: https://10.240.0.29
+  proxy:
+    build: ./deploy/caddy
+    container_name: inventawisp-proxy
+    restart: unless-stopped
+    command: ["caddy", "run", "--config", "/etc/caddy/interno.caddy", "--adapter", "caddyfile"]
+    environment:
+      DOMINIO_WEB: ${DOMINIO_WEB:-10.240.0.29}
+    depends_on:
+      - app
+    volumes:
+      - ${DATA_DIR:-/opt/inventawisp/data}/caddy/data:/data
+      - ${DATA_DIR:-/opt/inventawisp/data}/caddy/config:/config
+    ports:
+      - "80:80"
+      - "443:443"
