@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block titulo %}Visor de correos{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Visor de correos</div><div class="panel-cuerpo cv">
+<h4 class="cv-asu">{{ m.asunto }}</h4>
+<div class="cv-de"><span class="cv-av">{{ iniciales }}</span><div><div><b>De:</b> {{ m.mailremitente }} <span class="cv-f">{{ fecha }}</span></div>
+<div>Para: {{ m.maildestino }}{% if m.nombre %} ({{ m.nombre }}){% endif %}</div>
+{% if m.estado %}<div class="cv-est"><span class="lbl {{ 'Pagado' if m.estado|lower == 'enviado' else 'Vencido' }}">{{ m.estado|upper }}</span>{% if m.log and m.estado|lower != 'enviado' %} <small>{{ m.log }}</small>{% endif %}</div>{% endif %}</div></div>
+{% if adjuntos %}<div class="cv-adj">{% for a in adjuntos %}<a class="cv-a" {% if a.url %}href="{{ a.url }}" target="_blank"{% endif %}><span class="cv-ic"><i class="fa-solid fa-file-pdf"></i><i class="fa-solid fa-file cv-esq"></i></span><span class="cv-n">{{ a.nombre }}</span></a>{% endfor %}</div>{% endif %}
+<div class="cv-caja"><iframe id="cv-fr" sandbox="allow-same-origin allow-popups" srcdoc="{{ cuerpo }}"></iframe></div>
+{% if request.query_params.get('modal') == '1' %}<div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button></div>{% endif %}
+</div></div>
+<style>.cv{padding:6px 16px 0}.cv-asu{font-size:18px;font-weight:400;margin:10px 0 20px}
+.cv-de{display:flex;gap:16px;align-items:flex-start;font-size:12.5px;line-height:1.6}.cv-av{width:64px;height:64px;border-radius:50%;background:#348fe2;color:#fff;font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.cv-f{color:#707478;margin-left:22px}.cv-est{margin-top:4px}.cv-est small{color:#888}
+.cv-adj{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0 16px}.cv-a{width:180px;border:1px solid #ccd0d4;text-decoration:none;color:#333;display:block;background:#fff}
+.cv-ic{position:relative;display:flex;align-items:center;justify-content:center;height:68px;font-size:32px;color:#348fe2}.cv-esq{position:absolute;top:0;right:0;font-size:11px;color:#555;background:#e2e5e8;padding:4px 5px}
+.cv-n{display:block;background:#f2f3f4;border-top:1px solid #ddd;text-align:center;font-size:11.5px;padding:6px 4px;font-weight:600}
+.cv-caja{background:#f4f4f4;padding:20px 0}.cv-caja iframe{display:block;width:100%;border:0;min-height:200px;background:transparent}</style>
+<script>const fr=document.getElementById('cv-fr');function alto(){try{fr.style.height=(fr.contentDocument.documentElement.scrollHeight+10)+'px'}catch(e){}}
+fr.addEventListener('load',()=>{alto();setTimeout(alto,400);setTimeout(alto,1200);try{fr.contentDocument.querySelectorAll('a').forEach(a=>a.target='_blank')}catch(e){}})</script>
+{% endblock %}

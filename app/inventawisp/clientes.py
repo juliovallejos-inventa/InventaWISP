@@ -4,6 +4,7 @@ estado, log, Instalaciones, Mapa, Anuncios, Contratos y Correos.
 Suspender / activar / retirar cambian el estado en la base y quedan en el log; NO se envía
 nada a los MikroTik todavía (se activa con la conexión a la red).
 """
+import html
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
@@ -489,7 +490,7 @@ def instalacion_eliminar(request: Request, iid: int):
 
 
 @r.get("/instalaciones/{iid:int}/hoja")
-def hoja_instalacion(iid: int):
+def hoja_instalacion(request: Request, iid: int):
     from fastapi.responses import HTMLResponse
     from .plantillas import formato, render
     p = formato("instalacion")
@@ -501,9 +502,8 @@ def hoja_instalacion(iid: int):
              "movil_cliente": i.get("movil", ""), "email_cliente": i.get("email", ""), "ubicacion": i.get("nzona", ""),
              "tecnico": i.get("ntecnico", ""), "nombre_tecnico": i.get("ntecnico", "") or "", "observaciones": i.get("notas", ""), "barcode": iid, "fecha_instalacion": str(i.get("fecha_instalacion", "")), "notas": i.get("notas", ""),
              "id_instalacion": iid}
-    barra = ('<div style="position:fixed;top:8px;right:8px"><button onclick="window.print()" style="padding:8px 14px;'
-             'background:#2f6fd6;color:#fff;border:0;border-radius:4px">Imprimir</button></div><style>@media print{button{display:none}}</style>')
-    return HTMLResponse(barra + render((p or {}).get("html", "Sin plantilla 'instalacion'"), datos))
+    from .pdf import como_pdf
+    return como_pdf(request, HTMLResponse(render((p or {}).get("html", "Sin plantilla 'instalacion'"), datos)), f"Hoja de instalación Nº {iid}")
 
 
 @r.get("/instalaciones/nuevo")
@@ -682,16 +682,33 @@ async def correos_reenviar(request: Request):
 
 @r.get("/correos/{mid:int}")
 def correo_ver(request: Request, mid: int):
+    """Visor de correos como MikroWISP: asunto, remitente con iniciales, adjuntos y el correo ya diseñado."""
+    import re as _re
     from fastapi.responses import HTMLResponse
-    import html as _h
     m = fila("SELECT m.*, u.nombre FROM mail m LEFT JOIN usuarios u ON u.id=m.userid WHERE m.id=:i", i=mid)
     if not m:
         return HTMLResponse("Correo no encontrado", status_code=404)
-    cab = (f'<div style="font-family:Arial;font-size:13px;padding:10px 14px;background:#f2f3f5;border-bottom:1px solid #ddd">'
-           f'<b>Asunto:</b> {_h.escape(m["asunto"] or "")}<br><b>Para:</b> {_h.escape(m["maildestino"] or "")} ({_h.escape(m["nombre"] or "")})'
-           f'<br><b>Fecha:</b> {m["enviado"]} · <b>Estado:</b> {_h.escape(m["estado"] or "")}</div>')
-    cuerpo = (m["cuerpo"] or "").replace('src="images/', 'src="/static/images/')
-    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>Visor de correos</title></head><body style='margin:0'>{cab}<div style='padding:10px'>{cuerpo}</div></body></html>")
+    cuerpo = m["cuerpo"] or ""
+    if "&lt;" in cuerpo[:200]:  # MikroWISP guarda el HTML escapado
+        cuerpo = html.unescape(cuerpo)
+    cuerpo = cuerpo.replace('src="images/', 'src="/static/images/').replace("src='images/", "src='/static/images/")
+    adjuntos = []
+    for a in [x.strip() for x in (m["adjunto"] or "").split(",") if x.strip()]:
+        nombre = a.rsplit("/", 1)[-1]
+        num = _re.search(r"(\d+)", nombre)
+        url = ""
+        if num and nombre.lower().startswith("recibo"):
+            fid = valor("SELECT nfactura FROM operaciones WHERE id=:i", i=int(num.group(1)))
+            url = f"/facturas/{int(fid)}/recibo" if fid else ""
+        elif num and nombre.lower().startswith(("factura", "comprobante")):
+            url = f"/facturas/{int(num.group(1))}/pdf"
+        adjuntos.append({"nombre": nombre, "url": url})
+    if m.get("facturaid") and not adjuntos:
+        adjuntos.append({"nombre": f"Factura-{int(m['facturaid']):08d}.pdf", "url": f"/facturas/{int(m['facturaid'])}/pdf"})
+    nom = (m["nombre"] or m["maildestino"] or "?").split()
+    iniciales = "".join(w[0] for w in nom[:2]).upper()
+    fecha = m["enviado"].strftime("%d/%m/%Y %I:%M:%S %p").lower() if hasattr(m["enviado"], "strftime") else str(m["enviado"] or "")
+    return _pagina(request, "correo_ver.html", m=m, cuerpo=cuerpo, adjuntos=adjuntos, iniciales=iniciales, fecha=fecha)
 
 
 @r.post("/correos/{mid:int}/reenviar")
@@ -1240,18 +1257,58 @@ def nota_eliminar(request: Request, cid: int, nid: int):
 ESTADOS_CONTRATO = [("0", "Esperar Aprobación del cliente"), ("1", "Activo"), ("2", "Anulado"), ("3", "Finalizado")]
 
 
+def _contrato_items(cid: int) -> dict:
+    """Servicios, servicios personalizados y productos (comodato) del cliente para elegir en el contrato, como MikroWISP."""
+    srv = filas("SELECT s.id, COALESCE(p.plan, s.descripcion) plan, s.costo, REPLACE(SUBSTRING_INDEX(p.velocidad,'/',1),'K','') subida, "
+                "REPLACE(SUBSTRING_INDEX(p.velocidad,'/',-1),'K','') bajada FROM tblservicios s "
+                "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=:c AND s.tiposervicio='internet' ORDER BY s.id", c=cid)
+    otros = filas("SELECT s.id, COALESCE(NULLIF(s.descripcion,''), pr.producto) nombre, s.costo FROM tblservicios s "
+                  "LEFT JOIN productos pr ON pr.id=s.idperfil WHERE s.idcliente=:c AND s.tiposervicio='otro' ORDER BY s.id", c=cid)
+    prods = filas("SELECT a.id, pr.producto equipo, a.serial_producto serial, a.mac_producto mac, a.costo precio, a.estado detalle "
+                  "FROM almacen a LEFT JOIN productos pr ON pr.id=a.productoid WHERE a.userid=:c ORDER BY a.id", c=cid)
+    return {"srv": srv, "otros": otros, "prods": prods}
+
+
+def _acordeon_contrato(it: dict) -> str:
+    e = html.escape
+
+    def tabla(cab, filas_):
+        return ('<table class="t no-dt ct-t"><tr><th></th>' + "".join(f"<th>{c}</th>" for c in cab) + "</tr>" + "".join(filas_) + "</table>")
+    srv = [f'<tr><td><input type="checkbox" name="srv" value="{x["id"]}"></td><td><input class="f" name="srv_plan_{x["id"]}" value="{e(str(x["plan"] or ""))}"></td>'
+           f'<td><input class="f" name="srv_costo_{x["id"]}" value="S/. {float(x["costo"] or 0):.2f}"></td>'
+           f'<td><input class="f" name="srv_sub_{x["id"]}" value="{e(str(x["subida"] or ""))}Kbps"></td><td><input class="f" name="srv_baj_{x["id"]}" value="{e(str(x["bajada"] or ""))}Kbps"></td></tr>'
+           for x in it["srv"]]
+    otr = [f'<tr><td><input type="checkbox" name="otr" value="{x["id"]}"></td><td><input class="f" name="otr_nom_{x["id"]}" value="{e(str(x["nombre"] or ""))}"></td>'
+           f'<td><input class="f" name="otr_costo_{x["id"]}" value="S/. {float(x["costo"] or 0):.2f}"></td></tr>' for x in it["otros"]]
+    pro = [f'<tr><td><input type="checkbox" name="pro" value="{x["id"]}"></td>' + "".join(
+           f'<td><input class="f" name="pro_{k}_{x["id"]}" value="{e(str(v))}"></td>' for k, v in
+           (("equipo", x["equipo"] or ""), ("serial", x["serial"] or ""), ("mac", x["mac"] or ""), ("precio", f"S/. {float(x['precio'] or 0):.2f}"), ("detalle", x["detalle"] or "")))
+           + "</tr>" for x in it["prods"]]
+    sec = [("Seleccionar Servicios", tabla(["Nombre", "Costo", "Subida", "Bajada"], srv)),
+           ("Servicios personalizado", tabla(["Nombre", "Costo"], otr)),
+           ("Seleccionar Productos", tabla(["Equipo", "Serial", "Mac Address", "Precio", "Detalle"], pro))]
+    h = "".join(f'<div class="ct-sec"><div class="ct-cab" onclick="ctAbrir(this)">{t} <small>(Opcional)</small></div><div class="ct-cu">{tb}</div></div>' for t, tb in sec)
+    return ('<div class="ct-acc">' + h + '</div><style>.ct-acc{margin:4px 0 16px}.ct-cab{background:#000;color:#fff;padding:14px 15px;font-size:13px;cursor:pointer;'
+            'margin-top:2px;border-radius:3px 3px 0 0}.ct-cab small{font-size:10px}.ct-cu{display:none;border:1px solid #dee2e6;padding:14px 16px}'
+            '.ct-sec.on .ct-cu{display:block}.ct-t{width:100%}.ct-t th{text-align:center;font-weight:700;background:none;border-bottom:1px solid #dee2e6}'
+            '.ct-t td{padding:4px}.ct-t .f{width:100%;height:30px}</style>'
+            '<script>function ctAbrir(c){const s=c.parentElement,on=s.classList.contains("on");document.querySelectorAll(".ct-sec").forEach(x=>x.classList.remove("on"));if(!on)s.classList.add("on")}</script>')
+
+
 @r.get("/clientes/{cid:int}/contrato/nuevo")
 def contrato_form(request: Request, cid: int):
     plantillas_ = [(str(x["id"]), x["asuntofactura"] or "CONTRATO") for x in filas("SELECT id, asuntofactura FROM formatos WHERE tipoaviso='contrato' ORDER BY id")]
-    g = [("", [Campo("titulo", "Título", requerido=True, placeholder="Contrato de servicio de internet"),
-               Campo("numero_externo", "Nº Externo", nota="Al completar este campo el Nº de contrato interno será reemplazado por este número en la plantilla"),
+    g = [("", [Campo("titulo", "Título", requerido=True, placeholder=f"Contrato {date.today().year}"),
+               Campo("numero_externo", "Nº Externo", nota="Al completar este campo el Nº de contrato interno será reemplazado por este número en la plantilla."),
                Campo("inicio", "Fecha Inicio", "fecha", requerido=True),
                Campo("meses", "Duración", "select", [("0", "Indefinido")] + [(str(i), f"{i} Meses") for i in range(2, 61)]),
                Campo("plantilla", "Plantilla", "select", plantillas_ or [("0", "Sin plantilla de contrato")]),
-               Campo("estado", "Estado", "select", ESTADOS_CONTRATO),
-               Campo("portal", "Mostrar al cliente", "switch"), Campo("logo_contrato", "Mostrar Logo", "switch")])]
-    return _pagina(request, "form.html", titulo="Nuevo Contrato", grupos=g, valores={"inicio": date.today().isoformat(), "portal": "on", "logo_contrato": "on"},
-                   boton="Generar contrato", volver=f"/clientes/{cid}?tab=documentos")
+               Campo("estado", "Estado", "select", ESTADOS_CONTRATO)]),
+         ("", [Campo("portal", "Mostrar al cliente", "switch"), Campo("logo_contrato", "Mostrar Logo", "switch")])]
+    js = "const fi=document.querySelector('[name=inicio]');if(fi)fi.style.maxWidth='160px'"
+    return _pagina(request, "form.html", titulo="Nuevo Contrato", grupos=g, valores={"inicio": date.today().isoformat(), "meses": "12"},
+                   boton="Generar contrato", volver=f"/clientes/{cid}?tab=documentos", entre_html=_acordeon_contrato(_contrato_items(cid)),
+                   extra_js=js)
 
 
 @r.post("/clientes/{cid:int}/contrato/nuevo")
@@ -1262,12 +1319,34 @@ async def contrato_guardar(request: Request, cid: int):
         inicio = date.fromisoformat(f.get("inicio") or date.today().isoformat())
         meses = int(f.get("meses") or 0)
         fin = "0000-00-00"
+        fin_d = None
         if meses:
             y, m = divmod(inicio.month - 1 + meses, 12)
-            fin = inicio.replace(year=inicio.year + y, month=m + 1, day=min(inicio.day, 28)).isoformat()
+            fin_d = inicio.replace(year=inicio.year + y, month=m + 1, day=min(inicio.day, 28))
+            fin = fin_d.isoformat()
         p = fila("SELECT html FROM formatos WHERE id=:i", i=int(f.get("plantilla") or 0)) or {}
         datos = _contexto_cliente(cid)
-        datos.update(numero_contrato=f.get("numero_externo") or "", fecha_inicio=inicio.strftime("%d/%m/%Y"))
+        emp = crud.ajustes_leer(["nombre_empresa", "direccion_empresa", "telefono_empresa", "ruc_empresa"])
+        u = fila("SELECT nombre, cedula, direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
+        e = html.escape
+
+        def tabla(cab, filas_):
+            if not filas_:
+                return ""
+            return ('<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%;font-size:12px"><tr>'
+                    + "".join(f"<th>{c}</th>" for c in cab) + "</tr>" + "".join("<tr>" + "".join(f"<td>{e(str(v))}</td>" for v in fl) + "</tr>" for fl in filas_) + "</table>")
+        srv = [(f.get(f"srv_plan_{i}"), f.get(f"srv_costo_{i}"), f.get(f"srv_sub_{i}"), f.get(f"srv_baj_{i}")) for i in f.getlist("srv")]
+        otr = [(f.get(f"otr_nom_{i}"), f.get(f"otr_costo_{i}")) for i in f.getlist("otr")]
+        pro = [tuple(f.get(f"pro_{k}_{i}") for k in ("equipo", "serial", "mac", "precio", "detalle")) for i in f.getlist("pro")]
+        datos.update(emp)
+        datos.update(nombre_cliente=u.get("nombre", ""), cedula_cliente=u.get("cedula", ""), direccion_principal_cliente=u.get("direccion_principal", ""),
+                     numero_contrato=f.get("numero_externo") or "", fecha_inicio=inicio.strftime("%d/%m/%Y"),
+                     contrato_inicio=inicio.strftime("%d/%m/%Y"), contrato_fin=fin_d.strftime("%d/%m/%Y") if fin_d else "Indefinido",
+                     contrato_duracion=f"{meses} Meses" if meses else "Indefinido", fecha_actual=date.today().strftime("%d/%m/%Y"),
+                     firma_cliente="",
+                     servicios_contrato=tabla(["Nombre", "Costo", "Subida", "Bajada"], srv),
+                     servicios_personalizados_contrato=tabla(["Nombre", "Costo"], otr),
+                     productos_contrato=tabla(["Equipo", "Serial", "Mac Address", "Precio", "Detalle"], pro))
         d = crud.completar("contratos", {"idcliente": cid, "titulo": (f.get("titulo") or "")[:100], "inicio": inicio.isoformat(), "fin": fin,
                                          "meses": meses, "html": render(p.get("html") or "", datos), "portal": "on" if f.get("portal") else "",
                                          "operador": _op(request), "estado": int(f.get("estado") or 0), "plantilla": int(f.get("plantilla") or 0),
@@ -1281,13 +1360,14 @@ async def contrato_guardar(request: Request, cid: int):
 
 
 @r.get("/clientes/{cid:int}/contrato/{kid:int}")
-def contrato_ver(cid: int, kid: int):
+def contrato_ver(request: Request, cid: int, kid: int):
     from fastapi.responses import HTMLResponse
+    from .pdf import como_pdf
     k = fila("SELECT titulo, html FROM contratos WHERE id=:i AND idcliente=:c", i=kid, c=cid)
     if not k:
         return _ir(f"/clientes/{cid}?tab=documentos", error="Contrato no encontrado")
-    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>{k['titulo']}</title></head><body>{k['html'] or ''}"
-                        "<script>window.print()</script></body></html>")
+    return como_pdf(request, HTMLResponse(f"<html><head><meta charset='utf-8'><title>{k['titulo']}</title></head><body>{k['html'] or ''}"
+                                          "</body></html>"), f"Contrato Nº {kid} - {k['titulo'] or ''}")
 
 
 @r.post("/clientes/{cid:int}/contrato/{kid:int}/eliminar")

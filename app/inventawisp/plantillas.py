@@ -208,23 +208,26 @@ def _moderno(request, clave: str = "recibo") -> bool:
 
 @r.get("/facturas/{fid:int}/pdf")
 def factura_pdf(request: Request, fid: int):
+    from .pdf import como_pdf
     if _moderno(request, "factura"):
         from .diseno import recibo
-        return recibo(request, fid, "factura")
-    return _imprimir("factura", fid)
+        return como_pdf(request, recibo(request, fid, "factura"), f"Comprobante Nº {fid:08d}")
+    return como_pdf(request, _imprimir("factura", fid), f"Comprobante Nº {fid:08d}")
 
 
 @r.get("/facturas/{fid:int}/recibo")
 def recibo_pdf(request: Request, fid: int):
+    from .pdf import como_pdf
     if _moderno(request):
         from .diseno import recibo
-        return recibo(request, fid)
-    return _imprimir("recibo", fid)
+        return como_pdf(request, recibo(request, fid), f"Recibo Nº {fid:08d}")
+    return como_pdf(request, _imprimir("recibo", fid), f"Recibo Nº {fid:08d}")
 
 
 @r.get("/facturas/{fid:int}/ticket")
-def ticket_pos(fid: int):
-    return _imprimir("recibopos", fid)
+def ticket_pos(request: Request, fid: int):
+    from .pdf import como_pdf
+    return como_pdf(request, _imprimir("recibopos", fid), f"Ticket Nº {fid:08d}")
 
 
 # ---------------------------------------------------------------- Editor de plantillas

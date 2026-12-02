@@ -314,7 +314,7 @@ def ticket_adjunto(tid: int, mid: int):
 
 
 @r.get("/tickets/{tid:int}/imprimir")
-def ticket_imprimir(tid: int):
+def ticket_imprimir(request: Request, tid: int):
     from fastapi.responses import HTMLResponse
     s = fila("SELECT s.*, u.nombre cliente, u.direccion_principal, u.movil, COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico FROM soporte s "
              "LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN login lt ON lt.id=s.idsoporte WHERE s.id=:i", i=tid)
@@ -328,7 +328,9 @@ def ticket_imprimir(tid: int):
     else:
         cuerpo = (f"<h2>Ticket #{tid:07d}</h2><p><b>{_html.escape(s['asunto'] or '')}</b></p><p>Cliente: {_html.escape(s['cliente'] or '')}<br>"
                   f"Dirección: {_html.escape(s['direccion_principal'] or '')}<br>Móvil: {_html.escape(s['movil'] or '')}<br>Técnico: {s['tecnico']}</p>")
-    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>Ticket {tid}</title></head><body>{cuerpo}<script>window.print()</script></body></html>")
+    from .pdf import como_pdf
+    return como_pdf(request, HTMLResponse(f"<html><head><meta charset='utf-8'><title>Ticket {tid}</title></head><body>{cuerpo}</body></html>"),
+                    f"Ticket Nº {tid:07d}")
 
 
 @r.post("/tickets/{tid:int}/responder")
