@@ -44,6 +44,7 @@ services:
       - "127.0.0.1:8000:8000"
 
   # FreeRADIUS: valida PPPoE/Hotspot con los usuarios que escribe InventaWISP (docs/radius.md).
+  # Viene APAGADO: se enciende desde Ajustes › Freeradius › Iniciar (perfil «radius»; las actualizaciones no lo tocan).
   # Fase 1: sin puertos publicados (solo lo prueba InventaWISP por la red interna). Fase 2: se publican 1812/1813 udp.
   radius:
     image: freeradius/freeradius-server:3.2.7

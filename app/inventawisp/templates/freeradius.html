@@ -6,9 +6,11 @@
 .fr-log{background:#0f1b2e;color:#cfd9ea;border-radius:6px;padding:12px 14px;font:11.5px/1.55 ui-monospace,Menlo,monospace;max-height:620px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 .fr-log .ok{color:#7ee2a8}.fr-log .er{color:#ff9b93}.fr-log .wa{color:#ffd27a}</style>
 <div class="panel"><div class="panel-cab">Estado del servicio</div><div class="panel-cuerpo fr-est">
-<span><i class="fr-dot" style="background:{{ '#43a047' if est.activo else '#e05545' }}"></i><b>{{ est.texto }}</b></span>
-{% for a, ic, t in [('reiniciar','fa-solid fa-rotate-right','Reiniciar'),('detener','fa-solid fa-stop','Detener'),('iniciar','fa-solid fa-play','Iniciar'),('debug','fa-solid fa-bug','Modo debug (60 s)')] %}
-<form method="post" action="/ajustes/freeradius/control" style="display:inline" {% if a == 'detener' %}onsubmit="return confirm('¿Detener Freeradius? Los routers que lo usen no podrán autenticar clientes nuevos.')"{% endif %}><input type="hidden" name="accion" value="{{ a }}"><button class="btn {{ 'prim' if a == 'reiniciar' }}"><i class="{{ ic }}"></i> {{ t }}</button></form>{% endfor %}
+<span><i class="fr-dot" style="background:{{ '#43a047' if est.activo else '#b6c2c9' }}"></i><b>{{ est.texto if est.activo else 'Apagado' }}</b></span>
+{% if not est.activo %}<small style="color:#707478">Freeradius viene apagado. Inícialo cuando vayas a conectar los routers; los usuarios ya se sincronizan aunque esté apagado.</small>{% endif %}
+{% set acciones = [('reiniciar','fa-solid fa-rotate-right','Reiniciar'),('detener','fa-solid fa-stop','Detener'),('debug','fa-solid fa-bug','Modo debug (60 s)')] if est.activo else [('iniciar','fa-solid fa-play','Iniciar Freeradius')] %}
+{% for a, ic, t in acciones %}
+<form method="post" action="/ajustes/freeradius/control" style="display:inline" {% if a == 'detener' %}onsubmit="return confirm('¿Detener Freeradius? Los routers que lo usen no podrán autenticar clientes nuevos.')"{% endif %}><input type="hidden" name="accion" value="{{ a }}"><button class="btn {{ 'prim' if a in ('reiniciar', 'iniciar') }}"><i class="{{ ic }}"></i> {{ t }}</button></form>{% endfor %}
 {% if accion %}<small style="color:#707478;margin-left:auto">Última acción: {{ accion.accion }} · {{ accion.resultado }} · {{ accion.fecha }}</small>{% endif %}
 </div></div>
 {% set pest = [('resumen','Resumen'),('log','Log Freeradius'),('auth','Autenticaciones'),('sesiones','Sesiones'),('debug','Debug')] %}

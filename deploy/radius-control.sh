@@ -15,7 +15,7 @@ fin() { printf '{"accion":"%s","resultado":"%s","fecha":"%s"}\n' "$ACC" "$1" "$(
 case "$ACC" in
   reiniciar) docker restart inventawisp-radius >/dev/null 2>&1 && fin "Reiniciado" || fin "No se pudo reiniciar";;
   detener)   docker stop inventawisp-radius >/dev/null 2>&1 && fin "Detenido" || fin "No se pudo detener";;
-  iniciar)   docker start inventawisp-radius >/dev/null 2>&1 && fin "Iniciado" || fin "No se pudo iniciar";;
+  iniciar)   (cd "$DIR" && docker compose --profile radius up -d radius >/dev/null 2>&1) && fin "Iniciado" || fin "No se pudo iniciar";;
   debug)     fin "Debug en curso (60 s)…"
              # las contraseñas se ocultan antes de guardar el debug
              timeout 70 docker exec inventawisp-radius raddebug -t 60 2>&1 \

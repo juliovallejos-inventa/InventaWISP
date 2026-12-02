@@ -50,7 +50,6 @@ MARIADB_PASSWORD=$(aleatorio)
 APP_SECRET=$(openssl rand -hex 32)
 RADIUS_SECRET=$(openssl rand -hex 16)
 RADIUS_DB_PASS=$(aleatorio)
-COMPOSE_PROFILES=radius
 DOMINIO_WEB=${DOMINIO:-$IP}
 DATA_DIR=/opt/inventawisp/data
 EOF
