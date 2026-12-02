@@ -3,7 +3,7 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="panel"><div class="panel-cab azul">Lista Usuarios<span class="der"></span></div><div class="panel-cuerpo">
 <div id="favz" class="favz" {% if not fc %}hidden{% endif %}><h2>Filtro Avanzado</h2><div class="favz-f"><label>Seleccionar campo<select class="f" id="fav-campo">{% for k in orden_def[:12] %}<option value="{{ k }}">{{ etiquetas[k] }}</option>{% endfor %}</select></label>
-<label>Buscar<input class="f" id="fav-q" onkeydown="if(event.key=='Enter'){event.preventDefault();favBuscar()}" oninput="clearTimeout(window._fz);window._fz=setTimeout(favBuscar,500)"></label><a class="btn prim" href="/clientes?estado={{ estado }}">Resetear Filtro</a></div></div>
+<label>Buscar<input class="f" id="fav-q" onkeydown="if(event.key=='Enter'){event.preventDefault();favBuscar()}" oninput="clearTimeout(window._fz);window._fz=setTimeout(favBuscar,500)"></label><a class="btn prim" href="/clientes?reset=1">Resetear Filtro</a></div></div>
 <form class="herr" id="ff"><input type="hidden" name="estado" value="{{ estado }}"><input type="hidden" name="orden" value="{{ orden }}"><input type="hidden" name="dir" value="{{ dir }}">
 <span class="grupo">{% include "_porpag.html" %}
 <span class="ddw"><button type="button" class="btn" style="border-radius:0" title="Columnas visibles" onclick="ddAbrir(this)"><i class="fa-solid fa-list-ul"></i></button><div class="ddm" id="colvis"></div></span>
@@ -54,7 +54,7 @@ a.nom-c{color:#242a30}a.nom-c:hover{color:#2f6fd6}.est-b{font-size:9px;padding:2
 .ddm a,.ddm label{display:block;padding:6px 14px;color:#333;white-space:nowrap;cursor:pointer}.ddm a:hover,.ddm label:hover{background:#f2f4f7}.ddm label.off{color:#aab}
 #lcols tr{cursor:move}#lcols td:last-child{width:60px;text-align:right}#lcols tr.arr{opacity:.4}</style>
 <script>
-const K='iw_cols_usuarios2',TODAS={{ orden_def|tojson }},ET={{ etiquetas|tojson }},DEF=TODAS.slice(0,12);
+const K='iw_cols_usuarios2_{{ op.id }}',TODAS={{ orden_def|tojson }},ET={{ etiquetas|tojson }},DEF=TODAS.slice(0,12);
 let OFF_TMP=[];
 function conf(){try{const c=JSON.parse(localStorage.getItem(K));if(c&&c.length)return c.filter(k=>TODAS.includes(k))}catch(e){}return DEF.slice()}
 function aplicarCols(){const vis=conf().filter(k=>!OFF_TMP.includes(k));const tabla=document.getElementById('tu');if(!tabla)return;

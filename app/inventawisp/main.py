@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import seguridad
+from sqlalchemy import text
 from .db import engine, fila, filas, valor
 
 BASE = Path(__file__).parent
@@ -202,6 +203,22 @@ COLS_CLIENTES = {
 @app.get("/clientes", response_class=HTMLResponse)
 def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1, n: int = 15,
              orden: str = "nombre", dir: str = "asc", exportar: str = ""):
+    # El filtrado queda en memoria por operador (como MikroWISP): estado, búsqueda, filtros por columna, orden y filas por página.
+    from urllib.parse import urlencode
+    clave = f"usuarios_filtro_{request.state.op['id']}"
+    qp = dict(request.query_params)
+    guardables = {k: v for k, v in qp.items() if k in ("estado", "q", "n", "orden", "dir") or (k.startswith("c_") and v)}
+    if "reset" in qp:
+        with engine.begin() as cx:
+            cx.execute(text("DELETE FROM iw_ajustes WHERE clave=:k"), {"k": clave})
+        return RedirectResponse("/clientes?estado=", status_code=303)
+    if not qp:
+        prev = valor("SELECT valor FROM iw_ajustes WHERE clave=:k", k=clave)
+        if prev:
+            return RedirectResponse("/clientes?" + prev, status_code=303)
+    elif not exportar and guardables:
+        with engine.begin() as cx:
+            cx.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:k, :v)"), {"k": clave, "v": urlencode(guardables)})
     cond, having, p = ["1=1"], [], {}
     if q:
         cond.append("(u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR s.pppuser LIKE :q OR s.ip LIKE :q OR u.movil LIKE :q)")
