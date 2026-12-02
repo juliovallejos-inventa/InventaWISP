@@ -751,7 +751,13 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
 @app.post("/sunat/ajustes")
 async def sunat_ajustes(request: Request):
     _sunat.guardar_ajustes(dict(await request.form()))
-    return RedirectResponse("/sunat?ok=" + quote("Ajustes SUNAT guardados (envío en simulación)"), status_code=303)
+    return RedirectResponse("/ajustes/facturacion-electronica?ok=" + quote("Ajustes SUNAT guardados (envío en simulación)"), status_code=303)
+
+
+@app.get("/ajustes/facturacion-electronica", response_class=HTMLResponse)
+def sunat_ajustes_ver(request: Request, ok: str = ""):
+    """Ajustes > Facturación Electrónica: Ruta/Token Nubefact y series (antes estaban al pie de la lista de comprobantes)."""
+    return pagina(request, "sunat_ajustes.html", aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok)
 
 
 @app.post("/sunat/probar")

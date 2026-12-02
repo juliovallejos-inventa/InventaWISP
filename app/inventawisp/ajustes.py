@@ -26,7 +26,7 @@ SECCIONES = [
     ("operadores", "fa-solid fa-user-gear", "Gestión personal", "/ajustes/operadores"),
     ("correo", "fa-regular fa-envelope", "Servidor de correo", "/ajustes/correo"),
     ("facturacion", "fa-solid fa-file-invoice-dollar", "Facturación", "/ajustes/facturacion"),
-    ("fe", "fa-solid fa-receipt", "Facturación Electrónica", "/sunat"),
+    ("fe", "fa-solid fa-receipt", "Facturación Electrónica", "/ajustes/facturacion-electronica"),
     ("pasarela", "fa-regular fa-credit-card", "Pasarelas de pago", "/ajustes/pasarelas-online"),
     ("plantillas", "fa-regular fa-file-code", "Editor plantillas", "/ajustes/plantillas-formatos"),
     ("portal", "fa-solid fa-globe", "Portal cliente", "/ajustes/portal"),
