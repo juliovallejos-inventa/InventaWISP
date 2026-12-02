@@ -64,9 +64,45 @@ async def _sesion(request: Request, call_next):
     return await call_next(request)
 
 
+TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0}
+
+
+def tema_de(op) -> dict:
+    """Preferencias de «Diseño y Colores» de cada operador (iw_ajustes tema_<id>), como el panel lateral de MikroWISP."""
+    import json
+    t = dict(TEMA_DEF)
+    try:
+        v = valor("SELECT valor FROM iw_ajustes WHERE clave=:c", c=f"tema_{int(op['id'])}") if op else None
+        if v:
+            t.update({k: x for k, x in json.loads(v).items() if k in TEMA_DEF})
+    except Exception:  # noqa: BLE001
+        pass
+    return t
+
+
 def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     from .menu import marcar
-    return plantillas.TemplateResponse(request, nombre, {"op": request.state.op, "menu": marcar(request.url.path, request.url.query), **ctx})
+    op = getattr(request.state, "op", None)
+    return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": marcar(request.url.path, request.url.query),
+                                                         "tema": tema_de(op) if op else TEMA_DEF, **ctx})
+
+
+@app.post("/tema")
+async def tema_guardar(request: Request):
+    import json
+    import re as _re
+    d = await request.json()
+    t = dict(TEMA_DEF)
+    for k in TEMA_DEF:
+        if k == "color":
+            if _re.fullmatch(r"#[0-9a-fA-F]{6}", str(d.get("color", ""))):
+                t["color"] = d["color"]
+        elif k in d:
+            t[k] = 1 if d[k] else 0
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:c, :v) ON DUPLICATE KEY UPDATE valor=:v"),
+                  {"c": f"tema_{int(request.state.op['id'])}", "v": json.dumps(t)})
+    return JSONResponse({"ok": True})
 
 
 @app.get("/salud")
