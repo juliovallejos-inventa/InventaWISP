@@ -681,6 +681,12 @@ def campos_cobro_ficha():
 async def masivo(request: Request):
     form = await request.form()
     ids = [int(x) for x in form.getlist("ids")]
+    if form.get("accion") == "eliminar" and ids:
+        for cid in ids:
+            nombre = valor("SELECT nombre FROM usuarios WHERE id=:i", i=cid)
+            _borrar_cliente(cid, False)
+            crud.log(0, _op(request), f"Cliente eliminado ({nombre}) #{cid} (masivo)")
+        return _ir("/clientes", ok=f"{len(ids)} usuario(s) eliminado(s)")
     nuevo = {"suspender": "SUSPENDIDO", "activar": "ACTIVO"}.get(form.get("accion", ""))
     if not ids or not nuevo:
         return _ir("/clientes", error="Nada seleccionado")
@@ -694,21 +700,25 @@ async def masivo(request: Request):
     return _ir("/clientes", ok=f"{len(ids)} usuario(s) {nuevo.lower()}(s). Aún no se aplica en el MikroTik.")
 
 
-@r.post("/clientes/{cid:int}/eliminar")
-async def eliminar_cliente(request: Request, cid: int):
-    form = await request.form()
-    nombre = valor("SELECT nombre FROM usuarios WHERE id=:i", i=cid)
+def _borrar_cliente(cid: int, todo: bool):
     with engine.begin() as c:
         c.execute(text("DELETE FROM tblservicios WHERE idcliente=:i"), {"i": cid})
         c.execute(text("DELETE FROM tblavisouser WHERE cliente=:i"), {"i": cid})
         c.execute(text("DELETE FROM usuarios WHERE id=:i"), {"i": cid})
-        if form.get("todo"):  # "Eliminar todos los datos": también facturas, pagos, tickets, notas y mensajes
+        if todo:  # "Eliminar todos los datos": también facturas, pagos, tickets, notas y mensajes
             c.execute(text("DELETE fi FROM facturaitems fi JOIN facturas f ON f.id=fi.idfactura WHERE f.idcliente=:i"), {"i": cid})
             for sql in ("DELETE FROM facturas WHERE idcliente=:i", "DELETE FROM operaciones WHERE idcliente=:i",
                         "DELETE t FROM ticket t JOIN soporte s ON s.id=t.idticket WHERE s.idcliente=:i",
                         "DELETE FROM soporte WHERE idcliente=:i", "DELETE FROM notas WHERE idcliente=:i",
                         "DELETE FROM smsmensajes WHERE user=:i", "DELETE FROM mail WHERE userid=:i", "DELETE FROM saldos WHERE iduser=:i"):
                 c.execute(text(sql), {"i": cid})
+
+
+@r.post("/clientes/{cid:int}/eliminar")
+async def eliminar_cliente(request: Request, cid: int):
+    form = await request.form()
+    nombre = valor("SELECT nombre FROM usuarios WHERE id=:i", i=cid)
+    _borrar_cliente(cid, bool(form.get("todo")))
     crud.log(0, _op(request), f"Cliente eliminado ({nombre}) #{cid}" + (" con todos sus datos" if form.get("todo") else ""))
     return _ir("/clientes", ok=f"Cliente {nombre} eliminado")
 

@@ -184,3 +184,4 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
 .pie-c{text-align:center;margin-top:22px}
 .form-h.g4{grid-template-columns:150px 1fr 170px 1fr;max-width:none;column-gap:16px;align-items:start}.form-h.g4>label{padding-top:7px}
 @media(max-width:900px){.form-h.g4{grid-template-columns:130px 1fr}}
+[hidden]{display:none!important}

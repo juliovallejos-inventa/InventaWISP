@@ -132,12 +132,21 @@ COLS_CLIENTES = {
     "instalado": ("DATE_FORMAT(s.instalado,'%d/%m/%Y')", "MIN(s.instalado)", False), "cedula": ("u.cedula", "u.cedula", False),
     "ppp": ("s.pppuser", "pppuser", False), "total": ("total_cobrar", "total_cobrar", True), "zona": ("z.zona", "z.zona", False),
     "vendedor": ("u.Vendedor", "u.Vendedor", False),
+    # columnas adicionales ("Mostrar más columnas", como MikroWISP)
+    "id": ("u.id", "u.id", False), "ipap": ("s.ipap", "ipap", False), "plan": ("p.plan", "planes", False),
+    "dirp": ("u.direccion_principal", "u.direccion_principal", False), "dir": ("s.direccion", "direcciones", False),
+    "mac": ("s.mac", "macs", False), "diapago": ("a.diapago", "a.diapago", False), "correo": ("u.correo", "u.correo", False),
+    "telefono": ("u.telefono", "u.telefono", False), "codigo": ("u.codigo", "u.codigo", False),
+    "pasarela": ("u.pasarela", "u.pasarela", False), "coord": ("s.coordenadas", "coords", False),
+    "estrato": ("a.tipo_estrato", "a.tipo_estrato", False), "fretiro": ("a.fecha_retirado", "a.fecha_retirado", False),
+    "telefonos": ("u.Telefonos", "u.Telefonos", False), "origen": ("u.origen", "u.origen", False),
+    "status": ("u.estado", "u.estado", False),
 }
 
 
 @app.get("/clientes", response_class=HTMLResponse)
-def clientes(request: Request, q: str = "", estado: str = "ACTIVO", pagina_n: int = 1, n: int = 15,
-             orden: str = "nombre", dir: str = "asc"):
+def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1, n: int = 15,
+             orden: str = "nombre", dir: str = "asc", exportar: str = ""):
     cond, having, p = ["1=1"], [], {}
     if q:
         cond.append("(u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR s.pppuser LIKE :q OR s.ip LIKE :q OR u.movil LIKE :q)")
@@ -156,24 +165,83 @@ def clientes(request: Request, q: str = "", estado: str = "ACTIVO", pagina_n: in
     where = " AND ".join(cond)
     hav = (" HAVING " + " AND ".join(having)) if having else ""
     base = ("FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
+            "LEFT JOIN perfiles p ON p.id=s.idperfil AND s.tiposervicio='internet' "
             "LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona")
     campos = ("SELECT u.id, u.nombre, u.cedula, u.estado, u.movil, a.fecha_suspendido, z.zona, u.Vendedor vendedor, "
               " GROUP_CONCAT(DISTINCT s.ip SEPARATOR ', ') ip, GROUP_CONCAT(DISTINCT s.pppuser SEPARATOR ', ') pppuser, "
               " GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR ', ') pops, MIN(s.instalado) instalado, SUM(s.costo) total_cobrar, "
               " (SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda, "
-              " (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') n_deuda ")
+              " (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') n_deuda, "
+              " GROUP_CONCAT(DISTINCT s.ipap SEPARATOR ', ') ipap, GROUP_CONCAT(DISTINCT p.plan SEPARATOR ', ') planes, "
+              " GROUP_CONCAT(DISTINCT NULLIF(s.direccion,'') SEPARATOR ' / ') direcciones, GROUP_CONCAT(DISTINCT NULLIF(s.mac,'') SEPARATOR ', ') macs, "
+              " GROUP_CONCAT(DISTINCT NULLIF(s.coordenadas,'') SEPARATOR ' / ') coords, u.direccion_principal, u.correo, u.telefono, u.codigo, "
+              " u.pasarela, u.Telefonos telefonos, u.origen, a.diapago, a.tipo_estrato, a.fecha_retirado ")
     if having:
         total = valor(f"SELECT COUNT(*) FROM ({campos}{base} WHERE {where} GROUP BY u.id{hav}) x", **p)
     else:
         total = valor(f"SELECT COUNT(DISTINCT u.id) {base} WHERE {where}", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
+    if exportar:
+        por_pag, pagina_n = 100000, 1
     orden = orden if orden in COLS_CLIENTES else "nombre"
     dir = "desc" if dir == "desc" else "asc"
     lista = filas(f"{campos}{base} WHERE {where} GROUP BY u.id{hav} ORDER BY {COLS_CLIENTES[orden][1]} {dir}, u.nombre "
                   f"LIMIT :lim OFFSET :off", lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
+    ids = [int(x["id"]) for x in lista]
+    if ids and (not exportar or any(k in request.query_params.get("cols", "") for k in ("upago", "uvence"))):
+        extra = {int(r["idcliente"]): r for r in filas(
+            "SELECT idcliente, MAX(IF(estado='pagado', pago, NULL)) ultimo_pago, MAX(vencimiento) ultimo_vencimiento "
+            f"FROM facturas WHERE idcliente IN ({','.join(map(str, ids))}) GROUP BY idcliente")}
+        for x in lista:
+            e = extra.get(int(x["id"])) or {}
+            x["ultimo_pago"], x["ultimo_vencimiento"] = e.get("ultimo_pago"), e.get("ultimo_vencimiento")
+    if exportar:
+        return _exportar_clientes(lista, exportar, request.query_params.get("cols", ""))
     return pagina(request, "clientes.html", lista=lista, total=total, total_filas=total, q=q, estado=estado,
-                  fc=filtros_col, orden=orden, dir=dir, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
+                  etiquetas=CLIENTES_ETIQUETAS, fc=filtros_col, orden=orden, dir=dir, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
                   pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(total + por_pag - 1) // por_pag)
+
+
+CLIENTES_ETIQUETAS = {"nombre": "Nombre", "ip": "Ip", "fsusp": "Fecha suspendido", "deuda": "Deuda actual", "movil": "Movil",
+                      "router": "Router", "instalado": "Instalado", "cedula": "Cedula", "ppp": "User PPP/Hotspot",
+                      "total": "Total cobrar", "zona": "Zona", "vendedor": "Vendedor", "id": "Id", "ipap": "IP Receptor",
+                      "upago": "Ultimo pago", "uvence": "Ultimo vencimiento", "estrato": "Tipo estrato", "dirp": "Direccion principal",
+                      "dir": "Direccion", "mac": "Mac", "diapago": "Dia pago", "correo": "Correo", "telefono": "Telefono",
+                      "plan": "Plan", "codigo": "Codigo", "pasarela": "Pasarela", "coord": "Coordenadas", "status": "Status",
+                      "fretiro": "Fecha retirado", "telefonos": "Telefonos", "origen": "Origen"}
+_CAMPO_EXP = {"nombre": "nombre", "ip": "ip", "fsusp": "fecha_suspendido", "deuda": "deuda", "movil": "movil", "router": "pops",
+              "instalado": "instalado", "cedula": "cedula", "ppp": "pppuser", "total": "total_cobrar", "zona": "zona",
+              "vendedor": "vendedor", "id": "id", "ipap": "ipap", "upago": "ultimo_pago", "uvence": "ultimo_vencimiento",
+              "estrato": "tipo_estrato", "dirp": "direccion_principal", "dir": "direcciones", "mac": "macs", "diapago": "diapago",
+              "correo": "correo", "telefono": "telefono", "plan": "planes", "codigo": "codigo", "pasarela": "pasarela",
+              "coord": "coords", "status": "estado", "fretiro": "fecha_retirado", "telefonos": "telefonos", "origen": "origen"}
+
+
+def _exportar_clientes(lista, formato, cols):
+    """Exportar la lista filtrada completa (no solo la página): csv, excel o imprimir/PDF."""
+    import csv
+    import html as _h
+    import io
+    from fastapi.responses import Response
+    claves = [c for c in cols.split(",") if c in _CAMPO_EXP] or ["nombre", "ip", "fsusp", "deuda", "movil", "router", "instalado", "cedula"]
+    enc = [CLIENTES_ETIQUETAS[c] for c in claves]
+    filas_ = [["" if x.get(_CAMPO_EXP[c]) is None else str(x.get(_CAMPO_EXP[c])) for c in claves] for x in lista]
+    if formato == "csv":
+        b = io.StringIO()
+        w = csv.writer(b)
+        w.writerow(enc)
+        w.writerows(filas_)
+        return Response("\ufeff" + b.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="usuarios.csv"'})
+    tabla = ("<table border='1' cellspacing='0' cellpadding='4' style='border-collapse:collapse;font:12px Arial'><tr>" +
+             "".join(f"<th style='background:#eee'>{_h.escape(e)}</th>" for e in enc) + "</tr>" +
+             "".join("<tr>" + "".join(f"<td>{_h.escape(v)}</td>" for v in f) + "</tr>" for f in filas_) + "</table>")
+    if formato == "excel":
+        return Response("<html><head><meta charset='utf-8'></head><body>" + tabla + "</body></html>",
+                        media_type="application/vnd.ms-excel",
+                        headers={"Content-Disposition": 'attachment; filename="usuarios.xls"'})
+    return HTMLResponse(f"<html><head><meta charset='utf-8'><title>Usuarios</title></head><body><h3 style='font:16px Arial'>Lista Usuarios "
+                        f"({len(filas_)})</h3>{tabla}<script>window.print()</script></body></html>")
 
 
 @app.get("/clientes/buscar.json")

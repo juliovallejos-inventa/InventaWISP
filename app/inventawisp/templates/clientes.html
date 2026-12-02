@@ -1,19 +1,26 @@
 {% extends "base.html" %}{% block titulo %}Usuarios{% endblock %}{% block cuerpo %}
-{% set cols = [('nombre','Nombre','c_nombre'),('ip','Ip','c_ip'),('fsusp','Fecha suspendido','c_fsusp'),('deuda','Deuda actual','c_deuda'),('movil','Movil','c_movil'),('router','Router','c_router'),('instalado','Instalado','c_instalado'),('cedula','Cedula','c_cedula'),('ppp','User PPP/Hotspot','c_ppp'),('total','Total cobrar','c_total'),('zona','Zona','c_zona'),('vendedor','Vendedor','c_vendedor')] %}
+{% set orden_def = ['nombre','ip','fsusp','deuda','movil','router','instalado','cedula','ppp','total','zona','vendedor','id','ipap','upago','uvence','estrato','dirp','dir','mac','diapago','correo','telefono','plan','codigo','pasarela','coord','status','fretiro','telefonos','origen'] %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="panel"><div class="panel-cab azul">Lista Usuarios<span class="der"></span></div><div class="panel-cuerpo">
+<div id="favz" class="favz" {% if not fc %}hidden{% endif %}><h2>Filtro Avanzado</h2><div class="favz-f"><label>Seleccionar campo<select class="f" id="fav-campo">{% for k in orden_def[:12] %}<option value="{{ k }}">{{ etiquetas[k] }}</option>{% endfor %}</select></label>
+<label>Buscar<input class="f" id="fav-q" onkeydown="if(event.key=='Enter'){event.preventDefault();favBuscar()}" oninput="clearTimeout(window._fz);window._fz=setTimeout(favBuscar,500)"></label><a class="btn prim" href="/clientes?estado={{ estado }}">Resetear Filtro</a></div></div>
 <form class="herr" id="ff"><input type="hidden" name="estado" value="{{ estado }}"><input type="hidden" name="orden" value="{{ orden }}"><input type="hidden" name="dir" value="{{ dir }}">
-<span class="grupo">{% include "_porpag.html" %}<button type="button" class="btn" style="border-radius:0" title="Columnas visibles" onclick="document.getElementById('colsel').classList.toggle('ver')"><i class="fa-solid fa-list-ul"></i></button><a class="btn" style="border-radius:0" href="/clientes?estado={{ estado }}" title="Resetear filtro"><i class="fa-solid fa-filter-circle-xmark"></i></a><button type="button" class="btn" style="border-radius:0" title="Suspender seleccionados" onclick="masivo('suspender')"><i class="fa-solid fa-power-off"></i></button><button type="button" class="btn" style="border-radius:0 3px 3px 0" title="Activar seleccionados" onclick="masivo('activar')"><i class="fa-solid fa-plug-circle-check"></i></button></span>
-<a class="btn" href="/clientes/nuevo"><i class="fa-solid fa-plus"></i> Nuevo</a>
+<span class="grupo">{% include "_porpag.html" %}
+<span class="ddw"><button type="button" class="btn" style="border-radius:0" title="Columnas visibles" onclick="ddAbrir(this)"><i class="fa-solid fa-list-ul"></i></button><div class="ddm" id="colvis"></div></span>
+<span class="ddw"><button type="button" class="btn" style="border-radius:0" title="Exportar" onclick="ddAbrir(this)"><i class="fa-regular fa-floppy-disk"></i></button><div class="ddm"><a href="javascript:;" onclick="exportar('imprimir')">Imprimir</a><a href="javascript:;" onclick="exportar('csv')">Exportar csv</a><a href="javascript:;" onclick="exportar('excel')">Exportar a Excel</a><a href="javascript:;" onclick="exportar('imprimir')">Exportar a PDF</a></div></span>
+<button type="button" class="btn" style="border-radius:0" title="Mostrar más columnas" onclick="modalCols()"><i class="fa-solid fa-list-ol"></i></button>
+<button type="button" class="btn sel-acc" style="border-radius:0" title="Suspender usuarios seleccionados" onclick="masivo('suspender')" hidden><i class="fa-solid fa-power-off"></i></button>
+<button type="button" class="btn sel-acc" style="border-radius:0" title="Activar usuarios seleccionados" onclick="masivo('activar')" hidden><i class="fa-solid fa-check"></i></button>
+<button type="button" class="btn" style="border-radius:0 3px 3px 0" title="Eliminar usuarios seleccionados" onclick="masivo('eliminar')"><i class="fa-regular fa-trash-can"></i></button></span>
+<span class="grupo"><a class="btn" href="/clientes/nuevo" style="border-radius:3px 0 0 3px"><i class="fa-solid fa-plus"></i> Nuevo</a><button type="button" class="btn" style="border-radius:0 3px 3px 0" onclick="document.getElementById('favz').hidden=!document.getElementById('favz').hidden"><i class="fa-solid fa-filter"></i> Filtrar</button></span>
 <select class="f" onchange="location='/clientes?estado='+this.value"><option value="">TODOS</option>{% for v,t in [('ACTIVO','Usuarios ACTIVOS'),('SUSPENDIDO','Usuarios SUSPENDIDOS'),('RETIRADO','Usuarios RETIRADOS')] %}<option value="{{ v }}" {{ 'selected' if v==estado }}>{{ t }}</option>{% endfor %}</select>
 <input class="f" name="q" value="{{ q }}" placeholder="Buscar..." style="margin-left:auto;width:260px"></form>
-<div id="colsel" class="colsel">{% for k,et,_ in cols %}<label><input type="checkbox" data-col="{{ k }}" checked onchange="cols()"> {{ et }}</label>{% endfor %}</div>
 <form method="post" action="/clientes/masivo" id="fm"><input type="hidden" name="accion" id="fm_acc"></form>
-<div style="overflow-x:auto"><table class="t nw" id="tu" data-orden="{{ orden }}" data-dir="{{ dir }}"><thead><tr><th style="width:44px"><input type="checkbox" onclick="document.querySelectorAll('.chk').forEach(c=>c.checked=this.checked)"></th>{% for k,et,_ in cols %}<th data-col="{{ k }}" data-sort="{{ k }}" class="{{ 'num' if k in ('deuda','total') }}">{{ et }}</th>{% endfor %}<th></th></tr>
-<tr class="filtro"><th></th>{% for k,et,f in cols %}<th data-col="{{ k }}">{% if f %}<input class="f" form="ff" name="{{ f }}" value="{{ fc[f] }}" placeholder="Buscar" style="width:100%;height:28px">{% endif %}</th>{% endfor %}<th><button form="ff" class="btn prim" style="height:28px"><i class="fa-solid fa-magnifying-glass"></i></button></th></tr></thead>
+<div style="overflow-x:auto"><table class="t nw" id="tu" data-orden="{{ orden }}" data-dir="{{ dir }}"><thead><tr><th style="width:44px"><input type="checkbox" onclick="document.querySelectorAll('.chk').forEach(c=>c.checked=this.checked);selAcc()"></th>{% for k in orden_def %}<th data-col="{{ k }}" {% if k not in ("upago","uvence") %}data-sort="{{ k }}"{% endif %} class="{{ 'num' if k in ('deuda','total') }}">{{ etiquetas[k] }}</th>{% endfor %}<th class="acc-h"></th></tr>
+<tr class="filtro"><th></th>{% for k in orden_def %}<th data-col="{{ k }}">{% if k not in ("upago","uvence") %}<input class="f" form="ff" name="c_{{ k }}" value="{{ fc.get('c_' ~ k, '') }}" placeholder="Buscar" style="width:100%;height:28px">{% endif %}</th>{% endfor %}<th><button form="ff" class="btn prim" style="height:28px"><i class="fa-solid fa-magnifying-glass"></i></button></th></tr></thead>
 {% for c in lista %}{% set ips = (c.ip or '').split(', ') %}{% set us = (c.pppuser or '').split(', ') %}{% set ps = (c.pops or '').split(', ') %}
-<tr><td><a href="javascript:;" class="mas" onclick="det(this)"><i class="fa-solid fa-circle-plus"></i></a> <input type="checkbox" class="chk" name="ids" value="{{ c.id }}" form="fm"></td>
-<td data-col="nombre"><a href="/clientes/{{ c.id }}">{{ c.nombre }}</a></td>
+<tr><td><a href="javascript:;" class="mas" onclick="det(this)"><i class="fa-solid fa-circle-plus"></i></a> <input type="checkbox" class="chk" name="ids" value="{{ c.id }}" form="fm" onchange="selAcc()"></td>
+<td data-col="nombre"><a class="nom-c" href="/clientes/{{ c.id }}">{{ c.nombre }}</a> <span class="badge {{ {'ACTIVO':'b-teal','SUSPENDIDO':'b-naranja','RETIRADO':'b-rojo'}.get(c.estado,'b-gris') }} est-b">{{ c.estado }}</span></td>
 <td data-col="ip" title="{{ c.ip or '' }}">{{ ips[0] }}{% if ips|length > 1 %} <span class="badge b-gris">+{{ ips|length - 1 }}</span>{% endif %}</td>
 <td data-col="fsusp">{{ c.fecha_suspendido if c.fecha_suspendido and not (c.fecha_suspendido|string).startswith('0000') else '0000-00-00 00:00:00' }}</td>
 <td data-col="deuda" class="num">{% if c.n_deuda %}<span class="badge b-rojo">{{ c.n_deuda }}</span> {{ c.deuda|soles }}{% endif %}</td>
@@ -22,26 +29,56 @@
 <td data-col="instalado">{{ c.instalado|fecha }}</td><td data-col="cedula">{{ c.cedula }}</td>
 <td data-col="ppp" title="{{ c.pppuser or '' }}">{{ us[0] }}{% if us|length > 1 %} <span class="badge b-gris">+{{ us|length - 1 }}</span>{% endif %}</td>
 <td data-col="total" class="num">{{ c.total_cobrar|soles if c.total_cobrar is not none else '' }}</td><td data-col="zona">{{ c.zona or '' }}</td><td data-col="vendedor">{{ c.vendedor or '' }}</td>
+<td data-col="id">{{ c.id }}</td><td data-col="ipap">{{ c.ipap or '' }}</td><td data-col="upago">{{ c.ultimo_pago|fecha if c.ultimo_pago else '' }}</td><td data-col="uvence">{{ c.ultimo_vencimiento|fecha if c.ultimo_vencimiento else '' }}</td>
+<td data-col="estrato">{{ c.tipo_estrato or '' }}</td><td data-col="dirp">{{ c.direccion_principal or '' }}</td><td data-col="dir">{{ c.direcciones or '' }}</td><td data-col="mac">{{ c.macs or '' }}</td>
+<td data-col="diapago">{{ c.diapago or '' }}</td><td data-col="correo">{{ c.correo or '' }}</td><td data-col="telefono">{{ c.telefono or '' }}</td><td data-col="plan">{{ c.planes or '' }}</td>
+<td data-col="codigo">{{ c.codigo or '' }}</td><td data-col="pasarela">{{ c.pasarela or '' }}</td><td data-col="coord">{{ c.coords or '' }}</td><td data-col="status">{{ c.estado }}</td>
+<td data-col="fretiro">{{ c.fecha_retirado if c.fecha_retirado and not (c.fecha_retirado|string).startswith('0000') else '' }}</td><td data-col="telefonos">{{ c.telefonos or '' }}</td><td data-col="origen">{{ c.origen or '' }}</td>
 {% set nm = (c.nombre or '')|replace("'", "")|e %}<td class="acc"><a href="/clientes/{{ c.id }}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>
 <a href="javascript:;" title="Eliminar" onclick="accionCliente('eliminar',{{ c.id|int }},'{{ nm }}')"><i class="fa-regular fa-trash-can"></i></a>
-{% if c.estado == 'ACTIVO' %}<a href="javascript:;" title="Suspender" onclick="accionCliente('suspender',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-power-off"></i></a>{% elif c.estado == 'SUSPENDIDO' %}<a href="javascript:;" title="Activar" style="color:#43a047" onclick="accionCliente('activar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-power-off"></i></a>{% endif %}
-{% if c.estado != 'RETIRADO' %}<a href="javascript:;" title="Retirar" onclick="accionCliente('retirar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-user-xmark"></i></a>{% endif %}
+{% if c.estado == 'ACTIVO' %}<a href="javascript:;" title="Suspender" onclick="accionCliente('suspender',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-power-off"></i></a>{% elif c.estado in ('SUSPENDIDO','RETIRADO') %}<a href="javascript:;" title="Activar" onclick="accionCliente('activar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-check"></i></a>{% endif %}
+{% if c.estado != 'RETIRADO' %}<a href="javascript:;" title="Retirar" onclick="accionCliente('retirar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid {{ 'fa-user-xmark' if c.estado == 'ACTIVO' else 'fa-ban' }}"></i></a>{% endif %}
 <a href="javascript:;" title="Herramientas" onclick="herramientas({{ c.id|int }},'{{ nm }}','{{ c.estado }}')"><i class="fa-solid fa-wrench"></i></a></td></tr>
-<tr class="detalle" style="display:none"><td colspan="14"><div class="det-ocultas"></div></td></tr>
-{% else %}<tr><td colspan="14" class="c">Ningún registro disponible</td></tr>{% endfor %}</table></div>
+<tr class="detalle" style="display:none"><td colspan="40"><div class="det-ocultas"></div></td></tr>
+{% else %}<tr><td colspan="40" class="c">Ningún registro disponible</td></tr>{% endfor %}</table></div>
+<div class="mod" id="mcols"><div class="mod-c" style="width:520px"><div class="mod-h"><span>Columnas Disponibles</span><a href="javascript:;" onclick="document.getElementById('mcols').classList.remove('on')"><i class="fa-solid fa-xmark"></i></a></div>
+<div style="padding:14px 20px;max-height:62vh;overflow:auto"><div class="aviso err" style="text-align:center">Para cambiar el orden de las columnas arrastre y suelte los campos.</div><table class="t" id="lcols"><tbody></tbody></table></div>
+<div class="modal-pie" style="margin:0"><button type="button" class="btn" onclick="document.getElementById('mcols').classList.remove('on')">Cerrar</button><button type="button" class="btn prim" onclick="guardarCols()">Guardar cambios</button></div></div></div>
 {% include "_paginas.html" %}</div></div>
 {% include "_modales_cliente.html" %}
-<style>.sw{position:relative;display:inline-block;width:46px;height:24px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:24px;cursor:pointer}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(22px)}
-.colsel{display:none;position:absolute;z-index:20;background:#fff;border:1px solid var(--borde);border-radius:4px;padding:8px 14px;box-shadow:0 6px 18px rgba(0,0,0,.12)}.colsel.ver{display:block}.colsel label{display:block;padding:3px 0}
-.ib{border:0;background:none;cursor:pointer;font-size:13px;color:#333;padding:0 3px}.mas{color:#2f6fd6;font-size:15px}tr.filtro th{background:#fff;padding:4px 6px}
-.det-ocultas div{padding:6px 4px;border-bottom:1px solid var(--borde)}.det-ocultas b{display:block}</style>
+<style>.colsel{display:none}.ib{border:0;background:none;cursor:pointer;font-size:13px;color:#333;padding:0 3px}.mas{color:#2f6fd6;font-size:15px}tr.filtro th{background:#fff;padding:4px 6px}
+.det-ocultas div{padding:6px 4px;border-bottom:1px solid var(--borde)}.det-ocultas b{display:block}
+a.nom-c{color:#242a30}a.nom-c:hover{color:#2f6fd6}.est-b{font-size:9px;padding:2px 6px;vertical-align:middle}
+.favz h2{font-size:20px;font-weight:600;margin:0 0 8px}.favz-f{display:flex;gap:12px;align-items:flex-end;margin-bottom:12px}.favz-f label{display:flex;flex-direction:column;gap:4px;font-size:12px}.favz-f .f{width:270px}
+.ddw{position:relative;display:inline-block}.ddm{display:none;position:absolute;z-index:30;top:100%;left:0;background:#fff;border:1px solid var(--borde);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:190px;padding:4px 0}.ddw.on .ddm{display:block}
+.ddm a,.ddm label{display:block;padding:6px 14px;color:#333;white-space:nowrap;cursor:pointer}.ddm a:hover,.ddm label:hover{background:#f2f4f7}.ddm label.off{color:#aab}
+#lcols tr{cursor:move}#lcols td:last-child{width:60px;text-align:right}#lcols tr.arr{opacity:.4}</style>
 <script>
-const K='iw_cols_usuarios';
-function cols(){const off=[...document.querySelectorAll('#colsel input')].filter(i=>!i.checked).map(i=>i.dataset.col);localStorage.setItem(K,JSON.stringify(off));
-document.querySelectorAll('#tu [data-col]').forEach(e=>e.style.display=off.includes(e.dataset.col)?'none':'');}
-function initCols(){const off=JSON.parse(localStorage.getItem(K)||'null')||['ppp','total','zona','vendedor'];document.querySelectorAll('#colsel input').forEach(i=>i.checked=!off.includes(i.dataset.col));cols();}
-initCols();document.addEventListener('iw:recarga',initCols);
+const K='iw_cols_usuarios2',TODAS={{ orden_def|tojson }},ET={{ etiquetas|tojson }},DEF=TODAS.slice(0,12);
+let OFF_TMP=[];
+function conf(){try{const c=JSON.parse(localStorage.getItem(K));if(c&&c.length)return c.filter(k=>TODAS.includes(k))}catch(e){}return DEF.slice()}
+function aplicarCols(){const vis=conf().filter(k=>!OFF_TMP.includes(k));const tabla=document.getElementById('tu');if(!tabla)return;
+ tabla.querySelectorAll('tr').forEach(tr=>{const celdas={};tr.querySelectorAll(':scope>[data-col]').forEach(td=>{celdas[td.dataset.col]=td;td.style.display='none'});
+  const ult=tr.querySelector(':scope>.acc, :scope>.acc-h')||tr.lastElementChild;vis.forEach(k=>{const td=celdas[k];if(td){td.style.display='';tr.insertBefore(td,ult)}})});
+ document.getElementById('colvis').innerHTML=conf().map(k=>'<label class="'+(OFF_TMP.includes(k)?'off':'')+'" onclick="OFF_TMP.includes(\''+k+'\')?OFF_TMP.splice(OFF_TMP.indexOf(\''+k+'\'),1):OFF_TMP.push(\''+k+'\');aplicarCols()"><i class="fa-regular '+(OFF_TMP.includes(k)?'fa-square':'fa-square-check')+'"></i> '+ET[k]+'</label>').join('');}
+function ddAbrir(b){const w=b.closest('.ddw');const on=!w.classList.contains('on');document.querySelectorAll('.ddw.on').forEach(x=>x.classList.remove('on'));if(on)w.classList.add('on')}
+document.addEventListener('click',e=>{if(!e.target.closest('.ddw'))document.querySelectorAll('.ddw.on').forEach(x=>x.classList.remove('on'))});
+function modalCols(){const c=conf(),orden=c.concat(TODAS.filter(k=>!c.includes(k)));
+ document.querySelector('#lcols tbody').innerHTML=orden.map(k=>'<tr draggable="true" data-k="'+k+'"><td><i class="fa-solid fa-grip-vertical" style="color:#aab;margin-right:8px"></i><b>'+ET[k]+'</b></td><td><label class="sw az"><input type="checkbox" '+(c.includes(k)?'checked':'')+'><span></span></label></td></tr>').join('');
+ let arr=null;document.querySelectorAll('#lcols tr').forEach(tr=>{tr.ondragstart=()=>{arr=tr;tr.classList.add('arr')};tr.ondragend=()=>tr.classList.remove('arr');
+  tr.ondragover=e=>{e.preventDefault();const b=tr.getBoundingClientRect();tr.parentNode.insertBefore(arr,(e.clientY-b.top)>b.height/2?tr.nextSibling:tr)}});
+ document.getElementById('mcols').classList.add('on')}
+function guardarCols(){const c=[...document.querySelectorAll('#lcols tr')].filter(tr=>tr.querySelector('input').checked).map(tr=>tr.dataset.k);if(!c.length){alert('Elige al menos una columna');return}
+ localStorage.setItem(K,JSON.stringify(c));OFF_TMP=[];aplicarCols();document.getElementById('mcols').classList.remove('on')}
+function exportar(f){const u=new URL(location.href);u.searchParams.set('exportar',f);u.searchParams.set('cols',conf().filter(k=>!OFF_TMP.includes(k)).join(','));window.open(u.toString(),'_blank')}
+function favBuscar(){const k=document.getElementById('fav-campo').value,v=document.getElementById('fav-q').value;const f=document.getElementById('ff');
+ f.querySelectorAll('input[name^="c_"]').forEach(i=>{if(i.form===f)i.value=''});document.querySelectorAll('input[form="ff"][name^="c_"]').forEach(i=>i.value='');
+ const i=document.querySelector('input[form="ff"][name="c_'+k+'"]');if(i){i.value=v;f.requestSubmit?f.requestSubmit():f.submit()}}
+function selAcc(){const n=document.querySelectorAll('.chk:checked').length;document.querySelectorAll('.sel-acc').forEach(b=>b.hidden=!n)}
+(()=>{const i=[...document.querySelectorAll('input[form="ff"][name^="c_"]')].find(x=>x.value);if(i){const k=i.name.slice(2),sel=document.getElementById('fav-campo');if([...sel.options].some(o=>o.value==k)){sel.value=k;document.getElementById('fav-q').value=i.value}}})();
+aplicarCols();document.addEventListener('iw:recarga',()=>{aplicarCols();selAcc()});
 function det(a){const tr=a.closest('tr'),d=tr.nextElementSibling,ico=a.querySelector('i');if(d.style.display=='none'){const hd=[...document.querySelectorAll('#tu thead tr:first-child th[data-col]')];
-d.querySelector('.det-ocultas').innerHTML=[...tr.querySelectorAll('td[data-col]')].filter(td=>td.style.display=='none').map(td=>'<div><b>'+hd.find(h=>h.dataset.col==td.dataset.col).innerText+'</b>'+(td.innerHTML||'&nbsp;')+'</div>').join('')||'<div>Todas las columnas están visibles</div>';d.style.display='';ico.className='fa-solid fa-circle-minus'}else{d.style.display='none';ico.className='fa-solid fa-circle-plus'}}
-function masivo(a){const n=document.querySelectorAll('.chk:checked').length;if(!n){alert('Selecciona al menos un usuario');return}if(confirm('¿'+(a=='suspender'?'Suspender':'Activar')+' '+n+' usuario(s)?')){document.getElementById('fm_acc').value=a;document.getElementById('fm').submit()}}
+d.querySelector('.det-ocultas').innerHTML=[...tr.querySelectorAll('td[data-col]')].filter(td=>td.style.display=='none'&&conf().includes(td.dataset.col)).map(td=>'<div><b>'+hd.find(h=>h.dataset.col==td.dataset.col).innerText+'</b>'+(td.innerHTML||'&nbsp;')+'</div>').join('')||'<div>Todas las columnas están visibles</div>';d.style.display='';ico.className='fa-solid fa-circle-minus'}else{d.style.display='none';ico.className='fa-solid fa-circle-plus'}}
+function masivo(a){const n=document.querySelectorAll('.chk:checked').length;if(!n){alert('Selecciona al menos un usuario');return}
+ const t={suspender:'Suspender',activar:'Activar',eliminar:'ELIMINAR'}[a];if(!confirm('¿'+t+' '+n+' usuario(s)?'+(a=='eliminar'?' Se borran los clientes y sus servicios.':'')))return;document.getElementById('fm_acc').value=a;document.getElementById('fm').submit()}
 </script>{% endblock %}
