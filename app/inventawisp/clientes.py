@@ -639,12 +639,12 @@ async def guardar_datos(request: Request, cid: int):
         clave = (form.get("codigo") or "").strip()
         if clave:
             d["codigo"] = clave
+        if "pasarela" in form:
+            d["pasarela"] = (form.get("pasarela") or "").strip()
         crud.guardar("usuarios", "id", cid, d)
         z = form.get("zona")
-        e = form.get("tipo_estrato")
         with engine.begin() as c:
-            c.execute(text("UPDATE tblavisouser SET zona=:z, tipo_estrato=:e WHERE cliente=:i"),
-                      {"z": z or 0, "e": e or 4, "i": cid})
+            c.execute(text("UPDATE tblavisouser SET zona=:z WHERE cliente=:i"), {"z": z or 0, "i": cid})
         crud.log(cid, _op(request), "Datos del cliente Actualizados")
     except Exception as ex:  # noqa: BLE001
         return _ir(f"/clientes/{cid}", error=str(ex))

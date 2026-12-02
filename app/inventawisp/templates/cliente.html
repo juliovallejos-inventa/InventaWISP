@@ -2,12 +2,12 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="migas"><a href="/">Inicio</a> / <a href="/clientes?estado={{ c.estado }}">Lista usuarios ({{ c.estado|capitalize }}s)</a> / Editar usuario</div>
 <div class="ficha-cab"><div class="avatar">{{ (c.nombre or '?').split()[:2]|map('first')|join|upper }}</div><h1>{{ c.nombre }} <small>(#{{ '%06d'|format(c.id|int) }})</small></h1>
-<div style="margin-left:auto;display:flex;gap:6px">
-{% set nm = (c.nombre or '')|replace("'", "")|e %}{% if c.estado == 'ACTIVO' %}<button class="btn" onclick="accionCliente('suspender',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-ban"></i> Suspender</button>{% elif c.estado == 'SUSPENDIDO' %}<button class="btn" onclick="accionCliente('activar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-power-off"></i> Activar</button>{% endif %}
-{% if c.estado != 'RETIRADO' %}<button class="btn" onclick="accionCliente('retirar',{{ c.id|int }},'{{ nm }}')"><i class="fa-solid fa-user-xmark"></i> Retirar</button>{% endif %}</div></div>
+</div>
 {% set tabs = [('resumen','fa-solid fa-circle-info','Resumen'),('servicios','fa-solid fa-cart-shopping','Servicios'),('facturacion','fa-solid fa-hand-holding-dollar','Facturación'),('tickets','fa-regular fa-life-ring','Tickets'),('mensajes','fa-regular fa-envelope','Email & SMS'),('documentos','fa-regular fa-file-lines','Documentos'),('estadisticas','fa-solid fa-chart-column','Estadisticas'),('log','fa-solid fa-list','Log')] %}
 <div class="pestanas inv">{% for k,i,n in tabs %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}<a href="javascript:;" onclick="herramientas({{ c.id|int }},'{{ (c.nombre or '')|replace("'", "")|e }}','{{ c.estado }}')" title="Herramientas"><i class="fa-solid fa-wrench"></i></a></div>
 {% include "_modales_cliente.html" %}
+<script>async function buscarDoc(){const r=document.getElementById('ced-res');r.textContent='Consultando…';r.style.color='#707478';const fd=new FormData();fd.append('codigo',document.getElementById('ced').value);
+ try{const d=await (await fetch('/clientes/validar-doc',{method:'POST',body:fd})).json();if(d.estado=='ok'){r.style.color='#43a047';r.textContent='✓ '+d.data.nombre+(d.data.direccion?' — '+d.data.direccion:'');}else{r.style.color='#e05545';r.textContent=d.salida}}catch(e){r.textContent='Error de red'}}</script>
 <style>.modal-fondo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding-top:80px}.modal-caja{background:#fff;border-radius:6px;width:520px;max-width:95vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .modal-cab{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--borde);font-size:15px;background:#f5f7fa;border-radius:6px 6px 0 0}.modal-cuerpo{padding:16px}
 .sw{position:relative;display:inline-block;width:46px;height:24px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:24px;cursor:pointer}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(22px)}</style>
@@ -16,18 +16,18 @@
 
 {% if tab == 'resumen' %}
 <form method="post" action="/clientes/{{ c.id }}/datos"><div class="cols"><div><h3 class="subt"><i class="fa-solid fa-angles-right"></i> Datos del cliente</h3><div class="form-h">
-<label>Estado</label><div><span class="lbl {{ c.estado }}">{{ c.estado }}</span></div>
+<label>Estado</label><div><span class="badge {{ {'ACTIVO':'b-teal','SUSPENDIDO':'b-rojo','RETIRADO':'b-gris'}.get(c.estado,'b-gris') }}" style="font-size:10px">{{ c.estado }}</span>{% if c.estado == 'SUSPENDIDO' and cobro and cobro.fecha_suspendido and not (cobro.fecha_suspendido|string).startswith('0000') %}<br><small style="color:#f59c1a">{{ cobro.fecha_suspendido.strftime('%d/%m/%Y %I:%M:%S %p') }}</small>{% elif c.estado == 'RETIRADO' and cobro and cobro.fecha_retirado and not (cobro.fecha_retirado|string).startswith('0000') %}<br><small style="color:#f59c1a">{{ cobro.fecha_retirado }}</small>{% endif %}</div>
 <label>Conectado al Router(s)</label><div>{{ servicios|map(attribute='nodo')|select|unique|join(', ') }}</div>
 <label>ID</label><div class="val" style="max-width:220px">{{ c.id|int }}</div>
-<label>Contraseña <i class="fa-solid fa-lock"></i></label><div><input class="f" type="password" name="codigo" placeholder="•••••• (portal del cliente)" style="width:220px" autocomplete="new-password"></div>
-<label>Nº Identificación</label><div><input class="f" name="cedula" value="{{ c.cedula }}" style="width:220px"><br><small style="color:#707478">CEDULA,DNI,RUC,ETC.</small></div>
+<label>Contraseña <i class="fa-solid fa-lock" title="Contraseña del portal del cliente"></i></label><div><input class="f" name="codigo" value="{{ c.codigo or '' }}" style="width:220px" autocomplete="off"></div>
+<label>Nº Identificación</label><div><span class="ig" style="width:260px"><input class="f" name="cedula" id="ced" value="{{ c.cedula }}"><button type="button" class="ig-ad" onclick="buscarDoc()" title="Validar en RENIEC/SUNAT"><i class="fa-solid fa-magnifying-glass"></i></button></span><small style="color:#707478">CEDULA,DNI,RUC,CUIT,NIT,SAT,RUT,RTN,ETC.</small><small id="ced-res" style="display:block"></small></div>
 <label>Cliente</label><input class="f" name="nombre" value="{{ c.nombre }}" required>
 <label>Dirección Principal</label><input class="f" name="direccion_principal" value="{{ c.direccion_principal }}">
-<label>Tipo estrato</label><select class="f" name="tipo_estrato">{% for v,t in [('1','1 - Bajo-bajo'),('2','2 - Bajo'),('3','3 - Medio-bajo'),('4','4 - Medio'),('5','5 - Medio-Alto'),('6','6 - Alto')] %}<option value="{{ v }}" {{ 'selected' if cobro and v == cobro.tipo_estrato|string }}>{{ t }}</option>{% endfor %}</select>
 <label>Teléfono fijo</label><input class="f" name="telefono" value="{{ c.telefono }}">
 <label>Teléfono Movil</label><input class="f" name="movil" value="{{ c.movil }}">
 <label>E-mail</label><input class="f" name="correo" value="{{ c.correo }}">
 <label>Ubicación</label><select class="f" name="zona"><option value="0"></option>{% for z in zonas %}<option value="{{ z.id }}" {{ 'selected' if cobro and z.id == cobro.zona|int }}>{{ z.zona }}</option>{% endfor %}</select>
+<label>N° Código de pago</label><div><input class="f" name="pasarela" value="{{ c.pasarela or '' }}" style="width:260px"><small style="display:block;color:#707478;font-size:11px">* Código generado para Cuentadigital,Cobro digital y Tarjetas Payu</small></div>
 </div></div>
 <div><h3 class="subt"><i class="fa-solid fa-angles-right"></i> Información adicional</h3><div class="form-h">
 <label>Vendedor</label><input class="f" name="Vendedor" value="{{ c.Vendedor }}"><label>Telefonos</label><input class="f" name="Telefonos" value="{{ c.Telefonos }}"><label>origen</label><input class="f" name="origen" value="{{ c.origen }}"></div>
@@ -39,7 +39,7 @@
 <div class="tile" style="background:#e05545"><i class="fa-solid fa-ban"></i><div><b>{{ prox.corte|fecha }} 02:30:00 am</b><small>Próximo Corte de Servicios</small></div></div>{% endif %}
 <div class="tile" style="background:#2f6fd6"><i class="fa-regular fa-credit-card"></i><div><b>{{ deuda|soles }}</b><small>Deuda Actual</small></div></div>
 <div class="tile" style="background:#b75fb2"><i class="fa-regular fa-credit-card"></i><div><b>{{ saldo|soles }}</b><small>Saldos</small></div></div></div></div></div>
-<div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos</button>{% if deuda %} <a class="btn verde" href="/pagos/nuevo?cliente={{ c.id }}"><i class="fa-solid fa-dollar-sign"></i> Registrar pago</a>{% endif %}</div></form>
+<div style="text-align:center;margin-top:16px"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar datos</button>{% if deuda %} <a class="btn verde" href="/pagos/nuevo?cliente={{ c.id }}"><i class="fa-solid fa-dollar-sign"></i> Registrar pago</a>{% endif %}</div></form>
 
 {% elif tab == 'servicios' %}
 <h3 class="subt"><i class="fa-solid fa-angles-right"></i> Servicios de Internet</h3>
