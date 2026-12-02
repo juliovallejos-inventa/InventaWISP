@@ -118,3 +118,13 @@ def volver_ficha(request, defecto: str) -> str:
         q = "&".join(x for x in u.query.split("&") if x and not x.startswith(("ok=", "error=")))
         return u.path + ("?" + q if q else "")
     return defecto
+
+
+def volver_ref(request, defecto: str) -> str:
+    """Vuelve a la página desde donde se hizo la acción (lista o ficha), sin los avisos ok/error anteriores."""
+    from urllib.parse import urlsplit
+    u = urlsplit(request.headers.get("referer", ""))
+    if u.path and u.path.startswith("/") and not u.path.startswith("//"):
+        q = "&".join(x for x in u.query.split("&") if x and not x.startswith(("ok=", "error=", "modal=")))
+        return u.path + ("?" + q if q else "")
+    return defecto

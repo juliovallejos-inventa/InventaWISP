@@ -407,7 +407,7 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
     orden = {"Pagadas": 0, "No pagadas": 1, "Vencidas": 2, "Anuladas": 3}
-    return pagina(request, "facturas.html", lista=lista, tot=tot, total_filas=tot["n"], estado=estado, pop=pop,
+    return pagina(request, "facturas.html", lista=lista, tot=tot, total_filas=tot["n"], estado=estado, pop=pop, hoy=date.today().isoformat(),
                   pops=pops, campo=campo, desde=desde, hasta=hasta, q=q, pagina_n=max(pagina_n, 1),
                   resumen=sorted(resumen, key=lambda x: orden.get(x["grupo"], 9)),
                   por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag, dt=dt)

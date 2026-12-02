@@ -187,3 +187,6 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
 [hidden]{display:none!important}
 .btn.prim-o{background:#fff;border:1px solid #2f6fd6;color:#2f6fd6;border-radius:16px;padding:0 14px}.btn.prim-o:hover{background:#2f6fd6;color:#fff}
 .panel-cab.gris{background:#f5f7fa;color:#333;border-bottom:1px solid var(--borde)}
+/* columna de acciones siempre visible en tablas anchas (como las filas responsivas de MikroWISP) */
+.t.nw td.acc,.t.nw tr:first-child th:last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 6px -6px rgba(0,0,0,.15);z-index:1}
+.t.nw tr:hover td.acc{background:#f5f8fc}

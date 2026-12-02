@@ -244,11 +244,27 @@ async def masivos_revisar(request: Request, archivo: UploadFile | None = None):
 def anular(request: Request, fid: int):
     f = fila("SELECT estado, idcliente FROM facturas WHERE id=:i", i=fid)
     if not f or f["estado"] != "No pagado":
-        return _ir(f"/facturas/{fid}", error="Solo se puede anular una factura sin pagar")
+        return _ir(crud.volver_ref(request, f"/facturas/{fid}"), error="Solo se puede anular una factura sin pagar")
     with engine.begin() as c:
         c.execute(text("UPDATE facturas SET estado='anulado' WHERE id=:i"), {"i": fid})
     crud.log(int(f["idcliente"]), _op(request), f"Factura anulada - Nº: {fid}")
-    return _ir(f"/facturas/{fid}", ok="Factura anulada")
+    return _ir(crud.volver_ref(request, f"/facturas/{fid}"), ok="Factura anulada")
+
+
+@r.post("/facturas/{fid:int}/eliminar")
+def eliminar_factura(request: Request, fid: int):
+    """Eliminar una factura sin pagos (como el botón Eliminar de MikroWISP)."""
+    f = fila("SELECT estado, idcliente FROM facturas WHERE id=:i", i=fid)
+    if not f:
+        return _ir(crud.volver_ref(request, "/facturas"), error="Factura no encontrada")
+    if valor("SELECT COUNT(*) FROM operaciones WHERE nfactura=:i", i=fid):
+        return _ir(crud.volver_ref(request, "/facturas"), error="La factura tiene pagos: elimina primero el pago")
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM facturaitems WHERE idfactura=:i"), {"i": fid})
+        c.execute(text("DELETE FROM facturas WHERE id=:i"), {"i": fid})
+        c.execute(text("UPDATE saldos SET iddestino=0, estado='no cobrado' WHERE iddestino=:i"), {"i": fid})
+    crud.log(int(f["idcliente"]), _op(request), f"Factura eliminada - Nº: {fid}")
+    return _ir(crud.volver_ref(request, "/facturas"), ok=f"Factura Nº {fid} eliminada")
 
 
 @r.post("/transacciones/{oid:int}/eliminar")
@@ -263,7 +279,7 @@ def eliminar_pago(request: Request, oid: int):
             c.execute(text("UPDATE facturas SET estado='No pagado', pago='0000-00-00', cobrado=0, forma='' WHERE id=:f"),
                       {"f": o["nfactura"]})
     crud.log(int(o["idcliente"]), _op(request), f"Transacción eliminada (S/. {o['cobrado']}) - Factura: {int(o['nfactura'])}")
-    return _ir(f"/facturas/{int(o['nfactura'])}", ok="Pago eliminado; la factura vuelve a estar sin pagar")
+    return _ir(crud.volver_ref(request, f"/facturas/{int(o['nfactura'])}"), ok="Pago eliminado; la factura vuelve a estar sin pagar")
 
 
 @r.get("/facturas/nueva")

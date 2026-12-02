@@ -1,0 +1,5 @@
+<style>.ddw{position:relative;display:inline-block}.ddm{display:none;position:absolute;z-index:30;top:100%;left:0;background:#fff;border:1px solid var(--borde);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:230px;padding:4px 0;text-align:left}.ddm.ddm-r{left:auto;right:0}.ddw.on .ddm{display:block}.ddm a{display:block;padding:7px 14px;color:#333;white-space:nowrap}.ddm a:hover{background:#f2f4f7}</style>
+<script>function ddAbrir2(b){const w=b.closest('.ddw');const on=!w.classList.contains('on');document.querySelectorAll('.ddw.on').forEach(x=>x.classList.remove('on'));if(on)w.classList.add('on')}
+document.addEventListener('click',e=>{if(!e.target.closest('.ddw'))document.querySelectorAll('.ddw.on').forEach(x=>x.classList.remove('on'))});
+async function envComp(id,t){document.querySelectorAll('.ddw.on').forEach(x=>x.classList.remove('on'));if(t=='sunat'&&!confirm('¿Emitir la boleta de la factura Nº '+id+'? (modo simulación)'))return;const fd=new FormData();fd.append('tipo',t);
+ const d=await (await fetch('/facturas/'+id+'/enviar',{method:'POST',body:fd})).json();alert(d.salida)}</script>
