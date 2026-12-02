@@ -69,91 +69,132 @@ def _todos(grupos):
 @r.get("/ajustes")
 def inicio(request: Request):
     tiles = "".join(
-        (f'<a href="{u}" class="aj-tile"><i class="{i}"></i><span>{n}</span></a>' if u else
-         f'<span class="aj-tile off" title="No lo usa Inventa"><i class="{i}"></i><span>{n}</span></span>')
+        (f'<a href="{u}" class="aj-c"><i class="{i}"></i><span>{n}</span></a>' if u else
+         f'<span class="aj-c off" title="Inventa no lo usa"><i class="{i}"></i><span>{n}</span></span>')
         for _, i, n, u in SECCIONES)
-    html = ('<style>.aj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}'
-            '.aj-tile{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 10px;border:1px solid #e2e7eb;'
-            'border-radius:4px;color:#333;background:#fff;text-align:center}.aj-tile i{font-size:28px;color:#348fe2}'
-            'a.aj-tile:hover{background:#f2f8fe;text-decoration:none}.aj-tile.off{opacity:.4}</style>'
+    html = ('<style>.aj-grid{display:grid;grid-template-columns:repeat(auto-fill,112px);gap:22px 30px;padding:6px}'
+            '.aj-c{width:112px;height:112px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;'
+            'justify-content:center;gap:10px;color:#1c2737;text-align:center;font-size:10.5px;line-height:1.2;padding:0 10px;'
+            'box-shadow:0 1px 2px rgba(0,0,0,.05)}.aj-c i{font-size:24px;color:#1c2737}a.aj-c:hover{text-decoration:none;'
+            'box-shadow:0 0 0 3px #2f6fd6}.aj-c.off{opacity:.35}</style>'
             f'<div class="aj-grid">{tiles}</div>')
-    return _pagina(request, "lista.html", titulo="Ajustes", pk="x", filas=[], columnas=[], pie=html,
-                   nota="Los apartados atenuados son integraciones que Inventa no usa (Zendesk, OneSignal, Cloud, licencia de MikroWISP).")
+    from .main import plantillas as _pl
+    return _pl.TemplateResponse(request, "vacio.html", {"op": request.state.op, "menu": __import__("inventawisp.menu", fromlist=["marcar"]).marcar(request.url.path),
+                                                        "html": html, "titulo": "Ajustes"})
 
 
-# ---------------------------------------------------------------- formularios sobre tblconfiguration
-FORMS = {
-    "general": ("Datos de la empresa", [
-        ("Datos de la empresa", [Campo("nombre_empresa", "Nombre empresa", requerido=True), Campo("ruc_empresa", "RUC"),
-                                 Campo("direccion_empresa", "Dirección"), Campo("telefono_empresa", "Teléfono")]),
-        ("Configuración básica", [Campo("zona_horaria", "Zona horaria", "select", [("America/Lima", "America/Lima")]),
-                                  Campo("formato_fecha", "Formato de fecha")]),
-        ("Notificaciones del sistema", [Campo("correo_backup", "Correo copias de seguridad", "correo"),
-                                        Campo("correo_soporte", "Correo soporte", "correo"),
-                                        Campo("correo_factura", "Correo facturas", "correo")]),
+# ---------------------------------------------------------------- páginas de paneles (igual que MikroWISP)
+# Cada panel tiene su propio "Guardar cambios" y solo guarda sus campos.
+SW = "switch"
+ZONAS_H = [(z, z) for z in ["America/Lima", "America/Bogota", "America/Guayaquil", "America/La_Paz", "America/Santiago",
+                            "America/Mexico_City", "America/Argentina/Buenos_Aires", "UTC"]]
+PAGINAS = {
+    "general": ("Ajustes generales", "General", [
+        ("Datos de la empresa", [Campo("nombre_empresa", "Empresa", requerido=True), Campo("direccion_empresa", "Dirección"),
+                                 Campo("telefono_empresa", "Teléfonos"),
+                                 Campo("ruc_empresa", "Identificación", ayuda="RUC,CUIT,NIT,SAT,RUT,RTN")]),
+        ("Configuración básica", [Campo("zona_horaria", "Zona Horaria", "select", ZONAS_H),
+                                  Campo("correo_backup", "Email backup", "correo"), Campo("correo_soporte", "Email Soporte", "correo"),
+                                  Campo("correo_factura", "Email Facturación", "correo", ayuda="* Email remitente"),
+                                  Campo("validate_cedula", "Validar Cédula/DNI/Rut/Cuit", SW)]),
+        ("Notificaciones del sistema", [Campo("correo_notificacion", "Correo Emisor/Router Caído", ayuda="Puede indicar varios correos separados por coma"),
+                                        Campo("sms_numero", "Nº móvil Emisor/Router Caído", ayuda="Puede indicar varios números separados por coma"),
+                                        Campo("correo_reporte", "Correo reporte pago", ayuda="Puede indicar varios correos")]),
+        ("Logo (.png)", []),
     ]),
-    "correo": ("Datos del servidor correo", [
-        ("Servidor SMTP", [Campo("correo_host", "Servidor"), Campo("correo_port", "Puerto"),
-                           Campo("correo_secure", "Seguridad", "select", [("ssl", "SSL"), ("tls", "TLS"), ("", "NINGUNO")]),
-                           Campo("correo_aun", "Autenticación", "select", [("true", "SI"), ("false", "NO")]),
-                           Campo("correo_user", "Usuario"), Campo("correo_pass", "Contraseña", "clave")]),
-        ("Límites", [Campo("limite_mail", "Límite de envío", "select", [("libre", "Sin Límites"), ("dia", "Límite por día"),
-                                                                         ("hora", "Límite por hora"), ("minuto", "Límite por Minuto")]),
-                     Campo("valor_limite_mail", "Cantidad", "numero"), Campo("correo_firma", "Firma", "area")]),
+    "correo": ("Configuración correo", "Servidor de correo", [
+        ("Datos del servidor correo", [
+            Campo("correo_autentificacion", "Tipo de autenticación", "select", [("1", "Usuario y Contraseña"), ("2", "OAuth2 Google Gmail")]),
+            Campo("correo_host", "Host/servidor"), Campo("correo_secure", "Seguridad", "select", [("ssl", "SSL"), ("tls", "TLS"), ("", "NINGUNO")]),
+            Campo("correo_user", "Usuario/Correo"), Campo("correo_pass", "Contraseña", "clave"), Campo("correo_port", "Puerto"),
+            Campo("correo_aun", "Autentificación", "select", [("true", "SI"), ("false", "NO")]),
+            Campo("limite_mail", "Límite de envío", "select", [("libre", "Sin Límites"), ("dia", "Límite por día"), ("hora", "Límite por hora"), ("minuto", "Límite por Minuto")]),
+            Campo("valor_limite_mail", "Límite de correos", "numero"), Campo("url_logo", "Logo correo"),
+            Campo("correo_firma", "FIRMA CORREO", "area")]),
     ]),
-    "facturacion": ("Facturación", [
-        ("Moneda", [Campo("moneda_letra", "Moneda letras"), Campo("moneda_unidad", "Moneda unidad"),
-                    Campo("moneda", "Símbolo")]),
-        ("General", [Campo("nfacturalegal", "Siguiente Nº Fiscal", "numero"),
-                     Campo("optlegal", "Insertar Nº Fiscal", "select", [("1", "Al crear factura"), ("2", "Al pagar"),
-                                                                         ("3", "Número libre y al pagar")]),
-                     Campo("reconexion_cliente", "Monto reconexión", "numero"), Campo("reconexion_texto", "Texto reconexión"),
-                     Campo("tipo_reconexion", "Aplicar reconexión", "select", [("1", "Al suspender"), ("2", "Próxima factura")]),
-                     Campo("mora_cliente", "Monto mora", "numero"), Campo("mora_texto", "Texto mora")]),
-        ("Opciones", [Campo("valida_pago", "Validar pago", "select", SINO),
-                      Campo("send_recibo", "Enviar recibo pagado", "select", SINO),
-                      Campo("send_pagado", "Enviar factura pagada", "select", SINO),
-                      Campo("facturacontinua", "Facturar suspendidos", "select", SINO),
-                      Campo("sms_suspendido", "SMS al suspender", "select", SINO),
-                      Campo("sms_alpagar", "SMS al pagar factura", "select", SINO),
-                      Campo("send_bienvenida", "SMS de bienvenida", "select", SINO)]),
+    "facturacion": ("Facturación", "Facturación", [
+        ("Moneda", [Campo("moneda_letra", "Moneda Letras"), Campo("moneda_unidad", "Moneda unidad"),
+                    Campo("currency", "Formato moneda", "select", [("PEN", "Peru, Sol ( S/. 1,000.00)"), ("USD", "Dólar ( $ 1,000.00)")])]),
+        ("General", [Campo("nfacturalegal", "Nº Fiscal", "numero"),
+                     Campo("optlegal", "Insertar Nº Fiscal", "radio", [("1", "Al crear factura"), ("2", "Al pagar"), ("3", "Número libre y Al pagar")]),
+                     Campo("reconexion_cliente", "Reconexión", "numero"),
+                     Campo("tipo_reconexion", "Aplicar reconexión", "radio", [("1", "Al suspender"), ("2", "Próxima factura")]),
+                     Campo("reconexion_texto", "Texto Reconexión"), Campo("mora_cliente", "Mora", "numero"), Campo("mora_texto", "Texto mora"),
+                     Campo("impuesto911", "Otro Impuesto", "numero", ayuda="Para mostrarlo en la factura agrega la variable en la plantilla"),
+                     Campo("no_activa_deuda", "No Activar con Deuda", SW), Campo("pdf_generado", "Fecha & Hora PDF", SW),
+                     Campo("send_pagado", "Enviar Factura pagada", SW), Campo("send_recibo", "Enviar recibo pagada", SW),
+                     Campo("valida_pago", "Validar pago", SW), Campo("facturacontinua", "Facturar Suspendidos", SW),
+                     Campo("sms_suspendido", "SMS al suspender", SW), Campo("sms_alpagar", "SMS al Pagar factura", SW),
+                     Campo("send_bienvenida", "SMS de Bienvenida", SW), Campo("update_alpagar", "Cambiar día de pago al pagar factura", SW)]),
     ]),
-    "portal": ("Portal cliente", [
-        ("Datos del portal", [Campo("url_portal", "URL del portal"), Campo("titulo_portal", "Título"),
-                              Campo("pestana", "Texto de la pestaña")]),
+    "portal": ("Portal cliente", "Portal cliente", [
+        ("Datos del portal", [Campo("url_portal", "URL Portal"), Campo("titulo_portal", "Título Portal"),
+                              Campo("urltest", "Url test velocidad"), Campo("pestana", "Título \"Menú personalizado\"")]),
+        ("Opciones disponibles", [Campo(f"portal_{k}", t, SW) for k, t in [
+            ("comprobantes", "Mostrar \"Mis comprobantes\""), ("soporte", "Mostrar \"Soporte técnico\""), ("documentos", "Mostrar \"Mis documentos\""),
+            ("reporte", "Mostrar \"Informar pago\""), ("velocidad", "Mostrar \"Test velocidad\""), ("trafico", "Mostrar \"Tráfico actual\""),
+            ("notificaciones", "Mostrar \"Notificaciones\""), ("banner", "Mostrar \"Banner de Publicidad\""), ("personalizado", "Mostrar \"Menú Personalizado\""),
+            ("autologin", "Permitir Autologin"), ("password", "Permitir cambiar contraseña"), ("datos", "Permitir Actualizar datos"),
+            ("widget_trafico", "Mostrar estadísticas de tráfico")]]),
+        ("Contenido \"Menú personalizado\"", [Campo("html_personalizado", "Contenido HTML", "area")]),
     ]),
-    "google": ("Claves Google", [
-        ("Google", [Campo("keyapigoogle", "Clave API Google (Maps)", "clave"), Campo("recapcha_web", "reCAPTCHA clave sitio"),
-                    Campo("recapcha_secreta", "reCAPTCHA clave secreta", "clave")]),
+    "google": ("Google", "Google", [
+        ("Claves Google", [Campo("keyapigoogle", "Clave API google (Maps & street view)", "clave"), Campo("recapcha_web", "Clave Sitio WEB"),
+                           Campo("recapcha_secreta", "Clave Secreta", "clave", ayuda="* Obligatorio para el portal del cliente")]),
     ]),
-    "crontab": ("Crontab", [
+    "crontab": ("Crontab", "Crontab", [
         ("Notificaciones", [Campo("cron_pago1", "Recordatorio de pago #1"), Campo("cron_pago2", "Recordatorio de pago #2"),
                             Campo("cron_pago3", "Recordatorio de pago #3"), Campo("cron_pantalla", "Aviso en pantalla")]),
-        ("Facturación & Corte", [Campo("cron_corte", "Aplicar corte"), Campo("cron_factura", "Crear facturas / aplicar mora"),
+        ("Facturación & Corte", [Campo("cron_corte", "Aplicar corte"), Campo("cron_factura", "Crear Facturas/Aplicar mora"),
                                  Campo("cron_backup", "Backup")]),
     ]),
 }
+PORTAL_DEFECTO = {"portal_comprobantes": "on", "portal_documentos": "on", "portal_reporte": "on", "portal_notificaciones": "on",
+                  "portal_autologin": "on", "portal_widget_trafico": "on"}
 
 
-def _form_config(clave):
-    @r.get(f"/ajustes/{clave}")
+def _valores_pagina(slug):
+    claves = [c.nombre for _, cs in PAGINAS[slug][2] for c in cs]
+    v = crud.ajustes_leer([k for k in claves if not k.startswith("portal_")])
+    port = {r_["clave"]: r_["valor"] for r_ in filas("SELECT clave, valor FROM iw_ajustes WHERE clave LIKE 'portal_%'")}
+    for k in claves:
+        if k.startswith("portal_"):
+            v[k] = port.get(k, PORTAL_DEFECTO.get(k, ""))
+    return v
+
+
+def _pagina_paneles(slug):
+    @r.get(f"/ajustes/{slug}")
     def _ver(request: Request):
-        titulo, grupos = FORMS[clave]
-        valores = crud.ajustes_leer([c.nombre for c in _todos(grupos)])
-        return _pagina(request, "form.html", titulo=titulo, grupos=grupos, valores=valores, volver="/ajustes")
+        titulo, miga, paneles = PAGINAS[slug]
+        return _pagina(request, "paneles.html", titulo=titulo, miga=miga, paneles=paneles, valores=_valores_pagina(slug), slug=slug)
 
-    @r.post(f"/ajustes/{clave}")
+    @r.post(f"/ajustes/{slug}")
     async def _guardar(request: Request):
-        titulo, grupos = FORMS[clave]
+        form = await request.form()
+        titulo, _, paneles = PAGINAS[slug]
         try:
-            crud.ajustes_guardar(crud.valores_form(_todos(grupos), await request.form()))
-        except ValueError as e:
-            return _ir(f"/ajustes/{clave}", error=str(e))
-        return _ir(f"/ajustes/{clave}", ok="Cambios guardados")
+            idx = int(form.get("__panel", "-1"))
+            campos = paneles[idx][1]
+            datos = {}
+            for c in campos:
+                if c.tipo == SW:
+                    datos[c.nombre] = "on" if form.get(c.nombre) else ""
+                else:
+                    datos.update(crud.valores_form([c], form))
+            normales = {k: v for k, v in datos.items() if not k.startswith("portal_")}
+            crud.ajustes_guardar(normales)
+            with engine.begin() as cx:
+                for k, v in datos.items():
+                    if k.startswith("portal_"):
+                        cx.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:k, :v)"), {"k": k, "v": v})
+        except Exception as e:  # noqa: BLE001
+            return _ir(f"/ajustes/{slug}", error=str(e))
+        return _ir(f"/ajustes/{slug}", ok=f"{paneles[idx][0]}: cambios guardados")
 
 
-for _c in FORMS:
-    _form_config(_c)
+for _c in PAGINAS:
+    _pagina_paneles(_c)
 
 
 # ---------------------------------------------------------------- Gestión personal
