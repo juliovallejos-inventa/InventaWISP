@@ -8,7 +8,7 @@
 <script src="/static/vendor/codemirror/addon/xml-fold.min.js"></script><script src="/static/vendor/codemirror/addon/closetag.min.js"></script>{% endif %}
 <style>body{background:#fff;margin:0;padding:0}.ed-wrap{display:grid;grid-template-columns:330px 1fr;gap:22px;padding:18px 20px;height:calc(100vh - 36px);box-sizing:border-box}
 .ed-izq label{display:block;margin:12px 0 6px}.ed-izq .f{width:100%}.ed-izq .f:disabled{background:#e9ecef}.ed-izq .btn{width:100%;margin-top:14px;justify-content:center;border-radius:22px;border:1px solid #2f6fd6;color:#2f6fd6;background:#fff;height:38px}
-.ed-der{display:flex;flex-direction:column;border:1px solid #d1d5da;min-height:0}.tb{display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:#f5f6f7;border-bottom:1px solid #d1d5da}
+.ed-der{display:flex;flex-direction:column;border:1px solid #d1d5da;min-height:0;min-width:0;overflow:hidden}.tb{display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:#f5f6f7;border-bottom:1px solid #d1d5da}
 .tb .g{display:flex;border:1px solid #c9ced4;border-radius:3px;background:#fff}.tb button,.tb select{border:0;background:none;height:30px;min-width:30px;padding:0 7px;cursor:pointer;color:#333;font:inherit;font-size:13px}
 .tb button:hover{background:#e7eaee}.tb button.on{background:#dde4ec}.tb select{border-right:1px solid #eee}.tb input[type=color]{width:30px;height:30px;border:0;padding:2px;background:none;cursor:pointer}
 .ed-area{flex:1;min-height:0;position:relative}.ed-area iframe,.ed-area textarea{position:absolute;inset:0;width:100%;height:100%;border:0;box-sizing:border-box}
@@ -17,7 +17,7 @@
 body.full .ed-wrap{grid-template-columns:0 1fr;gap:0}body.full .ed-izq{display:none}
 .modos{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#10203a;color:#fff;font-size:12px}.modos select{height:28px;border-radius:3px;border:0;padding:0 6px}.modos small{opacity:.7;margin-left:auto}.modos button{background:none;border:0;color:#fff;cursor:pointer;font-size:14px}
 .modo{display:none;flex:1;min-height:0;flex-direction:column}.modo.on{display:flex}#m-jodit .jodit-container{flex:1;min-height:0;border:0!important}
-#m-codigo{flex-direction:row}#cm{flex:1;min-width:0;border-right:1px solid #d1d5da}#cm .CodeMirror{height:100%;font-size:12px}#cmpv{flex:1;border:0;background:#fff}
+#m-codigo{flex-direction:row}#cm{flex:1;min-width:0;overflow:hidden;border-right:1px solid #d1d5da}#cmpv{min-width:0}#cm .CodeMirror{height:100%;font-size:12px}#cmpv{flex:1;border:0;background:#fff}
 .sms-area{width:100%;height:260px;font:inherit;padding:10px;border:1px solid #d1d5da;border-radius:4px;box-sizing:border-box}</style></head><body>
 {% if request.query_params.get('modal') != '1' %}<div style="padding:10px 20px;background:#eceef0;display:flex;justify-content:space-between"><b>Editar Plantilla · {{ nombre_pl }}</b><a href="/ajustes/plantillas-formatos?tab={{ cat }}">Volver</a></div>{% else %}<div style="height:0"></div>{% endif %}
 <form method="post" id="fp" action="/ajustes/plantillas-formatos/{{ p.id }}{{ '?modal=1' if request.query_params.get('modal') == '1' else '' }}"><input type="hidden" name="html" id="h">
@@ -80,14 +80,18 @@ const bs=document.getElementById('b-src');bs.onclick=()=>{if(!modoSrc){src.value
  else{INICIAL_ACT=src.value;sucio=false;cargar(src.value);src.style.display='none';wy.style.display='block';modoSrc=false;bs.classList.remove('on');document.querySelectorAll('.tb [data-c],.tb select,.tb input').forEach(x=>x.disabled=false)}};
 /* --- Selector de editores: cada uno devuelve el HTML original si no hubo cambios --- */
 const conBase=t=>{const b='<base href="'+location.origin+'/static/">';return /<head[^>]*>/i.test(t)?t.replace(/<head([^>]*)>/i,'<head$1>'+b):b+t};
-let jo=null,cm=null,modo=null,orig=INICIAL,ref='';
+let jo=null,cm=null,modo=null,orig=INICIAL,ref='',JP=['',''];
 const ED={
  basico:{poner(v){cargar(v);INICIAL_ACT=v;sucio=false},leer(){return actual()}},
- jodit:{async poner(v){if(!jo){jo=Jodit.make('#jd',{iframe:true,editHTMLDocumentMode:true,height:'100%',language:'es',
+ jodit:{async poner(v){const m=v.match(/^([\s\S]*?<body[^>]*>)([\s\S]*?)(<\/body>[\s\S]*)$/i);JP=m?[m[1],m[3]]:['',''];const cuerpo=m?m[2]:v;
+   const estilos=[...(JP[0].matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi))].map(x=>x[1]).join('\n');
+   if(jo){jo.destruct();jo=null;document.getElementById('m-jodit').innerHTML='<textarea id="jd"></textarea>'}
+   jo=Jodit.make('#jd',{iframe:true,iframeStyle:'html{margin:0;padding:0}body{margin:8px;font-family:Arial}\n'+estilos,height:'100%',language:'es',
    toolbarAdaptive:false,toolbarSticky:false,sourceEditor:'area',askBeforePasteHTML:false,askBeforePasteFromWord:false,showCharsCounter:false,showWordsCounter:false,
-   uploader:{insertImageAsBase64URI:true},cleanHTML:{fillEmptyParagraph:false}});if(jo.waitForReady)await jo.waitForReady()}
-   jo.value=v.replace(/src="images\//g,'src="/static/images/');ref=jo.value},
-  leer(){return !jo||jo.value===ref?orig:jo.value.replace(/src="\/static\/images\//g,'src="images/')}},
+   uploader:{insertImageAsBase64URI:true},cleanHTML:{fillEmptyParagraph:false,removeEmptyElements:false,replaceNBSP:false},enter:'div'});
+   if(jo.waitForReady)await jo.waitForReady();
+   jo.value=cuerpo.replace(/src="images\//g,'src="/static/images/');ref=jo.value},
+  leer(){return !jo||jo.value===ref?orig:JP[0]+jo.value.replace(/src="\/static\/images\//g,'src="images/')+JP[1]}},
  codigo:{poner(v){if(!cm){cm=CodeMirror(document.getElementById('cm'),{mode:'htmlmixed',lineNumbers:true,lineWrapping:true,autoCloseTags:true});
    let t;cm.on('change',()=>{clearTimeout(t);t=setTimeout(pvCodigo,300)})}cm.setValue(v);ref=cm.getValue();pvCodigo();setTimeout(()=>cm.refresh(),50)},
   leer(){return cm.getValue()}}};
