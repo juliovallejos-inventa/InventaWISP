@@ -111,16 +111,27 @@ def salud():
     return {"ok": True, "clientes": valor("SELECT COUNT(*) FROM usuarios")}
 
 
+def _textos_login() -> dict:
+    """Textos del login editables en Ajustes > General (iw_ajustes login_*)."""
+    try:
+        v = {x["clave"]: x["valor"] for x in filas("SELECT clave, valor FROM iw_ajustes WHERE clave LIKE 'login\\_%'")}
+    except Exception:  # noqa: BLE001
+        v = {}
+    return {"saludo": v.get("login_saludo") or "BIENVENIDO A", "titulo": v.get("login_titulo") or "INVENTA",
+            "texto": v.get("login_texto") or "InventaWISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar.",
+            "subtitulo": v.get("login_subtitulo") or "Ingresa con tu usuario del sistema para gestionar clientes, red y facturación."}
+
+
 @app.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
-    return pagina(request, "login.html", error=None)
+    return pagina(request, "login.html", error=None, tl=_textos_login())
 
 
 @app.post("/login")
 def login(request: Request, usuario: str = Form(...), clave: str = Form(...)):
     op = seguridad.autenticar(usuario, clave)
     if not op:
-        return pagina(request, "login.html", error="Usuario o contraseña incorrectos")
+        return pagina(request, "login.html", error="Usuario o contraseña incorrectos", tl=_textos_login())
     r = RedirectResponse("/", status_code=303)
     r.set_cookie(seguridad.COOKIE, seguridad.crear_cookie(op), httponly=True, samesite="lax",
                  max_age=seguridad.DURACION)

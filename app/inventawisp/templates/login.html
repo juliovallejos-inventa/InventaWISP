@@ -50,9 +50,9 @@ body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;d
 <div class="bola b1"></div><div class="bola b2"></div><div class="bola b3"></div>
 <div class="tarjeta">
  <div class="izq"><form class="caja" method="post" action="/login" onsubmit="const b=this.querySelector('.btn-in');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> INGRESANDO…'">
-  <p class="hola">BIENVENIDO A</p>
+  <p class="hola">{{ tl.saludo }}</p>
   <img class="logo" src="/logo/principal" alt="Inventa">
-  <p class="sub">Ingresa con tu usuario del sistema para gestionar clientes, red y facturación.</p>
+  <p class="sub">{{ tl.subtitulo }}</p>
   {% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
   <div class="campo"><i class="fa-regular fa-user"></i><input name="usuario" placeholder="Usuario" autocomplete="username" autofocus required></div>
   <div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
@@ -78,8 +78,8 @@ body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;d
   </svg>
   <div class="cont">
    <div class="ico"><i class="fa-solid fa-cloud"></i><span class="mini w" title="WiFi"><i class="fa-solid fa-wifi"></i></span><span class="mini c" title="Cable / fibra"><i class="fa-solid fa-ethernet"></i></span></div>
-   <h2>INVENTA</h2>
-   <p>InventaWISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar.</p>
+   <h2>{{ tl.titulo }}</h2>
+   <p>{{ tl.texto }}</p>
    <div class="chips"><span><i class="fa-solid fa-users"></i> Clientes</span><span><i class="fa-solid fa-network-wired"></i> Red</span><span><i class="fa-solid fa-file-invoice-dollar"></i> Facturación</span></div>
   </div>
  </div>
