@@ -42,7 +42,7 @@ CAMPOS_ROUTER = [
         Campo("secret_radius", "Contraseña Radius", "clave"),
     ]),
     ("API MikroTik", [
-        Campo("user", "Usuario API"),
+        Campo("user", "Usuario API", "clave", ayuda="MikroWISP lo guarda cifrado; escribe uno nuevo solo si lo cambias"),
         Campo("pass", "Contraseña API", "clave"),
         Campo("port_api", "Puerto API"),
         Campo("api_ssl", "API SSL", "select", [("", "No"), ("on", "Sí")]),
