@@ -50,6 +50,8 @@
 <label>Interface WAN</label><div><select class="f" name="wan" id="sel-wan" style="width:100%"><option value="">Automática (ruta por defecto)</option>{% if api and api.wan %}<option value="{{ api.wan }}" selected>{{ api.wan }}</option>{% endif %}</select>
 <small style="color:#707478">Salida a internet del router. La usa «Proteger» para bloquear el proxy y el DNS desde afuera. La lista se carga al conectar.</small></div>
 <span></span><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button> <button type="button" class="btn verde" onclick="probarApi()"><i class="fa-solid fa-plug"></i> Probar conexión</button></div></form>
+<div style="margin-top:10px"><button type="button" class="btn" onclick="quitarProteccion()"><i class="fa-solid fa-shield-halved"></i> Quitar protección (reglas InventaWISP)</button> <span id="qp-r"></span></div>
+<script>async function quitarProteccion(){if(!confirm('¿Quitar del MikroTik las reglas de "Proteger" creadas por InventaWISP?'))return;const r=await (await fetch('/red/routers/{{ v.id }}/proteger/quitar',{method:'POST'})).json();document.getElementById('qp-r').textContent=r.salida}</script>
 <div class="aviso" style="margin-top:10px">InventaWISP solo <b>lee</b> datos del router (identidad, versión, CPU, memoria, sesiones PPP). No cambia nada en el MikroTik. Usa un usuario del grupo <b>read</b> (+ api).</div></div></div></div>
 <script>async function probarApi(){const e=document.getElementById('vivo-est');e.textContent='Conectando…';e.style.color='#707478';
  try{const r=await (await fetch('/red/routers/{{ v.id }}/vivo.json')).json();if(!r.ok){e.textContent=r.error;e.style.color='#e05545';return}

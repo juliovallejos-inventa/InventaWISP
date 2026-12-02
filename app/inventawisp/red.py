@@ -175,11 +175,50 @@ def router_proteger(rid: int):
         info.append("Sin conexión API: no se pudo leer el router; se usan los puertos 8080/3128")
     if not wan:
         return JSONResponse({"estado": "error", "salida": "Elige la interface WAN del router en la pestaña Mikrotik antes de usar Proteger"})
-    reglas = [f'/ip firewall filter add chain=input in-interface={wan} protocol=tcp dst-port={puerto_proxy} action=drop comment="InventaWISP: proteger webproxy"',
-              f'/ip firewall filter add chain=input in-interface={wan} protocol=udp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"',
-              f'/ip firewall filter add chain=input in-interface={wan} protocol=tcp dst-port=53 action=drop comment="InventaWISP: proteger DNS cache"']
-    return JSONResponse({"estado": "simulacion", "detalle": info + reglas,
-                         "salida": "Modo prueba: estas son las reglas que se instalarían en el MikroTik. No se envió nada al router."})
+    defs = [{"chain": "input", "in-interface": wan, "protocol": "tcp", "dst-port": puerto_proxy, "action": "drop", "comment": "InventaWISP: proteger webproxy"},
+            {"chain": "input", "in-interface": wan, "protocol": "udp", "dst-port": "53", "action": "drop", "comment": "InventaWISP: proteger DNS cache"},
+            {"chain": "input", "in-interface": wan, "protocol": "tcp", "dst-port": "53", "action": "drop", "comment": "InventaWISP: proteger DNS cache"}]
+    reglas = ["/ip firewall filter add " + " ".join(f'{k}="{v}"' if k == "comment" else f"{k}={v}" for k, v in d.items()) for d in defs]
+    if not _mk.escritura_autorizada(rid):
+        return JSONResponse({"estado": "simulacion", "detalle": info + reglas,
+                             "salida": "Modo prueba: estas son las reglas que se instalarían en el MikroTik. No se envió nada al router."})
+    try:
+        api = _mk.conectar(rid)
+        try:
+            existentes = api.leer("/ip/firewall/filter/print", "=.proplist=.id,comment,protocol,dst-port,in-interface")
+            hechas = []
+            for d in defs:
+                if any(e.get("comment") == d["comment"] and e.get("protocol") == d["protocol"] and e.get("dst-port") == d["dst-port"]
+                       and e.get("in-interface") == d["in-interface"] for e in existentes):
+                    hechas.append(f"Ya existía: {d['protocol']}/{d['dst-port']} en {wan}")
+                    continue
+                api.escribir_regla("add", **d)
+                hechas.append(f"Instalada: drop {d['protocol']}/{d['dst-port']} entrando por {wan}")
+        finally:
+            api.cerrar()
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"estado": "error", "detalle": info, "salida": f"No se pudo instalar: {e}"})
+    crud.log(0, 0, f"Proteger router {sv['nodo']}: reglas InventaWISP instaladas en {wan}")
+    return JSONResponse({"estado": "ok", "detalle": info + hechas,
+                         "salida": "Reglas instaladas en el MikroTik. Para quitarlas: botón 'Quitar protección' o borrar las reglas con comentario 'InventaWISP:'."})
+
+
+@r.post("/red/routers/{rid:int}/proteger/quitar")
+def router_proteger_quitar(rid: int):
+    from fastapi.responses import JSONResponse
+    from . import mikrotik as _mk
+    if not _mk.escritura_autorizada(rid):
+        return JSONResponse({"estado": "error", "salida": "Router no autorizado para escritura"})
+    api = _mk.conectar(rid)
+    try:
+        quitadas = 0
+        for e in api.leer("/ip/firewall/filter/print", "=.proplist=.id,comment"):
+            if str(e.get("comment", "")).startswith("InventaWISP: proteger"):
+                api.escribir_regla("remove", id=e[".id"])
+                quitadas += 1
+    finally:
+        api.cerrar()
+    return JSONResponse({"estado": "ok", "salida": f"{quitadas} reglas de InventaWISP quitadas"})
 
 
 CAMPOS_NUEVO = [("Nuevo Router", [Campo("nodo", "Nombre", requerido=True), Campo("ip", "IP Mikrotik", requerido=True,

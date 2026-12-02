@@ -145,6 +145,23 @@ class Api:
                 raise RuntimeError(a.get("message", "Error del router"))
         return [a for t, a in r if t == "!re"] + ([r[-1][1]] if r and r[-1][1] and "ret" in r[-1][1] else [])
 
+    def escribir_regla(self, accion: str, **campos) -> list:
+        """ÚNICA escritura permitida: agregar o quitar reglas del firewall filter creadas por InventaWISP
+        (comentario "InventaWISP: ..."). Solo para routers autorizados por el administrador."""
+        if accion == "add":
+            if not str(campos.get("comment", "")).startswith("InventaWISP:"):
+                raise PermissionError("Solo se permiten reglas con comentario 'InventaWISP:'")
+            palabras = ["/ip/firewall/filter/add"] + [f"={k}={v}" for k, v in campos.items()]
+        elif accion == "remove":
+            palabras = ["/ip/firewall/filter/remove", f"=.id={campos['id']}"]
+        else:
+            raise PermissionError("Escritura no permitida")
+        r = self._cmd(palabras, validar=False)
+        for t, a in r:
+            if t == "!trap":
+                raise RuntimeError(a.get("message", "Error del router"))
+        return r
+
     def cerrar(self):
         try:
             self.s.close()
@@ -197,3 +214,10 @@ def _mb(v):
         return f"{int(v) / 1048576:,.1f} MiB"
     except (TypeError, ValueError):
         return v or ""
+
+
+def escritura_autorizada(server_id: int) -> bool:
+    """Routers donde el administrador autorizó escribir (iw_ajustes 'escritura_routers' = ids separados por coma)."""
+    from .db import valor
+    v = valor("SELECT valor FROM iw_ajustes WHERE clave='escritura_routers'") or ""
+    return str(server_id) in [x.strip() for x in v.split(",")]

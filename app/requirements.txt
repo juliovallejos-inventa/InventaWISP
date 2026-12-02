@@ -7,3 +7,4 @@ cryptography==44.0.0
 python-multipart==0.0.20
 itsdangerous==2.2.0
 bcrypt==4.2.1
+segno==1.6.1

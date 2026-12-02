@@ -54,7 +54,7 @@ tbody td{padding:10px 20px}.r{text-align:right}.c{text-align:center}
 <div class="donde"><h3>¿DÓNDE PAGAR?</h3><div class="dg">
 <div><div class="lg bcp"><em>&gt;</em>BCP<em>&gt;</em></div><b>Agente BCP: código {{ a.pago_bcp_agente }}</b><span>Pago de servicios › Internet › DNI/RUC del titular</span></div>
 <div><div class="lg ban"><span style="font-size:13px">Banca por Internet</span></div><b>Pago de servicios</b><span>Busca «{{ a.pago_banca_empresa }}» › Internet › DNI/RUC</span></div>
-<div><div class="lg yape">yape</div><b>Busca «{{ a.pago_yape_empresa }}»</b><span>Ingresa tu código de cliente y paga</span></div></div>
+<div style="display:flex;gap:8px;align-items:center;justify-content:center;text-align:left"><img src="{{ qr_pago }}" alt="QR formas de pago" style="width:70px;height:70px"><div><div class="lg yape">yape</div><b>Escanea el QR</b><span>o busca «{{ a.pago_yape_empresa }}» en Yape</span></div></div></div>
 <p>Indica el DNI o RUC del titular ({{ f.cedula }}) como código de pago. Más detalles en {{ a.url_formas_pago|replace('https://','') }}</p></div>
 <div class="canal"><h3>Canales de Atención al Cliente</h3><div>💬 WhatsApp <b>{{ a.contacto_whatsapp }}</b> · ☎ {{ a.contacto_telefonos }}</div>
 <div>{{ a.contacto_correo }} · {{ a.contacto_web }} · facebook.com/{{ a.contacto_facebook }}</div><small>{{ a.contacto_direccion }}</small></div>

@@ -25,7 +25,7 @@ PREDETERMINADO = {
     "contacto_facebook": "inventatelecom",
     "contacto_direccion": "Ca. Fraternidad #1585 - Chiclayo, Perú",
     "url_formas_pago": "https://inventa.pe/formas-de-pago/",
-    "url_logo_correo": "/logo/principal",  # en producción: URL pública del logo (los correos no ven la red interna)
+    "url_logo_correo": "https://inventa.pe/wp-content/themes/inventaV2/images/logo-inventa3.png",  # URL pública (dada por Julio)
 }
 
 
@@ -81,9 +81,21 @@ def contexto(fid: int) -> dict:
             "hist": hist, "pagado": f["estado"] == "pagado", "nombre_corto": (f["nombre"] or "").split()[0].title() if f["nombre"] else ""}
 
 
+def qr_svg(texto: str, escala: int = 3) -> str:
+    """QR en SVG (data URI) para imprimir en el recibo."""
+    import base64
+    import io
+    import segno
+    b = io.BytesIO()
+    segno.make(texto, error="m").save(b, kind="svg", scale=escala, border=1, dark="#0f1b2e")
+    return "data:image/svg+xml;base64," + base64.b64encode(b.getvalue()).decode()
+
+
 def recibo(request: Request, fid: int) -> HTMLResponse:
     from .main import plantillas
-    return plantillas.TemplateResponse(request, "recibo_moderno.html", contexto(fid))
+    ctx = contexto(fid)
+    ctx["qr_pago"] = qr_svg(ctx["a"]["url_formas_pago"])
+    return plantillas.TemplateResponse(request, "recibo_moderno.html", ctx)
 
 
 def correo_html(fid: int, tipo: str = "factura") -> tuple[str, str]:
