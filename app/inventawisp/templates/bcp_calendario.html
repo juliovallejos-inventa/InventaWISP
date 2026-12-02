@@ -21,12 +21,13 @@
  <div style="overflow-x:auto"><table class="t no-dt bcp-t"><thead><tr><th>Hora</th><th>Cliente</th><th>Factura</th><th>Operación</th><th class="num">Monto</th><th class="c">Estado</th><th>Mensaje</th></tr></thead><tbody id="d-filas"></tbody></table></div>
 </div></div>
 <style>
-.cal-g{display:grid;grid-template-columns:minmax(420px,1fr) 1.4fr;gap:18px;align-items:start}@media(max-width:1100px){.cal-g{grid-template-columns:1fr}}
+.cal-g{display:grid;grid-template-columns:minmax(420px,1fr) 1.4fr;gap:18px;align-items:start}@media(max-width:1100px){.cal-g{grid-template-columns:minmax(0,1fr)}}.cal-g>*{min-width:0}
 .cal-h{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;font-size:17px}.cal-h .btn{height:32px;width:36px;justify-content:center;border-radius:9px;font-size:16px}
 .cal{width:100%;border-collapse:collapse;table-layout:fixed}.cal th{background:#f3f5f8;font-size:11.5px;color:#5b6b7c;padding:8px 0;font-weight:600}
 .cal td{border:1px solid #eef1f4;height:92px;vertical-align:top;padding:8px;cursor:pointer;font-size:12px}.cal td.vac{background:#f7f9fb;cursor:default}
 .cal td:hover{background:#f6faf8}.cal td.sel{background:#fff8dc;outline:2px solid #e2b93b;outline-offset:-2px}.cal td b{font-size:14px}
 .cal .m{color:#1e6b4b;font-weight:700;font-size:13px;margin-top:6px}.cal .s{display:flex;flex-direction:column;font-size:10.5px;margin-top:2px}.cal .ok{color:#1e7a3c}.cal .az{color:#1f5fc4}.cal .er{color:#c54a4a}.cal .pe{color:#b7791f}
+@media(max-width:640px){.cal td{padding:4px 3px;height:74px;overflow:hidden}.cal td b{font-size:12px}.cal .m{font-size:9.5px;word-break:break-all;line-height:1.2}.cal .s{font-size:9px;line-height:1.2}.cal .s span,.cal .s div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cal-h{flex-wrap:wrap;gap:8px;padding:14px}}
 .cal-ley{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;padding:14px;font-size:12px}.cal-ley i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{background:#f2f5f8;border-radius:8px;padding:6px 10px;font-size:11.5px}.chips b{margin-left:4px}
 .bcp-t thead th{background:#14233a;color:#fff;font-size:10.5px;letter-spacing:1px;text-transform:uppercase}.bcp-t .msg{max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

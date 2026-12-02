@@ -30,5 +30,6 @@
 {% else %}<tr><td colspan="7" class="c" style="color:#8a97a6">Todavía no se generó ningún CREP desde InventaWISP.</td></tr>{% endfor %}</table></div>
 <style>.crep-f{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.crep-f label,.crep-aj label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600}
 .crep-f .f{height:36px;min-width:170px}.btn.crep-g{background:#14233a;color:#fff;border:0;height:42px;padding:0 20px;border-radius:10px;font-weight:600}.btn.crep-g:disabled{opacity:.4}
-.crep-aj{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end}.crep-aj .f{height:36px}</style>
+.crep-aj{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end}.crep-aj .f{height:36px}
+@media(max-width:640px){.crep-f>*,.crep-f .f{width:100%;min-width:0}.crep-aj{grid-template-columns:1fr}.btn.crep-g{width:100%;justify-content:center}}</style>
 {% endblock %}

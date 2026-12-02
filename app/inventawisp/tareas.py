@@ -46,7 +46,7 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vi
              f'<a class="btn {"prim" if mias else ""}" href="{q(mias=1)}">Mis Tareas</a></span>'
              f'<span class="grupo"><a class="btn {"prim" if vista == "crono" else ""}" href="{q(vista="crono")}">Cronología</a>'
              f'<a class="btn {"prim" if vista != "crono" else ""}" href="{q(vista="")}">Tareas</a></span></span></div>'
-             '<style>.ta-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.ta-der{display:flex;gap:12px}</style>')
+             '<style>.ta-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px}.ta-der{display:flex;gap:12px;flex-wrap:wrap}</style>')
     barra = (f'<form style="display:flex;gap:6px;align-items:center;margin:0 0 0 auto" onchange="this.submit()"><input type="hidden" name="mias" value="{mias}">'
              f'<input type="hidden" name="vista" value="{vista}"><a href="/tareas?fecha=&mias={mias}" title="Quitar fecha" style="color:#333;font-size:16px">'
              f'<i class="fa-solid fa-xmark"></i></a><input class="f" type="date" name="fecha" value="{fecha}">'

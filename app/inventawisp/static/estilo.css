@@ -293,3 +293,6 @@ body.en-modal .modal-pie .btn.prim{background:#2296f3;border-color:#2296f3;color
 .btn.borde-redondo,body.en-modal .modal-pie .btn.borde-redondo,body.en-modal .modal-pie.azul .btn{background:transparent!important;border:1px solid #0070ba!important;color:#0070ba!important;border-radius:24px!important;height:37px;padding:0 14px!important;font-size:12px}
 .btn.borde-redondo:hover,body.en-modal .modal-pie.azul .btn:hover{background:#0070ba!important;color:#fff!important}
 .mod{align-items:center;padding-top:0;background:rgba(0,0,0,.5)}
+
+/* contenedor de desplazamiento para tablas anchas; las columnas de las grillas pueden encogerse */
+.t-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}.cols>*,.cols3>*,.widgets>*{min-width:0}
