@@ -451,7 +451,12 @@ def base_datos(request: Request):
 
 
 @r.get("/ajustes/logs")
-def logs(request: Request, desde: str = "", hasta: str = "", q: str = ""):
+def logs(request: Request, desde: str = "", hasta: str = "", q: str = "", tab: str = "sistema"):
+    pest = [("sistema", "/ajustes/logs", "Log sistema"), ("acceso", "/ajustes/logs?tab=acceso", "Log acceso")]
+    if tab == "acceso":
+        lista = filas("SELECT id, fecha, ipadmin ip, idadmin usuario, error detalle FROM loglogin ORDER BY id DESC LIMIT 300")
+        cols = [("fecha", "Fecha", ""), ("ip", "IP", ""), ("usuario", "Usuario", ""), ("detalle", "Detalle", "")]
+        return _pagina(request, "lista.html", titulo="Log", pk=cols[0][0], filas=lista, columnas=cols, pestanas=pest, pestana="acceso")
     cond, p = ["1=1"], {}
     if desde:
         cond.append("l.fechalog >= :d"); p["d"] = desde
@@ -459,24 +464,49 @@ def logs(request: Request, desde: str = "", hasta: str = "", q: str = ""):
         cond.append("l.fechalog < DATE_ADD(:h, INTERVAL 1 DAY)"); p["h"] = hasta
     if q:
         cond.append("l.log LIKE :q"); p["q"] = f"%{q}%"
-    lista = filas(f"SELECT l.id, l.fechalog, u.nombre cliente, l.log, g.username operador FROM logsistema l "
+    lista = filas(f"SELECT l.id, l.fechalog, u.nombre cliente, l.log, l.data_cambios cambios, g.username operador FROM logsistema l "
                   f"LEFT JOIN usuarios u ON u.id=l.idcliente LEFT JOIN login g ON g.id=l.operador "
                   f"WHERE {' AND '.join(cond)} ORDER BY l.id DESC LIMIT 300", **p)
     filtros = (f'<input class="f" type="date" name="desde" value="{desde}"><input class="f" type="date" name="hasta" value="{hasta}">'
-               f'<input class="f" name="q" value="{q}" placeholder="Buscar en el detalle...">')
-    return _pagina(request, "lista.html", titulo="Logs del sistema", pk="id", filas=lista, filtros=filtros,
-                   columnas=[("fechalog", "Fecha", ""), ("cliente", "Cliente", ""), ("log", "Detalle", ""), ("operador", "Operador", "")])
+               f'<input class="f" name="q" value="{q}" placeholder="Buscar...">')
+    return _pagina(request, "lista.html", titulo="Log", pk="id", filas=lista, filtros=filtros, pestanas=pest, pestana="sistema",
+                   columnas=[("fechalog", "Fecha", ""), ("cliente", "Cliente", ""), ("log", "Detalle", "html"),
+                             ("cambios", "Cambios", ""), ("operador", "Operador", "")])
 
 
 @r.get("/ajustes/sistema")
-def sistema(request: Request):
-    lista = [{"id": 1, "que": "Log de conexión de clientes (online/offline)", "n": valor("SELECT COUNT(*) FROM radacct")},
-             {"id": 2, "que": "Correos guardados", "n": valor("SELECT COUNT(*) FROM mail")},
-             {"id": 3, "que": "Log del sistema", "n": valor("SELECT COUNT(*) FROM logsistema")},
-             {"id": 4, "que": "SMS enviados", "n": valor("SELECT COUNT(*) FROM smsmensajes")}]
-    return _pagina(request, "lista.html", titulo="Sistema · mantenimiento", pk="id", filas=lista,
-                   columnas=[("que", "Registros", ""), ("n", "Total", "num")],
-                   nota="La purga de registros se habilitará junto con las copias de seguridad automáticas del servidor nuevo.")
+def sistema(request: Request, tab: str = "backup"):
+    import os
+    pest = [("backup", "/ajustes/sistema", "Backup Sistema"), ("mant", "/ajustes/sistema?tab=mant", "Mantenimiento")]
+    if tab == "mant":
+        lista = [{"id": 1, "que": "Log de conexión de clientes (online/offline)", "n": valor("SELECT COUNT(*) FROM radacct")},
+                 {"id": 2, "que": "Correos guardados", "n": valor("SELECT COUNT(*) FROM mail")},
+                 {"id": 3, "que": "Log del sistema", "n": valor("SELECT COUNT(*) FROM logsistema")},
+                 {"id": 4, "que": "SMS enviados", "n": valor("SELECT COUNT(*) FROM smsmensajes")}]
+        return _pagina(request, "lista.html", titulo="Sistema · Mantenimiento", pk="id", filas=lista, pestanas=pest, pestana="mant",
+                       columnas=[("que", "Registros", ""), ("n", "Total", "num")],
+                       nota="La purga de registros antiguos se habilitará en producción, después de una copia de seguridad.")
+    lista = []
+    if os.path.isdir("/backups"):
+        for n in sorted(os.listdir("/backups"), reverse=True):
+            if n.endswith(".sql.gz"):
+                st = os.stat(f"/backups/{n}")
+                from datetime import datetime as _dt
+                lista.append({"archivo": n, "fecha": _dt.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M:%S"),
+                              "tam": f"{st.st_size / 1048576:.1f} MB",
+                              "dl": f'<a href="/ajustes/sistema/backup/{n}" title="Descargar"><i class="fa-solid fa-download"></i></a>'})
+    return _pagina(request, "lista.html", titulo="Sistema · Backup Sistema", pk="archivo", filas=lista, pestanas=pest, pestana="backup",
+                   columnas=[("archivo", "Archivo", ""), ("fecha", "Fecha", ""), ("tam", "Tamaño", ""), ("dl", "", "html")],
+                   nota="Copia diaria automática de la base de datos (se conservan 14 días).")
+
+
+@r.get("/ajustes/sistema/backup/{nombre}")
+def descargar_backup(nombre: str):
+    import os
+    from fastapi.responses import FileResponse
+    if "/" in nombre or not nombre.endswith(".sql.gz") or not os.path.isfile(f"/backups/{nombre}"):
+        return _ir("/ajustes/sistema", error="Archivo no encontrado")
+    return FileResponse(f"/backups/{nombre}", filename=nombre, media_type="application/gzip")
 
 
 @r.get("/ajustes/servidor")

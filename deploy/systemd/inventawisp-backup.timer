@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup diario InventaWISP 11:55
+
+[Timer]
+OnCalendar=*-*-* 11:55:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

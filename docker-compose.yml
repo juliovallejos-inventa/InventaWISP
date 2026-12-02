@@ -31,6 +31,8 @@ services:
       TZ: America/Lima
       DB_URL: mysql+pymysql://inventawisp:${MARIADB_PASSWORD}@db:3306/Mikrowisp6?charset=utf8mb4
       APP_SECRET: ${APP_SECRET}
+    volumes:
+      - /opt/inventawisp/backups:/backups:ro
     depends_on:
       db:
         condition: service_healthy
