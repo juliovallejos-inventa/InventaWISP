@@ -1,0 +1,48 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Editar Plantilla · {{ m.titulo|striptags }}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,700" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="/static/estilo.css?v=27">
+<link rel="stylesheet" href="/static/vendor/codemirror/codemirror.min.css"><script src="/static/vendor/codemirror/codemirror.min.js"></script>
+{% for x in ['xml','javascript','css','htmlmixed'] %}<script src="/static/vendor/codemirror/mode/{{ x }}.min.js"></script>{% endfor %}
+<script src="/static/vendor/codemirror/addon/xml-fold.min.js"></script><script src="/static/vendor/codemirror/addon/closetag.min.js"></script>
+<style>body{background:#fff;margin:0}.mw{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:16px 18px;height:calc(100vh - 32px);box-sizing:border-box}
+.iz{overflow:auto;font-size:13px}.iz h3{font-size:15px;margin:0 0 6px}.iz p{color:#555;line-height:1.45;margin:6px 0}.iz .btn{width:100%;justify-content:center;border-radius:22px;height:36px;margin-top:10px}
+.iz .b1{background:#2f6fd6;color:#fff;border:0}.iz .b2{border:1px solid #2f6fd6;color:#2f6fd6;background:#fff}.iz .b3{border:1px solid #e05545;color:#e05545;background:#fff}
+.est{display:inline-block;border-radius:10px;padding:2px 9px;font-size:11px;font-weight:700}.est.e{background:#fff4d6;color:#7a5600}.est.o{background:#e3f6ea;color:#17793c}
+.vars{margin-top:12px}.vars code{cursor:pointer;background:#eef3fb;color:#2f6fd6;border-radius:3px;padding:1px 5px;margin:2px;display:inline-block;font-size:11px}
+.de{display:flex;flex-direction:column;border:1px solid #d1d5da;min-width:0;min-height:0}
+.bar{display:flex;align-items:center;gap:10px;background:#10203a;color:#fff;padding:6px 10px;font-size:12px}.bar button{background:none;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:3px;padding:3px 9px;cursor:pointer;font:inherit}
+.bar button.on{background:#2f6fd6;border-color:#2f6fd6}.bar .sp{margin-left:auto;opacity:.75}
+.cuerpo{flex:1;display:flex;min-height:0}#cm{flex:1;min-width:0;border-right:1px solid #d1d5da}#cm .CodeMirror{height:100%;font-size:12px}
+#pv{flex:1;border:0;background:#e9edf3;min-width:0}.solo-pv #cm{display:none}.solo-cod #pv{display:none}.asunto{background:#f5f7fa;border-bottom:1px solid #d1d5da;padding:6px 10px;font-size:12px}
+@media(max-width:860px){.mw{grid-template-columns:1fr;height:auto}.de{height:80vh}}</style></head><body>
+{% if request.query_params.get('modal') != '1' %}<div style="padding:8px 18px;background:#eceef0;display:flex;justify-content:space-between;font-size:13px"><b>Editar Plantilla · {{ m.titulo|striptags }}</b><a href="/ajustes/plantillas-formatos?tab={{ m.tab }}">Volver</a></div>{% endif %}
+<form method="post" id="fp" action="/ajustes/plantillas-modernas/{{ clave }}{{ '?modal=1' if request.query_params.get('modal') == '1' else '' }}"><textarea name="html" id="h" hidden>{{ fuente }}</textarea>
+<div class="mw"><div class="iz">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<h3>{{ m.titulo|safe }}</h3>
+<span class="est {{ 'e' if editada else 'o' }}">{{ 'Personalizada' if editada else 'Diseño original' }}</span>
+{% if not moderno %}<p style="color:#b00"><i class="fa-solid fa-circle-info"></i> Ahora está activo el formato MikroWISP; este diseño no se usa hasta activar «Moderno» en Editor plantillas.</p>{% endif %}
+<p>{% if m.tab == 'doc' %}Se usa al imprimir o descargar la factura/recibo y en el PDF que recibe el cliente.{% else %}Correo al cliente {{ 'cuando se registra su pago' if m.tipo == 'pago' else 'cuando se genera su recibo' }}.{% endif %}
+La vista previa usa una factura real de muestra.</p>
+{% if otras %}<p><i class="fa-solid fa-link"></i> Comparte el mismo HTML con <b>{{ otras|join(', ')|striptags }}</b>; la diferencia se marca con <code>{% raw %}{% if tipo == 'pago' %}{% endraw %}</code>.</p>{% endif %}
+<button class="btn b1" type="submit"><i class="fa-regular fa-floppy-disk"></i> Guardar Cambios</button>
+<a class="btn b2" target="_blank" href="/ajustes/plantillas-modernas/{{ clave }}/vista"><i class="fa-regular fa-eye"></i> Vista previa (guardada)</a>
+{% if editada %}<button class="btn b3" type="submit" name="restaurar" value="1" formnovalidate onclick="return confirm('¿Volver al diseño original? Se pierden tus cambios.')"><i class="fa-solid fa-rotate-left"></i> Restaurar original</button>{% endif %}
+<div class="vars"><b>Variables</b> <small>(clic para insertar)</small><br>{% for v in variables %}<code data-v="{{ v }}">{{ v }}</code>{% endfor %}</div>
+</div>
+<div class="de"><div class="bar"><span>Ver:</span><button type="button" data-m="" class="on">Código + vista</button><button type="button" data-m="solo-cod">Código</button><button type="button" data-m="solo-pv">Vista previa</button><span class="sp">HTML + Jinja · la vista se actualiza al escribir</span></div>
+{% if asunto %}<div class="asunto"><b>Asunto:</b> {{ asunto }}</div>{% endif %}
+<div class="cuerpo" id="cu"><div id="cm"></div><iframe id="pv"></iframe></div></div></div></form>
+<script>
+const ta=document.getElementById('h');
+const cm=CodeMirror(document.getElementById('cm'),{value:ta.value,mode:'htmlmixed',lineNumbers:true,lineWrapping:true,autoCloseTags:true});
+let t;function prev(){clearTimeout(t);t=setTimeout(async()=>{const fd=new FormData();fd.append('html',cm.getValue());
+ const r=await fetch('/ajustes/plantillas-modernas/{{ clave }}/probar',{method:'POST',body:fd});document.getElementById('pv').srcdoc=await r.text()},450)}
+cm.on('change',prev);prev();
+document.getElementById('fp').addEventListener('submit',()=>{ta.value=cm.getValue()});
+document.querySelectorAll('.vars code').forEach(c=>c.onclick=()=>{cm.replaceSelection('{'+'{ '+c.dataset.v+' }'+'}');cm.focus()});
+document.querySelectorAll('.bar button[data-m]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.bar button').forEach(x=>x.classList.toggle('on',x===b));
+ const cu=document.getElementById('cu');cu.className='cuerpo '+b.dataset.m;cm.refresh()});
+</script></body></html>

@@ -91,19 +91,59 @@ def qr_svg(texto: str, escala: int = 3) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(b.getvalue()).decode()
 
 
-def recibo(request: Request, fid: int) -> HTMLResponse:
+# ---------------------------------------------------------------- plantillas editables (Ajustes > Editor plantillas)
+# El HTML editado se guarda en iw_ajustes (clave tpl:<archivo>); si no hay, se usa el archivo original del sistema.
+def fuente_original(nombre: str) -> str:
     from .main import plantillas
+    return plantillas.env.loader.get_source(plantillas.env, nombre)[0]
+
+
+def fuente_editada(nombre: str) -> str:
+    try:
+        x = fila("SELECT valor FROM iw_ajustes WHERE clave=:c", c="tpl:" + nombre)
+    except Exception:  # noqa: BLE001
+        return ""
+    return (x or {}).get("valor") or ""
+
+
+_ENV = None
+
+
+def _env():
+    """Entorno Jinja aislado (sandbox) para las plantillas que edita el administrador."""
+    global _ENV
+    if _ENV is None:
+        from jinja2.sandbox import SandboxedEnvironment
+        from .main import plantillas
+        _ENV = SandboxedEnvironment(autoescape=True)
+        _ENV.filters.update(plantillas.env.filters)
+        _ENV.globals.update(plantillas.env.globals)
+    return _ENV
+
+
+def render_plantilla(nombre: str, ctx: dict, fuente: str | None = None) -> str:
+    src = fuente if fuente is not None else fuente_editada(nombre)
+    if src:
+        return _env().from_string(src).render(**ctx)
+    from .main import plantillas
+    return plantillas.get_template(nombre).render(**ctx)
+
+
+def ctx_recibo(fid: int) -> dict:
     ctx = contexto(fid)
     ctx["qr_pago"] = qr_svg(ctx["a"]["url_formas_pago"])
-    return plantillas.TemplateResponse(request, "recibo_moderno.html", ctx)
+    return ctx
+
+
+def recibo(request: Request, fid: int) -> HTMLResponse:
+    return HTMLResponse(render_plantilla("recibo_moderno.html", {**ctx_recibo(fid), "request": request}))
 
 
 def correo_html(fid: int, tipo: str = "factura") -> tuple[str, str]:
     """(asunto, html) del correo moderno. tipo: factura (recibo disponible) | pago (confirmación)."""
-    from .main import plantillas
     ctx = contexto(fid)
     ctx["tipo"] = tipo
-    html = plantillas.get_template("correo_recibo.html").render(**ctx)
+    html = render_plantilla("correo_recibo.html", ctx)
     asunto = (f"Confirmamos tu pago – Recibo N° {int(ctx['f']['id']):08d}" if tipo == "pago"
               else f"Tu recibo de {ctx['mes'].capitalize()} {ctx['anio']} está disponible")
     return asunto, html

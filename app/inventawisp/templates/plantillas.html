@@ -2,15 +2,20 @@
 <div class="tit-pag"><h1>Plantillas</h1><div class="miga">Inicio / Ajustes / <a href="/ajustes/plantillas-formatos">Editor plantillas</a></div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="pestanas">{% for t in tabs %}<a href="javascript:;" data-tab="{{ t.k }}" class="{{ 'act' if t.k == activa }}"><i class="{{ t.icono }}"></i> {{ t.titulo }}</a>{% endfor %}</div>
+<form class="pl-dis" method="post" action="/ajustes/plantillas-diseno"><input type="hidden" name="tab" id="dis-tab" value="{{ activa }}">
+<i class="fa-solid fa-palette"></i> Diseño de recibos y correos al cliente:
+<label><input type="radio" name="diseno" value="moderno" {{ 'checked' if moderno }} onchange="this.form.submit()"> Moderno (InventaWISP)</label>
+<label><input type="radio" name="diseno" value="mikrowisp" {{ 'checked' if not moderno }} onchange="this.form.submit()"> Formato MikroWISP</label></form>
 <div class="pl-cont">{% for t in tabs %}<div class="pl-grid" id="tab-{{ t.k }}" {% if t.k != activa %}style="display:none"{% endif %}>
 {% for c in t.cards %}<div class="pl-item"><div class="pl-prev">
 {% if t.k == 'sms' %}<div class="pl-ico">{% if c.tipo.startswith('tl') %}<i class="fa-brands fa-telegram"></i> <b>Telegram</b>{% else %}<i class="fa-regular fa-comment-dots"></i>{% endif %}</div>
 {% elif c.tipo == 'contrato' %}<div class="pl-ico"><i class="fa-regular fa-file-word"></i> <b>CONTRATO</b></div>
-{% else %}<iframe loading="lazy" src="/ajustes/plantillas-formatos/{{ c.id }}/vista" tabindex="-1" scrolling="no"></iframe>{% endif %}
-<div class="pl-acc"><a class="btn prim" href="javascript:;" onclick="abrirEditor({{ c.id }})"><i class="fa-regular fa-pen-to-square"></i> Editar plantilla</a>
-{% if t.k != 'sms' %}<a class="btn prim" href="/ajustes/plantillas-formatos/{{ c.id }}/vista" target="_blank"><i class="fa-regular fa-eye"></i> Vista previa</a>{% endif %}
+{% else %}<iframe loading="lazy" src="{{ c.vista or '/ajustes/plantillas-formatos/%s/vista'|format(c.id) }}" tabindex="-1" scrolling="no"></iframe>{% endif %}
+{% if c.moderna %}<span class="pl-nuevo">NUEVO</span>{% endif %}
+<div class="pl-acc"><a class="btn prim" href="javascript:;" onclick="abrirEditor('{{ c.editor or '/ajustes/plantillas-formatos/%s'|format(c.id) }}')"><i class="fa-regular fa-pen-to-square"></i> Editar plantilla</a>
+{% if t.k != 'sms' %}<a class="btn prim" href="{{ c.vista or '/ajustes/plantillas-formatos/%s/vista'|format(c.id) }}" target="_blank"><i class="fa-regular fa-eye"></i> Vista previa</a>{% endif %}
 {% if c.borrable and c.tipo == 'email' %}<form method="post" action="/ajustes/plantillas-formatos/{{ c.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta plantilla?')"><button class="btn" style="background:#e05545;color:#fff;border:0"><i class="fa-regular fa-trash-can"></i> Eliminar</button></form>{% endif %}</div></div>
-<div class="pl-tit">{{ c.titulo|safe }}</div></div>{% else %}<p style="color:#888">No hay plantillas en esta sección.</p>{% endfor %}
+<div class="pl-tit{{ ' mod' if c.moderna }}">{{ c.titulo|safe }}</div></div>{% else %}<p style="color:#888">No hay plantillas en esta sección.</p>{% endfor %}
 </div>{% endfor %}</div>
 <div id="m-ed" class="mod" style="padding-top:2vh"><div class="mod-c" style="width:96vw;max-width:none"><div class="mod-h">Editar Plantilla <a href="javascript:;" onclick="cerrarEditor()"><i class="fa-solid fa-xmark"></i></a></div>
 <iframe id="ed-fr" style="width:100%;height:82vh;border:0;display:block"></iframe></div></div>
@@ -20,10 +25,12 @@
 .pl-prev iframe{width:794px;height:880px;border:0;transform:scale(.207);transform-origin:0 0;pointer-events:none;background:#fff}
 .pl-ico{height:100%;display:flex;align-items:center;justify-content:center;gap:6px;font-size:40px;color:#2d353c}.pl-ico b{font-size:15px}
 .pl-acc{position:absolute;inset:0;background:rgba(16,32,58,.75);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px}.pl-item:hover .pl-acc{display:flex}
-.pl-acc .btn{font-size:12px}.pl-tit{color:#fff;text-align:center;font-weight:700;font-size:12px;padding:9px 4px;text-transform:uppercase}</style>
+.pl-acc .btn{font-size:12px}.pl-nuevo{position:absolute;top:6px;right:6px;background:#2f6fd6;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px}
+.pl-tit.mod{background:#2f6fd6}.pl-tit small{display:block;font-weight:400;text-transform:none;opacity:.8}
+.pl-dis{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:#fff;border-left:4px solid #2f6fd6;padding:10px 14px;margin-bottom:12px;font-size:13px}.pl-dis label{display:flex;gap:5px;align-items:center;cursor:pointer}.pl-tit{color:#fff;text-align:center;font-weight:700;font-size:12px;padding:9px 4px;text-transform:uppercase}</style>
 <script>
 document.querySelectorAll('.pestanas a[data-tab]').forEach(a=>a.onclick=()=>{document.querySelectorAll('.pestanas a').forEach(x=>x.classList.toggle('act',x===a));
- document.querySelectorAll('.pl-grid').forEach(g=>g.style.display=g.id=='tab-'+a.dataset.tab?'':'none');history.replaceState(null,'','?tab='+a.dataset.tab)});
-function abrirEditor(id){document.getElementById('ed-fr').src='/ajustes/plantillas-formatos/'+id+'?modal=1';document.getElementById('m-ed').classList.add('on')}
+ document.querySelectorAll('.pl-grid').forEach(g=>g.style.display=g.id=='tab-'+a.dataset.tab?'':'none');history.replaceState(null,'','?tab='+a.dataset.tab);document.getElementById('dis-tab').value=a.dataset.tab});
+function abrirEditor(u){document.getElementById('ed-fr').src=u+'?modal=1';document.getElementById('m-ed').classList.add('on')}
 function cerrarEditor(){document.getElementById('m-ed').classList.remove('on');document.getElementById('ed-fr').src='about:blank';document.querySelectorAll('.pl-prev iframe').forEach(f=>f.src=f.src)}
 </script>{% endblock %}
