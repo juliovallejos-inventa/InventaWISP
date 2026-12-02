@@ -7,9 +7,10 @@
 {% if nombre.startswith('Logo') %}<div style="text-align:center"><img src="/static/logo.png" style="height:40px"><p><small>Logo principal</small></p><img src="/static/images/logofactura.png" style="height:40px"><p><small>Logo Facturas &amp; Recibo</small></p><small style="color:#e69a28">El cambio de logo se hará al pasar a producción (se usan los mismos de MikroWISP).</small></div>
 {% else %}<form method="post"><input type="hidden" name="__panel" value="{{ loop.index0 }}"><div class="form-h" style="grid-template-columns:170px 1fr">
 {% for c in campos %}{% set v = valores.get(c.nombre, '') %}<label>{{ c.etiqueta }}</label><div>
-{% if c.tipo == 'select' %}<select class="f" name="{{ c.nombre }}" style="width:100%">{% for ov, ot in c.opciones %}<option value="{{ ov }}" {{ 'selected' if ov|string == v|string }}>{{ ot }}</option>{% endfor %}</select>
+{% if c.tipo == 'select' %}<select class="f" name="{{ c.nombre }}" style="width:100%"{{ ' data-buscar' if c.opciones|length > 15 }}>{% for ov, ot in c.opciones %}<option value="{{ ov }}" {{ 'selected' if ov|string == v|string }}>{{ ot }}</option>{% endfor %}</select>
 {% elif c.tipo == 'radio' %}{% for ov, ot in c.opciones %}<label style="margin-right:12px;font-weight:400"><input type="radio" name="{{ c.nombre }}" value="{{ ov }}" {{ 'checked' if ov|string == v|string }}> {{ ot }}</label>{% endfor %}
 {% elif c.tipo == 'switch' %}<label class="sw"><input type="checkbox" name="{{ c.nombre }}" {{ 'checked' if v in ('on','1','true','SI') }}><span></span></label>
+{% elif c.tipo == 'tags' %}<input class="f" name="{{ c.nombre }}" value="{{ v }}" data-tags style="width:100%">
 {% elif c.tipo == 'area' %}<textarea class="f" name="{{ c.nombre }}" rows="5" style="width:100%;height:auto;padding:6px 10px">{{ v }}</textarea>
 {% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}" placeholder="{{ '•••••• (sin cambios)' if v else '' }}" autocomplete="new-password" style="width:100%">
 {% else %}<input class="f" type="{{ {'numero':'number','correo':'email'}.get(c.tipo,'text') }}" step="any" name="{{ c.nombre }}" value="{{ v }}" style="width:100%" {{ 'required' if c.requerido }}>{% endif %}

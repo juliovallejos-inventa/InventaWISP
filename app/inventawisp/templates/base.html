@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=6"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=8"></head><body>
 {% if op %}
 <div id="cab"><div class="logo"><a href="/"><img src="/static/logo.png" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes"><input name="q" placeholder="Buscar cliente..."><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -33,4 +33,37 @@
 })();
 </script>
 {% else %}{% block fuera %}{% endblock %}{% endif %}
+<script>
+/* Etiquetas (varios correos/números) y selects con buscador, como en MikroWISP */
+document.querySelectorAll('input[data-tags]').forEach(inp=>{
+  const box=document.createElement('div');box.className='tagbox';inp.type='hidden';inp.after(box);
+  const ed=document.createElement('input');ed.className='tagin';
+  const lista=()=>inp.value.split(',').map(x=>x.trim()).filter(Boolean);
+  const pintar=()=>{box.innerHTML='';lista().forEach((t,i)=>{const c=document.createElement('span');c.className='tag';c.textContent=t;
+    const x=document.createElement('b');x.textContent='×';x.onclick=()=>{const l=lista();l.splice(i,1);inp.value=l.join(',');pintar()};c.append(x);box.append(c)});box.append(ed)};
+  const add=()=>{const t=ed.value.replace(/,/g,'').trim();if(t&&!lista().includes(t)){inp.value=[...lista(),t].join(',')}ed.value='';pintar();ed.focus()};
+  ed.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();add()}else if(e.key==='Backspace'&&!ed.value){const l=lista();l.pop();inp.value=l.join(',');pintar();ed.focus()}});
+  ed.addEventListener('blur',()=>{if(ed.value.trim())add()});box.onclick=()=>ed.focus();pintar();
+});
+document.querySelectorAll('select[data-buscar]').forEach(sel=>{
+  sel.style.display='none';const w=document.createElement('div');w.className='sbusca';sel.after(w);
+  const cab=document.createElement('div');cab.className='f sb-cab';w.append(cab);
+  const dd=document.createElement('div');dd.className='sb-dd';dd.innerHTML='<input class="f" placeholder="">';const ul=document.createElement('div');ul.className='sb-ul';dd.append(ul);w.append(dd);
+  const q=dd.querySelector('input');const txt=()=>cab.textContent=sel.options[sel.selectedIndex]?.text||'';
+  const llenar=()=>{const f=q.value.toLowerCase();ul.innerHTML='';[...sel.options].filter(o=>o.text.toLowerCase().includes(f)).forEach(o=>{const d=document.createElement('div');d.textContent=o.text;if(o.selected)d.className='sel';
+    d.onmousedown=e=>{e.preventDefault();sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));txt();w.classList.remove('abierto')};ul.append(d)});const s=ul.querySelector('.sel');if(s)s.scrollIntoView({block:'nearest'})};
+  cab.onclick=()=>{w.classList.toggle('abierto');if(w.classList.contains('abierto')){q.value='';llenar();q.focus()}};
+  q.oninput=llenar;q.addEventListener('blur',()=>setTimeout(()=>w.classList.remove('abierto'),150));txt();
+});
+
+document.querySelectorAll('select[multiple][data-tagsel]').forEach(sel=>{
+  sel.style.display='none';const w=document.createElement('div');w.className='sbusca';sel.after(w);
+  const box=document.createElement('div');box.className='tagbox';w.append(box);const dd=document.createElement('div');dd.className='sb-dd';const ul=document.createElement('div');ul.className='sb-ul';dd.append(ul);w.append(dd);
+  const pintar=()=>{box.innerHTML='';[...sel.selectedOptions].forEach(o=>{const c=document.createElement('span');c.className='tag tag-cl';c.textContent=o.text;const x=document.createElement('b');x.textContent='×';
+    x.onclick=e=>{e.stopPropagation();o.selected=false;pintar()};c.prepend(x);box.append(c)});
+    ul.innerHTML='';[...sel.options].filter(o=>!o.selected).forEach(o=>{const d=document.createElement('div');d.textContent=o.text;d.onmousedown=e=>{e.preventDefault();
+      if(o.value==='%%'){[...sel.options].forEach(x=>x.selected=false)}else{const t=[...sel.options].find(x=>x.value==='%%');if(t)t.selected=false}o.selected=true;w.classList.remove('abierto');pintar()};ul.append(d)})};
+  box.onclick=()=>w.classList.toggle('abierto');document.addEventListener('click',e=>{if(!w.contains(e.target))w.classList.remove('abierto')});pintar();
+});
+</script>
 </body></html>

@@ -5,11 +5,12 @@ se deja vacío, se conserva la guardada.
 from urllib.parse import quote
 
 import bcrypt
+from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
-from . import crud
+from . import crud, permisos
 from .crud import Campo
 from .db import engine, fila, filas, valor
 
@@ -86,8 +87,7 @@ def inicio(request: Request):
 # ---------------------------------------------------------------- páginas de paneles (igual que MikroWISP)
 # Cada panel tiene su propio "Guardar cambios" y solo guarda sus campos.
 SW = "switch"
-ZONAS_H = [(z, z) for z in ["America/Lima", "America/Bogota", "America/Guayaquil", "America/La_Paz", "America/Santiago",
-                            "America/Mexico_City", "America/Argentina/Buenos_Aires", "UTC"]]
+ZONAS_H = [(z, z) for z in (Path(__file__).parent / "zonas_horarias.txt").read_text().split()]
 PAGINAS = {
     "general": ("Ajustes generales", "General", [
         ("Datos de la empresa", [Campo("nombre_empresa", "Empresa", requerido=True), Campo("direccion_empresa", "Dirección"),
@@ -97,9 +97,9 @@ PAGINAS = {
                                   Campo("correo_backup", "Email backup", "correo"), Campo("correo_soporte", "Email Soporte", "correo"),
                                   Campo("correo_factura", "Email Facturación", "correo", ayuda="* Email remitente"),
                                   Campo("validate_cedula", "Validar Cédula/DNI/Rut/Cuit", SW)]),
-        ("Notificaciones del sistema", [Campo("correo_notificacion", "Correo Emisor/Router Caído", ayuda="Puede indicar varios correos separados por coma"),
-                                        Campo("sms_numero", "Nº móvil Emisor/Router Caído", ayuda="Puede indicar varios números separados por coma"),
-                                        Campo("correo_reporte", "Correo reporte pago", ayuda="Puede indicar varios correos")]),
+        ("Notificaciones del sistema", [Campo("correo_notificacion", "Correo Emisor/Router Caído", "tags", ayuda="Puede indicar varios correos"),
+                                        Campo("sms_numero", "Nº móvil Emisor/Router Caído", "tags", ayuda="Puede indicar varios números"),
+                                        Campo("correo_reporte", "Correo reporte pago", "tags", ayuda="Puede indicar varios correos")]),
         ("Logo (.png)", []),
     ]),
     "correo": ("Configuración correo", "Servidor de correo", [
@@ -223,15 +223,20 @@ def operadores(request: Request):
     return _pagina(request, "lista.html", titulo="Gestión personal", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("username", "Usuario", ""),
                              ("correo", "Correo", ""), ("rol", "Rol", ""), ("est", "Estado", "lbl")],
-                   url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}")
+                   url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}",
+                   url_eliminar="/ajustes/operadores/{id}/eliminar")
 
 
 @r.get("/ajustes/operadores/{oid:int}")
 @r.get("/ajustes/operadores/nuevo")
 def operador_form(request: Request, oid: int = 0):
-    v = fila("SELECT id, nombre, username, correo, movil, nodo, privilege, estado, comision_cobro, mail, dia_acceso, inicio_acceso, fin_acceso FROM login WHERE id=:i", i=oid) if oid else {"estado": "1", "privilege": "1", "nodo": "%%"}
-    return _pagina(request, "form.html", titulo="Editar Operador" if oid else "Nuevo Operador", grupos=_campos_op(),
-                   valores=v, volver="/ajustes/operadores")
+    v = dict(fila("SELECT id, nombre, username, correo, movil, fb, twitter, nodo, privilege, estado, comision_cobro, mail, api, "
+                  "dia_acceso, inicio_acceso, fin_acceso, acceso FROM login WHERE id=:i", i=oid) or {}) if oid else {}
+    if not v:
+        v = {"estado": 1, "privilege": 1, "nodo": "%%", "acceso": ""}
+    routers = [("%%", "Todos los Routers")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    return _pagina(request, "operador.html", titulo="Editar Operador" if oid else "Nuevo Operador", valores=v, roles=ROLES,
+                   routers=routers, permisos=permisos.vista(v.pop("acceso", "")))
 
 
 @r.post("/ajustes/operadores/{oid:int}")
@@ -239,17 +244,28 @@ def operador_form(request: Request, oid: int = 0):
 async def operador_guardar(request: Request, oid: int = 0):
     form = await request.form()
     try:
-        datos = crud.valores_form(_todos(_campos_op()), form)
-        clave = datos.pop("clave_nueva", "")
-        if clave != datos.pop("clave_repite", ""):
+        g = lambda k: (form.get(k) or "").strip()  # noqa: E731
+        datos = {k: g(k) for k in ("nombre", "username", "correo", "movil", "fb", "twitter", "privilege", "estado",
+                                   "inicio_acceso", "fin_acceso")}
+        if not datos["nombre"] or not datos["username"]:
+            raise ValueError("Nombre y Usuario son obligatorios")
+        nodos = [x for x in form.getlist("nodo") if x]
+        datos["nodo"] = "%%" if (not nodos or "%%" in nodos) else ",".join(nodos)
+        datos["mail"] = "1" if form.get("mail") else "0"
+        datos["api"] = "1" if form.get("api") else "0"
+        datos["comision_cobro"] = g("comision_cobro") or "0"
+        datos["dia_acceso"] = ",".join("1" if form.get(f"dia{i}") else "0" for i in range(7))
+        clave, repite = form.get("clave_nueva") or "", form.get("clave_repite") or ""
+        if clave != repite:
             raise ValueError("Las contraseñas no coinciden")
+        if valor("SELECT COUNT(*) FROM login WHERE username=:u AND id<>:i", u=datos["username"], i=oid):
+            raise ValueError("Ese usuario ya existe")
+        actual = valor("SELECT acceso FROM login WHERE id=:i", i=oid) if oid else ""
+        datos["acceso"] = permisos.guardar(actual or "", form)
         if not oid:
             if not clave:
                 raise ValueError("La contraseña es obligatoria para un operador nuevo")
-            if valor("SELECT COUNT(*) FROM login WHERE username=:u", u=datos["username"]):
-                raise ValueError("Ese usuario ya existe")
-            datos.update(password="", chat="", acceso="", timeout="0", mail="", api="", avatar="", color_avatar="",
-                         fb="", twitter="", token_api="", recover="", dia_acceso="", inicio_acceso="", fin_acceso="",
+            datos.update(password="", chat="0", timeout="0", avatar="", color_avatar="#348fe2", token_api="", recover="",
                          new_password="", twofactor="")
         oid = crud.guardar("login", "id", oid, datos)
         if clave:
@@ -258,7 +274,17 @@ async def operador_guardar(request: Request, oid: int = 0):
                 c.execute(text("REPLACE INTO iw_operador_clave (login_id, hash) VALUES (:i, :h)"), {"i": oid, "h": h})
     except Exception as e:  # noqa: BLE001
         return _ir(f"/ajustes/operadores/{oid or 'nuevo'}", error=str(e))
-    return _ir("/ajustes/operadores", ok="Operador guardado")
+    return _ir(f"/ajustes/operadores/{oid}", ok="Operador guardado")
+
+
+@r.post("/ajustes/operadores/{oid:int}/eliminar")
+def operador_eliminar(request: Request, oid: int):
+    if oid == request.state.op["id"]:
+        return _ir("/ajustes/operadores", error="No puedes eliminar tu propio usuario")
+    crud.eliminar("login", "id", oid)
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_operador_clave WHERE login_id=:i"), {"i": oid})
+    return _ir("/ajustes/operadores", ok="Operador eliminado")
 
 
 # ---------------------------------------------------------------- tablas simples (CRUD)

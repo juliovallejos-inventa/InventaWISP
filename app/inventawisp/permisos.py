@@ -1,0 +1,150 @@
+"""Permisos de operador, con la misma estructura que MikroWISP (login.acceso, PHP serialize).
+
+Cada sección es (titulo, [(titulo_columna, [(ruta, etiqueta)])]); la ruta es la lista de llaves
+dentro de acceso, p.ej. ("gestion_red", "router", "menu"). Activado = "1", desactivado = "".
+"""
+from . import phpser
+
+M, N, E, D = "Acceso menú", "Nuevo", "Eliminar", "Editar"
+
+
+def _g(base, pares):
+    return [((*base, k), t) for k, t in pares]
+
+
+_CRUD = [("menu", M), ("nuevo", N), ("eliminar", E), ("editar", D)]
+
+SECCIONES = [
+    ("Gestión de Red", [
+        ("Router", _g(("gestion_red", "router"), _CRUD)),
+        ("Redes Ipv4", _g(("gestion_red", "ipv4"), _CRUD + [("escanear", "Escanear red")])),
+        ("Monitoreo", _g(("gestion_red", "monitoreo"), _CRUD + [("antena", "Ver antena"), ("ping", "Ping Antena"), ("grafico", "Gráficos")])),
+        ("Tráfico", _g(("gestion_red", "trafico"), [("lista", "Lista tráfico"), ("lista_visitadas", "Lista Ips visitadas")])),
+        ("Cajas Nap", _g(("gestion_red", "nap"), _CRUD)),
+        ("Trapemn", _g(("gestion_red", "trapemn"), [("menu", M), ("nuevo", "Nuevo Equipo"), ("plan", "Nuevo Plan")])),
+    ]),
+    ("Servicios", [
+        ("Internet", _g(("servicios", "internet"), _CRUD)),
+        ("Voz", _g(("servicios", "voz"), _CRUD)),
+        ("Personalizado", _g(("servicios", "personalizado"), _CRUD)),
+    ]),
+    ("Clientes", [
+        ("Usuarios", _g(("clientes", "usuarios"), [("menu", M), ("nuevo", N), ("eliminar", E), ("editar", "Ver perfil(Editar)"),
+                                                   ("editarsave", "Editar datos"), ("activar", "Activar/Suspender"), ("retirar", "Retirar"),
+                                                   ("herramientas", "Herramientas"), ("buscador", "Buscador General")])),
+        ("Contratos", _g(("clientes", "contratos"), _CRUD)),
+        ("Servicios", _g(("clientes", "servicios"), [("nuevo-servicio", N), ("eliminar-servicio", E), ("editar-servicio", D)])),
+        ("Facturación", _g(("clientes", "facturacion"), [
+            ("nuevo-factura", "Nueva factura"), ("eliminar-factura", "Eliminar factura"), ("editar-factura", "Editar factura"),
+            ("null-factura", "Anular factura"), ("configuracion-factura", "Configuración"), ("pagar-factura", "Pagar factura"),
+            ("editar-pago-factura", "Editar pago factura"), ("eliminar-pago-factura", "Eliminar pago factura"),
+            ("agregar-saldo", "Agregar saldo"), ("eliminar-saldo", "Eliminar saldo")])),
+        ("Soporte", _g(("clientes", "soporte"), [("nuevo-soporte", N), ("eliminar-soporte", E), ("editar-soporte", D), ("cerrar-soporte", "Cerrar")])),
+        ("Email & SMS", _g(("clientes", "email"), [("nuevo-correo", "Nuevo correo"), ("reenviar-correo", "Reenviar correo"),
+                                                    ("nuevo-sms", "Nuevo sms"), ("reenviar-sms", "Reenviar sms")])),
+        ("Documentos", _g(("clientes", "contrato"), [("nuevo", "Nuevo Contrato"), ("eliminar", "Eliminar Contrato"), ("editar", "Editar Contrato")])
+         + _g(("clientes", "doc"), [("nuevo-documento", "Nuevo documento"), ("eliminar-documento", "Eliminar documento"),
+                                    ("editar-documento", "Editar documento"), ("nuevo-nota", "Nueva nota"), ("eliminar-nota", "Eliminar nota")])),
+        ("Mapa clientes", [(("clientes", "mapa"), "Mapa cliente")]),
+        ("Anuncios", _g(("clientes", "anuncios"), [("menu", M), ("nuevo-anuncio", N), ("eliminar-anuncio", E)])),
+        ("Instalaciones", _g(("clientes", "instalaciones"), [
+            ("menu", M), ("nuevo-instalacion", "Nuevo registro"), ("eliminar-registro-instalacion", "Eliminar registro"),
+            ("editar-registro-instalacion", "Editar registro"), ("aceptar-instalacion", "Aceptar instalación"),
+            ("eliminar-instalacion", "Eliminar instalación"), ("materiales-instalacion", "Agregar materiales"),
+            ("alta-instalacion", "Dar alta instalación"), ("editar-instalacion", "Editar instalación")])),
+        ("Correo", _g(("clientes", "correo"), [("menu", M), ("nuevo-correo-masivo", N), ("reenviar-correo-masivo", "Reenviar")])),
+    ]),
+    ("Fichas Hotspot", [
+        ("Fichas", _g(("fichas-hotspot", "fichas"), [("menu", M), ("nuevo", N), ("eliminar", E), ("imprimir", "Imprimir")])),
+        ("Router/Perfiles", _g(("fichas-hotspot", "router"), [
+            ("menu", M), ("nuevo-router", "Nuevo router"), ("eliminar-router", "Eliminar router"), ("editar-router", "Editar router"),
+            ("nuevo-perfil", "Nuevo perfil"), ("eliminar-perfil", "Eliminar perfil"), ("editar-perfil", "Editar perfil")])),
+        ("Plantillas", _g(("fichas-hotspot", "plantillas"), _CRUD)),
+    ]),
+    ("Tareas", [("Lista tareas", _g(("tareas",), [("nuevo", N), ("eliminar", E), ("editar", D)]))]),
+    ("Finanzas", [
+        ("Facturas", _g(("finanzas", "facturas"), [("menu", M), ("pagar", "Pagar"), ("editar", D), ("eliminar", E),
+                                                    ("anular", "Anular"), ("herramientas", "Herramientas")])),
+        ("Registrar pago", [(("finanzas", "registrar-pago", "menu"), M), (("finanzas", "registrar-pago-masivo", "menu"), "Pagos masivos")]
+         + _g(("finanzas", "registrar-pago"), [("pagar", "Pagar"), ("promesa", "Promesa de pago"), ("saldos", "Permitir saldos"),
+                                               ("dia", "Cambiar dia de pago"), ("eliminar", "Eliminar pago"), ("editar", "Editar pago")])),
+        ("Transacciones", _g(("finanzas", "transacciones"), [("menu", M), ("editar", D), ("eliminar", E),
+                                                              ("resumen", "Resumen PDF/Totales"), ("estadisticas", "Estadísticas")])),
+        ("Ingresos & Egresos", _g(("finanzas", "ingresos"), [("nuevo", N), ("eliminar", E), ("editar", D)])),
+        ("Reporte pago", _g(("finanzas", "reporte"), [("marcar", "Marcar revisado"), ("pagar", "Pagar factura")])),
+    ]),
+    ("Almacén", [
+        ("Categorías", _g(("almacen", "categorias"), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E)])),
+        ("Productos", _g(("almacen", "productos"), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E)])),
+    ]),
+    ("Ticket soporte", [("Ticket", _g(("soporte",), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E), ("cerrar", "Cerrar")])
+                         + [(("soporte", "remove", "respuestas"), "Eliminar Respuestas y Notas"),
+                            (("soporte", "listar"), "Ver Todos los tickets (Solo para técnicos)")])]),
+    ("SMS", [("SMS", _g(("sms",), [("menu", M), ("nuevo", N), ("reenviar", "Reenviar")]))]),
+    ("Ajustes", [
+        ("Ajustes", _g(("ajustes",), [("menu", M), ("general", "General"), ("gestion", "Gestión de personal"), ("correo", "Servidor de correo"),
+                                      ("facturacion", "Facturación"), ("facturaelectronica", "Factura Electrónica"), ("pasarela", "Pasarelas de pago"),
+                                      ("plantillas", "Editor plantillas"), ("portal", "Portal cliente"), ("soporte", "Tickets"),
+                                      ("importar", "Importar clientes"), ("ubicaciones", "Ubicaciones"), ("exportar", "Exportar Tablas")])),
+        ("Ajustes", _g(("ajustes",), [("sms", "SMS"), ("cloud", "Cloud"), ("google", "Google"), ("base-datos", "Base de datos"),
+                                      ("cambiomasivo", "Cambios masivos"), ("predeterminada", "Plantillla configuración"), ("crontab", "Crontab"),
+                                      ("log", "Logs"), ("sistema", "Sistema"), ("servidor", "Servidor"), ("licencia", "Licencia"),
+                                      ("migrar", "Migrar"), ("actualizar", "Actualizar sistema")])),
+    ]),
+    ("Widget Inicio", [
+        ("Widgets", _g(("widget",), [("online", "Clientes Online"), ("transacciones", "Transacciones"), ("facturas", "Facturas"),
+                                     ("soporte", "Ticket soporte"), ("trafico", "Tráfico"), ("resumen", "Resumen sistema")])),
+        ("Widgets", _g(("widget",), [("pagos", "Pagos registrados"), ("conectados", "Últimos Conectados"), ("servidor", "Servidor"),
+                                     ("resumen_facturacion", "Resumen Facturación"), ("emisores", "Emisores")])),
+    ]),
+    ("Widget Notificaciones", [
+        ("Widgets", _g(("widget-not",), [("telegram", "Telegram"), ("pago", "Registrar Pago"), ("general", "Notificaciones generales"),
+                                         ("soporte", "Notificaciones Soporte")])),
+    ]),
+]
+
+
+def campo(ruta) -> str:
+    return "p:" + "/".join(ruta)
+
+
+def _leer(d, ruta):
+    for k in ruta:
+        if not isinstance(d, dict):
+            return ""
+        d = d.get(k, "")
+    return d
+
+
+def vista(acceso: str):
+    """Secciones con el estado de cada interruptor, para la plantilla."""
+    d = phpser.loads(acceso or "") or {}
+    out = []
+    for titulo, cols in SECCIONES:
+        cs, act, tot = [], 0, 0
+        for ct, items in cols:
+            its = []
+            for ruta, et in items:
+                on = str(_leer(d, ruta)) == "1"
+                act += on; tot += 1
+                its.append({"campo": campo(ruta), "etiqueta": et, "on": on})
+            cs.append({"titulo": ct, "permisos": its})
+        out.append({"titulo": titulo, "columnas": cs, "activos": act, "total": tot})
+    return out
+
+
+def guardar(acceso_actual: str, form) -> str:
+    """Aplica los interruptores del formulario sobre el acceso actual (conserva llaves desconocidas)."""
+    d = phpser.loads(acceso_actual or "") or {}
+    if not isinstance(d, dict):
+        d = {}
+    for _, cols in SECCIONES:
+        for _, items in cols:
+            for ruta, _ in items:
+                cur = d
+                for k in ruta[:-1]:
+                    if not isinstance(cur.get(k), dict):
+                        cur[k] = {}
+                    cur = cur[k]
+                cur[ruta[-1]] = "1" if form.get(campo(ruta)) else ""
+    return phpser.dumps(d)

@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% set v = valores %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form method="post" id="fop"><div class="op-grid">
+<div>
+<h3 class="subt">Datos</h3><div class="form-h">
+<label>Nombre *</label><div><input class="f" name="nombre" value="{{ v.nombre or '' }}" required style="width:100%"></div>
+<label>Usuario *</label><div><input class="f" name="username" value="{{ v.username or '' }}" required style="width:100%"></div>
+<label>Email</label><div><input class="f" type="email" name="correo" value="{{ v.correo or '' }}" style="width:100%"></div>
+<label>Teléfono móvil</label><div><input class="f" name="movil" value="{{ v.movil or '' }}" style="width:100%"></div>
+<label>Facebook</label><div><input class="f" name="fb" value="{{ v.fb or '' }}" style="width:100%"></div>
+<label>Twitter</label><div><input class="f" name="twitter" value="{{ v.twitter or '' }}" style="width:100%"></div></div>
+<h3 class="subt">Configuración</h3><div class="form-h">
+<label>Permisos Router</label><div><select class="f" name="nodo" multiple data-tagsel style="width:100%">{% set ns = (v.nodo or '%%').split(',') %}{% for ov, ot in routers %}<option value="{{ ov }}" {{ 'selected' if ov in ns }}>{{ ot }}</option>{% endfor %}</select></div>
+<label>Tipo de Operador</label><div><select class="f" name="privilege" style="width:100%">{% for ov, ot in roles %}<option value="{{ ov }}" {{ 'selected' if ov == v.privilege|string }}>{{ ot }}</option>{% endfor %}</select></div>
+<label>Estado</label><div><select class="f" name="estado" style="width:100%"><option value="1">Habilitado</option><option value="0" {{ 'selected' if v.estado|string == '0' }}>Deshabilitado</option></select></div>
+<label>Recibir correo soporte</label><div><label class="sw az"><input type="checkbox" name="mail" {{ 'checked' if v.mail|string == '1' }}><span></span></label></div>
+<label>Comisión Cobrador</label><div><input class="f" type="number" step="any" name="comision_cobro" value="{{ v.comision_cobro if v.comision_cobro is not none else '0.00' }}" style="width:100%"><small style="color:#e69a28">* Comisión a pagar por cada pago registrado por el operador.</small></div>
+<label>Horario acceso</label><div><div class="dias">{% set ds = (v.dia_acceso or '1,1,1,1,1,1,1').split(',') %}{% for d in ['DOMINGO','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SÁBADO'] %}<label><span class="sw az"><input type="checkbox" name="dia{{ loop.index0 }}" {{ 'checked' if ds[loop.index0] == '1' }}><span></span></span><small>{{ d }}</small></label>{% endfor %}</div>
+<div style="display:flex;gap:14px;margin-top:6px"><div><small><b>INICIA</b></small><br><input class="f" type="time" name="inicio_acceso" value="{{ v.inicio_acceso or '00:00' }}"></div><div><small><b>TERMINA</b></small><br><input class="f" type="time" name="fin_acceso" value="{{ v.fin_acceso or '23:59' }}"></div></div></div>
+<label>Activar acceso API</label><div><label class="sw az"><input type="checkbox" name="api" {{ 'checked' if v.api|string == '1' }}><span></span></label></div></div>
+<h3 class="subt">Nueva Contraseña</h3><div class="form-h">
+<label>Contraseña</label><div><input class="f" type="password" name="clave_nueva" autocomplete="new-password" style="width:100%">{% if v.id %}<small style="color:#707478">Déjala vacía para no cambiarla</small>{% endif %}</div>
+<label>Repite contraseña</label><div><input class="f" type="password" name="clave_repite" autocomplete="new-password" style="width:100%"></div></div>
+</div>
+<div><h3 class="subt">Permisos</h3>
+{% for s in permisos %}<div class="perm"><div class="perm-cab" onclick="this.parentNode.classList.toggle('abierto')">{{ s.titulo }}<span class="perm-n">Activos <b>{{ s.activos }} de {{ s.total }}</b></span></div>
+<div class="perm-cuerpo"><div class="perm-todos"><a href="javascript:;" onclick="permTodos(this,false)"><i class="fa-solid fa-xmark"></i> Quitar todos</a><a href="javascript:;" onclick="permTodos(this,true)"><i class="fa-solid fa-check"></i> Seleccionar todos</a></div>
+<div class="perm-cols">{% for c in s.columnas %}<div class="perm-col"><b>{{ c.titulo }}</b>{% for i in c.permisos %}<label><span class="sw az"><input type="checkbox" name="{{ i.campo }}" {{ 'checked' if i.on }} onchange="permCuenta(this)"><span></span></span> {{ i.etiqueta }}</label>{% endfor %}</div>{% endfor %}</div></div></div>{% endfor %}
+</div></div>
+<div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button> <a class="btn" href="/ajustes/operadores">Volver</a></div></form>
+</div></div>
+<style>.op-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}@media(max-width:1100px){.op-grid{grid-template-columns:1fr}}
+.sw{position:relative;display:inline-block;width:40px;height:22px;vertical-align:middle}.sw input{opacity:0;width:0;height:0}.sw>span{position:absolute;inset:0;background:#d8dfe9;border-radius:22px;cursor:pointer;transition:.2s}.sw>span:before{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#2f6fd6}.sw input:checked+span:before{transform:translateX(18px)}
+.dias{display:flex;flex-wrap:wrap;gap:8px 12px}.dias label{display:flex;flex-direction:column;align-items:center;font-weight:400;margin:0}.dias small{font-size:10px;color:#555}
+.perm{margin-bottom:4px;border-radius:3px;overflow:hidden}.perm-cab{background:#10203a;color:#fff;padding:12px 16px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}.perm-n{color:#e69a28;font-size:12px}
+.perm-cuerpo{display:none;background:#fff;border:1px solid var(--borde);border-top:0;padding:12px 16px}.perm.abierto .perm-cuerpo{display:block}
+.perm-todos{text-align:center;margin-bottom:10px}.perm-todos a{margin:0 16px;color:#2f6fd6}.perm-cols{display:flex;flex-wrap:wrap;gap:14px 26px}
+.perm-col{border-left:1px dotted #b6c2c9;padding-left:10px;min-width:150px}.perm-col b{display:block;color:#6c7a89;margin:0 0 6px -10px;background:#fff}.perm-col label{display:flex;align-items:center;gap:6px;font-weight:400;color:#556;margin:5px 0}</style>
+<script>
+function permCuenta(el){const p=el.closest('.perm'),cs=p.querySelectorAll('.perm-cuerpo input');p.querySelector('.perm-n b').textContent=[...cs].filter(c=>c.checked).length+' de '+cs.length}
+function permTodos(a,on){const p=a.closest('.perm');p.querySelectorAll('.perm-cuerpo input').forEach(c=>c.checked=on);permCuenta(p.querySelector('.perm-cuerpo input'))}
+</script>{% endblock %}
