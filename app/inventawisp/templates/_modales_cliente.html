@@ -14,13 +14,14 @@
 <script>
 function mcCerrar(){document.getElementById('mcl').style.display='none'}
 function sw(n){return '<label class="sw"><input type="checkbox" name="'+n+'"><span></span></label>'}
-function accionCliente(tipo,id,nombre){const n='<span class="nom">'+nombre+'</span>';let h='';
- if(tipo=='eliminar')h='<h2><i class="fa-regular fa-circle-question"></i> ELIMINAR</h2>Esta seguro que desea eliminar al cliente<br>'+n+'<br>Los datos del clientes serán eliminados junto a todos sus servicios registrados(mikrotik).<br>Datos como facturas,pagos,trafico,ticket de soporte,etc serán conservados.<br><span class="adv">Si el servicio del cliente presenta ONU asociada será eliminada.</span><div class="mc-tg">Eliminar todos los datos '+sw('todo')+'</div><button class="bt"><i class="fa-regular fa-trash-can"></i> Si, eliminar</button>';
- if(tipo=='suspender')h='<h2><i class="fa-regular fa-circle-question"></i> SUSPENDER</h2>Esta seguro que desea suspender al cliente<br>'+n+'<br><button class="bt"><i class="fa-solid fa-ban"></i> Si, suspender</button>';
- if(tipo=='activar')h='<h2><i class="fa-regular fa-circle-question"></i> ACTIVAR</h2>Esta seguro que desea activar al cliente<br>'+n+'<br><button class="bt"><i class="fa-solid fa-power-off"></i> Si, activar</button>';
- if(tipo=='retirar')h='<h2><i class="fa-regular fa-circle-question"></i> RETIRAR</h2>Esta seguro que desea retirar al cliente<br>'+n+'<br>Todos los servicios del cliente serán eliminados del sistema y del Mikrotik.<br>Los Productos en calidad de comodato serán devueltos a almacén.<br><span class="adv">Si el servicio del cliente presenta ONU asociada será eliminada.</span><div class="mc-tg">Eliminar registro de<br>instalación '+sw('instalacion')+'</div><button class="bt"><i class="fa-regular fa-trash-can"></i> Si, retirar</button>';
- const accion= tipo=='eliminar' ? '/clientes/'+id+'/eliminar' : '/clientes/'+id+'/estado/'+tipo;
- document.getElementById('mcc').innerHTML='<form method="post" action="'+accion+'">'+h+'</form>';document.getElementById('mcl').style.display='flex'}
+async function accionCliente(tipo,id,nombre){const n='<br><b class="jc-res">'+nombre+'</b>';const tg=(t,nm)=>'<div class="jc-sw">'+t+' '+sw(nm)+'</div>';
+ const o={eliminar:['ELIMINAR','Esta seguro que desea eliminar al cliente '+n+'<br> Los datos del clientes serán eliminados junto a todos sus servicios registrados(mikrotik).<br> Datos como facturas,pagos,trafico,ticket de soporte,etc serán conservados.<br><b class="jc-res">Si el servicio del cliente presenta ONU asociada será eliminada.</b>'+tg('Eliminar todos los datos','todo'),'<i class="fa-regular fa-trash-can"></i> Si, eliminar'],
+  suspender:['SUSPENDER','Esta seguro que desea suspender al cliente '+n,'<i class="fa-solid fa-ban"></i> Si, suspender'],
+  activar:['ACTIVAR !','Esta seguro que desea Activar al cliente '+n,'<i class="fa-solid fa-check"></i> Si, Activar'],
+  retirar:['RETIRAR','Esta seguro que desea retirar al cliente '+n+'<br> Todos los servicios del cliente serán eliminados del sistema y del Mikrotik.<br>Los Productos en calidad de comodato serán devueltos a almacén.<br><b class="jc-res">Si el servicio del cliente presenta ONU asociada será eliminada.</b>'+tg('Eliminar registro de instalación','instalacion'),'<i class="fa-regular fa-trash-can"></i> Si, retirar']}[tipo];
+ const r=await iwConfirmar({titulo:o[0],html:o[1],boton:o[2]});if(!r)return;
+ const f=document.createElement('form');f.method='post';f.action=tipo=='eliminar'?'/clientes/'+id+'/eliminar':'/clientes/'+id+'/estado/'+tipo;
+ Object.entries(r).forEach(([k,v])=>{if(v===true||(v&&v!==false)){const x=document.createElement('input');x.type='hidden';x.name=k;x.value=v===true?'on':v;f.append(x)}});document.body.append(f);f.submit()}
 function cerrarHerr(){document.getElementById('mhe').style.display='none'}
 document.addEventListener('mousedown',e=>{const p=document.getElementById('mhe');if(p&&p.style.display!='none'&&!p.contains(e.target)&&!e.target.closest('[onclick^="herramientas"]'))cerrarHerr()});
 document.addEventListener('keydown',e=>{if(e.key=='Escape')cerrarHerr()});

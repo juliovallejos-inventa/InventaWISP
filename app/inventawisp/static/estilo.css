@@ -268,3 +268,19 @@ body.menu-min #lat>ul>li>ul{display:none!important;position:absolute;left:60px;t
 body.menu-min #lat>ul>li:hover>ul{display:block!important}body.menu-min #lat>ul>li>ul a{font-size:12px!important;padding:7px 18px 7px 36px!important}
 body.menu-min #lat-min{width:44px;margin-right:8px}body.menu-min #lat-min i{transform:rotate(180deg)}}
 .btn.borde-redondo{background:#fff;border:1px solid #348fe2;color:#348fe2;border-radius:20px;padding:0 14px;height:34px}.btn.borde-redondo:hover{background:#348fe2;color:#fff}
+/* notificaciones (como gritter de MikroWISP) */
+#iw-avisos{position:fixed;top:20px;right:20px;z-index:3000;width:371px;max-width:92vw;display:flex;flex-direction:column;gap:8px}
+.iw-aviso{position:relative;display:flex;gap:14px;align-items:flex-start;color:#eee;padding:14px 32px 14px 16px;font-size:12px;animation:iwav .25s ease;transition:opacity .3s,transform .3s}
+.iw-aviso.fuera{opacity:0;transform:translateX(30px)}.iw-aviso .ic{font-size:34px;line-height:1;width:40px;text-align:center;flex:none}
+.iw-aviso b{display:block;font-size:13px;margin-bottom:3px}.iw-aviso p{margin:0;line-height:1.45}.iw-aviso .x{position:absolute;right:10px;top:8px;color:#eee;opacity:.6;text-decoration:none;font-size:13px}.iw-aviso .x:hover{opacity:1}
+.iw-aviso.a-exito{background:rgba(23,152,137,.92)}.iw-aviso.a-error{background:rgba(197,74,74,.92)}.iw-aviso.a-warning{background:rgba(232,154,40,.94)}
+@keyframes iwav{from{opacity:0;transform:translateX(30px)}}
+/* confirmación a pantalla completa (jquery-confirm «supervan») */
+.jc{position:fixed;inset:0;z-index:2900;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s}.jc.on{opacity:1}
+.jc-fondo{position:absolute;inset:0;background:rgba(54,70,93,.95)}
+.jc-box{position:relative;width:357px;max-width:92vw;color:#fff;text-align:center;transform:scale(.9);transition:transform .25s}.jc.on .jc-box{transform:none}
+.jc-x{position:absolute;right:-14px;top:-6px;color:#fff;opacity:.6;text-decoration:none;font-size:15px}.jc-x:hover{opacity:1}
+.jc-t{font-size:24px;margin-bottom:12px}.jc-t i{font-size:1.33em;vertical-align:-4px}
+.jc-c{font-size:12px;line-height:1.55;margin-bottom:16px}.jc-c b.jc-res,.jc-c .text-warning{color:#f59c1a;font-weight:700}
+.jc-btn{background:#303f53;color:#fff;border:0;border-radius:3px;font:inherit;font-size:16px;font-weight:600;padding:9px 14px;cursor:pointer}.jc-btn:hover{background:#26334a}.jc-btn:disabled{opacity:.8;cursor:wait}
+.jc-sw{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-weight:700}

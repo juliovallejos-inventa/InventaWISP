@@ -13,6 +13,6 @@
 </div></div>
 <style>.ddw{position:relative;display:inline-block}.ddm{display:none;position:absolute;z-index:30;top:100%;left:0;background:#fff;border:1px solid var(--borde);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:160px;padding:4px 0}.ddw.on .ddm{display:block}.ddm a{display:block;padding:7px 14px;color:#333}.ddm a:hover{background:#f2f4f7}</style>
 <script>function ddAbrir3(b){const w=b.closest('.ddw');w.classList.toggle('on');setTimeout(()=>document.addEventListener('click',function f(e){if(!w.contains(e.target)){w.classList.remove('on');document.removeEventListener('click',f)}}),0)}
-function reenviarSel(){const ids=[...document.querySelectorAll('.c-sel:checked')].map(c=>c.value);if(!ids.length){alert('Selecciona al menos un correo');return}
- if(!confirm('¿Reenviar '+ids.length+' correo(s)? Quedarán en cola como pendiente.'))return;const f=document.getElementById('f-sel');f.innerHTML=ids.map(i=>'<input type="hidden" name="ids" value="'+i+'">').join('');f.submit()}</script>
+async function reenviarSel(){const ids=[...document.querySelectorAll('.c-sel:checked')].map(c=>c.value);if(!ids.length){iwAviso('error','Selecciona al menos un correo');return}
+ if(!await iwSiNo('¿Reenviar '+ids.length+' correo(s)? Quedarán en cola como pendiente.'))return;const f=document.getElementById('f-sel');f.innerHTML=ids.map(i=>'<input type="hidden" name="ids" value="'+i+'">').join('');f.submit()}</script>
 {% endblock %}

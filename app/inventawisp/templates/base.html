@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=37"></head>{% set tm = tema or {} %}<body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}{{ ' tm-barra-libre' if tm.barra_fija == 0 }}{{ ' tm-barra-oscura' if tm.barra_oscura }}{{ ' tm-menu-libre' if tm.menu_fijo == 0 }}{{ ' tm-menu-grid' if tm.menu_grid }}{{ ' tm-menu-degradado' if tm.menu_degradado }}" style="--azul:{{ tm.color or '#2f6fd6' }}">
+<link rel="stylesheet" href="/static/estilo.css?v=38"></head>{% set tm = tema or {} %}<body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}{{ ' tm-barra-libre' if tm.barra_fija == 0 }}{{ ' tm-barra-oscura' if tm.barra_oscura }}{{ ' tm-menu-libre' if tm.menu_fijo == 0 }}{{ ' tm-menu-grid' if tm.menu_grid }}{{ ' tm-menu-degradado' if tm.menu_degradado }}" style="--azul:{{ tm.color or '#2f6fd6' }}">
 {% if op %}
 <div id="cab"><button type="button" id="hamb" aria-label="Menú" onclick="document.body.classList.toggle('menu-on')"><i class="fa-solid fa-bars"></i></button><div class="logo"><a href="/"><img src="/logo/principal" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -100,7 +100,7 @@ async function notiCargar(){try{NOTI=await (await fetch('/notificaciones.json'))
  document.getElementById('l-sop').innerHTML=NOTI.soporte.items.map(x=>`<a class="ni" href="${x.url}"><span class="ni-ic"><i class="fa-solid fa-life-ring"></i></span><span><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small><em>${esc(x.hace)}</em></span></a>`).join('')||'<div class="dd-vacio">Sin notificaciones</div>';
  document.getElementById('l-gen').innerHTML=NOTI.general.items.map(x=>`<div class="gi"><b><span class="gi-ic ${x.conectado?'ok':'err'}"><i class="fa-solid fa-wifi"></i></span>${esc(x.titulo)}</b><div>${esc(x.detalle)}</div><em>${esc(x.hace)}</em></div>`).join('')||'<div class="dd-vacio">Sin notificaciones</div>';}
 function notiGeneral(){document.body.classList.add('dr-on')}
-async function notiEliminar(){if(!confirm('¿Eliminar todas las notificaciones?'))return;await fetch('/notificaciones/eliminar',{method:'POST'});notiCargar()}
+async function notiEliminar(){if(!await iwSiNo('¿Eliminar todas las notificaciones?'))return;await fetch('/notificaciones/eliminar',{method:'POST'});notiCargar()}
 function modalClave(){document.querySelectorAll('.dd-w.on').forEach(x=>x.classList.remove('on'));document.getElementById('c-ant').value='';document.getElementById('c-nue').value='';document.getElementById('c-msg').innerHTML='';document.getElementById('m-clave').classList.add('on')}
 async function guardarClave(){const fd=new FormData();fd.append('antigua',document.getElementById('c-ant').value);fd.append('nueva',document.getElementById('c-nue').value);
  const r=await (await fetch('/mi-cuenta/clave',{method:'POST',body:fd})).json();document.getElementById('c-msg').innerHTML='<div class="aviso '+(r.ok?'ok':'err')+'">'+esc(r.msg)+'</div>';if(r.ok)setTimeout(()=>document.getElementById('m-clave').classList.remove('on'),1200)}
@@ -283,6 +283,43 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
    navigator.geolocation.getCurrentPosition(async p=>{poner(p.coords.latitude,p.coords.longitude);msg.textContent='Listo (±'+Math.round(p.coords.accuracy)+' m)';await abrir();mover()},
     e=>{msg.textContent='No se pudo obtener la ubicación: '+e.message},{enableHighAccuracy:true,timeout:15000})};
   if(leer())abrir()});
+})();
+</script>
+<script>
+/* Avisos y confirmaciones como MikroWISP: notificación arriba a la derecha (gritter) y confirmación a pantalla completa (jquery-confirm «supervan») */
+(function(){
+ const T=window.top!==window&&window.top.iwAviso?window.top:null;
+ window.iwAviso=T?(t,x)=>T.iwAviso(t,x):function(tipo,texto){let c=document.getElementById('iw-avisos');if(!c){c=document.createElement('div');c.id='iw-avisos';document.body.append(c)}
+  const cf={exito:['Operación Exitosa!','fa-solid fa-thumbs-up',4000],error:['ERROR!','fa-solid fa-triangle-exclamation',5000],warning:['ATENCIÓN!','fa-solid fa-triangle-exclamation',8000]}[tipo]||['Operación Exitosa!','fa-solid fa-thumbs-up',4000];
+  const d=document.createElement('div');d.className='iw-aviso a-'+tipo;d.innerHTML='<a href="javascript:;" class="x">✕</a><i class="ic '+cf[1]+'"></i><div><b></b><p></p></div>';d.querySelector('b').textContent=cf[0];d.querySelector('p').textContent=texto;
+  const q=()=>{d.classList.add('fuera');setTimeout(()=>d.remove(),300)};d.querySelector('.x').onclick=q;c.append(d);setTimeout(q,cf[2])};
+ window.alert=m=>iwAviso(/error|no se pudo|falta|selecciona|inválid|invalid|no hay|debe/i.test(String(m))?'error':'exito',String(m));
+ window.iwConfirmar=T?(o=>T.iwConfirmar(o)):function(o){return new Promise(res=>{const d=document.createElement('div');d.className='jc';
+  d.innerHTML='<div class="jc-fondo"></div><div class="jc-box"><a href="javascript:;" class="jc-x">✕</a><div class="jc-t"><i class="fa-regular fa-circle-question"></i> '+o.titulo+'</div><div class="jc-c">'+o.html+'</div><div class="jc-b"><button type="button" class="jc-btn">'+(o.boton||'<i class="fa-solid fa-check"></i> Si, continuar')+'</button></div></div>';
+  document.body.append(d);requestAnimationFrame(()=>d.classList.add('on'));let hecho=false;
+  const fin=v=>{if(hecho)return;hecho=true;document.removeEventListener('keydown',k,true);d.classList.remove('on');setTimeout(()=>d.remove(),250);res(v)};
+  const k=e=>{if(e.key=='Escape'){e.stopPropagation();fin(false)}};document.addEventListener('keydown',k,true);
+  d.querySelector('.jc-x').onclick=()=>fin(false);d.querySelector('.jc-fondo').onclick=()=>fin(false);
+  d.querySelector('.jc-btn').onclick=function(){const datos={};d.querySelectorAll('.jc-c input').forEach(i=>datos[i.name]=i.type=='checkbox'?i.checked:i.value);
+   this.disabled=true;this.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';o.datos=datos;setTimeout(()=>fin(datos||true),150)};
+  setTimeout(()=>d.querySelector('.jc-btn').focus(),50)})};
+ const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ window.iwSiNo=function(msg){const m=String(msg).trim();const t=/^¿?\s*anular/i.test(m)?'ANULAR':/^¿?\s*eliminar|^¿?\s*borrar/i.test(m)?'ELIMINAR':/^¿?\s*(volver a enviar|reenviar|enviar|emitir)/i.test(m)?(/emitir/i.test(m)?'EMITIR':'ENVIAR'):'ATENCIÓN!';
+  const b={ANULAR:'<i class="fa-solid fa-ban"></i> Si, anular',ELIMINAR:'<i class="fa-regular fa-trash-can"></i> Si, eliminar',ENVIAR:'<i class="fa-regular fa-paper-plane"></i> Si, enviar',EMITIR:'<i class="fa-regular fa-paper-plane"></i> Si, emitir','ATENCIÓN!':'<i class="fa-solid fa-check"></i> Si, continuar'}[t];
+  let q=m.replace(/^¿\s*/,'');q=q.charAt(0).toLowerCase()+q.slice(1);if(!/\?/.test(q))q+='?';
+  return iwConfirmar({titulo:t,html:'Esta seguro que desea '+esc(q).replace(/\?\s*/,'?<br>'),boton:b}).then(v=>!!v)};
+ /* formularios y botones que piden confirm(): la misma pregunta, con la ventana de MikroWISP */
+ let pasa=false;const pregunta=(fn,ctx,ev)=>{let m=null;const c=window.confirm;window.confirm=x=>{m=x;return false};try{fn&&fn.call(ctx,ev)}catch(e){}window.confirm=c;return m};
+ const seguir=f=>{pasa=true;const c=window.confirm;window.confirm=()=>true;try{f()}finally{window.confirm=c;pasa=false}};
+ document.addEventListener('submit',e=>{const f=e.target;if(pasa||!/confirm\(/.test(f.getAttribute('onsubmit')||''))return;const m=pregunta(f.onsubmit,f,e);if(m==null)return;
+  e.preventDefault();e.stopImmediatePropagation();const sb=e.submitter;iwSiNo(m).then(ok=>{if(ok)seguir(()=>f.requestSubmit?f.requestSubmit(sb&&sb.form===f?sb:undefined):f.submit())})},true);
+ document.addEventListener('click',e=>{const b=e.target.closest('[onclick*="confirm("]');if(pasa||!b)return;const m=pregunta(b.onclick,b,e);if(m==null)return;
+  e.preventDefault();e.stopImmediatePropagation();iwSiNo(m).then(ok=>{if(ok)seguir(()=>b.click())})},true);
+ /* ?ok= / ?error= de la página: notificación como MikroWISP */
+ document.addEventListener('DOMContentLoaded',()=>{const u=new URL(location.href);let cambio=false;
+  [['ok','exito','.aviso.ok'],['error','error','.aviso.err']].forEach(([k,t,sel])=>{const v=u.searchParams.get(k);if(!v)return;iwAviso(t,v);
+   document.querySelectorAll(sel).forEach(a=>{if(a.textContent.trim()===v.trim())a.remove()});u.searchParams.delete(k);cambio=true});
+  if(cambio)history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)});
 })();
 </script>
 </body></html>
