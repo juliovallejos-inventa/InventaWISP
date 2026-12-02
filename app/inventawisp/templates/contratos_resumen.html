@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block titulo %}Contratos{% endblock %}{% block cuerpo %}
+{% set pestanas = pest %}{% set pestana = 'resumen' %}{% include "_pestanas.html" %}
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
+<div class="cr-cards">{% for k,t,s_,c,ic in [('espera','EN ESPERA','Esperando firma del cliente','linear-gradient(135deg,#f59c1a,#f0b357)','fa-solid fa-list-check'),('activo','ACTIVOS','Contratos Firmados','linear-gradient(135deg,#2fc2c9,#5fd6db)','fa-solid fa-clipboard-check'),('anulado','ANULADOS','Contratos anulados','linear-gradient(135deg,#ff5b57,#ff8a87)','fa-solid fa-ban'),('finalizado','FINALIZADOS','Contratos finalizados','#111','fa-solid fa-circle')] %}
+<div class="cr-c" style="background:{{ c }}"><small>{{ t }}</small><b>{{ cuenta[k] }}</b><span>{{ s_ }}</span><i class="{{ ic }}"></i></div>{% endfor %}</div>
+{% set mx = [por_mes|max, 1]|max %}{% set act = cuenta['activo'] %}{% set pa = (act * 100 / total)|round|int if total else 0 %}{% set pe = (cuenta['espera'] * 100 / total)|round|int if total else 0 %}
+<div class="cr-g"><div class="cr-n"><div class="cr-res"><div><h3>Resumen {{ anio }}</h3><small>Contratos Activos/Finalizados</small>
+<svg viewBox="0 0 520 190" class="cr-svg">{% for i in range(5) %}{% set y = 160 - i * 37 %}<line x1="40" x2="510" y1="{{ y }}" y2="{{ y }}" stroke="#333"/><text x="30" y="{{ y + 4 }}" text-anchor="end">{{ ((mx * i / 4)|round(2)) if mx > 1 else (i / 4) }}</text>{% endfor %}
+<polyline fill="none" stroke="#2f8fe8" stroke-width="2" points="{% for v in por_mes %}{{ 45 + loop.index0 * 42 }},{{ 160 - (v * 148 / mx) }} {% endfor %}"/>
+{% for v in por_mes %}<circle cx="{{ 45 + loop.index0 * 42 }}" cy="{{ 160 - (v * 148 / mx) }}" r="3.5" fill="#2f8fe8"/><text x="{{ 45 + loop.index0 * 42 }}" y="180" text-anchor="middle">{{ ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][loop.index0] }}</text>{% endfor %}</svg></div>
+<div class="cr-tot"><b>{{ total }}</b><small>Total Contratos</small><h4>Fimardos</h4><div>{{ act }}</div>
+<svg viewBox="0 0 42 42" width="110"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#333" stroke-width="5"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#2fc2c9" stroke-width="5" stroke-dasharray="{{ pa }} {{ 100 - pa }}" stroke-dashoffset="25"/>
+<circle cx="21" cy="21" r="15.9" fill="none" stroke="#2f8fe8" stroke-width="5" stroke-dasharray="{{ pe }} {{ 100 - pe }}" stroke-dashoffset="{{ 25 - pa }}"/></svg>
+<p><span class="dot" style="background:#2fc2c9"></span> Activos :{{ pa }}%<br><span class="dot" style="background:#2f8fe8"></span> En espera: {{ pe }}%</p></div></div></div>
+<div class="cr-n cr-p"><h3>Próximos a finalizar</h3><table><tr><th>#</th><th>Cliente</th><th>Finaliza</th></tr>{% for x in prox %}<tr><td>{{ x.id }}</td><td>{{ x.cliente }}</td><td>{{ x.fin|fecha }}</td></tr>{% endfor %}</table></div></div>
+</div></div>
+<style>.cr-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}.cr-c{color:#fff;border-radius:3px;padding:14px;position:relative;overflow:hidden;min-height:82px}
+.cr-c small{display:block;font-size:11px;opacity:.85}.cr-c b{display:block;font-size:22px;font-weight:600}.cr-c span{position:absolute;right:12px;bottom:8px;font-size:11px;opacity:.85}.cr-c i{position:absolute;right:14px;top:8px;font-size:56px;opacity:.18}
+.cr-g{display:grid;grid-template-columns:2.2fr 1fr;gap:16px}.cr-n{background:#000;color:#fff;border-radius:3px;padding:14px}.cr-n h3{margin:0;font-weight:500;font-size:16px}.cr-n small{color:#aaa}
+.cr-res{display:grid;grid-template-columns:1fr 170px;gap:10px}.cr-svg{width:100%;margin-top:10px}.cr-svg text{fill:#ccc;font-size:10px}.cr-tot{text-align:left}.cr-tot b{font-size:20px;display:block}
+.cr-tot h4{color:#2f8fe8;margin:22px 0 2px;text-align:center;font-size:18px}.cr-tot>div{text-align:center;margin-bottom:6px}.cr-tot svg{display:block;margin:0 auto}.cr-tot p{font-size:11px;color:#ccc}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%}.cr-p table{width:100%;margin-top:12px;font-size:12px;border-collapse:collapse}.cr-p th{color:#2f8fe8;text-align:left;padding:6px;border-bottom:1px solid #333}.cr-p td{padding:6px}
+@media(max-width:1000px){.cr-cards{grid-template-columns:1fr 1fr}.cr-g,.cr-res{grid-template-columns:1fr}}</style>{% endblock %}

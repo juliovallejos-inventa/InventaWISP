@@ -512,42 +512,34 @@ def instalacion_aceptar(iid: int):
 
 # ---------------------------------------------------------------- Mapa, Anuncios, Contratos, Correos
 @r.get("/mapa")
-def mapa(request: Request, pop: int = 0):
-    p, cond = {}, ""
+def mapa(request: Request, pop: int = 0, emisor: int = 0, zona: int = 0):
+    """Mapa clientes como MikroWISP: mapa a pantalla completa y filtros Router / Emisor / Ubicación encima."""
+    p, cond = {}, []
     if pop:
-        cond, p = "AND s.nodo=:p", {"p": pop}
+        cond.append("s.nodo=:p"); p["p"] = pop
+    if emisor:
+        cond.append("s.emisor=:em"); p["em"] = emisor
+    if zona:
+        cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=u.id AND a.zona=:z)"); p["z"] = zona
     puntos = []
-    for x in filas(f"SELECT u.id, u.nombre, u.estado, s.coordenadas, sv.nodo FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
-                   f"LEFT JOIN server sv ON sv.id=s.nodo WHERE s.coordenadas LIKE '%,%' AND u.estado<>'RETIRADO' {cond}", **p):
+    for x in filas("SELECT u.id, u.nombre, u.estado, s.coordenadas, sv.nodo FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
+                   "LEFT JOIN server sv ON sv.id=s.nodo WHERE s.coordenadas LIKE '%,%' AND u.estado<>'RETIRADO' "
+                   + "".join(" AND " + c for c in cond), **p):
         try:
             la, lo = [float(v) for v in x["coordenadas"].split(",")[:2]]
             puntos.append({"id": int(x["id"]), "n": x["nombre"], "e": x["estado"], "r": x["nodo"], "la": la, "lo": lo})
         except ValueError:
             pass
-    for x in filas("SELECT descripcion, coordenadas FROM nap WHERE coordenadas LIKE '%,%'"):
-        try:
-            la, lo = [float(v) for v in x["coordenadas"].split(",")[:2]]
-            puntos.append({"id": 0, "n": "NAP " + x["descripcion"], "e": "NAP", "r": "", "la": la, "lo": lo})
-        except ValueError:
-            pass
-    import json
-    html = ('<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">'
-            '<div id="mapa" style="height:620px;border-radius:3px"></div>'
-            '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>'
-            f'const P={json.dumps(puntos)};const m=L.map("mapa").setView([-6.77,-79.84],10);'
-            'L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(m);'
-            'const c={"ACTIVO":"#00acac","SUSPENDIDO":"#f59c1a","NAP":"#348fe2"};const g=[];'
-            'P.forEach(p=>{const k=L.circleMarker([p.la,p.lo],{radius:7,color:c[p.e]||"#999",fillOpacity:.8}).addTo(m);'
-            'k.bindPopup(p.id?`<a href="/clientes/${p.id}">${p.n}</a><br>${p.e} · ${p.r}`:p.n);g.push([p.la,p.lo])});'
-            'if(g.length)m.fitBounds(g,{maxZoom:14});</script>')
-    pops = filas("SELECT id, nodo FROM server ORDER BY id")
-    filtros = ('<label>Router <select class="f" name="pop"><option value="0">Todos</option>' +
-               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
-               "</select></label>")
-    return _pagina(request, "lista.html", titulo=f"Mapa clientes ({len(puntos)} con coordenadas)", pk="x", filas=[],
-                   columnas=[], filtros=filtros, pie=html,
-                   nota="Solo aparecen los servicios que tienen coordenadas cargadas (hoy son pocos). Se completan "
-                        "al editar cada servicio.")
+    if not (pop or emisor or zona):
+        for x in filas("SELECT descripcion, coordenadas FROM nap WHERE coordenadas LIKE '%,%'"):
+            try:
+                la, lo = [float(v) for v in x["coordenadas"].split(",")[:2]]
+                puntos.append({"id": 0, "n": "NAP " + x["descripcion"], "e": "NAP", "r": "", "la": la, "lo": lo})
+            except ValueError:
+                pass
+    return _pagina(request, "mapa.html", puntos=puntos, pop=pop, emisor=emisor, zona=zona,
+                   pops=filas("SELECT id, nodo FROM server ORDER BY id"), emisores=filas("SELECT id, nombre FROM emisores ORDER BY nombre"),
+                   zonas=filas("SELECT id, zona FROM zonas ORDER BY zona"))
 
 
 @r.get("/correos")
@@ -680,37 +672,44 @@ def correo_reenviar(request: Request, mid: int):
 
 
 @r.get("/contratos")
-def contratos(request: Request, tab: str = "resumen"):
+def contratos(request: Request, tab: str = "resumen", estado: str = "", zona: int = 0):
     pest = [("resumen", "/contratos", "RESUMEN"), ("contratos", "/contratos?tab=contratos", "CONTRATOS")]
+    cond, p = ["1=1"], {}
+    if estado != "" and estado.isdigit():
+        cond.append("c.estado=:e"); p["e"] = int(estado)
+    if zona:
+        cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=c.idcliente AND a.zona=:z)"); p["z"] = zona
     lista = filas("SELECT c.id, u.nombre cliente, c.fin, c.id numero, c.numero_externo, c.titulo, c.fecha, c.inicio, "
-                  "c.meses, c.firmado, c.estado FROM contratos c LEFT JOIN usuarios u ON u.id=c.idcliente ORDER BY c.id DESC")
+                  f"c.meses, c.firmado, c.estado FROM contratos c LEFT JOIN usuarios u ON u.id=c.idcliente WHERE {' AND '.join(cond)} ORDER BY c.id DESC", **p)
     _est = {0: ("espera", "Esperar Aprobación", "#e69a28"), 1: ("activo", "Activo", "#43a047"), 2: ("anulado", "Anulado", "#e05545"),
             3: ("finalizado", "Finalizado", "#2f6fd6")}
     for x in lista:
-        k, t, col = _est.get(int(x["estado"] or 0), ("espera", "Esperar Aprobación", "#e69a28"))
+        x["est_n"] = int(x["estado"] or 0)
+        k, t, col = _est.get(x["est_n"], ("espera", "Esperar Aprobación", "#e69a28"))
         x["clave"], x["estado"], x["estado_color"] = k, t, col
         x["meses"] = f"{x['meses']} Meses" if int(x["meses"] or 0) else "Indefinido"
     if tab == "contratos":
-        return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=lista, pestanas=pest, pestana="contratos",
+        barra = ('<form onchange="this.submit()" style="display:flex;gap:6px;margin:0"><input type="hidden" name="tab" value="contratos">'
+                 '<label class="sel-et"><small>ESTADO</small><select class="f" name="estado"><option value="">Cualquier</option>' +
+                 "".join(f'<option value="{k}" {"selected" if str(k) == estado else ""}>{v[1]}</option>' for k, v in _est.items()) +
+                 '</select></label><label class="sel-et"><small>Zona</small><select class="f" name="zona"><option value="0">Cualquiera</option>' +
+                 "".join(f'<option value="{z["id"]}" {"selected" if z["id"] == zona else ""}>{z["zona"]}</option>' for z in filas("SELECT id, zona FROM zonas ORDER BY zona")) +
+                 '</select></label></form><style>.sel-et{position:relative}.sel-et small{position:absolute;top:-1px;left:10px;font-size:9px;color:#f59c1a;'
+                 'text-transform:uppercase}.sel-et .f{padding-top:10px;height:34px}</style>')
+        return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=lista, pestanas=pest, pestana="contratos", barra=barra,
                        columnas=[("id", "Nº", ""), ("numero_externo", "Nº Externo", ""), ("cliente", "Cliente", ""), ("titulo", "Título", ""),
                                  ("fecha", "Creado", ""), ("inicio", "Inicio", ""), ("fin", "Finaliza", ""),
                                  ("meses", "Duración", ""), ("firmado", "Firmado", ""), ("estado", "Estado", "lbl")])
     cuenta = {k: sum(1 for x in lista if x["clave"] == k) for k in ("espera", "activo", "anulado", "finalizado")}
-    cajas = "".join(f'<div class="ccaja" style="background:{c}"><b>{t}</b><span>{cuenta[k]}</span><small>{s_}</small></div>' for k, t, s_, c in [
-        ("espera", "EN ESPERA", "Esperando firma del cliente", "#e69a28"), ("activo", "ACTIVOS", "Contratos Firmados", "#43a047"),
-        ("anulado", "ANULADOS", "Contratos anulados", "#e05545"), ("finalizado", "FINALIZADOS", "Contratos finalizados", "#2f6fd6")])
     hoy = date.today()
-    prox = [x for x in lista if x["fin"] and str(x["fin"])[:4] != "0000" and hoy <= (x["fin"] if hasattr(x["fin"], "year") else hoy) <= hoy.replace(year=hoy.year + 1)][:10]
-    total = len(lista)
-    activos = cuenta["activo"]
-    nota = (f'<div class="ccajas">{cajas}</div><div class="cols" style="margin-top:14px"><div class="panel" style="border:1px solid var(--borde)">'
-            f'<div class="panel-cab">Total Contratos Firmados</div><div class="panel-cuerpo" style="font-size:14px">{activos}<br>'
-            f'<small>Activos: {round(activos * 100 / total) if total else 0}% · En espera: {round(cuenta["espera"] * 100 / total) if total else 0}%</small></div></div>'
-            f'<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab">Próximos a finalizar</div><div class="panel-cuerpo">'
-            + ("".join(f'<div>{x["cliente"]} — {x["fin"]}</div>' for x in prox) or "Ningún contrato próximo a finalizar") + '</div></div></div>'
-            '<style>.ccajas{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.ccaja{color:#fff;padding:14px 16px;border-radius:4px}'
-            '.ccaja b{display:block;font-size:12px}.ccaja span{display:block;font-size:28px;font-weight:300}.ccaja small{opacity:.85}</style>')
-    return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=[], columnas=[], pestanas=pest, pestana="resumen", nota=nota)
+    # serie mensual del año: contratos activos/finalizados creados por mes
+    por_mes = [0] * 12
+    for x in lista:
+        f_ = x["fecha"] if hasattr(x["fecha"], "year") else None
+        if f_ and f_.year == hoy.year and x["clave"] in ("activo", "finalizado"):
+            por_mes[f_.month - 1] += 1
+    prox = [x for x in lista if hasattr(x["fin"], "year") and hoy <= x["fin"] <= hoy.replace(year=hoy.year + 1)][:10]
+    return _pagina(request, "contratos_resumen.html", pest=pest, cuenta=cuenta, por_mes=por_mes, anio=hoy.year, total=len(lista), prox=prox)
 
 
 def _tabla_anuncios():
