@@ -17,6 +17,7 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 plantillas = Jinja2Templates(directory=BASE / "templates")
 
 
+
 def soles(v) -> str:
     return "S/. {:,.2f}".format(float(v or 0))
 
@@ -470,3 +471,9 @@ def planes(request: Request):
         "FROM perfiles p LEFT JOIN tblservicios s ON s.idperfil=p.id LEFT JOIN usuarios u ON u.id=s.idcliente "
         "GROUP BY p.id ORDER BY p.id")
     return pagina(request, "planes.html", lista=lista)
+
+
+from . import ajustes as _ajustes, red as _red  # noqa: E402
+
+app.include_router(_red.r)
+app.include_router(_ajustes.r)

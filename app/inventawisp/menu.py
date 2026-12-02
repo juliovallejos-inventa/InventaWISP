@@ -2,8 +2,8 @@
 Las rutas en None aún no existen en InventaWISP y se muestran atenuadas."""
 MENU = [
     ("Inicio", "fa-solid fa-house", "/", None),
-    ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", None), ("SMARTOLT", None), ("Redes IPv4", None),
-        ("Monitoreo", None), ("Cajas Nap", None), ("Tráfico", None)]),
+    ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", "/red/routers"), ("SMARTOLT", "/red/smartolt"), ("Redes IPv4", "/red/ipv4"),
+        ("Monitoreo", "/red/monitoreo"), ("Cajas Nap", "/red/nap"), ("Tráfico", "/red/trafico")]),
     ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", None), ("Personalizado", None)]),
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", None), ("Anuncios", None),
         ("Instalaciones", None), ("Contratos", None), ("Correos", None)]),
@@ -16,7 +16,7 @@ MENU = [
     ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", None), ("Mensajes recibidos", None)]),
     ("Módulos", "fa-solid fa-puzzle-piece", None, [("Recaudación BCP", "/bcp"),
         ("Ciclo de facturación (simulación)", "/ciclo")]),
-    ("Ajustes", "fa-solid fa-gears", None, None),
+    ("Ajustes", "fa-solid fa-gears", "/ajustes", None),
 ]
 
 
@@ -30,5 +30,5 @@ def marcar(ruta: str):
             out.append({"nombre": nombre, "icono": icono, "subs": items, "activo": any(a for _, _, a in items)})
         else:
             out.append({"nombre": nombre, "icono": icono, "url": url, "subs": None,
-                        "activo": url is not None and (ruta == url)})
+                        "activo": url is not None and (ruta == url or (url != "/" and ruta.startswith(url)))})
     return out

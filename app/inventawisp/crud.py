@@ -1,0 +1,76 @@
+"""Utilidades para pantallas de lista + formulario (mismo patrón que MikroWISP: panel azul,
+tabla con acciones Editar/Eliminar y botón Nuevo).
+
+Un `Campo` describe un dato del formulario. Los de tipo "clave" nunca se muestran: si se
+dejan vacíos se conserva el valor guardado.
+"""
+from dataclasses import dataclass, field
+
+from sqlalchemy import text
+
+from .db import engine
+
+
+@dataclass
+class Campo:
+    nombre: str              # columna en la tabla
+    etiqueta: str
+    tipo: str = "texto"      # texto, numero, clave, select, area, check, fecha, color
+    opciones: list = field(default_factory=list)   # [(valor, texto)] para select
+    ayuda: str = ""
+    requerido: bool = False
+
+
+def valores_form(campos: list[Campo], form) -> dict:
+    datos = {}
+    for c in campos:
+        if c.tipo == "check":
+            datos[c.nombre] = "on" if form.get(c.nombre) else ""
+            continue
+        v = (form.get(c.nombre) or "").strip()
+        if c.tipo == "clave" and not v:
+            continue  # se mantiene la clave guardada
+        if c.tipo == "numero":
+            v = v or "0"
+        if c.requerido and not v:
+            raise ValueError(f"Falta: {c.etiqueta}")
+        datos[c.nombre] = v
+    return datos
+
+
+def guardar(tabla: str, pk: str, ident, datos: dict) -> int:
+    with engine.begin() as c:
+        if ident:
+            sets = ", ".join(f"`{k}`=:{k}" for k in datos)
+            if sets:
+                c.execute(text(f"UPDATE `{tabla}` SET {sets} WHERE `{pk}`=:__id"), {**datos, "__id": ident})
+            return int(ident)
+        cols = ", ".join(f"`{k}`" for k in datos)
+        vals = ", ".join(f":{k}" for k in datos)
+        return c.execute(text(f"INSERT INTO `{tabla}` ({cols}) VALUES ({vals})"), datos).lastrowid
+
+
+def eliminar(tabla: str, pk: str, ident) -> None:
+    with engine.begin() as c:
+        c.execute(text(f"DELETE FROM `{tabla}` WHERE `{pk}`=:i"), {"i": ident})
+
+
+def ajustes_leer(claves: list[str]) -> dict:
+    from .db import filas
+    if not claves:
+        return {}
+    marcas = ", ".join(f":k{i}" for i in range(len(claves)))
+    r = {x["setting"]: x["value"] for x in filas(
+        f"SELECT setting, value FROM tblconfiguration WHERE setting IN ({marcas})",
+        **{f"k{i}": k for i, k in enumerate(claves)})}
+    return {k: r.get(k, "") for k in claves}
+
+
+def ajustes_guardar(datos: dict) -> None:
+    with engine.begin() as c:
+        for k, v in datos.items():
+            n = c.execute(text("UPDATE tblconfiguration SET value=:v WHERE setting=:k"), {"k": k, "v": v}).rowcount
+            if not n:
+                existe = c.execute(text("SELECT COUNT(*) FROM tblconfiguration WHERE setting=:k"), {"k": k}).scalar()
+                if not existe:
+                    c.execute(text("INSERT INTO tblconfiguration (setting, value) VALUES (:k, :v)"), {"k": k, "v": v})
