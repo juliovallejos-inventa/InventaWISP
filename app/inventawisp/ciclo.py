@@ -97,7 +97,7 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
     _EVS.clear()
     clientes = filas(
         "SELECT u.id, u.nombre, u.estado, a.diapago, a.diafactura, a.tipopago FROM usuarios u "
-        "JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado='ACTIVO' AND a.diafactura > 0")
+        "JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado IN ('ACTIVO','SUSPENDIDO') AND a.diafactura > 0")
     servicios = defaultdict(list)
     for s in filas("SELECT s.idcliente, s.costo, s.descripcion, p.plan FROM tblservicios s "
                    "LEFT JOIN perfiles p ON p.id=s.idperfil"):
@@ -111,11 +111,6 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
     elif not ignorar_existentes:
         existentes = {(int(r["idcliente"]), r["vencimiento"]) for r in filas(
             "SELECT idcliente, vencimiento FROM facturas WHERE tipo=2 AND vencimiento > :f", f=fecha)}
-    # meses ya facturados por cliente (para cobrar, en la siguiente factura, los días consumidos de meses que quedaron sin factura
-    # porque el cliente estaba cortado al emitir; ej.: corte 04/05, reconexión 15/06 -> líneas 01-04 de mayo y 15-30 de junio)
-    facturados = {(int(r["c"]), r["v"].year, r["v"].month) for r in filas(
-        "SELECT idcliente c, vencimiento v FROM facturas WHERE tipo=2 AND estado<>'anulado' AND vencimiento > '2000-01-01'"
-        + (" AND emitido < :f" if historico else ""), **({"f": fecha} if historico else {})) if hasattr(r["v"], "year")}
     out = []
     for c in clientes:
         venc = _proximo_pago(fecha, c["diapago"])
@@ -132,7 +127,11 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         dias_mes = (p_fin - p_ini).days + 1
         # se cobran solo los días consumidos: los días con el servicio cortado se descuentan (Julio 2026-12-02)
         act = dias_activos(int(c["id"]), p_ini, min(p_fin, fecha))
-        if fecha < p_fin:  # lo que falta del mes desde la emisión se asume activo  # lo que falta del mes desde la emisión: activo si hoy está activo
+        # ¿activo el día de emisión? (histórico: según logs; hoy: estado del cliente). Si está cortado, el recibo es
+        # SOLO por los días consumidos antes del corte (p. ej. 1-4): para reactivar paga ese recibo y el que causó el corte
+        prev_hoy = [e for e in _eventos(int(c["id"])) if e["f"] <= fecha]
+        activo_hoy = (bool(prev_hoy[-1]["activo"]) if prev_hoy else True) if historico else c["estado"] == "ACTIVO"
+        if activo_hoy and fecha < p_fin:  # lo que falta del mes desde la emisión se asume activo
             act += (p_fin - fecha).days
         if act <= 0:
             continue  # todo el mes cortado: no hay recibo
@@ -144,21 +143,19 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
             prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
             items = [f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y}) S/ {(Decimal(s['costo']) * act / dias_mes):.2f}"
                      for i, s in zip(nombres, sv)]
-        # días consumidos que no se facturaron: meses sin recibo porque el cliente estaba cortado al emitir
-        # (p. ej. corte 04/09, reconexión 29/10 -> 01-04/09 y 29-31/10) van como 1ª línea de este recibo (Julio 2026-12-02)
-        pend, monto_pend, m_fin = [], Decimal("0"), p_ini - timedelta(days=1)
-        for _ in range(3):
-            m_ini = m_fin.replace(day=1)
-            emi_m = m_fin + timedelta(days=1) - timedelta(days=int(c["diafactura"]))
-            prev_e = [e for e in _eventos(int(c["id"])) if e["f"] <= emi_m]
-            if not prev_e or prev_e[-1]["activo"]:
-                break  # ese mes sí se facturó (estaba activo al emitir)
+        # días del mes anterior posteriores a su emisión que no se cobraron (estaba cortado al emitir y reconectó después,
+        # p. ej. reconexión 29/10 -> 29-31/10): van como 1ª línea de este recibo
+        pend, monto_pend = [], Decimal("0")
+        m_fin = p_ini - timedelta(days=1)
+        m_ini = m_fin.replace(day=1)
+        emi_m = m_fin + timedelta(days=1) - timedelta(days=int(c["diafactura"]))
+        prev_e = [e for e in _eventos(int(c["id"])) if e["f"] <= emi_m]
+        if prev_e and not prev_e[-1]["activo"] and emi_m < m_fin:
             dm = (m_fin - m_ini).days + 1
-            for a_, b_ in rangos_activos(int(c["id"]), m_ini, m_fin):
+            for a_, b_ in rangos_activos(int(c["id"]), emi_m + timedelta(days=1), m_fin):
                 n = (b_ - a_).days + 1
-                pend.insert(0, f"{a_:%d}-{b_:%d/%m}" if a_ != b_ else f"{a_:%d/%m}")
+                pend.append(f"{a_:%d}-{b_:%d/%m}" if a_ != b_ else f"{a_:%d/%m}")
                 monto_pend += sum((Decimal(s_["costo"]) * n / dm for s_ in sv), Decimal("0"))
-            m_fin = m_ini - timedelta(days=1)
         if pend:
             monto_pend = monto_pend.quantize(Decimal("0.01"))
             items.insert(0, f"Días consumidos sin facturar ({' y '.join(pend)}) S/ {monto_pend:.2f}")
