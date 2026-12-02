@@ -6,14 +6,14 @@
 {% set ns = namespace(mp=false) %}{% for g, cs in grupos %}{% for c in cs %}{% if c.tipo == 'archivo' %}{% set ns.mp = true %}{% endif %}{% endfor %}{% endfor %}
 <form method="post" {% if accion %}action="{{ accion }}"{% endif %}{% if ns.mp %} enctype="multipart/form-data"{% endif %} {% if target %}target="{{ target }}"{% endif %}>
 {% for grupo, campos in grupos %}{% if grupo %}<h3 class="subt"><i class="fa-solid fa-angles-right"></i> {{ grupo }}</h3>{% endif %}<div class="form-h" style="max-width:820px;margin-bottom:18px">
-{% for c in campos %}{% set v = valores.get(c.nombre, '') %}<label>{{ c.etiqueta }}{% if c.requerido %} *{% endif %}{% if c.tip %} <i class="fa-regular fa-circle-question tip" title="{{ c.tip }}"></i>{% endif %}</label><div>
+{% for c in campos %}{% set v = valores.get(c.nombre, '') %}<label>{{ c.etiqueta }}{% if c.requerido and request.query_params.get('modal') != '1' %} *{% endif %}{% if c.tip %} <i class="fa-regular fa-circle-question tip" title="{{ c.tip }}"></i>{% endif %}</label><div>
 {% if c.prefijo or c.sufijo %}<div class="ig">{% if c.prefijo %}<span class="ig-ad">{{ c.prefijo }}</span>{% endif %}{% endif %}
 {% if c.tipo == 'select' %}<select class="f" name="{{ c.nombre }}" style="width:100%"{{ ' data-buscar' if c.opciones|length > 15 }}>{% for ov, ot in c.opciones %}<option value="{{ ov }}" {{ 'selected' if ov|string == v|string }}>{{ ot }}</option>{% endfor %}</select>
 {% elif c.tipo == 'tags' %}<input class="f" name="{{ c.nombre }}" value="{{ v }}" data-tags style="width:100%">
 {% elif c.tipo == 'area' %}<textarea class="f" name="{{ c.nombre }}" rows="4" placeholder="{{ c.placeholder }}" style="width:100%;height:auto;padding:6px 10px">{{ v }}</textarea>
 {% elif c.tipo == 'check' %}<input type="checkbox" name="{{ c.nombre }}" {{ 'checked' if v in ('on','1','SI',1,True) }}>
 {% elif c.tipo == 'switch' %}<label class="sw az"><input type="checkbox" name="{{ c.nombre }}" {{ 'checked' if v|string in ('on','1','SI','True') }}><span></span></label>
-{% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}" placeholder="{{ '•••••• (sin cambios)' if v else '' }}" autocomplete="new-password" style="width:100%">
+{% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}" placeholder="{{ '•••••• (sin cambios)' if v else c.placeholder }}" autocomplete="new-password" style="width:100%">
 {% elif c.tipo == 'archivo' %}<input class="f" type="file" name="{{ c.nombre }}" {{ 'accept=' ~ c.placeholder if c.placeholder }} style="width:100%;padding-top:4px" {{ 'required' if c.requerido }}>
 {% elif c.tipo == 'solo' %}<div class="val">{{ v }}</div>
 {% else %}<input class="f" type="{{ {'numero':'number','fecha':'date','color':'color','correo':'email'}.get(c.tipo,'text') }}" name="{{ c.nombre }}" value="{{ v }}" placeholder="{{ c.placeholder }}" style="width:100%" {{ 'required' if c.requerido }} step="any">{% endif %}

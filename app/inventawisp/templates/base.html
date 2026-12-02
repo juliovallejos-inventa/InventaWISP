@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=27"></head><body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}">
+<link rel="stylesheet" href="/static/estilo.css?v=29"></head><body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}">
 {% if op %}
 <div id="cab"><button type="button" id="hamb" aria-label="Menú" onclick="document.body.classList.toggle('menu-on')"><i class="fa-solid fa-bars"></i></button><div class="logo"><a href="/"><img src="/logo/principal" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -185,15 +185,25 @@ iniciarTablas(document.getElementById('cont')||document);
  document.addEventListener('click',e=>{if(!e.target.closest('.buscar'))dd.classList.remove('on')});})();
 </script>
 <script>
+/* Ojito para ver/ocultar contraseñas (como MikroWISP), en todos los campos de clave */
+document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=>{if(i.closest('.campo'))return;
+ const b=document.createElement('button');b.type='button';b.className='ig-ad';b.title='Mostrar/ocultar contraseña';b.innerHTML='<i class="fa-regular fa-eye"></i>';
+ b.onclick=()=>{const v=i.type==='password';i.type=v?'text':'password';b.firstChild.className=v?'fa-regular fa-eye-slash':'fa-regular fa-eye'};
+ if(i.parentElement.classList.contains('ig')){i.after(b)}else{const w=document.createElement('div');w.className='ig';w.style.width=i.style.width||'100%';i.before(w);w.append(i,b)}
+ i.classList.add('f')});
+</script>
+<script>
 /* Ventanas emergentes como MikroWISP: los enlaces con data-modal abren la página en una ventana sobre la lista */
 (function(){
  const enModal=document.body.classList.contains('en-modal');
  if(window.top!==window&&window.parent.iwModalFin){
   if(!enModal){window.parent.iwModalFin(location.href)}
   else{document.querySelectorAll('a').forEach(a=>{if(/^(Volver|Cancelar|Cerrar)$/i.test(a.textContent.trim()))a.onclick=e=>{e.preventDefault();window.parent.iwModalCerrar()}});
-   const h=document.querySelector('#cont h3.subt'),nv=/\/nuev[oa]$/.test(location.pathname);
-   window.parent.iwModalTitulo(h&&!/^\d/.test(h.textContent.trim())?(nv?'Nuevo: ':'Editar: ')+h.textContent.trim():(document.title||'').replace(/ · InventaWISP$/,''));
-   const aj=()=>window.parent.iwModalAlto(document.documentElement.scrollHeight);aj();setTimeout(aj,400);new ResizeObserver(aj).observe(document.body)}
+   const hs=document.querySelectorAll('#cont h3.subt'),h=hs[0],nv=/\/nuev[oa]$/.test(location.pathname),ht=h?h.textContent.trim():'';
+   window.parent.iwModalTitulo(h&&!/^\d/.test(ht)?(/^(Nuev|Editar|Registrar|Agregar)/i.test(ht)?ht:(nv?'Nuevo: ':'Editar: ')+ht):(document.title||'').replace(/ · InventaWISP$/,''));
+   if(hs.length===1&&h.closest('form'))h.style.display='none'; /* como MikroWISP: un solo grupo no lleva subtítulo */
+   const cont=document.getElementById('cont')||document.body;
+   const aj=()=>window.parent.iwModalAlto(Math.ceil(Math.max(cont.getBoundingClientRect().bottom,...[...document.querySelectorAll('.modal-pie')].map(e=>e.getBoundingClientRect().bottom))+window.scrollY));aj();setTimeout(aj,400);new ResizeObserver(aj).observe(document.body)}
   return}
  let m=null,orig='';
  function abrir(url,tam){orig=new URL(url,location.href).pathname;if(!m){m=document.createElement('div');m.id='iw-modal';m.className='mod';

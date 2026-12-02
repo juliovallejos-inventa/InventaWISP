@@ -221,9 +221,10 @@ def router_proteger_quitar(rid: int):
     return JSONResponse({"estado": "ok", "salida": f"{quitadas} reglas de InventaWISP quitadas"})
 
 
-CAMPOS_NUEVO = [("Nuevo Router", [Campo("nodo", "Nombre", requerido=True), Campo("ip", "IP Mikrotik", requerido=True,
-                                                                                 ayuda="Ip o url de conexión (IP:puerto)"),
-                                  Campo("user", "Usuario Mikrotik"), Campo("pass", "Contraseña Mikrotik", "clave")])]
+CAMPOS_NUEVO = [("Nuevo Router", [Campo("nodo", "Nombre", requerido=True, placeholder="Nombre del router"),
+                                  Campo("ip", "IP Mikrotik", requerido=True, placeholder="Ip o url de conexión"),
+                                  Campo("user", "Usuario Mikrotik", placeholder="usuario de conexión"),
+                                  Campo("pass", "Contraseña Mikrotik", "clave", placeholder="contraseña de conexión")])]
 
 
 @r.get("/red/routers/nuevo")

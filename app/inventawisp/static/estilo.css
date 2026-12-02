@@ -158,7 +158,7 @@ td.acc a,td.acc .ib{margin:0 2px;color:#333}
 body.en-modal{background:#fff}body.en-modal #cab,body.en-modal #lat,body.en-modal .migas,body.en-modal h1.pagina{display:none!important}
 body.en-modal #cont{margin:0!important;padding:14px!important}body.en-modal #cont .panel{box-shadow:none;margin:0}body.en-modal #cont .panel>.panel-cab{display:none}
 #iw-modal{padding-top:4vh}#iw-modal .mod-c{display:flex;flex-direction:column;max-height:90vh}#iw-modal iframe{border:0;width:100%;height:70vh;display:block}
-#iw-modal .mod-sm{width:420px}#iw-modal .mod-md{width:640px}#iw-modal .mod-lg{width:940px}#iw-modal .mod-full{width:96vw}#iw-modal .mod-full iframe{height:84vh}
+#iw-modal .mod-sm{width:420px}#iw-modal .mod-md{width:500px}#iw-modal .mod-lg{width:800px}#iw-modal .mod-full{width:96vw}#iw-modal .mod-full iframe{height:84vh}
 
 /* barra tipo DataTables */
 .dt-bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;position:relative;flex-wrap:wrap}.dt-bar .grupo{display:inline-flex}.dt-bar .grupo>*{border-radius:0;margin-left:-1px}
@@ -214,3 +214,8 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
 @media(max-width:900px){.pg-g{grid-template-columns:1fr!important}.pg-g .f,.pg-g select{width:100%}.pg-bus>div{max-width:none!important;width:100%}
  .f{max-width:100%}select.f{min-width:0}.form-h .f,.form-h select,.form-h textarea{width:100%!important}.ptab-c{padding:14px 10px}.ptabs{overflow-x:auto}.ptabs a{white-space:nowrap}}
 @media(max-width:480px){#cab .buscar{display:none}.widgets{grid-template-columns:1fr!important}}
+
+/* ventanas modales como MikroWISP: formulario horizontal aunque el iframe sea angosto, pie gris de lado a lado */
+@media(min-width:440px){body.en-modal .form-h:not(.g4){grid-template-columns:minmax(110px,34%) 1fr!important;gap:10px 14px}
+ body.en-modal .form-h>label{text-align:right!important;font-weight:400!important;margin-top:0!important}}
+body.en-modal .form-h{max-width:none!important}body.en-modal .modal-pie{margin:20px -14px -14px;padding:12px 14px}body.en-modal .panel-cuerpo>form>.modal-pie{margin:22px -29px -29px;padding:12px 20px}
