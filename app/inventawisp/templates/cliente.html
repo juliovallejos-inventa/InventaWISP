@@ -83,9 +83,56 @@ async function envComp(id,t){document.querySelectorAll('.ddw.on').forEach(x=>x.c
 <a href="/facturas/{{ f.id }}/pdf" target="_blank" title="Ver PDF"><i class="fa-regular fa-file-pdf"></i></a>
 {% if f.estado == 'No pagado' %}<form method="post" action="/facturas/{{ f.id }}/anular" style="display:inline" onsubmit="return confirm('¿Anular la factura Nº {{ f.id }}?')"><button class="ib" title="Anular"><i class="fa-solid fa-ban"></i></button></form>
 {% elif f.op %}<form method="post" action="/transacciones/{{ f.op }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar el pago de la factura Nº {{ f.id }}? La factura vuelve a No pagado.')"><button class="ib" title="Eliminar pago"><i class="fa-solid fa-xmark"></i></button></form><a href="/transacciones/{{ f.op }}/editar" title="Editar pago" data-modal="md"><i class="fa-regular fa-pen-to-square"></i></a>{% endif %}<span class="ddw"><a href="javascript:;" title="Enviar comprobante" onclick="ddAbrir2(this)"><i class="fa-regular fa-share-from-square"></i></a><span class="ddm ddm-r"><a href="javascript:;" onclick="envComp({{ f.id }},'recibo')"><i class="fa-regular fa-envelope"></i> Confirmación pago (Recibo)</a><a href="javascript:;" onclick="envComp({{ f.id }},'factura')"><i class="fa-regular fa-envelope"></i> Confirmación pago (Factura)</a><a href="javascript:;" onclick="envComp({{ f.id }},'sunat')"><b style="color:#c00">SUNAT</b> EMITIR BOLETA</a></span></span></td></tr>{% else %}<tr><td colspan="12" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
-{% elif sub == 'configuracion' %}<form method="post" action="/clientes/{{ c.id }}/cobro"><div class="form-h" style="max-width:760px">
-{% for f in campos_cobro %}{% set v = cobro[f.nombre] if cobro else '' %}<label>{{ f.etiqueta }}</label><div>{% if f.tipo == 'check' %}<input type="checkbox" name="{{ f.nombre }}" {{ 'checked' if v == 'on' }}>{% else %}<select class="f" name="{{ f.nombre }}" style="width:100%">{% for ov, ot in f.opciones %}<option value="{{ ov }}" {{ 'selected' if ov|string == v|string }}>{{ ot }}</option>{% endfor %}</select>{% endif %}</div>{% endfor %}</div>
-<div style="max-width:760px;text-align:center;margin-top:14px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form>
+{% elif sub == 'configuracion' %}{% set cb = cobro or {} %}
+{% macro sel(n, ops, v) %}<select class="f" name="{{ n }}" style="width:100%">{% for ov, ot in ops %}<option value="{{ ov }}" {{ 'selected' if ov|string == v|string }}>{{ ot }}</option>{% endfor %}</select>{% endmacro %}
+{% set oi = (cb.otros_impuestos or '')|phpdes %}{% set idata = (cb.invoice_data or '')|phpdes %}
+<div class="form-h" style="grid-template-columns:200px 330px;margin-bottom:14px"><label>Configurar utilizando plantilla</label><select class="f" id="cfg-pl" onchange="usarPlantilla(this)"><option value="">Seleccionar...</option>{% for p in opc.plantillas %}<option value="{{ p.id }}" data-cfg='{{ p.config|tojson }}'>{{ p.nombre }}</option>{% endfor %}</select></div>
+<div class="cols cfg3">
+<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab gris"><i class="fa-regular fa-file-lines"></i> Facturación</div><div class="panel-cuerpo">
+<form method="post" action="/clientes/{{ c.id }}/cobro" id="f-fac"><input type="hidden" name="seccion" value="facturacion"><div class="form-h cfg-f">
+<label>Tipo</label>{{ sel('tipopago', opc.tipopago, cb.tipopago) }}
+<label>Día pago</label>{{ sel('diapago', opc.diapago, cb.diapago) }}
+<label>Crear Factura</label>{{ sel('diafactura', opc.diafactura, cb.diafactura) }}
+<label>Tipo impuesto</label>{{ sel('impuesto', opc.impuesto, cb.impuesto) }}
+<label>Días de gracia</label><div>{{ sel('corteautomatico', opc.corteautomatico, cb.corteautomatico) }}<small class="nota-r">*días tolerancia para aplicar corte</small></div>
+<label>Aplicar Corte</label>{{ sel('meses', opc.meses, cb.meses) }}
+<label>Bajar Velocidad</label><div>{{ sel('limit_velocidad', opc.limit_velocidad, cb.limit_velocidad) }}<small class="nota-r">*Limita la velocidad del cliente y no suspende, Se quita el límite de velocidad Automaticamente cuando el cliente paga todas sus facturas.</small></div>
+<label>Fecha Fija <i class="fa-regular fa-circle-question tip" title="Fecha fija para crear la siguiente factura (deja vacío para automático)"></i></label><div class="ig"><input class="f" type="date" name="fecha_factura" value="{{ '' if not cb.fecha_factura or (cb.fecha_factura|string).startswith('0000') else cb.fecha_factura }}" placeholder="Automático"><button type="button" class="ig-ad" onclick="this.previousElementSibling.value=''"><i class="fa-regular fa-trash-can"></i></button></div>
+<label>Corte Fijo Programado <i class="fa-regular fa-circle-question tip" title="Fecha fija en que se cortará el servicio"></i></label><div class="ig"><input class="f" type="date" name="fecha_corte_fija" value="{{ '' if not cb.fecha_corte_fija or (cb.fecha_corte_fija|string).startswith('0000') else cb.fecha_corte_fija }}"><button type="button" class="ig-ad" onclick="this.previousElementSibling.value=''"><i class="fa-regular fa-trash-can"></i></button></div>
+<label>Aplicar Mora</label><div><label class="sw"><input type="checkbox" name="mora" {{ 'checked' if cb.mora == 'on' }}><span></span></label></div>
+<label>Aplicar Reconexión</label><div><label class="sw"><input type="checkbox" name="reconexion" {{ 'checked' if cb.reconexion == 'on' }}><span></span></label></div>
+</div><h4 class="c" style="margin:16px 0 2px">Otros Impuestos</h4><p class="c" style="font-size:11px;margin:0 0 10px">Estos Impuestos serán Agregados al total de la factura</p><div class="form-h cfg-f">
+{% for i in [1,2,3] %}<label>Impuesto #{{ i }} (%)</label><div><input class="f" type="number" step="any" name="imp{{ i }}" value="{{ oi.get(i, oi.get(i|string, '0')) or '0' }}" style="width:100%"><small style="font-size:11px;color:#707478">* Dejar en 0 (cero) para quedar deshabilitado</small></div>{% endfor %}
+</div><div style="text-align:right;margin-top:12px"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form>
+{% if prox %}<div class="cfg-box"><span style="background:#fcf3cf">Día de pago: <b>{{ prox.pago|fecha }}</b></span><span style="background:#f6c6c4">Día de corte: <b>{{ prox.corte|fecha }} 02:30 AM</b></span><span style="background:#cfe8f3">Crear factura: <b>{{ prox.factura|fecha }} 03:30 AM</b></span></div>{% endif %}
+</div></div>
+<div>
+<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#1f2225;color:#fff;text-align:center"><i class="fa-regular fa-file-lines"></i> Facturación Electrónica</div><div class="panel-cuerpo">
+<form method="post" action="/clientes/{{ c.id }}/cobro"><input type="hidden" name="seccion" value="electronica"><div class="form-h cfg-f">
+<label>Emitir Factura/Boleta</label>{{ sel('invoice_electronic', opc.invoice_electronic, cb.invoice_electronic) }}
+<label>Razón social/Nombre</label><div><input class="f" value="{{ c.nombre }}" disabled style="width:100%"><small style="font-size:11px;color:#707478">Para cambiar debe editar el campo nombre en los datos del cliente</small></div>
+<label>Documento</label><div><input class="f" value="{{ c.cedula }}" disabled style="width:100%"><small style="font-size:11px;color:#707478">Para cambiar debe editar el campo Nº Identificación en los datos del cliente</small></div>
+<label>Tipo Documento</label>{{ sel('tipo_doc', opc.tipo_doc, cb.tipo_doc) }}
+<label>Tipo Operación</label>{{ sel('tipo_operacion', opc.tipo_operacion, cb.tipo_operacion) }}
+<label>Emisión Automática</label>{{ sel('auto', opc.auto, idata.get('auto', '0')) }}
+</div><p style="font-size:11px;color:#f59c1a;margin:8px 0"><b>Al registrar pago</b> solo se aplica cuando es paga el total de la factura, Si se paga un monto superior/inferior la emisión deberá ser Manual.</p>
+<div style="text-align:right"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form></div></div>
+<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab gris"><i class="fa-regular fa-bell"></i> Notificaciones</div><div class="panel-cuerpo">
+<form method="post" action="/clientes/{{ c.id }}/cobro"><input type="hidden" name="seccion" value="notificaciones"><div class="form-h cfg-f">
+<label>Aviso nueva factura</label>{{ sel('tipoaviso', opc.tipoaviso, cb.tipoaviso) }}
+<label>Aviso en Pantalla</label><div>{{ sel('avisopantalla', opc.avisopantalla, cb.avisopantalla) }}<small class="nota-r">* Aviso solo en páginas HTTP</small></div>
+<label>Recordatorios de pago</label>{{ sel('tiporecordatorio', opc.tiporecordatorio, cb.tiporecordatorio) }}
+<label>Recordatorio #1</label>{{ sel('avisosms', opc.avisosms, cb.avisosms) }}
+<label>Recordatorio #2</label>{{ sel('avisosms2', opc.avisosms, cb.avisosms2) }}
+<label>Recordatorio #3</label><div>{{ sel('avisosms3', opc.avisosms, cb.avisosms3) }}<small class="nota-r">* Días antes/despues del vencimiento de una factura</small></div>
+</div><div style="text-align:right;margin-top:12px"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form>
+{% if prox %}<div class="cfg-box"><span style="background:#cfe0f3">Aviso pantalla: <b>{{ 'Desactivado' if not cb.avisopantalla|int else (prox.pago - timedelta(days=cb.avisopantalla|int))|fecha }}</b></span>
+{% for k,n in [('avisosms','#1'),('avisosms2','#2'),('avisosms3','#3')] %}{% set dv = cb[k]|int %}<span style="background:{{ ['#cdeee9','#dcefc9','#e6e7e8'][loop.index0] }}">Recordatorio {{ n }}: <b>{{ 'Desactivado' if not dv else (prox.pago + timedelta(days=dv))|fecha }}</b></span>{% endfor %}</div>{% endif %}
+</div></div></div></div>
+<style>.cfg3{grid-template-columns:1fr 1fr!important;align-items:start}.cfg-f{grid-template-columns:150px 1fr!important;max-width:none!important}.nota-r{display:block;color:#ff5b57;font-size:11px}
+.cfg-box{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.cfg-box span{flex:1 1 45%;padding:10px;border-radius:4px;text-align:center;font-size:12px}</style>
+<script>function usarPlantilla(s){const o=s.selectedOptions[0];if(!o||!o.dataset.cfg)return;const c=JSON.parse(o.dataset.cfg);if(!confirm('¿Cargar la configuración de la plantilla «'+o.text+'»? Revisa y pulsa Guardar en cada panel.'))return;
+ document.querySelectorAll('.cfg3 select[name], .cfg3 input[type=checkbox][name]').forEach(e=>{if(!(e.name in c))return;if(e.type=='checkbox')e.checked=c[e.name]=='on';else e.value=c[e.name]})}</script>
 {% elif sub == 'transacciones' %}<table class="t"><tr><th>ID</th><th>Fecha</th><th>Factura</th><th>Forma</th><th># Transacción</th><th>Operador</th><th class="num">Cobrado</th></tr>
 {% for p in d.pagos %}<tr><td>{{ p.id|int }}</td><td>{{ p.fecha_pago }}</td><td><a href="/facturas/{{ p.nfactura }}">{{ p.nfactura|int }}</a></td><td>{{ p.forma_pago }}</td><td>{{ p.transaccion }}</td><td>{{ p.operador or '' }}</td><td class="num">{{ p.cobrado|soles }}</td></tr>{% else %}<tr><td colspan="7" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
 {% else %}<table class="t"><tr><th>ID</th><th>Fecha</th><th>Descripción</th><th>Estado</th><th class="num">Monto</th></tr>{% for x in d.saldos %}<tr><td>{{ x.id }}</td><td>{{ x.fecha|fecha }}</td><td>{{ x.descripcion }}</td><td>{{ x.estado }}</td><td class="num">{{ x.monto|soles }}</td></tr>{% else %}<tr><td colspan="5" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>{% endif %}

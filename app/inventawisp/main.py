@@ -29,6 +29,19 @@ def fecha(v) -> str:
 
 
 plantillas.env.filters["soles"] = soles
+
+
+def _phpdes(v):
+    from . import phpser
+    try:
+        r = phpser.loads(v) if v else {}
+        return r if isinstance(r, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+plantillas.env.filters["phpdes"] = _phpdes
+plantillas.env.globals["timedelta"] = timedelta
 plantillas.env.filters["fecha"] = fecha
 
 PUBLICAS = ("/login", "/static", "/salud", "/api/v1/")
@@ -340,6 +353,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
     from .clientes import campos_cobro_ficha
     return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, deuda=deuda, saldo=saldo, zonas=zonas,
                   prox=prox, tab=tab, sub=sub, d=d, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
+                  opc=__import__("inventawisp.clientes", fromlist=["opciones_cobro"]).opciones_cobro() if sub == "configuracion" else {},
                   ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 

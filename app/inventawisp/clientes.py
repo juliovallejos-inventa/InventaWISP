@@ -25,7 +25,7 @@ AVISOS = [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("4", "Telegram")
 DIAS_ANTES = [("0", "Desactivado")] + [(str(i), f"{i} Día{'s' if i > 1 else ''} antes") for i in range(1, 26)]
 # Recordatorios: MikroWISP guarda -N para "N días antes" y N para "N días después"
 RECORDATORIO = ([("0", "Desactivado")] + [(f"-{i}", f"{i} Día{'s' if i > 1 else ''} Antes") for i in range(1, 11)] +
-                [(str(i), f"{i} Día{'s' if i > 1 else ''} después") for i in range(1, 20)])
+                [(str(i), f"{i} Día{'s' if i > 1 else ''} después") for i in range(1, 26)])
 GRACIA = [(str(i), f"{i} Día{'s' if i != 1 else ''}") for i in range(0, 26)]
 MESES_CORTE = [("0", "Desactivado")] + [(str(i), f"{i} Mes{'es' if i > 1 else ''} vencido{'s' if i > 1 else ''}") for i in range(1, 13)]
 IMPUESTO = [("NO", "Impuestos incluido"), ("SI", "Mas Impuestos"), ("NADA", "Ninguno")]
@@ -668,10 +668,28 @@ async def guardar_datos(request: Request, cid: int):
 
 @r.post("/clientes/{cid:int}/cobro")
 async def guardar_cobro(request: Request, cid: int):
+    """Cada panel (Facturación, Facturación Electrónica, Notificaciones) guarda solo sus campos, como MikroWISP."""
+    from . import phpser
+    form = await request.form()
     try:
-        cobro = crud.valores_form([c for c in _campos_cobro() if c.nombre not in ("zona", "tipo_estrato")], await request.form())
+        sec = form.get("seccion") or "todo"
+        selects = {"facturacion": ["tipopago", "diapago", "diafactura", "impuesto", "corteautomatico", "meses", "limit_velocidad"],
+                   "electronica": ["invoice_electronic", "tipo_doc", "tipo_operacion"],
+                   "notificaciones": ["tipoaviso", "avisopantalla", "tiporecordatorio", "avisosms", "avisosms2", "avisosms3"]}
+        claves = selects.get(sec) or sum(selects.values(), [])
+        d = {k: form.get(k) for k in claves if form.get(k) is not None}
+        if sec in ("facturacion", "todo"):
+            d["mora"] = "on" if form.get("mora") else ""
+            d["reconexion"] = "on" if form.get("reconexion") else ""
+            for k in ("fecha_factura", "fecha_corte_fija"):
+                if k in form:
+                    d[k] = form.get(k) or "0000-00-00"
+            if "imp1" in form:
+                d["otros_impuestos"] = phpser.dumps({1: form.get("imp1") or "0", 2: form.get("imp2") or "0", 3: form.get("imp3") or "0"})
+        if sec == "electronica" and form.get("auto") is not None:
+            d["invoice_data"] = phpser.dumps({"auto": form.get("auto")})
         aid = valor("SELECT id FROM tblavisouser WHERE cliente=:i", i=cid)
-        crud.guardar("tblavisouser", "id", aid or 0, cobro if aid else crud.completar("tblavisouser", {**cobro, "cliente": cid}))
+        crud.guardar("tblavisouser", "id", aid or 0, d if aid else crud.completar("tblavisouser", {**d, "cliente": cid}))
         crud.log(cid, _op(request), "Cambio en configuración facturación y notificaciones")
     except Exception as ex:  # noqa: BLE001
         return _ir(f"/clientes/{cid}?tab=facturacion&sub=configuracion", error=str(ex))
@@ -690,6 +708,27 @@ async def agregar_nota(request: Request, cid: int):
 
 def campos_cobro_ficha():
     return [c for c in _campos_cobro() if c.nombre not in ("zona", "tipo_estrato")]
+
+
+def opciones_cobro():
+    """Listas de la pestaña Facturación > Configuración (mismos valores que MikroWISP) y plantillas de configuración."""
+    from . import phpser
+    plant = []
+    for x in filas("SELECT id, nombre, data FROM predeterminado ORDER BY id"):
+        try:
+            cfg = (phpser.loads(x["data"]) or {}).get("config", {})
+        except Exception:  # noqa: BLE001
+            cfg = {}
+        plant.append({"id": int(x["id"]), "nombre": x["nombre"], "config": {k: str(v) for k, v in cfg.items()}})
+    return {"tipopago": [("0", "Prepago (Adelantado)"), ("1", "Postpago (Vencido)")],
+            "diapago": [(str(i), f"{i:02d}") for i in range(1, 29)], "diafactura": DIAS_ANTES, "impuesto": IMPUESTO,
+            "corteautomatico": GRACIA, "meses": MESES_CORTE, "limit_velocidad": [("0", "Desactivado"), ("1", "Activar")],
+            "invoice_electronic": [("0", "Desactivado"), ("1", "Activado")],
+            "tipo_doc": [("0", "DNI"), ("1", "RUC"), ("2", "PASAPORTE"), ("3", "CARNET EXTRANJERIA")],
+            "tipo_operacion": [("0", "GRAVADA"), ("1", "GRATUITA")],
+            "auto": [("0", "Desactivado"), ("1", "Al Crear factura de servicio"), ("2", "Al Registrar pago")],
+            "tipoaviso": AVISOS, "avisopantalla": DIAS_ANTES, "tiporecordatorio": AVISOS, "avisosms": RECORDATORIO,
+            "plantillas": plant}
 
 
 @r.post("/clientes/masivo")
