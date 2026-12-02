@@ -1,61 +1,86 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ingresar · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%}
-body{font-family:Poppins,system-ui,sans-serif;background:#120a2b;color:#fff;overflow-x:hidden}
-.lg{display:grid;grid-template-columns:1.15fr 1fr;min-height:100vh;position:relative}
-/* escena espacial dibujada con CSS (sin imágenes externas) */
-.esc{position:relative;overflow:hidden;background:radial-gradient(ellipse at 30% 20%,#2a1563 0%,#170c3a 45%,#0e0722 100%)}
-.estrellas,.estrellas2{position:absolute;inset:0;background-repeat:repeat}
-.estrellas{background-image:radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 120px,#cfd6ff,transparent),radial-gradient(1.5px 1.5px at 160px 60px,#fff,transparent),radial-gradient(1px 1px at 230px 170px,#e7e2ff,transparent),radial-gradient(1px 1px at 300px 90px,#fff,transparent);background-size:320px 220px;opacity:.75;animation:tw 6s ease-in-out infinite alternate}
-.estrellas2{background-image:radial-gradient(1px 1px at 50px 80px,#fff,transparent),radial-gradient(1.2px 1.2px at 140px 20px,#bcd3ff,transparent),radial-gradient(1px 1px at 260px 140px,#fff,transparent);background-size:280px 180px;opacity:.5;animation:tw 9s ease-in-out infinite alternate-reverse}
-@keyframes tw{from{opacity:.35}to{opacity:.9}}
-.planeta{position:absolute;border-radius:50%}
-.p1{width:min(70vh,620px);height:min(70vh,620px);left:-18%;top:-22%;background:radial-gradient(circle at 62% 70%,#7fe3f0 0%,#3aa6c9 35%,#1d5f9a 70%,#16357a 100%);box-shadow:0 0 120px rgba(80,200,240,.35),inset -40px -40px 80px rgba(10,20,70,.55)}
-.p1:after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse at 40% 35%,rgba(255,255,255,.18),transparent 45%),radial-gradient(ellipse at 70% 55%,rgba(20,60,120,.35) 0 12%,transparent 13%),radial-gradient(ellipse at 35% 75%,rgba(20,60,120,.3) 0 9%,transparent 10%)}
-.anillo{position:absolute;left:-30%;top:12%;width:120%;height:26%;border:2px solid rgba(180,220,255,.18);border-radius:50%;transform:rotate(-14deg)}
-.p2{width:120px;height:120px;left:56%;top:40%;background:radial-gradient(circle at 35% 35%,#e7d8ff,#b48ef0 45%,#6b3fb8 100%);box-shadow:0 0 60px rgba(200,160,255,.45)}
-.p3{width:90px;height:90px;left:30%;bottom:18%;background:radial-gradient(circle at 40% 35%,#c69ae6,#7a3f9e 60%,#3b1a5c);opacity:.8}
-.fugaz{position:absolute;height:2px;width:160px;background:linear-gradient(90deg,rgba(255,255,255,.9),transparent);transform:rotate(35deg);top:26%;left:42%;animation:fz 7s linear infinite}
-.fugaz.f2{top:62%;left:12%;width:110px;animation-delay:3s}
-@keyframes fz{0%{opacity:0;translate:0 0}5%{opacity:1}20%{opacity:0;translate:220px 150px}100%{opacity:0}}
-.marca{position:absolute;top:28px;left:32px;display:flex;align-items:center;gap:10px;z-index:2}.marca img{height:34px;filter:brightness(0) invert(1)}
-.lema{position:absolute;left:44px;bottom:48px;z-index:2;font-weight:800;font-size:clamp(22px,3vw,38px);line-height:1.15;letter-spacing:.5px}
-.lema span{display:block;background:linear-gradient(90deg,#8f5cf0,#b67cff);-webkit-background-clip:text;background-clip:text;color:transparent}
-.lema small{display:block;font-weight:400;font-size:13px;color:#b9b0d9;letter-spacing:0;margin-top:8px}
-/* formulario */
-.form{display:flex;align-items:center;justify-content:center;padding:40px 24px;background:linear-gradient(180deg,#1a0f3d,#140b30)}
-.caja{width:100%;max-width:380px}
-.caja h1{font-size:48px;font-weight:800;margin:0 0 6px;letter-spacing:1px}
-.caja p.sub{margin:0 0 26px;color:#c9c2e8;font-size:13px;font-weight:500}
-.campo{position:relative;margin-bottom:14px}.campo i{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:#9b92c4;font-size:15px}
-.campo input{width:100%;height:50px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:14px;padding:0 44px}
-.campo input::placeholder{color:#8d84b5}.campo input:focus{outline:none;border-color:#8f5cf0;background:rgba(143,92,240,.12)}
-.ojo{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:0;color:#9b92c4;cursor:pointer;font-size:15px}
-.btn-in{width:100%;height:50px;border:0;border-radius:10px;margin-top:6px;font:inherit;font-weight:600;font-size:15px;color:#fff;cursor:pointer;background:linear-gradient(90deg,#5b2fc9,#3d7fd6);box-shadow:0 10px 30px rgba(91,47,201,.35);transition:transform .15s,box-shadow .15s}
-.btn-in:hover{transform:translateY(-1px);box-shadow:0 14px 34px rgba(91,47,201,.5)}.btn-in:disabled{opacity:.7;cursor:wait}
-.sep{border:0;border-top:1px solid rgba(255,255,255,.1);margin:26px 0 14px}
-.nota{font-size:11.5px;color:#a79fcf}.nota b{color:#b67cff;font-weight:500}
-.error{background:rgba(255,80,100,.12);border:1px solid rgba(255,80,100,.35);color:#ffb3bf;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:14px}
-.recordar{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#b9b0d9;margin:4px 0 8px}
-.recordar label{display:flex;gap:6px;align-items:center;cursor:pointer}
-@media(max-width:860px){.lg{grid-template-columns:1fr}.esc{position:absolute;inset:0 0 auto 0;height:42vh}.form{padding-top:44vh;background:transparent}.lg{background:#120a2b}
-.lema{display:none}.caja h1{font-size:40px}.p1{width:120vw;height:120vw;left:-10vw;top:-80vw}.p2{width:80px;height:80px;left:70%;top:18%}.p3{display:none}}
+body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;position:relative;overflow-x:hidden}
+/* círculos de fondo en los azules de Inventa */
+.bola{position:fixed;border-radius:50%;z-index:0}
+.b1{width:440px;height:440px;left:-170px;top:-150px;background:linear-gradient(135deg,#348fe2,#1f5fc4)}
+.b2{width:300px;height:300px;right:-110px;bottom:-120px;background:linear-gradient(135deg,#1f5fc4,#0f1b2e)}
+.b3{width:120px;height:120px;right:14%;top:8%;background:rgba(52,143,226,.14)}
+/* tarjeta dividida */
+.tarjeta{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1.08fr;width:100%;max-width:1000px;min-height:560px;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 30px 70px rgba(15,27,46,.18)}
+.izq{display:flex;align-items:center;justify-content:center;padding:48px 52px}
+.caja{width:100%;max-width:340px;text-align:center}
+.caja .hola{font-size:13px;letter-spacing:3px;color:#5b6b7c;font-weight:500;margin:0}
+.caja .logo{height:58px;margin:12px auto 10px;display:block}
+.caja .sub{font-size:12.5px;color:#7a8899;margin:0 0 30px;line-height:1.6}
+.campo{position:relative;margin-bottom:16px}
+.campo>i{position:absolute;left:18px;top:50%;transform:translateY(-50%);color:#9aa8b8;font-size:14px;transition:color .2s}
+.campo input{width:100%;height:48px;border-radius:26px;border:1.5px solid #dfe5ec;background:#f8fafc;font:inherit;font-size:14px;color:#2d353c;padding:0 46px;transition:border-color .2s,box-shadow .2s,background .2s}
+.campo input::placeholder{color:#a3afbd}
+.campo input:focus{outline:none;border-color:#348fe2;background:#fff;box-shadow:0 0 0 4px rgba(52,143,226,.14)}
+.campo:focus-within>i{color:#348fe2}
+.ojo{position:absolute;right:16px;top:50%;transform:translateY(-50%);background:none;border:0;color:#9aa8b8;cursor:pointer;font-size:14px;padding:4px}
+.ojo:hover{color:#348fe2}
+.btn-in{width:100%;height:48px;border:0;border-radius:26px;margin-top:8px;font:inherit;font-weight:600;font-size:14px;letter-spacing:1.5px;color:#fff;cursor:pointer;background:linear-gradient(90deg,#348fe2,#1f5fc4);box-shadow:0 12px 26px rgba(31,95,196,.35);transition:transform .15s,box-shadow .15s}
+.btn-in:hover{transform:translateY(-1px);box-shadow:0 16px 30px rgba(31,95,196,.45)}.btn-in:disabled{opacity:.75;cursor:wait;transform:none}
+.error{background:#fdecec;border:1px solid #f5c2c2;color:#b23a3a;border-radius:12px;padding:10px 14px;font-size:12.5px;margin-bottom:16px;text-align:left}
+.sep{height:1px;background:#e5eaf0;margin:26px 0 14px}
+.nota{font-size:12px;color:#7a8899;line-height:1.6}.nota b{color:#1f5fc4;font-weight:600}
+.segura{margin-top:18px;font-size:11.5px;color:#9aa8b8}.segura i{color:#43a047;margin-right:4px}
+/* panel derecho: red de fibra dibujada con SVG sobre degradado azul */
+.der{position:relative;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px;
+ background:linear-gradient(150deg,rgba(52,143,226,.94) 0%,rgba(31,95,196,.94) 48%,rgba(15,27,46,.97) 100%)}
+.der svg.red{position:absolute;inset:0;width:100%;height:100%;opacity:.35}
+.der .pulso{animation:pulso 3.5s ease-in-out infinite}.der .pulso:nth-child(2n){animation-delay:1.2s}.der .pulso:nth-child(3n){animation-delay:2.2s}
+@keyframes pulso{0%,100%{opacity:.35}50%{opacity:1}}
+.der .linea{stroke-dasharray:6 10;animation:flujo 6s linear infinite}@keyframes flujo{to{stroke-dashoffset:-160}}
+.der .cont{position:relative;z-index:1;max-width:360px}
+.der .ico{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;margin:0 auto 18px;font-size:30px;background:rgba(255,255,255,.08);backdrop-filter:blur(2px)}
+.der h2{font-size:34px;font-weight:600;letter-spacing:3px;margin:0 0 12px}
+.der p{font-size:13px;line-height:1.75;color:rgba(255,255,255,.86);margin:0}
+.der .chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.der .chips span{font-size:11px;border:1px solid rgba(255,255,255,.4);border-radius:20px;padding:5px 12px;background:rgba(255,255,255,.08)}
+@media(max-width:860px){.tarjeta{grid-template-columns:1fr;min-height:0}.der{display:none}.izq{padding:40px 26px}body{padding:16px}.b1{width:300px;height:300px}}
 </style></head><body>
-<div class="lg">
-<div class="esc"><div class="estrellas"></div><div class="estrellas2"></div><div class="planeta p1"></div><div class="anillo"></div><div class="planeta p2"></div><div class="planeta p3"></div><div class="fugaz"></div><div class="fugaz f2"></div>
-<div class="marca"><img src="/logo/principal" alt="Inventa"></div>
-<div class="lema">BIENVENIDO A<span>INVENTA TELECOM</span><small>InventaWISP · Gestión de clientes, red y facturación</small></div></div>
-<div class="form"><form class="caja" method="post" action="/login" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> Ingresando…'">
-<h1>INGRESAR</h1><p class="sub">Ingresa con tu usuario del sistema</p>
-{% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
-<div class="campo"><i class="fa-regular fa-user"></i><input name="usuario" placeholder="Usuario" autocomplete="username" autofocus required></div>
-<div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
-<button type="button" class="ojo" title="Mostrar contraseña" onclick="const c=document.getElementById('clave');c.type=c.type=='password'?'text':'password';this.firstChild.className=c.type=='password'?'fa-regular fa-eye':'fa-regular fa-eye-slash'"><i class="fa-regular fa-eye"></i></button></div>
-<div class="recordar"><span>&nbsp;</span><span><i class="fa-solid fa-shield-halved"></i> Conexión segura</span></div>
-<button class="btn-in">Ingresar</button>
-<hr class="sep"><div class="nota">Usa el mismo usuario y contraseña que en <b>MikroWISP</b>. ¿Olvidaste tu contraseña? Pídela al administrador.</div>
-</form></div></div>
+<div class="bola b1"></div><div class="bola b2"></div><div class="bola b3"></div>
+<div class="tarjeta">
+ <div class="izq"><form class="caja" method="post" action="/login" onsubmit="const b=this.querySelector('.btn-in');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> INGRESANDO…'">
+  <p class="hola">BIENVENIDO A</p>
+  <img class="logo" src="/logo/principal" alt="Inventa">
+  <p class="sub">Ingresa con tu usuario del sistema para gestionar clientes, red y facturación.</p>
+  {% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
+  <div class="campo"><i class="fa-regular fa-user"></i><input name="usuario" placeholder="Usuario" autocomplete="username" autofocus required></div>
+  <div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+   <button type="button" class="ojo" title="Mostrar contraseña" onclick="const c=document.getElementById('clave');c.type=c.type=='password'?'text':'password';this.firstChild.className=c.type=='password'?'fa-regular fa-eye':'fa-regular fa-eye-slash'"><i class="fa-regular fa-eye"></i></button></div>
+  <button class="btn-in">INGRESAR</button>
+  <div class="sep"></div>
+  <div class="nota">Usa el mismo usuario y contraseña que en <b>MikroWISP</b>.<br>¿Olvidaste tu contraseña? Pídela al administrador.</div>
+  <div class="segura"><i class="fa-solid fa-shield-halved"></i> Conexión segura</div>
+ </form></div>
+ <div class="der">
+  <svg class="red" viewBox="0 0 500 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+   <g stroke="#fff" stroke-width="1.2" fill="none">
+    <path class="linea" d="M40 80 L160 150 L300 90 L450 170"/><path class="linea" d="M160 150 L210 300 L90 380 L60 520"/>
+    <path class="linea" d="M210 300 L360 260 L450 170"/><path class="linea" d="M360 260 L420 420 L300 500 L210 300"/>
+    <path class="linea" d="M90 380 L300 500"/><path class="linea" d="M300 90 L360 260"/>
+   </g>
+   <g fill="#fff">
+    <circle class="pulso" cx="40" cy="80" r="5"/><circle class="pulso" cx="160" cy="150" r="7"/><circle class="pulso" cx="300" cy="90" r="5"/>
+    <circle class="pulso" cx="450" cy="170" r="6"/><circle class="pulso" cx="210" cy="300" r="8"/><circle class="pulso" cx="90" cy="380" r="5"/>
+    <circle class="pulso" cx="60" cy="520" r="4"/><circle class="pulso" cx="360" cy="260" r="6"/><circle class="pulso" cx="420" cy="420" r="5"/>
+    <circle class="pulso" cx="300" cy="500" r="6"/>
+   </g>
+  </svg>
+  <div class="cont">
+   <div class="ico"><i class="fa-solid fa-tower-broadcast"></i></div>
+   <h2>INVENTA</h2>
+   <p>InventaWISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar.</p>
+   <div class="chips"><span><i class="fa-solid fa-users"></i> Clientes</span><span><i class="fa-solid fa-network-wired"></i> Red</span><span><i class="fa-solid fa-file-invoice-dollar"></i> Facturación</span></div>
+  </div>
+ </div>
+</div>
 </body></html>
