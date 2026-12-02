@@ -22,8 +22,8 @@ from . import bcp
 from .db import engine, fila, filas
 
 r = APIRouter()
-PEST = [("crep", "/bcp/crep-generar", "Generar archivo CREP"), ("cobros", "/bcp/cobros", "Validar cobros"),
-        ("calendario", "/bcp/calendario", "Calendario de recaudación")]
+PEST = [("calendario", "/bcp/calendario", "Calendario de recaudación"), ("cobros", "/bcp/cobros", "Validar cobros"),
+        ("crep", "/bcp/crep-generar", "Generar archivo CREP")]
 
 
 def _pagina(request, nombre, **ctx):

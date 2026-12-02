@@ -3,7 +3,7 @@
 {% if puede('modulos/bcp/ajustes') %}<div class="bcp-card"><div class="bcp-eti">Configuración</div><div class="bcp-h">Ajustes del BCP</div>
 <form method="post" action="/bcp/ajustes" class="crep-aj">{% for k,(et,_) in etiquetas.items() %}<label>{{ et }}<input class="f" name="{{ k }}" value="{{ aj[k] }}"></label>{% endfor %}
 <div><button class="btn prim">Guardar ajustes</button></div></form></div>{% endif %}
-<div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">01</span>
+<div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">02</span>
 <div class="bcp-h" style="font-size:26px">Generar archivo CREP</div>
 <p class="bcp-sub">Consulta de todas las facturas <b>No pagado</b> del sistema, desde la más antigua (también de clientes retirados, igual que el Procesador). Código de depositante = DNI/RUC, referencia = Nº de factura; a las facturas de meses anteriores se suma la mora fija configurada. El archivo sale listo para subir al BCP.</p>
 <form class="crep-f" method="get">
