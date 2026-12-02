@@ -4,7 +4,7 @@ estado, log, Instalaciones, Mapa, Anuncios, Contratos y Correos.
 Suspender / activar / retirar cambian el estado en la base y quedan en el log; NO se envía
 nada a los MikroTik todavía (se activa con la conexión a la red).
 """
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
@@ -528,20 +528,107 @@ def mapa(request: Request, pop: int = 0):
 
 
 @r.get("/correos")
-def correos(request: Request):
+def correos(request: Request, desde: str = "", hasta: str = ""):
+    """Correos Enviados como MikroWISP: rango de fechas (mes actual), selección múltiple, Acciones (Nuevo, Reenviar)."""
+    hoy = date.today()
+    ini = hoy.replace(day=1)
+    d = desde or ini.isoformat()
+    h = hasta or ((ini + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
     lista = filas("SELECT m.id, u.nombre cliente, m.asunto, m.enviado fecha, m.mailremitente, m.maildestino, m.estado, m.log "
-                  "FROM mail m LEFT JOIN usuarios u ON u.id=m.userid ORDER BY m.id DESC LIMIT 300")
-    for x in lista:
-        st = (x["estado"] or "").lower()
-        x["estado_color"] = "#43a047" if st in ("enviado", "ok", "1") else ("#e69a28" if st == "pendiente" else "#e05545")
-    return _pagina(request, "lista.html", titulo="Correos Enviados", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("asunto", "Asunto", ""), ("fecha", "Fecha", ""),
-                             ("mailremitente", "Remitente", ""), ("maildestino", "Destinatario", ""), ("estado", "Estado", "lbl"),
-                             ("log", "Log Error", "")],
-                   acciones=[{"url": "/correos/{id}", "titulo": "Ver correo", "icono": "fa-regular fa-envelope-open", "modal": "lg"},
-                             {"post": "/correos/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
-                              "confirma": "¿Volver a enviar este correo? Quedará en cola como pendiente."}],
-                   nota="Los correos nuevos o reenviados quedan como <b>pendiente</b> hasta activar el envío real.")
+                  "FROM mail m LEFT JOIN usuarios u ON u.id=m.userid WHERE DATE(m.enviado) BETWEEN :d AND :h ORDER BY m.id DESC LIMIT 5000",
+                  d=d, h=h)
+    return _pagina(request, "correos.html", lista=lista, desde=d, hasta=h)
+
+
+TAGS_CORREO = ["id_cliente", "nombre_cliente", "estado_cliente", "correo_cliente", "telefono_cliente", "movil_cliente", "cedula_cliente",
+               "pasarela_cliente", "codigo_cliente", "direccion_principal_cliente", "Vendedor_cliente", "Telefonos_cliente",
+               "origen_cliente", "diapago_cliente", "ubicacion_cliente", "deuda_cliente"]
+
+
+def _correo_destinatarios(estado: str, grupo: str) -> list:
+    cond, p = ["u.correo LIKE '%@%'"], {}
+    if estado:
+        cond.append("u.estado=:e"); p["e"] = estado
+    if grupo.startswith("r") and grupo[1:].isdigit():
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.nodo=:g)"); p["g"] = int(grupo[1:])
+    elif grupo.startswith("p") and grupo[1:].isdigit():
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.idperfil=:g)"); p["g"] = int(grupo[1:])
+    elif grupo.startswith("z") and grupo[1:].isdigit():
+        cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=u.id AND a.zona=:g)"); p["g"] = int(grupo[1:])
+    return filas("SELECT u.id, u.nombre, u.estado, u.correo, u.telefono, u.movil, u.cedula, u.codigo, u.direccion_principal "
+                 f"FROM usuarios u WHERE {' AND '.join(cond)} ORDER BY u.id", **p)
+
+
+@r.get("/correos/nuevo")
+def correo_nuevo(request: Request):
+    plantillas_ = filas("SELECT id, asuntofactura FROM formatos WHERE tipoaviso='email' ORDER BY id")
+    remitentes = sorted({e.strip() for x in filas("SELECT value FROM tblconfiguration WHERE setting LIKE 'correo\\_%' AND value LIKE '%@%'")
+                         for e in str(x["value"]).split(",") if "@" in e})
+    grupos = {"Router": [(f"r{x['id']}", x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")],
+              "Plan": [(f"p{x['id']}", x["plan"]) for x in filas("SELECT id, plan FROM perfiles WHERE is_disabled=0 ORDER BY plan")],
+              "Ubicación": [(f"z{x['id']}", x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY zona")]}
+    base = fila("SELECT html FROM formatos WHERE tipoaviso='email' ORDER BY id LIMIT 1") or {}
+    return _pagina(request, "correo_nuevo.html", plantillas_=plantillas_, remitentes=remitentes, grupos=grupos, tags=TAGS_CORREO,
+                   html_inicial=base.get("html") or "")
+
+
+@r.get("/correos/plantilla/{pid:int}")
+def correo_plantilla(pid: int):
+    from fastapi.responses import JSONResponse
+    p = fila("SELECT html, asuntofactura FROM formatos WHERE id=:i AND tipoaviso='email'", i=pid) or {}
+    return JSONResponse({"html": p.get("html") or "", "asunto": p.get("asuntofactura") or ""})
+
+
+@r.get("/correos/total")
+def correo_total(estado: str = "", grupo: str = ""):
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"n": len(_correo_destinatarios(estado, grupo))})
+
+
+@r.post("/correos/nuevo")
+async def correo_enviar(request: Request):
+    form = await request.form()
+    q = "?modal=1" if request.query_params.get("modal") == "1" else ""
+    asunto, cuerpo = (form.get("asunto") or "").strip(), form.get("html") or ""
+    if form.get("accion") == "plantilla":
+        if not asunto:
+            return _ir("/correos/nuevo" + q, error="Escribe el asunto: se usa como nombre de la plantilla")
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
+                           "VALUES (:h, 'email', :a, '', 0, 0, '', '')"), {"h": cuerpo, "a": asunto[:120]})
+        return _ir("/correos/nuevo" + q, ok=f"Plantilla «{asunto[:60]}» guardada")
+    if not asunto or not cuerpo.strip():
+        return _ir("/correos/nuevo" + q, error="Falta el asunto o el contenido del correo")
+    remitente = form.get("remitente") or ""
+    hechos = 0
+    with engine.begin() as c:
+        for u in _correo_destinatarios(form.get("estado") or "", form.get("grupo") or ""):
+            datos = {"id_cliente": u["id"], "nombre_cliente": u["nombre"], "estado_cliente": u["estado"], "correo_cliente": u["correo"],
+                     "telefono_cliente": u["telefono"], "movil_cliente": u["movil"], "cedula_cliente": u["cedula"], "codigo_cliente": u["codigo"],
+                     "direccion_principal_cliente": u["direccion_principal"]}
+            b, a_ = cuerpo, asunto
+            for k, v in datos.items():
+                b, a_ = b.replace("{" + k + "}", str(v or "")), a_.replace("{" + k + "}", str(v or ""))
+            c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
+                           "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', 0)"),
+                      {"u": u["id"], "a": a_[:250], "b": b, "r": remitente, "d": u["correo"].split(",")[0].strip()})
+            hechos += 1
+    return _ir("/correos", ok=f"{hechos} correos quedaron en la cola como PENDIENTE (el envío real está desactivado)")
+
+
+@r.post("/correos/reenviar")
+async def correos_reenviar(request: Request):
+    form = await request.form()
+    ids = [int(x) for x in form.getlist("ids") if str(x).isdigit()][:2000]
+    n = 0
+    for mid in ids:
+        m = fila("SELECT * FROM mail WHERE id=:i", i=mid)
+        if m:
+            d = {k: v for k, v in dict(m).items() if k != "id"}
+            d.update(estado="pendiente", enviado=datetime.now())
+            crud.guardar("mail", "id", 0, d)
+            n += 1
+    return _ir("/correos", ok=f"{n} correos en cola para reenviar (pendiente)")
 
 
 @r.get("/correos/{mid:int}")

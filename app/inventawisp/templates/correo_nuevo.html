@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block titulo %}Nuevo correo{% endblock %}{% block cuerpo %}
+<link rel="stylesheet" href="/static/vendor/jodit/jodit.fat.min.css"><script src="/static/vendor/jodit/jodit.fat.min.js"></script>
+<div class="panel"><div class="panel-cab azul">Nuevo correo</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form method="post" id="fc" action="/correos/nuevo{{ '?modal=1' if request.query_params.get('modal') == '1' }}"><input type="hidden" name="html" id="h">
+<div class="cn"><div class="cn-i">
+<label>Plantilla de correo</label><select class="f" id="s-pl" onchange="cargarPl(this.value)"><option value="">Seleccionar plantilla</option>{% for p in plantillas_ %}<option value="{{ p.id }}">{{ p.asuntofactura or 'Plantilla '~p.id }}</option>{% endfor %}</select>
+<label>Estado Cliente</label><select class="f" name="estado" onchange="contar()"><option value="">Cualquiera</option><option value="ACTIVO">Activos</option><option value="SUSPENDIDO">Suspendidos</option><option value="RETIRADO">Retirados</option></select>
+<label>Seleccionar Grupo</label><select class="f" name="grupo" onchange="contar()"><option value="">Seleccionar grupo</option>{% for g, ops in grupos.items() %}<optgroup label="{{ g }}">{% for v,t in ops %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+<label>Correo remitente</label><select class="f" name="remitente"><option value="">Seleccionar remitente</option>{% for r in remitentes %}<option>{{ r }}</option>{% endfor %}</select>
+<label>Asunto</label><input class="f" name="asunto" id="asunto">
+<button type="button" class="btn prim cn-tot" id="b-tot" onclick="contar()">Total clientes (…)</button>
+<span class="cn-tags"><a href="javascript:;" onclick="this.nextElementSibling.hidden^=1">Insertar datos con Tags <i class="fa-solid fa-tags"></i></a>
+<span class="cn-tl" hidden>{% for t in tags %}<a href="javascript:;" onclick="insTag('{{ t }}')">{{ '{' ~ t ~ '}' }}</a>{% endfor %}</span></span>
+</div><div class="cn-d"><textarea id="jd">{{ html_inicial }}</textarea></div></div>
+<div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar?parent.iwModalCerrar():history.back()">Cerrar</button>
+<button class="btn" name="accion" value="plantilla"><i class="fa-regular fa-floppy-disk"></i> Guardar como plantilla</button>
+<button class="btn prim" name="accion" value="enviar" onclick="return confirm('¿Enviar este correo a '+(window._n??'los')+' clientes? (quedan en cola como pendiente; el envío real está desactivado)')">Enviar correos</button></div></form>
+</div></div>
+<style>.cn{display:grid;grid-template-columns:300px 1fr;gap:18px}.cn-i label{display:block;margin:10px 0 6px}.cn-i .f{width:100%}.cn-tot{width:100%;justify-content:center;margin-top:12px}
+.cn-tags{display:block;margin-top:12px;position:relative}.cn-tags>a{color:#43a047}.cn-tl{position:absolute;z-index:5;left:120px;top:-10px;background:#fff;border:1px solid #ddd;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:6px 10px;display:flex;flex-direction:column;font-size:12px}
+.cn-tl[hidden]{display:none}.cn-tl a{color:#333;padding:2px 0}.cn-d{min-width:0}@media(max-width:800px){.cn{grid-template-columns:1fr}}
+body.en-modal .panel-cuerpo>form>.modal-pie{margin:22px -29px -29px;padding:12px 20px}</style>
+<script>
+const jo=Jodit.make('#jd',{height:430,language:'es',iframe:true,toolbarAdaptive:false});
+document.getElementById('fc').addEventListener('submit',()=>{document.getElementById('h').value=jo.value});
+function insTag(t){jo.selection.insertHTML('{'+t+'}');document.querySelector('.cn-tl').hidden=true}
+async function cargarPl(id){if(!id)return;const d=await (await fetch('/correos/plantilla/'+id)).json();jo.value=d.html;if(!document.getElementById('asunto').value)document.getElementById('asunto').value=d.asunto}
+async function contar(){const f=document.getElementById('fc');const q=new URLSearchParams({estado:f.estado.value,grupo:f.grupo.value});
+ const d=await (await fetch('/correos/total?'+q)).json();window._n=d.n;document.getElementById('b-tot').textContent='Total clientes ('+d.n+')'}
+contar();
+</script>{% endblock %}

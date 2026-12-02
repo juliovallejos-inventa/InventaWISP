@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block titulo %}Correos Enviados{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab" style="background:#1f2225;color:#fff">Correos Enviados</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="dt-barra-extra" hidden><span class="ddw"><button type="button" class="btn" onclick="ddAbrir3(this)"><i class="fa-solid fa-screwdriver-wrench"></i> Acciones</button>
+<span class="ddm"><a href="/correos/nuevo" data-modal="lg"><i class="fa-regular fa-envelope"></i> Nuevo</a><a href="javascript:;" onclick="reenviarSel()"><i class="fa-regular fa-share-from-square"></i> Reenviar</a></span></span>
+<form class="grupo" onchange="this.submit()" style="margin:0"><input class="f" type="date" name="desde" value="{{ desde }}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{{ hasta }}"></form></div>
+<form method="post" action="/correos/reenviar" id="f-sel"></form>
+<table class="t" data-dt="1"><tr><th style="width:26px"><input type="checkbox" onclick="document.querySelectorAll('.c-sel').forEach(c=>{if(c.closest('tr').style.display!=='none')c.checked=this.checked})"></th><th>ID</th><th>Cliente</th><th>Asunto</th><th>Fecha</th><th>Remitente</th><th>Destinatario</th><th>Estado</th><th></th></tr>
+{% for x in lista %}{% set st = (x.estado or '')|lower %}<tr><td><input type="checkbox" class="c-sel" value="{{ x.id }}"></td><td>{{ x.id }}</td><td>{{ x.cliente or '' }}</td><td>{{ x.asunto or '' }}</td>
+<td>{{ x.fecha.strftime('%d/%m/%Y %I:%M:%S %p') if x.fecha and x.fecha.strftime else (x.fecha or '') }}</td><td>{{ x.mailremitente or '' }}</td><td>{{ x.maildestino or '' }}</td>
+<td class="c"><span class="lbl" style="background:{{ '#43a047' if st in ('enviado','ok','1') else ('#e69a28' if st == 'pendiente' else '#e05545') }}" title="{{ x.log or '' }}">{{ (x.estado or '')|upper }}</span></td>
+<td class="acc"><a href="/correos/{{ x.id }}" data-modal="lg" title="Ver correo"><i class="fa-regular fa-envelope"></i></a><form method="post" action="/correos/{{ x.id }}/reenviar" style="display:inline" onsubmit="return confirm('¿Volver a enviar este correo? Quedará en cola como pendiente.')"><button class="ib" title="Reenviar"><i class="fa-regular fa-share-from-square"></i></button></form></td></tr>{% endfor %}</table>
+</div></div>
+<style>.ddw{position:relative;display:inline-block}.ddm{display:none;position:absolute;z-index:30;top:100%;left:0;background:#fff;border:1px solid var(--borde);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:160px;padding:4px 0}.ddw.on .ddm{display:block}.ddm a{display:block;padding:7px 14px;color:#333}.ddm a:hover{background:#f2f4f7}</style>
+<script>function ddAbrir3(b){const w=b.closest('.ddw');w.classList.toggle('on');setTimeout(()=>document.addEventListener('click',function f(e){if(!w.contains(e.target)){w.classList.remove('on');document.removeEventListener('click',f)}}),0)}
+function reenviarSel(){const ids=[...document.querySelectorAll('.c-sel:checked')].map(c=>c.value);if(!ids.length){alert('Selecciona al menos un correo');return}
+ if(!confirm('¿Reenviar '+ids.length+' correo(s)? Quedarán en cola como pendiente.'))return;const f=document.getElementById('f-sel');f.innerHTML=ids.map(i=>'<input type="hidden" name="ids" value="'+i+'">').join('');f.submit()}</script>
+{% endblock %}
