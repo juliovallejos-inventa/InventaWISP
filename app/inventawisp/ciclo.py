@@ -22,6 +22,37 @@ def _proximo_pago(fecha: date, dia: int) -> date:
     return p
 
 
+def dias_activos(cid: int, ini: date, fin: date) -> int:
+    """Días del periodo [ini, fin] en que el servicio estuvo activo, según los logs «Servicio Suspendido» / «Servicio Activado»
+    (los escriben MikroWISP e InventaWISP). Pedido de Julio 2026-12-02: si el cliente se reactiva a mitad de mes
+    (p. ej. paga el 07/11 tras un corte del 04/10), la factura del mes cobra solo del 07 al fin de mes."""
+    evs = filas("SELECT DATE(fechalog) f, IF(log LIKE 'Servicio Suspendido%%', 0, 1) activo FROM logsistema WHERE idcliente=:c "
+                "AND (log LIKE 'Servicio Suspendido%%' OR log LIKE 'Servicio Activado%%') AND fechalog < DATE_ADD(:h, INTERVAL 1 DAY) "
+                "ORDER BY fechalog, id", c=cid, h=fin)
+    activo = True
+    for e in evs:  # estado al empezar el periodo
+        if e["f"] < ini:
+            activo = bool(e["activo"])
+    dias, d = 0, ini
+    cambios = {}
+    for e in evs:
+        if ini <= e["f"] <= fin:
+            cambios[e["f"]] = bool(e["activo"])  # el último evento del día manda
+    while d <= fin:
+        if d in cambios:
+            activo = cambios[d]
+        dias += 1 if activo else 0
+        d += timedelta(days=1)
+    return dias
+
+
+def suspendido_al_inicio(cid: int, ini: date) -> bool:
+    """¿Llegó suspendido al primer día del periodo? (último log Suspendido/Activado antes de ese día)."""
+    e = filas("SELECT log LIKE 'Servicio Suspendido%%' susp FROM logsistema WHERE idcliente=:c AND fechalog < :i "
+              "AND (log LIKE 'Servicio Suspendido%%' OR log LIKE 'Servicio Activado%%') ORDER BY fechalog DESC, id DESC LIMIT 1", c=cid, i=ini)
+    return bool(e) and bool(e[0]["susp"])
+
+
 def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: bool = False) -> list[dict]:
     clientes = filas(
         "SELECT u.id, u.nombre, a.diapago, a.diafactura, a.tipopago FROM usuarios u "
@@ -49,9 +80,27 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         total = sum((Decimal(s["costo"]) for s in sv), Decimal("0"))
         if not sv:
             continue  # sin servicios no hay qué facturar (los de costo 0, p. ej. cortesía, sí se facturan en 0)
+        # periodo facturado = mes anterior al vencimiento (venc 01/12 -> noviembre); si estuvo suspendido parte del mes, solo días activos
+        p_fin = venc.replace(day=1) - timedelta(days=1)
+        p_ini = p_fin.replace(day=1)
+        dias_mes = (p_fin - p_ini).days + 1
+        # solo si llegó suspendido desde el mes anterior (caso de Julio); un corte de pocos días dentro del mes no descuenta
+        if not suspendido_al_inicio(int(c["id"]), p_ini):
+            out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc, "total": total,
+                        "items": [(s["descripcion"] or s["plan"] or "Servicio de internet").strip() for s in sv], "prorrateo": None})
+            continue
+        act = dias_activos(int(c["id"]), p_ini, min(p_fin, fecha))
+        if fecha < p_fin:  # lo que falta del mes desde la emisión se asume activo
+            act += (p_fin - fecha).days
+        items = [(s["descripcion"] or s["plan"] or "Servicio de internet").strip() for s in sv]
+        prorrateo = None
+        if 0 < act < dias_mes:
+            total = (total * act / dias_mes).quantize(Decimal("0.01"))
+            desde_act = p_fin - timedelta(days=act - 1)
+            prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": desde_act, "hasta": p_fin}
+            items = [f"{i} (del {desde_act:%d/%m} al {p_fin:%d/%m}, {act} días)" for i in items]
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
-                    "total": total, "items": [(s["descripcion"] or s["plan"] or "Servicio de internet").strip()
-                                              for s in sv]})
+                    "total": total, "items": items, "prorrateo": prorrateo})
     return out
 
 
