@@ -7,13 +7,13 @@
 <div class="bcp-h" style="font-size:26px">Generar archivo CREP</div>
 <p class="bcp-sub">Toma todas las facturas <b>No pagado</b> del sistema, desde la primera hasta la última, de cualquier router (también de clientes retirados, igual que el Procesador). Código de depositante = DNI/RUC, referencia = Nº de factura; a las facturas de meses anteriores se suma la mora fija configurada. El archivo sale listo para subir al BCP.</p>
 <form class="crep-f" method="get" onchange="this.submit()">
-<label>Emisión desde<input class="f" type="date" name="desde" value="{{ q.get('desde') if 'desde' in q else (rango.a.isoformat() if rango.a else '') }}"></label>
-<label>Emisión hasta<input class="f" type="date" name="hasta" value="{{ q.get('hasta') if 'hasta' in q else (rango.b.isoformat() if rango.b else '') }}"></label>
+<label>Emisión desde<input class="f" type="date" name="desde" value="{{ q.get('desde') or (rango.a.isoformat() if rango.a else '') }}"></label>
+<label>Emisión hasta<input class="f" type="date" name="hasta" value="{{ q.get('hasta') or (rango.b.isoformat() if rango.b else '') }}"></label>
 <label>Router<select class="f" name="router"><option value="">Cualquiera</option>{% for r in routers %}<option value="{{ r.id }}" {{ 'selected' if q.get('router') == r.id|string }}>{{ r.nodo }}</option>{% endfor %}</select></label>
-<label>Estado<select class="f" name="estado"><option value="">No pagadas</option><option value="vencidas" {{ 'selected' if q.get('estado') == 'vencidas' }}>No pagadas vencidas</option></select></label>
+<label>Estado<select class="f" name="estado" onchange="this.form.desde.value='';this.form.hasta.value=''">{% for v, t in estados_f %}<option value="{{ v }}" {{ 'selected' if (q.get('estado') or '') == v }}>{{ t }}</option>{% endfor %}</select></label>
 {% if q %}<a class="btn" href="/bcp/crep-generar">Todas</a>{% endif %}</form>
 <div class="bcp-kpis" style="margin-top:14px">
-<div class="bcp-kpi"><small>Facturas no pagadas</small><b>{{ res.n }}</b></div>
+<div class="bcp-kpi"><small>Facturas ({{ (estados_f|selectattr(0,'equalto',q.get('estado') or '')|first)[1]|lower }})</small><b>{{ res.n }}</b></div>
 <div class="bcp-kpi"><small>Clientes</small><b>{{ res.clientes }}</b></div>
 <div class="bcp-kpi az"><small>Monto de facturas</small><b>{{ res.monto|soles }}</b></div>
 <div class="bcp-kpi pe"><small>Mora ({{ res.con_mora }} facturas)</small><b>{{ res.mora|soles }}</b></div>

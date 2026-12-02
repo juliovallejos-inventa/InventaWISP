@@ -269,10 +269,11 @@ def crep(request: Request):
            "clientes": len({x["codigo"] for x in d})}
     historial = filas("SELECT c.id, c.nombre, c.registros, c.total, c.mora, c.creado, COALESCE(NULLIF(g.nombre,''), g.username) por "
                       "FROM iw_bcp_crep c LEFT JOIN login g ON g.id=c.operador ORDER BY c.id DESC LIMIT 50")
-    rango = fila("SELECT MIN(emitido) a, MAX(emitido) b FROM facturas WHERE estado='No pagado' AND total > 0") or {}
+    cond = bcp.COND_ESTADO.get(q.get("estado") or "", bcp.COND_ESTADO[""])
+    rango = fila(f"SELECT MIN(f.emitido) a, MAX(f.emitido) b FROM facturas f WHERE f.total > 0 AND {cond}") or {}
     routers = filas("SELECT id, nodo FROM server ORDER BY id")
     return _pagina(request, "bcp_crep.html", pest="crep", deudas=d, res=res, q=q, historial=historial, aj=bcp.ajustes(),
-                   etiquetas=bcp.AJUSTES, rango=rango, routers=routers)
+                   etiquetas=bcp.AJUSTES, rango=rango, routers=routers, estados_f=bcp.ESTADOS_FACTURA)
 
 
 @r.post("/bcp/crep-generar")
