@@ -30,9 +30,16 @@ def _op(request):
 
 # ================================================================ ALMACÉN
 TIPOS_PROD = [("producto", "Producto (con serie/MAC)"), ("accesorio", "Accesorio"), ("otro", "Servicio / otro")]
-G_TIPO = [("Tipo de producto", [Campo("producto", "Producto", requerido=True), Campo("descripcion", "Descripción", "area"),
-                                Campo("tipo", "Tipo", "select", TIPOS_PROD), Campo("costo", "Costo", "numero"),
-                                Campo("medida", "Unidad de medida"), Campo("impuesto", "Impuesto (%)", "numero")])]
+MEDIDAS = [("unidades", "Unidades"), ("metros", "Metros"), ("kg", "Kilogramos"), ("litros", "Litros"), ("cajas", "Cajas"), ("rollos", "Rollos")]
+
+
+def _g_tipo(nuevo: bool):
+    """Ventana «Editar Categoría» de MikroWISP (etiquetas arriba)."""
+    return [("", ([Campo("tipo", "Tipo", "select", TIPOS_PROD)] if nuevo else []) + [
+        Campo("producto", "Nombre Producto", requerido=True), Campo("impuesto", "Valor Impuesto (%)", "numero"),
+        Campo("clave_invoice", "Clave/Código SAT,SUNAT,etc", nota="*Esto código es utilizado para Facturación Electrónica"),
+        Campo("medida", "Unidad de medida", "select", MEDIDAS),
+        Campo("descripcion", "Descripción", "area", tip="* Texto para factura")])]
 G_PROV = [("Proveedor", [Campo("proveedor", "Proveedor", requerido=True), Campo("mail", "Email", "correo"),
                          Campo("telefono", "Teléfono"), Campo("direccion", "Dirección", "area")])]
 
@@ -61,12 +68,17 @@ def _g_acc():
 
 @r.get("/almacen/tipos")
 def tipos(request: Request):
-    lista = filas("SELECT p.id, p.producto, p.descripcion, p.tipo, p.impuesto, (SELECT COUNT(*) FROM almacen a WHERE a.productoid=p.id "
-                  "AND a.estado='disponible') disponibles FROM productos p WHERE p.tipo<>'otro' ORDER BY p.id")
+    lista = filas("SELECT p.id, p.producto, p.descripcion, p.tipo, p.impuesto, "
+                  "(SELECT CASE WHEN p.tipo='accesorio' THEN COALESCE(SUM(a.cantidad),0) ELSE COUNT(*) END FROM almacen a WHERE a.productoid=p.id "
+                  "AND a.estado='disponible') disponibles FROM productos p WHERE p.tipo<>'otro' ORDER BY p.id DESC")
+    for x in lista:
+        n = int(x["disponibles"] or 0)
+        x["disp"] = f'<span class="badge b-teal" style="font-size:9px">{n} {"unidades" if n else "Unidades"}</span>'
+        x["imp"] = f'{float(x["impuesto"] or 0):.2f}'
     return _pagina(request, "lista.html", titulo="Categorías", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("producto", "Producto", "link"), ("descripcion", "Descripción", ""), ("tipo", "Tipo", ""),
-                             ("impuesto", "Impuesto (%)", "num"), ("disponibles", "Disponibles", "badge")],
-                   url_nuevo="/almacen/tipos/nuevo", url_editar="/almacen/tipos/{id}", url_eliminar="/almacen/tipos/{id}/eliminar")
+                   columnas=[("id", "ID", ""), ("producto", "Producto", ""), ("descripcion", "Descripción", ""), ("tipo", "Tipo", ""),
+                             ("imp", "Impuesto (%)", "c"), ("disp", "Disponibles", "html")],
+                   url_nuevo="/almacen/tipos/nuevo", url_editar="/almacen/tipos/{id}", url_eliminar="/almacen/tipos/{id}/eliminar", modal_tam="sm")
 
 
 @r.get("/almacen/proveedores")
@@ -92,47 +104,28 @@ def productos(request: Request, estado: str = "", cat: int = 0):
     for x in lista:
         x["estado_color"] = {"disponible": "#43a047", "comodato": "#2f6fd6"}.get(x["estado"], "#b6c2c9")
         x["estado"] = (x["estado"] or "").upper()
-    cats = filas("SELECT id, producto FROM productos WHERE tipo<>'otro' ORDER BY producto")
-    filtros = ('<select class="f" name="estado"><option value="">Cualquiera</option>' +
-               "".join(f'<option value="{v}" {"selected" if v == estado else ""}>{t}</option>' for v, t in
-                       [("no disponible", "No disponibles"), ("disponible", "Disponible"), ("comodato", "Comodato")]) +
-               '</select><select class="f" name="cat"><option value="0">Cualquiera</option>' +
-               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == cat else ""}>{x["producto"]}</option>' for x in cats) + "</select>")
-    return _pagina(request, "lista.html", titulo="ALMACEN · Productos", pk="id", filas=lista, filtros=filtros,
-                   columnas=[("id", "ID", ""), ("producto", "Producto", "link"), ("proveedor", "Proveedor", ""), ("serial_producto", "Nº Serie", ""),
-                             ("mac_producto", "Nº MAC", ""), ("costo", "Costo", "soles"), ("estado", "Estado", "lbl"), ("cliente", "Cliente", ""),
-                             ("fecha_ingreso", "Ingreso", "fecha"), ("fecha_salida", "Salida", "fecha")],
-                   url_nuevo="/almacen/nuevo", url_editar="/almacen/{id}", url_eliminar="/almacen/{id}/eliminar",
-                   nota="Este es el almacén de MikroWISP tal cual. El almacén a la medida de Inventa (Fase 4) se construirá sobre esta base.",
-                   pie=_tabla_accesorios())
-
-
-def _tabla_accesorios():
+    cats = filas("SELECT id, producto FROM productos WHERE tipo='producto' ORDER BY producto")
     acc = filas("SELECT a.id, pr.producto, a.costo, a.cantidad FROM almacen a LEFT JOIN productos pr ON pr.id=a.productoid "
-                "WHERE a.catid='accesorio' ORDER BY a.id")
-    filas_ = "".join(f'<tr><td>{int(x["id"])}</td><td>{_html.escape(x["producto"] or "")}</td><td class="num">S/. {x["costo"]:,.2f}</td>'
-                     f'<td class="c">{int(x["cantidad"] or 0)}</td><td class="acc"><a href="/almacen/accesorios/{int(x["id"])}" data-modal="sm" title="Editar">'
-                     f'<i class="fa-regular fa-pen-to-square"></i></a><form method="post" action="/almacen/accesorios/{int(x["id"])}/eliminar" '
-                     f'style="display:inline" onsubmit="return confirm(\'¿Eliminar este accesorio?\')"><button class="ib" title="Eliminar">'
-                     f'<i class="fa-regular fa-trash-can"></i></button></form></td></tr>' for x in acc) or \
-        '<tr><td colspan="5" class="c">Ningún registro disponible</td></tr>'
-    return ('<h3 class="subt" style="margin-top:26px">Accesorios <a class="btn prim" style="height:26px;margin-left:10px" href="/almacen/accesorios/nuevo" '
-            'data-modal="sm"><i class="fa-solid fa-plus"></i> Nuevo Accesorio</a></h3><table class="t"><tr><th>ID</th><th>Accesorio</th>'
-            f'<th class="num">Costo unitario</th><th class="c">Cantidad</th><th></th></tr>{filas_}</table>')
+                "WHERE a.catid='accesorio' ORDER BY a.id DESC")
+    return _pagina(request, "almacen.html", lista=lista, acc=acc, cats=cats, estado=estado, cat=cat)
 
 
-def _crud(ruta, tabla, grupos_fn, volver, extra=None):
+def _crud(ruta, tabla, grupos_fn, volver, extra=None, titulos=None, apilado=False):
     @r.get(f"{ruta}/nuevo")
     @r.get(f"{ruta}/{{iid:int}}")
     def _f(request: Request, iid: int = 0):
-        v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {"fecha_ingreso": datetime.now().date().isoformat(), "cantidad": 1}
-        return _pagina(request, "form.html", titulo=grupos_fn()[0][0], grupos=grupos_fn(), valores=v or {}, volver=volver)
+        v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {"fecha_ingreso": datetime.now().date().isoformat(), "cantidad": 1,
+                                                                            "medida": "unidades", "impuesto": "0.00"}
+        g = grupos_fn(not iid) if titulos else grupos_fn()
+        tit = (titulos[1] if iid else titulos[0]) if titulos else g[0][0]
+        return _pagina(request, "form.html", titulo=tit, grupos=g, valores=v or {}, volver=volver,
+                       **({"apilado": True, "boton": "Registrar"} if apilado else {}))
 
     @r.post(f"{ruta}/nuevo")
     @r.post(f"{ruta}/{{iid:int}}")
     async def _g(request: Request, iid: int = 0):
         try:
-            d = crud.valores_form([c for _, cs in grupos_fn() for c in cs], await request.form())
+            d = crud.valores_form([c for _, cs in (grupos_fn(not iid) if titulos else grupos_fn()) for c in cs], await request.form())
             if tabla == "almacen":
                 d["catid"] = valor("SELECT tipo FROM productos WHERE id=:i", i=d.get("productoid") or 0) or "producto"
             crud.guardar(tabla, "id", iid, d if iid else crud.completar(tabla, {**d, **(extra or {})}))
@@ -146,7 +139,7 @@ def _crud(ruta, tabla, grupos_fn, volver, extra=None):
         return _ir(volver, ok="Eliminado")
 
 
-_crud("/almacen/tipos", "productos", lambda: G_TIPO, "/almacen/tipos")
+_crud("/almacen/tipos", "productos", _g_tipo, "/almacen/tipos", titulos=("Nueva Categoría", "Editar Categoría"), apilado=True)
 _crud("/almacen/proveedores", "proveedores", lambda: G_PROV, "/almacen/proveedores")
 _crud("/almacen/accesorios", "almacen", _g_acc, "/almacen", extra={"estado": "disponible", "userid": 0})
 _crud("/almacen", "almacen", _g_prod, "/almacen")
