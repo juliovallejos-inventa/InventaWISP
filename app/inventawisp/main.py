@@ -394,3 +394,34 @@ def sunat_vista(request: Request, fid: int):
     return pagina(request, "sunat_vista.html", fid=fid, nuevo=_json.dumps(p, ensure_ascii=False, indent=2),
                   real=_json.dumps(_json.loads(real["send_data"]), ensure_ascii=False, indent=2)
                   if real and (real["send_data"] or "").startswith("{") else "")
+
+
+# ---------------- Ciclo de facturación (simulación) ----------------
+from datetime import timedelta  # noqa: E402
+
+from . import ciclo as _ciclo  # noqa: E402
+
+
+@app.get("/ciclo", response_class=HTMLResponse)
+def ciclo_vista(request: Request, fecha: str = "", comparar: str = ""):
+    hoy = date.today()
+    try:
+        f = date.fromisoformat(fecha) if fecha else None
+    except ValueError:
+        f = None
+    if not f:  # próximo día de emisión (día de pago 1, 8 días antes)
+        sig = (hoy.replace(day=1) + timedelta(days=32)).replace(day=1)
+        f = sig - timedelta(days=8)
+        if f < hoy:
+            f = ((sig + timedelta(days=32)).replace(day=1)) - timedelta(days=8)
+    nuevas = _ciclo.facturas_a_crear(f)
+    corte = _ciclo.cortes(f)
+    comp = None
+    if comparar:
+        try:
+            comp = _ciclo.comparar_con_real(date.fromisoformat(comparar))
+        except ValueError:
+            comp = None
+    return pagina(request, "ciclo.html", fecha=f.isoformat(), nuevas=nuevas, corte=corte, comparar=comparar,
+                  comp=comp, total_nuevas=sum(x["total"] for x in nuevas),
+                  deuda_corte=sum(x["deuda"] for x in corte))

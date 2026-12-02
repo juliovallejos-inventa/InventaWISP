@@ -7,6 +7,6 @@
 <a href="/facturas" class="{{ 'activo' if p.startswith('/facturas') }}">Facturas</a>
 <a href="/pagos/nuevo" class="{{ 'activo' if p.startswith('/pagos') }}">Registrar pago</a>
 <a href="/transacciones" class="{{ 'activo' if p.startswith('/transacciones') }}">Transacciones</a>
-<span class="menu"><a href="#" class="{{ 'activo' if p.startswith(('/bcp','/sunat')) }}">Módulos ▾</a><span class="sub"><a href="/bcp">Recaudación BCP</a><a href="/sunat">Facturación electrónica SUNAT</a></span></span>
+<span class="menu"><a href="#" class="{{ 'activo' if p.startswith(('/bcp','/sunat','/ciclo')) }}">Módulos ▾</a><span class="sub"><a href="/bcp">Recaudación BCP</a><a href="/sunat">Facturación electrónica SUNAT</a><a href="/ciclo">Ciclo de facturación (simulación)</a></span></span>
 </nav><span class="op">{{ op.nombre }}<a href="/salir">Salir</a></span></header>{% endif %}
 <main>{% block cuerpo %}{% endblock %}</main></body></html>
