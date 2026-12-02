@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block titulo %}Ticket #{{ '%07d'|format(s.id|int) }}{% endblock %}{% block cuerpo %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="migas"><a href="/">Inicio</a> / <a href="/tickets?action={{ {'abierto':'open','respondido':'answered','cerrado':'close'}.get(s.estado,'open') }}">soporte</a> / Ticket #{{ '%07d'|format(s.id|int) }}</div>
+<h1 style="font-size:22px;font-weight:400;margin:4px 0 14px">Ticket #{{ '%07d'|format(s.id|int) }} - <small style="font-size:13px;color:#707478">{{ s.asunto }}</small></h1>
+<div class="tk2"><div>
+<div class="pestanas inv">{% for k,i,n in [('resp','fa-regular fa-pen-to-square','Añadir respuesta'),('nota','fa-regular fa-note-sticky','Añadir nota'),('otros','fa-regular fa-life-ring','Otros tickets'),('opc','fa-solid fa-gear','Opciones')] %}<a href="javascript:;" data-t="{{ k }}" class="{{ 'act' if loop.first }}" onclick="tkTab('{{ k }}')"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}</div>
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
+<section data-t="resp"><form method="post" action="/tickets/{{ s.id }}/responder" enctype="multipart/form-data"><textarea class="f tk-ed" name="mensaje" placeholder="Ingrese una respuesta ..."></textarea>
+<div class="tk-bar"><label class="btn"><i class="fa-regular fa-file"></i> Adjuntar archivo<input type="file" name="adjunto" hidden onchange="this.parentElement.lastChild.textContent=' '+(this.files[0]?.name||'')"><span></span></label>
+<a class="btn" href="javascript:;" onclick="tkInfo('cli')"><i class="fa-regular fa-user"></i> Info cliente</a><a class="btn" href="javascript:;" onclick="tkInfo('tk')"><i class="fa-solid fa-info"></i> Info ticket</a>
+<a class="btn" href="/tickets/{{ s.id }}/imprimir" target="_blank" title="Imprimir"><i class="fa-solid fa-print"></i></a><button class="btn" style="margin-left:auto"><i class="fa-solid fa-reply"></i> Responder</button></div></form></section>
+<section data-t="nota" hidden><form method="post" action="/tickets/{{ s.id }}/responder?nota=1" enctype="multipart/form-data"><textarea class="f tk-ed" name="mensaje" placeholder="Nota interna (no la ve el cliente)"></textarea>
+<div class="tk-bar"><label class="btn"><i class="fa-regular fa-file"></i> Adjuntar archivo<input type="file" name="adjunto" hidden onchange="this.parentElement.lastChild.textContent=' '+(this.files[0]?.name||'')"><span></span></label><button class="btn" style="margin-left:auto"><i class="fa-regular fa-note-sticky"></i> Agregar nota</button></div></form></section>
+<section data-t="otros" hidden><table class="t" data-dt="1"><tr><th>Nº</th><th>Asunto</th><th>Técnico</th><th>Fecha</th><th>Estado</th><th>Abierto por</th><th>Última Rspta.</th></tr>
+{% for o in otros %}<tr><td><a href="/tickets/{{ o.id }}">{{ o.id }}</a></td><td>{{ o.asunto }}</td><td>{{ o.operador }}</td><td>{{ o.fecha_soporte }}</td><td><span class="badge {{ {'abierto':'b-naranja','respondido':'b-azul'}.get(o.estado,'b-gris') }}" style="font-size:9px">{{ (o.estado or '')|upper }}</span></td><td>{{ o.solicitante }}</td><td>{{ o.lastdate }}</td></tr>{% else %}<tr><td colspan="7" class="c">Ningún registro disponible</td></tr>{% endfor %}</table></section>
+<section data-t="opc" hidden><form method="post" action="/tickets/{{ s.id }}/opciones"><div class="form-h" style="grid-template-columns:200px 1fr;max-width:760px">
+<label>Asunto</label><input class="f" name="asunto" value="{{ s.asunto }}">
+<label>Departamento</label><select class="f" name="dp">{% for d in dps %}<option value="{{ d.id }}" {{ 'selected' if d.id|int == s.dp|int }}>{{ d.dp }}</option>{% endfor %}</select>
+<label>Técnico</label><select class="f" name="operador"><option value=""></option>{% for o in tecnicos %}<option value="{{ o.username }}" {{ 'selected' if o.username == s.operador }}>{{ o.nombre or o.username }}</option>{% endfor %}</select>
+<label>Estado Ticket</label><select class="f" name="estado">{% for v,t in [('cerrado','Cerrado'),('abierto','Abierto'),('respuesta','Respuesta del cliente'),('respondido','Respondido')] %}<option value="{{ v }}" {{ 'selected' if v == s.estado }}>{{ t }}</option>{% endfor %}</select>
+<label>Nombre del solicitante</label><input class="f" name="solicitante" value="{{ s.solicitante or '' }}">
+<label>Visita Agendada para</label><span class="grupo"><input class="f" type="date" name="fechavisita" value="{{ s.fechavisita if s.fechavisita and not (s.fechavisita|string).startswith('0000') else '' }}"><select class="f" name="turno">{% for v,t in [(' (MAÑANA)','Turno mañana'),(' (TARDE)','Turno Tarde')] %}<option value="{{ v }}" {{ 'selected' if v == s.turno }}>{{ t }}</option>{% endfor %}</select></span>
+<label>Agendado desde</label><select class="f" name="agendado">{% for v,t in [('oficina','Oficina'),('cliente','Cliente'),('VIA TELEFO','Vía telefónica'),('PRESENCIAL','Presencial'),('WEB','Página Web'),('RED SOCIAL','Redes sociales')] %}<option value="{{ v }}" {{ 'selected' if v|lower == (s.agendado or '')|lower }}>{{ t }}</option>{% endfor %}</select>
+<label>Prioridad</label><select class="f" name="prioridad">{% for v,t in [('0',''),('1','Baja'),('2','Media'),('3','Alta')] %}<option value="{{ v }}" {{ 'selected' if v == s.prioridad|string }}>{{ t }}</option>{% endfor %}</select>
+<label>Motivo del cierre de ticket</label><textarea class="f" name="motivo_cierre" rows="3" style="height:auto;padding:6px 10px">{{ s.motivo_cierre or '' }}</textarea>
+<label>Fecha y Hora de cierre</label><input class="f" type="datetime-local" step="1" name="fecha_cerrado" value="{{ (s.fecha_cerrado|string)[:19]|replace(' ','T') if s.fecha_cerrado and not (s.fecha_cerrado|string).startswith('0000') else '' }}">
+<span></span><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar Cambios</button></div></div></form></section>
+</div></div>
+{% for m in msgs %}<div class="tk-msg {{ 'cli' if not m.state|int else '' }} {{ 'nota' if m.nota|int else '' }}"><div class="tk-av"><span style="background:{{ '#4a90d9' if not m.state|int else '#8e44ad' }}">{{ (m.autor or '?').split()[:2]|map('first')|join|upper }}</span><b>{{ 'Cliente' if not m.state|int else 'Empleado' }}</b></div>
+<div class="tk-c"><div class="tk-h"><b style="{{ 'color:#2f6fd6' if not m.state|int }}">{{ m.autor }}</b>{% if m.nota|int %} <span class="badge b-naranja" style="font-size:9px">NOTA INTERNA</span>{% endif %}<span>{{ m.fecha_hora.strftime('%d/%m/%Y %I:%M:%S %p') if m.fecha_hora and m.fecha_hora.strftime else m.fecha_hora }}</span>
+<form method="post" action="/tickets/{{ s.id }}/mensaje/{{ m.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar este mensaje?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></div>
+<div>{{ m.contenido|safe }}</div>{% if m.adjunto %}<div style="margin-top:6px"><a href="/tickets/{{ s.id }}/adjunto/{{ m.id }}" target="_blank"><i class="fa-solid fa-paperclip"></i> {{ m.adjunto }}</a></div>{% endif %}</div></div>{% endfor %}
+</div>
+<div class="tk-side">
+<div class="panel" id="tk-tk" style="border:1px solid var(--borde)"><div class="panel-cab gris">Datos del Ticket</div><div class="panel-cuerpo"><ul class="lista">
+<li>Asunto: <span>{{ s.asunto }}</span></li><li>Departamento: <span>{{ s.departamento or '' }}</span></li><li>Fecha apertura: <span>{{ s.fecha_soporte }}</span></li><li>Estado : <span><b>{{ (s.estado or '')|upper }}</b></span></li>
+{% if s.estado == 'cerrado' %}<li>Fecha de cierre : <span>{{ s.fecha_cerrado }}</span></li>{% endif %}<li>Solicitante : <span>{{ s.solicitante or '' }}</span></li><li>Técnico : <span>{{ s.operador or '' }}</span></li>
+<li>Fecha visita : <span>{{ s.fechavisita if s.fechavisita and not (s.fechavisita|string).startswith('0000') else '' }} {{ s.turno or '' }}</span></li><li>Agendado : <span>{{ s.agendado or '' }}</span></li></ul></div></div>
+<div class="panel" id="tk-cli" style="border:1px solid var(--borde)"><div class="panel-cab gris">Información del Cliente</div><div class="panel-cuerpo">
+<p><a href="/clientes/{{ s.idcliente|int }}"><b>{{ s.cliente }}</b></a> <span class="badge {{ {'ACTIVO':'b-teal','SUSPENDIDO':'b-naranja'}.get(s.cestado,'b-gris') }}" style="font-size:9px">{{ s.cestado }}</span></p>
+<table class="t no-dt"><tr><th>Plan</th><th>Costo</th><th>IP</th><th>Router</th></tr>{% for v in servicios %}<tr><td>{{ v.plan }}</td><td>{{ v.costo }}</td><td>{{ v.ip }}</td><td>{{ v.nodo }}</td></tr>{% endfor %}</table>
+<ul class="lista"><li>Dirección Principal: <span>{{ s.direccion_principal or '' }}</span></li><li>Móvil: <span>{{ s.movil or '' }}</span></li><li>Teléfono: <span>{{ s.telefono or '' }}</span></li><li>Deuda: <span>{{ deuda|soles }}</span></li></ul></div></div>
+</div></div>
+<link rel="stylesheet" href="/static/vendor/jodit/jodit.fat.min.css"><script src="/static/vendor/jodit/jodit.fat.min.js"></script>
+<style>.tk2{display:grid;grid-template-columns:1fr 340px;gap:16px;align-items:start}@media(max-width:1100px){.tk2{grid-template-columns:1fr}}
+.tk-bar{display:flex;gap:6px;margin-top:8px;align-items:center}.tk-msg{display:flex;gap:16px;background:#fff;border:1px solid var(--borde);border-radius:4px;padding:14px;margin-top:12px}.tk-msg.cli{background:#f5f9ff}.tk-msg.nota{background:#fffaf0}
+.tk-av{text-align:center;width:80px;flex:none}.tk-av span{display:flex;width:58px;height:58px;border-radius:50%;color:#fff;font-size:22px;align-items:center;justify-content:center;margin:0 auto 4px}.tk-av b{font-size:11px}
+.tk-c{flex:1;min-width:0}.tk-h{display:flex;gap:10px;align-items:center;margin-bottom:8px}.tk-h span{margin-left:auto;color:#2f6fd6;font-size:12px}</style>
+<script>function tkTab(k){document.querySelectorAll('.pestanas a[data-t]').forEach(a=>a.classList.toggle('act',a.dataset.t==k));document.querySelectorAll('section[data-t]').forEach(s=>s.hidden=s.dataset.t!=k)}
+function tkInfo(w){document.getElementById(w=='cli'?'tk-cli':'tk-tk').scrollIntoView({behavior:'smooth'})}
+document.querySelectorAll('.tk-ed').forEach(t=>{try{Jodit.make(t,{height:200,toolbarAdaptive:false,buttons:'paragraph,bold,italic,underline,subscript,|,quote,ul,ol,outdent,indent,|,link,image',placeholder:t.placeholder,language:'es'})}catch(e){t.style.height='160px'}});</script>
+{% endblock %}
