@@ -150,14 +150,14 @@ def clientes(request: Request, q: str = "", estado: str = "ACTIVO", pagina_n: in
                   pagina_n=max(pagina_n, 1), paginas=(total + por_pag - 1) // por_pag)
 
 
-@app.get("/clientes/{cid}", response_class=HTMLResponse)
+@app.get("/clientes/{cid:int}", response_class=HTMLResponse)
 def cliente(request: Request, cid: int):
     c = fila("SELECT * FROM usuarios WHERE id=:i", i=cid)
     if not c:
         return pagina(request, "error.html", mensaje="Cliente no encontrado")
     cobro = fila("SELECT * FROM tblavisouser WHERE cliente=:i", i=cid)
     servicios = filas(
-        "SELECT s.id, s.pppuser, s.ip, s.instalado, s.costo, s.direccion, pf.plan, pf.velocidad, sv.nodo "
+        "SELECT s.id, s.pppuser, s.ip, s.instalado, s.costo, s.direccion, s.descripcion, pf.plan, pf.velocidad, sv.nodo "
         "FROM tblservicios s LEFT JOIN perfiles pf ON pf.id=s.idperfil LEFT JOIN server sv ON sv.id=s.nodo "
         "WHERE s.idcliente=:i", i=cid)
     facturas = filas(
@@ -177,8 +177,11 @@ def cliente(request: Request, cid: int):
         prox = {"pago": pago, "factura": pago - timedelta(days=int(cobro["diafactura"] or 0)),
                 "corte": pago + timedelta(days=int(cobro["corteautomatico"] or 0))}
     tab = request.query_params.get("tab", "resumen")
+    logs = filas("SELECT l.fechalog, l.log, g.username operador FROM logsistema l LEFT JOIN login g ON g.id=l.operador "
+                 "WHERE l.idcliente=:i ORDER BY l.id DESC LIMIT 200", i=cid) if tab == "log" else []
     return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, facturas=facturas,
-                  pagos=pagos, deuda=deuda, saldo=saldo, zona=zona, prox=prox, tab=tab)
+                  pagos=pagos, deuda=deuda, saldo=saldo, zona=zona, prox=prox, tab=tab, logs=logs,
+                  ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 
 @app.get("/facturas", response_class=HTMLResponse)
@@ -220,7 +223,7 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
                   paginas=(tot["n"] + por_pag - 1) // por_pag)
 
 
-@app.get("/facturas/{fid}", response_class=HTMLResponse)
+@app.get("/facturas/{fid:int}", response_class=HTMLResponse)
 def factura(request: Request, fid: int):
     f = fila("SELECT f.*, u.nombre, u.cedula, u.direccion_principal FROM facturas f "
              "JOIN usuarios u ON u.id=f.idcliente WHERE f.id=:i", i=fid)
@@ -473,7 +476,8 @@ def planes(request: Request):
     return pagina(request, "planes.html", lista=lista)
 
 
-from . import ajustes as _ajustes, red as _red  # noqa: E402
+from . import ajustes as _ajustes, clientes as _clientes, red as _red  # noqa: E402
 
 app.include_router(_red.r)
+app.include_router(_clientes.r)
 app.include_router(_ajustes.r)

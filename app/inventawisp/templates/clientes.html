@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Usuarios{% endblock %}{% block cuerpo %}
-<div class="panel"><div class="panel-cab azul">Lista Usuarios<span class="der"><a href="/clientes" style="color:#fff" title="Recargar"><i class="fa-solid fa-rotate"></i></a></span></div><div class="panel-cuerpo">
+<div class="panel"><div class="panel-cab azul">Lista Usuarios<span class="der"><a class="btn" style="height:24px" href="/clientes/nuevo"><i class="fa-solid fa-plus"></i> Nuevo</a><a href="/clientes" style="color:#fff" title="Recargar"><i class="fa-solid fa-rotate"></i></a></span></div><div class="panel-cuerpo">
 <form class="herr"><a class="btn" href="/clientes?estado={{ estado }}" title="Resetear filtro"><i class="fa-solid fa-filter-circle-xmark"></i></a>
 <select class="f" name="estado" onchange="this.form.submit()"><option value="">TODOS</option>{% for v,t in [('ACTIVO','Usuarios ACTIVOS'),('SUSPENDIDO','Usuarios SUSPENDIDOS'),('RETIRADO','Usuarios RETIRADOS')] %}<option value="{{ v }}" {{ 'selected' if v==estado }}>{{ t }}</option>{% endfor %}</select>
 <input class="f" name="q" value="{{ q }}" placeholder="Buscar..." style="flex:1;min-width:260px"><button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button></form>

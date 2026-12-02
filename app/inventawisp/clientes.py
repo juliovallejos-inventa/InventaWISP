@@ -1,0 +1,357 @@
+"""Clientes: alta (mismo asistente de 3 pasos que MikroWISP), edición, servicios, cambios de
+estado, log, Instalaciones, Mapa, Anuncios, Contratos y Correos.
+
+Suspender / activar / retirar cambian el estado en la base y quedan en el log; NO se envía
+nada a los MikroTik todavía (se activa con la conexión a la red).
+"""
+from datetime import date, datetime
+from urllib.parse import quote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+from . import crud
+from .crud import Campo
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+
+ESTRATO = [(str(i), t) for i, t in enumerate(["", "1 - Bajo-bajo", "2 - Bajo", "3 - Medio-bajo", "4 - Medio",
+                                              "5 - Medio-Alto", "6 - Alto"]) if i]
+AVISOS = [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"),
+          ("5", "Correo + SMS"), ("6", "Telegram + SMS")]
+DIAS_ANTES = [("0", "Desactivado")] + [(str(i), f"{i} Día{'s' if i > 1 else ''} antes") for i in range(1, 16)]
+
+
+def _pagina(request, nombre, **ctx):
+    from .main import pagina
+    return pagina(request, nombre, ok=request.query_params.get("ok", ""),
+                  error=request.query_params.get("error", ""), **ctx)
+
+
+def _ir(url, ok="", error=""):
+    sep = "&" if "?" in url else "?"
+    q = (sep + "ok=" + quote(ok)) if ok else ((sep + "error=" + quote(error)) if error else "")
+    return RedirectResponse(url + q, status_code=303)
+
+
+def _op(request):
+    return int(request.state.op["id"])
+
+
+def _zonas():
+    return [("0", "")] + [(str(x["id"]), x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY zona")]
+
+
+def _campos_datos(nuevo=False):
+    c = [Campo("nombre", "Nombre Completo", requerido=True), Campo("cedula", "Nº Identificación",
+                                                                   ayuda="DNI, RUC, CE…"),
+         Campo("direccion_principal", "Dirección principal"), Campo("telefono", "Teléfono fijo"),
+         Campo("movil", "Teléfono Movil"), Campo("correo", "E-mail"),
+         Campo("Vendedor", "Vendedor"), Campo("Telefonos", "Telefonos"), Campo("origen", "origen")]
+    return c
+
+
+def _campos_cobro():
+    return [Campo("zona", "Ubicación", "select", _zonas()), Campo("tipo_estrato", "Tipo estrato", "select", ESTRATO),
+            Campo("tipopago", "Tipo", "select", [("0", "Prepago (Adelantado)"), ("1", "Postpago (Vencido)")]),
+            Campo("diapago", "Día pago", "select", [(str(i), f"{i:02d}") for i in range(1, 29)]),
+            Campo("diafactura", "Crear Factura", "select", DIAS_ANTES),
+            Campo("impuesto", "Tipo impuesto", "select", [("NO", "Impuestos incluido"), ("SI", "Mas Impuestos"), ("", "Ninguno")]),
+            Campo("corteautomatico", "Días de gracia", "select", [(str(i), f"{i} Días") for i in range(0, 16)]),
+            Campo("meses", "Aplicar Corte", "select", [("0", "Desactivado")] + [(str(i), f"{i} Mes(es) vencido(s)") for i in range(1, 7)]),
+            Campo("mora", "Aplicar Mora", "check"), Campo("reconexion", "Aplicar Reconexión", "check"),
+            Campo("invoice_electronic", "Emitir Factura/Boleta", "select", [("1", "Activado"), ("0", "Desactivado")]),
+            Campo("tipoaviso", "Aviso nueva factura", "select", AVISOS),
+            Campo("tiporecordatorio", "Recordatorios de pago", "select", AVISOS),
+            Campo("avisosms", "Recordatorio #1", "select", DIAS_ANTES[:11]),
+            Campo("avisosms2", "Recordatorio #2", "select", DIAS_ANTES[:11]),
+            Campo("avisosms3", "Recordatorio #3", "select", DIAS_ANTES[:11])]
+
+
+def _campos_servicio():
+    pops = [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    planes = [(str(x["id"]), f"{x['plan']} (S/. {x['costo']})") for x in filas("SELECT id, plan, costo FROM perfiles ORDER BY plan")]
+    naps = [("0", "Ninguno")] + [(str(x["id"]), x["descripcion"]) for x in filas("SELECT id, descripcion FROM nap ORDER BY id")]
+    return [Campo("nodo", "Router", "select", pops), Campo("idperfil", "Perfil Internet", "select", planes),
+            Campo("descripcion", "Descripción", ayuda="Texto que sale en la factura; vacío = nombre del plan"),
+            Campo("costo", "Costo", "numero", ayuda="Vacío = precio del plan"),
+            Campo("tipoipv4", "Tipo IPv4", "select", [("1", "IP dinámica (Pool IPs)"), ("0", "IP fija (Estática)"),
+                                                      ("2", "Ninguno (router asignará IP)")]),
+            Campo("ip", "IPv4"), Campo("mac", "Mac"),
+            Campo("pppuser", "User PPP/HS", requerido=True), Campo("ppppass", "password PPP/HS", "clave"),
+            Campo("idnap", "Caja Nap", "select", naps), Campo("portnap", "Puerto Nap", "numero"),
+            Campo("direccion", "Dirección"), Campo("coordenadas", "Coordenadas", ayuda="Latitud,Longitud"),
+            Campo("instalado", "Fecha Instalación", "fecha"), Campo("onu_sn", "Serie ONU")]
+
+
+# ---------------------------------------------------------------- alta de cliente
+@r.get("/clientes/nuevo")
+def nuevo(request: Request, desde_instalacion: int = 0):
+    v = {"tipopago": "1", "diapago": "1", "diafactura": "8", "impuesto": "NO", "corteautomatico": "3", "meses": "1",
+         "mora": "on", "reconexion": "on", "invoice_electronic": "1", "tipoaviso": "2", "tiporecordatorio": "2",
+         "avisosms": "7", "avisosms2": "1", "avisosms3": "0", "tipo_estrato": "4", "tipoipv4": "1",
+         "instalado": date.today().isoformat()}
+    if desde_instalacion:
+        i = fila("SELECT * FROM instalaciones WHERE id=:i", i=desde_instalacion) or {}
+        v.update(nombre=i.get("cliente", ""), cedula=i.get("cedula", ""), direccion_principal=i.get("direccion", ""),
+                 telefono=i.get("telefono", ""), movil=i.get("movil", ""), correo=i.get("email", ""),
+                 Vendedor=i.get("Vendedor", ""), Telefonos=i.get("Telefonos", ""), origen=i.get("origen", ""),
+                 zona=str(i.get("zona", "")), direccion=i.get("direccion", ""), tipo_estrato=str(i.get("tipo_estrato", "4")))
+    return _pagina(request, "form.html", titulo="Nuevo cliente", valores=v, volver="/clientes",
+                   accion=f"/clientes/nuevo?desde_instalacion={desde_instalacion}",
+                   grupos=[("1 · Datos personales", _campos_datos(True)),
+                           ("2 · Facturación y Notificaciones", _campos_cobro()),
+                           ("3 · Servicio de internet", _campos_servicio())])
+
+
+@r.post("/clientes/nuevo")
+async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
+    form = await request.form()
+    try:
+        datos = crud.valores_form(_campos_datos(True), form)
+        cobro = crud.valores_form(_campos_cobro(), form)
+        serv = crud.valores_form(_campos_servicio(), form)
+        if valor("SELECT COUNT(*) FROM tblservicios WHERE pppuser=:u", u=serv["pppuser"]):
+            raise ValueError("Ese usuario PPP ya existe")
+        plan = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=serv["idperfil"])
+        serv["costo"] = serv.get("costo") if serv.get("costo") not in ("", "0") else plan["costo"]
+        serv["descripcion"] = serv.get("descripcion") or plan["plan"]
+        with engine.begin():
+            cid = crud.guardar("usuarios", "id", 0, crud.completar("usuarios", {**datos, "estado": "ACTIVO", "pasarela": ""}))
+            crud.guardar("tblavisouser", "id", 0, crud.completar("tblavisouser", {**cobro, "cliente": cid}))
+            crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {
+                **serv, "idcliente": cid, "tiposervicio": "internet", "status_user": "OFFLINE"}))
+            if desde_instalacion:
+                with engine.begin() as c:
+                    c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i"),
+                              {"c": cid, "i": desde_instalacion})
+        crud.log(cid, _op(request), f"Nuevo cliente registrado ({datos['nombre']})" +
+                 (" desde Instalaciones" if desde_instalacion else ""))
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/clientes/nuevo?desde_instalacion={desde_instalacion}", error=str(e))
+    return _ir(f"/clientes/{cid}", ok="Cliente creado")
+
+
+# ---------------------------------------------------------------- edición
+@r.get("/clientes/{cid:int}/editar")
+def editar(request: Request, cid: int):
+    v = {**(fila("SELECT * FROM usuarios WHERE id=:i", i=cid) or {}),
+         **(fila("SELECT * FROM tblavisouser WHERE cliente=:i", i=cid) or {})}
+    return _pagina(request, "form.html", titulo=f"Editar cliente · {v.get('nombre', '')}", valores=v,
+                   volver=f"/clientes/{cid}", grupos=[("Datos del cliente", _campos_datos()),
+                                                      ("Facturación y Notificaciones", _campos_cobro())])
+
+
+@r.post("/clientes/{cid:int}/editar")
+async def editar_guardar(request: Request, cid: int):
+    form = await request.form()
+    try:
+        crud.guardar("usuarios", "id", cid, crud.valores_form(_campos_datos(), form))
+        cobro = crud.valores_form(_campos_cobro(), form)
+        aid = valor("SELECT id FROM tblavisouser WHERE cliente=:i", i=cid)
+        crud.guardar("tblavisouser", "id", aid or 0, cobro if aid else crud.completar("tblavisouser", {**cobro, "cliente": cid}))
+        crud.log(cid, _op(request), "Datos del cliente Actualizados")
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}/editar", error=str(e))
+    return _ir(f"/clientes/{cid}", ok="Cambios guardados")
+
+
+@r.post("/clientes/{cid:int}/estado/{accion}")
+def cambiar_estado(request: Request, cid: int, accion: str):
+    nuevo = {"suspender": "SUSPENDIDO", "activar": "ACTIVO", "retirar": "RETIRADO"}.get(accion)
+    if not nuevo:
+        return _ir(f"/clientes/{cid}", error="Acción no válida")
+    with engine.begin() as c:
+        c.execute(text("UPDATE usuarios SET estado=:e WHERE id=:i"), {"e": nuevo, "i": cid})
+        if nuevo == "SUSPENDIDO":
+            c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
+        if nuevo == "RETIRADO":
+            c.execute(text("UPDATE tblavisouser SET fecha_retirado=CURDATE() WHERE cliente=:i"), {"i": cid})
+    texto = {"SUSPENDIDO": "Servicio Suspendido", "ACTIVO": "Servicio Activado", "RETIRADO": "Cliente Retirado"}[nuevo]
+    crud.log(cid, _op(request), texto + " (pendiente de aplicar en el MikroTik)")
+    return _ir(f"/clientes/{cid}", ok=f"{texto}. Aún no se aplica en el MikroTik.")
+
+
+# ---------------------------------------------------------------- servicios
+@r.get("/clientes/{cid:int}/servicios/nuevo")
+@r.get("/clientes/{cid}/servicios/{sid:int}")
+def servicio_form(request: Request, cid: int, sid: int = 0):
+    v = fila("SELECT * FROM tblservicios WHERE id=:i AND idcliente=:c", i=sid, c=cid) if sid else {
+        "tipoipv4": "1", "instalado": date.today().isoformat()}
+    if v and v.get("instalado") and not isinstance(v["instalado"], str):
+        v["instalado"] = v["instalado"].isoformat() if str(v["instalado"]) > "1900" else ""
+    return _pagina(request, "form.html", titulo="Editar servicio" if sid else "Nuevo servicio", valores=v or {},
+                   volver=f"/clientes/{cid}?tab=servicios", grupos=[("Servicio de internet", _campos_servicio())])
+
+
+@r.post("/clientes/{cid:int}/servicios/nuevo")
+@r.post("/clientes/{cid}/servicios/{sid:int}")
+async def servicio_guardar(request: Request, cid: int, sid: int = 0):
+    try:
+        serv = crud.valores_form(_campos_servicio(), await request.form())
+        if valor("SELECT COUNT(*) FROM tblservicios WHERE pppuser=:u AND id<>:i", u=serv["pppuser"], i=sid):
+            raise ValueError("Ese usuario PPP ya existe")
+        plan = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=serv["idperfil"])
+        if serv.get("costo") in ("", "0"):
+            serv["costo"] = plan["costo"]
+        serv["descripcion"] = serv.get("descripcion") or plan["plan"]
+        if sid:
+            crud.guardar("tblservicios", "id", sid, serv)
+            crud.log(cid, _op(request), "Servicio Editado")
+        else:
+            crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {
+                **serv, "idcliente": cid, "tiposervicio": "internet", "status_user": "OFFLINE"}))
+            crud.log(cid, _op(request), "Nuevo servicio Agregado")
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/clientes/{cid}/servicios/{sid or 'nuevo'}", error=str(e))
+    return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio guardado")
+
+
+@r.post("/clientes/{cid}/servicios/{sid:int}/eliminar")
+def servicio_eliminar(request: Request, cid: int, sid: int):
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM tblservicios WHERE id=:i AND idcliente=:c"), {"i": sid, "c": cid})
+    crud.log(cid, _op(request), "Servicio Eliminado")
+    return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio eliminado")
+
+
+# ---------------------------------------------------------------- Instalaciones
+ESTADOS_INST = ["PENDIENTE", "INSTALADO", "NO INSTALADO", "RETIRADO"]
+
+
+def _campos_inst():
+    tecnicos = [("0", "")] + [(str(x["id"]), f"{x['nombre']} ({x['username']})")
+                              for x in filas("SELECT id, nombre, username FROM login WHERE estado=1 ORDER BY nombre")]
+    return [Campo("cedula", "Nº Identificación"), Campo("cliente", "Nombres y Apellidos", requerido=True),
+            Campo("direccion", "Dirección"), Campo("tipo_estrato", "Tipo estrato", "select", ESTRATO),
+            Campo("telefono", "Telefono Casa"), Campo("movil", "Telefono Móvil"), Campo("email", "Correo"),
+            Campo("Vendedor", "Vendedor"), Campo("Telefonos", "Telefonos"), Campo("origen", "origen"),
+            Campo("fecha_instalacion", "Fecha y Hora de instalación", ayuda="AAAA-MM-DD HH:MM"),
+            Campo("zona", "Ubicación", "select", _zonas()), Campo("idtecnico", "Asignar técnico", "select", tecnicos),
+            Campo("estate", "Estado", "select", [(e, e) for e in ESTADOS_INST]), Campo("notas", "Observaciones", "area")]
+
+
+@r.get("/instalaciones")
+def instalaciones(request: Request, estado: str = "PENDIENTE"):
+    cond, p = ("i.estate=:e", {"e": estado}) if estado else ("1=1", {})
+    lista = filas(f"SELECT i.id, i.cliente, z.zona, i.fecha_ingreso, i.cedula, i.fecha_instalacion, i.movil, "
+                  f"i.direccion, i.Vendedor, l.username tecnico, i.estate, i.userid FROM instalaciones i "
+                  f"LEFT JOIN zonas z ON z.id=i.zona LEFT JOIN login l ON l.id=i.idtecnico WHERE {cond} "
+                  f"ORDER BY i.id DESC LIMIT 500", **p)
+    colores = {"PENDIENTE": "#f59c1a", "INSTALADO": "#00acac", "NO INSTALADO": "#ff5b57", "RETIRADO": "#b6c2c9"}
+    for x in lista:
+        x["estate_color"] = colores.get(x["estate"])
+    filtros = ('<label>Estado <select class="f" name="estado"><option value="">Todos</option>' +
+               "".join(f'<option {"selected" if e == estado else ""}>{e}</option>' for e in ESTADOS_INST) + "</select></label>")
+    return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, filtros=filtros,
+                   columnas=[("id", "ID", ""), ("cliente", "Cliente", "link"), ("zona", "Ubicación", ""),
+                             ("fecha_ingreso", "Fecha", "fecha"), ("cedula", "Nº Cedula", ""),
+                             ("fecha_instalacion", "Fecha Instalación", ""), ("movil", "Móvil", ""),
+                             ("Vendedor", "Vendedor", ""), ("tecnico", "Técnico", ""), ("estate", "Estado", "lbl")],
+                   url_nuevo="/instalaciones/nuevo", url_editar="/instalaciones/{id}",
+                   acciones=[{"url": "/instalaciones/{id}/aceptar", "titulo": "Aceptar instalación (crear cliente)",
+                              "icono": "fa-solid fa-user-check"}])
+
+
+@r.get("/instalaciones/nuevo")
+@r.get("/instalaciones/{iid:int}")
+def instalacion_form(request: Request, iid: int = 0):
+    v = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) if iid else {"estate": "PENDIENTE", "tipo_estrato": "4"}
+    return _pagina(request, "form.html", titulo="Editar instalación" if iid else "Nuevo pre registro", valores=v,
+                   volver="/instalaciones", grupos=[("Pre registro", _campos_inst())])
+
+
+@r.post("/instalaciones/nuevo")
+@r.post("/instalaciones/{iid:int}")
+async def instalacion_guardar(request: Request, iid: int = 0):
+    try:
+        d = crud.valores_form(_campos_inst(), await request.form())
+        if not iid:
+            d["fecha_ingreso"] = date.today().isoformat()
+            d["idnodo"] = 0
+            d["idvendedor"] = _op(request)
+            iid = crud.guardar("instalaciones", "id", 0, crud.completar("instalaciones", d))
+            crud.log(0, _op(request), f"Nuevo pre registro agregado ({d['cliente']})")
+        else:
+            crud.guardar("instalaciones", "id", iid, d)
+    except Exception as e:  # noqa: BLE001
+        return _ir(f"/instalaciones/{iid or 'nuevo'}", error=str(e))
+    return _ir("/instalaciones", ok="Instalación guardada")
+
+
+@r.get("/instalaciones/{iid:int}/aceptar")
+def instalacion_aceptar(iid: int):
+    i = fila("SELECT estate, userid FROM instalaciones WHERE id=:i", i=iid)
+    if i and int(i["userid"] or 0):
+        return _ir(f"/clientes/{int(i['userid'])}", ok="Esta instalación ya tiene cliente")
+    return RedirectResponse(f"/clientes/nuevo?desde_instalacion={iid}", status_code=303)
+
+
+# ---------------------------------------------------------------- Mapa, Anuncios, Contratos, Correos
+@r.get("/mapa")
+def mapa(request: Request, pop: int = 0):
+    p, cond = {}, ""
+    if pop:
+        cond, p = "AND s.nodo=:p", {"p": pop}
+    puntos = []
+    for x in filas(f"SELECT u.id, u.nombre, u.estado, s.coordenadas, sv.nodo FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
+                   f"LEFT JOIN server sv ON sv.id=s.nodo WHERE s.coordenadas LIKE '%,%' AND u.estado<>'RETIRADO' {cond}", **p):
+        try:
+            la, lo = [float(v) for v in x["coordenadas"].split(",")[:2]]
+            puntos.append({"id": int(x["id"]), "n": x["nombre"], "e": x["estado"], "r": x["nodo"], "la": la, "lo": lo})
+        except ValueError:
+            pass
+    for x in filas("SELECT descripcion, coordenadas FROM nap WHERE coordenadas LIKE '%,%'"):
+        try:
+            la, lo = [float(v) for v in x["coordenadas"].split(",")[:2]]
+            puntos.append({"id": 0, "n": "NAP " + x["descripcion"], "e": "NAP", "r": "", "la": la, "lo": lo})
+        except ValueError:
+            pass
+    import json
+    html = ('<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">'
+            '<div id="mapa" style="height:620px;border-radius:3px"></div>'
+            '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>'
+            f'const P={json.dumps(puntos)};const m=L.map("mapa").setView([-6.77,-79.84],10);'
+            'L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(m);'
+            'const c={"ACTIVO":"#00acac","SUSPENDIDO":"#f59c1a","NAP":"#348fe2"};const g=[];'
+            'P.forEach(p=>{const k=L.circleMarker([p.la,p.lo],{radius:7,color:c[p.e]||"#999",fillOpacity:.8}).addTo(m);'
+            'k.bindPopup(p.id?`<a href="/clientes/${p.id}">${p.n}</a><br>${p.e} · ${p.r}`:p.n);g.push([p.la,p.lo])});'
+            'if(g.length)m.fitBounds(g,{maxZoom:14});</script>')
+    pops = filas("SELECT id, nodo FROM server ORDER BY id")
+    filtros = ('<label>Router <select class="f" name="pop"><option value="0">Todos</option>' +
+               "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
+               "</select></label>")
+    return _pagina(request, "lista.html", titulo=f"Mapa clientes ({len(puntos)} con coordenadas)", pk="x", filas=[],
+                   columnas=[], filtros=filtros, pie=html,
+                   nota="Solo aparecen los servicios que tienen coordenadas cargadas (hoy son pocos). Se completan "
+                        "al editar cada servicio.")
+
+
+@r.get("/correos")
+def correos(request: Request):
+    lista = filas("SELECT m.id, u.nombre cliente, m.asunto, m.enviado fecha, m.mailremitente, m.maildestino, m.estado "
+                  "FROM mail m LEFT JOIN usuarios u ON u.id=m.userid ORDER BY m.id DESC LIMIT 300")
+    return _pagina(request, "lista.html", titulo="Correos Enviados", pk="id", filas=lista,
+                   columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("asunto", "Asunto", ""), ("fecha", "Fecha", ""),
+                             ("mailremitente", "Remitente", ""), ("maildestino", "Destinatario", ""), ("estado", "Estado", "")])
+
+
+@r.get("/contratos")
+def contratos(request: Request):
+    lista = filas("SELECT c.id, u.nombre cliente, c.fin, c.id numero, c.numero_externo, c.titulo, c.fecha, c.inicio, "
+                  "c.meses, c.firmado, c.estado FROM contratos c LEFT JOIN usuarios u ON u.id=c.idcliente ORDER BY c.id DESC")
+    return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=lista,
+                   columnas=[("id", "#", ""), ("cliente", "Cliente", ""), ("fin", "Finaliza", ""), ("numero_externo", "Nº Externo", ""),
+                             ("titulo", "Título", ""), ("fecha", "Creado", ""), ("inicio", "Inicio", ""),
+                             ("meses", "Duración", ""), ("firmado", "Firmado", ""), ("estado", "Estado", "")],
+                   nota="Hoy MikroWISP no tiene contratos registrados.")
+
+
+@r.get("/anuncios")
+def anuncios(request: Request):
+    lista = filas("SELECT id, imagen, url, orden, time FROM banner ORDER BY orden")
+    return _pagina(request, "lista.html", titulo="Anuncios en pantalla", pk="id", filas=lista,
+                   columnas=[("id", "ID", ""), ("imagen", "Imagen", ""), ("url", "Enlace", ""), ("orden", "Orden", ""), ("time", "Fecha", "")],
+                   nota="Los avisos en pantalla al navegador del cliente requieren la conexión con los MikroTik.")

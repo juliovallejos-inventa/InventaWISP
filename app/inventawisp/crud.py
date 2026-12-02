@@ -74,3 +74,30 @@ def ajustes_guardar(datos: dict) -> None:
                 existe = c.execute(text("SELECT COUNT(*) FROM tblconfiguration WHERE setting=:k"), {"k": k}).scalar()
                 if not existe:
                     c.execute(text("INSERT INTO tblconfiguration (setting, value) VALUES (:k, :v)"), {"k": k, "v": v})
+
+
+_cols_cache: dict = {}
+
+
+def completar(tabla: str, datos: dict) -> dict:
+    """Agrega valores vacíos para las columnas NOT NULL sin valor por defecto (MikroWISP tiene
+    muchas), así el INSERT funciona aunque el servidor use modo estricto."""
+    if tabla not in _cols_cache:
+        from .db import filas
+        _cols_cache[tabla] = filas(
+            "SELECT column_name c, data_type t FROM information_schema.columns WHERE table_schema=DATABASE() "
+            "AND table_name=:t AND is_nullable='NO' AND column_default IS NULL AND extra=''", t=tabla)
+    out = dict(datos)
+    for x in _cols_cache[tabla]:
+        if x["c"] not in out:
+            t = x["t"]
+            out[x["c"]] = 0 if t in ("int", "tinyint", "smallint", "bigint", "decimal", "float", "double") else (
+                "0000-00-00" if t == "date" else ("0000-00-00 00:00:00" if t in ("datetime", "timestamp") else ""))
+    return out
+
+
+def log(idcliente: int, operador: int, texto: str, tipolog: int = 0) -> None:
+    """Registro de actividad en logsistema, igual que MikroWISP."""
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO logsistema (log, operador, idcliente, tipolog, data_cambios) "
+                       "VALUES (:l, :o, :c, :t, '')"), {"l": texto, "o": operador, "c": idcliente or 0, "t": tipolog})

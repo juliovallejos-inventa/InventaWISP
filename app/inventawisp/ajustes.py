@@ -181,7 +181,7 @@ def operadores(request: Request):
                    url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}")
 
 
-@r.get("/ajustes/operadores/{oid}")
+@r.get("/ajustes/operadores/{oid:int}")
 @r.get("/ajustes/operadores/nuevo")
 def operador_form(request: Request, oid: int = 0):
     v = fila("SELECT id, nombre, username, correo, movil, nodo, privilege, estado, comision_cobro FROM login WHERE id=:i", i=oid) if oid else {"estado": "1", "privilege": "1", "nodo": "%%"}
@@ -189,7 +189,7 @@ def operador_form(request: Request, oid: int = 0):
                    valores=v, volver="/ajustes/operadores")
 
 
-@r.post("/ajustes/operadores/{oid}")
+@r.post("/ajustes/operadores/{oid:int}")
 @r.post("/ajustes/operadores/nuevo")
 async def operador_guardar(request: Request, oid: int = 0):
     form = await request.form()
@@ -256,13 +256,13 @@ def _tabla(slug):
     if not grupos:
         return
 
-    @r.get(f"/ajustes/{slug}/{{iid}}")
+    @r.get(f"/ajustes/{slug}/{{iid:int}}")
     @r.get(f"/ajustes/{slug}/nuevo")
     def _form(request: Request, iid: int = 0):
         v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {}
         return _pagina(request, "form.html", titulo=titulo, grupos=grupos, valores=v, volver=f"/ajustes/{slug}")
 
-    @r.post(f"/ajustes/{slug}/{{iid}}")
+    @r.post(f"/ajustes/{slug}/{{iid:int}}")
     @r.post(f"/ajustes/{slug}/nuevo")
     async def _guardar(request: Request, iid: int = 0):
         try:
@@ -274,7 +274,7 @@ def _tabla(slug):
             return _ir(f"/ajustes/{slug}/{iid or 'nuevo'}", error=str(e))
         return _ir(f"/ajustes/{slug}", ok="Guardado")
 
-    @r.post(f"/ajustes/{slug}/{{iid}}/eliminar")
+    @r.post(f"/ajustes/{slug}/{{iid:int}}/eliminar")
     def _eliminar(iid: int):
         if slug == "zonas" and valor("SELECT COUNT(*) FROM tblavisouser WHERE zona=:i", i=iid):
             return _ir("/ajustes/zonas", error="No se puede eliminar: hay clientes en esta ubicación")
@@ -306,13 +306,13 @@ CAMPOS_SMS = [("Proveedor", [Campo("proveedor", "Proveedor", "solo"), Campo("url
                              Campo("state", "Activo", "select", [("on", "SI"), ("", "NO")])])]
 
 
-@r.get("/ajustes/sms/{iid}")
+@r.get("/ajustes/sms/{iid:int}")
 def sms_form(request: Request, iid: int):
     return _pagina(request, "form.html", titulo="Proveedor de mensajería", grupos=CAMPOS_SMS,
                    valores=fila("SELECT * FROM smsconfig WHERE id=:i", i=iid) or {}, volver="/ajustes/sms")
 
 
-@r.post("/ajustes/sms/{iid}")
+@r.post("/ajustes/sms/{iid:int}")
 async def sms_guardar(request: Request, iid: int):
     campos = [c for c in _todos(CAMPOS_SMS) if c.tipo != "solo"]
     datos = crud.valores_form(campos, await request.form())

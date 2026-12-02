@@ -84,7 +84,7 @@ def routers(request: Request):
                         "MikroTik (información, tráfico, reparar, mantenimiento) se activa cuando lo apruebes.")
 
 
-@r.get("/red/routers/{rid}")
+@r.get("/red/routers/{rid:int}")
 @r.get("/red/routers/nuevo")
 def router_form(request: Request, rid: int = 0):
     v = fila("SELECT * FROM server WHERE id=:i", i=rid) if rid else {}
@@ -100,7 +100,7 @@ def router_form(request: Request, rid: int = 0):
                    volver="/red/routers", pestanas=pest, pestana="datos")
 
 
-@r.post("/red/routers/{rid}")
+@r.post("/red/routers/{rid:int}")
 @r.post("/red/routers/nuevo")
 async def router_guardar(request: Request, rid: int = 0):
     try:
@@ -113,7 +113,7 @@ async def router_guardar(request: Request, rid: int = 0):
     return _msg(f"/red/routers/{nid}", ok="Router guardado")
 
 
-@r.post("/red/routers/{rid}/eliminar")
+@r.post("/red/routers/{rid:int}/eliminar")
 def router_eliminar(rid: int):
     n = fila("SELECT COUNT(*) n FROM tblservicios WHERE nodo=:i", i=rid)["n"]
     if n:
@@ -173,7 +173,7 @@ def _campos_red():
     ])]
 
 
-@r.get("/red/ipv4/{nid}")
+@r.get("/red/ipv4/{nid:int}")
 @r.get("/red/ipv4/nuevo")
 def red_form(request: Request, nid: int = 0):
     v = fila("SELECT * FROM ipv4 WHERE id=:i", i=nid) if nid else {"cidr": "24", "tipo": "0"}
@@ -181,7 +181,7 @@ def red_form(request: Request, nid: int = 0):
                    valores=v, volver="/red/ipv4")
 
 
-@r.post("/red/ipv4/{nid}")
+@r.post("/red/ipv4/{nid:int}")
 @r.post("/red/ipv4/nuevo")
 async def red_guardar(request: Request, nid: int = 0):
     try:
@@ -197,13 +197,13 @@ async def red_guardar(request: Request, nid: int = 0):
     return _msg("/red/ipv4", ok="Red guardada")
 
 
-@r.post("/red/ipv4/{nid}/eliminar")
+@r.post("/red/ipv4/{nid:int}/eliminar")
 def red_eliminar(nid: int):
     crud.eliminar("ipv4", "id", nid)
     return _msg("/red/ipv4", ok="Red eliminada")
 
 
-@r.get("/red/ipv4/{nid}/detalle")
+@r.get("/red/ipv4/{nid:int}/detalle")
 def red_detalle(request: Request, nid: int):
     x = fila("SELECT * FROM ipv4 WHERE id=:i", i=nid)
     n = _red(x) if x else None
@@ -270,14 +270,14 @@ def naps(request: Request):
 for _ruta, _tabla, _campos, _tit in [("monitoreo", "emisores", CAMPOS_EMISOR, "equipo de monitoreo"),
                                      ("nap", "nap", CAMPOS_NAP, "caja NAP")]:
     def _hacer(ruta=_ruta, tabla=_tabla, campos=_campos, tit=_tit):
-        @r.get(f"/red/{ruta}/{{iid}}")
+        @r.get(f"/red/{ruta}/{{iid:int}}")
         @r.get(f"/red/{ruta}/nuevo")
         def _form(request: Request, iid: int = 0):
             v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {}
             return _pagina(request, "form.html", titulo=("Editar " if iid else "Nuevo ") + tit, grupos=campos,
                            valores=v, volver=f"/red/{ruta}")
 
-        @r.post(f"/red/{ruta}/{{iid}}")
+        @r.post(f"/red/{ruta}/{{iid:int}}")
         @r.post(f"/red/{ruta}/nuevo")
         async def _guardar(request: Request, iid: int = 0):
             try:
@@ -287,7 +287,7 @@ for _ruta, _tabla, _campos, _tit in [("monitoreo", "emisores", CAMPOS_EMISOR, "e
                 return _msg(f"/red/{ruta}/{iid or 'nuevo'}", error=str(e))
             return _msg(f"/red/{ruta}", ok="Guardado")
 
-        @r.post(f"/red/{ruta}/{{iid}}/eliminar")
+        @r.post(f"/red/{ruta}/{{iid:int}}/eliminar")
         def _eliminar(iid: int):
             crud.eliminar(tabla, "id", iid)
             return _msg(f"/red/{ruta}", ok="Eliminado")
