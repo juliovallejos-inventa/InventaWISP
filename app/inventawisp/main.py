@@ -186,7 +186,7 @@ def inicio(request: Request):
     conectados = filas("SELECT ra.username, ra.acctstarttime, ra.framedipaddress ip, u.id, u.nombre FROM radacct ra "
                        "LEFT JOIN tblservicios s ON s.pppuser=ra.username LEFT JOIN usuarios u ON u.id=s.idcliente "
                        "WHERE ra.acctstarttime >= NOW() - INTERVAL 1 DAY ORDER BY ra.radacctid DESC LIMIT 10")
-    emisores = filas("SELECT nombre, equipo, ip, estado FROM emisores ORDER BY nombre LIMIT 15")
+    emisores = filas("SELECT nombre, equipo, ip, estado FROM emisores ORDER BY nombre")
     return pagina(request, "inicio.html", r=r, ultimos=ultimos, por_pop=por_pop, serie=serie, bajada=bajada, subida=subida,
                   conectados=conectados, emisores=emisores, servidor=_datos_servidor())
 

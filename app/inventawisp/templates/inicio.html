@@ -23,19 +23,25 @@
 <div class="cols"><div class="panel"><div class="panel-cab">Últimos pagos registrados</div><div class="panel-cuerpo sin"><table class="t no-dt"><tr><th>Cliente</th><th>Cobrado</th><th>Operador</th><th>Tiempo</th></tr>
 {% for x in ultimos %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.nombre }}</a></td><td>{{ x.cobrado|soles }}</td><td>{{ x.operador or '' }}</td><td>{{ x.hace }}</td></tr>{% endfor %}</table>
 <div style="text-align:center;padding:10px"><a href="/transacciones">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div>
-<div><div class="panel"><div class="panel-cab">Últimos conectados</div><div class="panel-cuerpo sin"><table class="t no-dt">{% for x in conectados %}<tr><td>{% if x.id %}<a href="/clientes/{{ x.id }}">{{ x.nombre }}</a>{% else %}{{ x.username }}{% endif %}</td><td>{{ x.ip }}</td><td>{{ x.acctstarttime }}</td></tr>{% endfor %}</table>
-<div style="text-align:center;padding:10px"><a href="/red/trafico">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div>
-<div class="panel"><div class="panel-cab">DATOS DEL SERVIDOR</div><ul class="lista"><li>CPU Cores <span>{{ servidor.cores }}</span></li><li>Carga promedio (1,5,15 min) <span>{{ servidor.carga }}</span></li>
-<li>Uso de CPU <span>{{ servidor.cpu }}%</span></li><li>Mem.: {{ servidor.mem_total|round|int }} GB (Libre {{ servidor.mem_libre|round(1) }}%) <span class="barra-uso"><i style="width:{{ 100 - servidor.mem_libre }}%"></i></span></li>
-<li>Disco: {{ servidor.disco_total|round|int }} GB (Libre {{ servidor.disco_libre|round(1) }}%) <span class="barra-uso"><i style="width:{{ 100 - servidor.disco_libre }}%"></i></span></li><li>Ultima copia de seguridad <span>{{ servidor.copia }}</span></li></ul></div></div></div>
-<div class="panel"><div class="panel-cab">Resumen Facturación</div><div class="panel-cuerpo"><div class="cols">
-{% for titulo, m in [('Mes actual', r.actual), ('El mes pasado', r.anterior)] %}<div><b>{{ titulo }}</b><ul class="lista">
-<li>Pagos <span>{{ m.pagos.n }} ({{ m.pagos.m|soles }})</span></li><li>Facturas pagadas <span>{{ m.pagadas.n }} ({{ m.pagadas.m|soles }})</span></li><li>Facturas sin Pagar <span>{{ m.sin_pagar.n }} ({{ m.sin_pagar.m|soles }})</span></li></ul></div>{% endfor %}</div></div></div>
-<div class="cols"><div class="panel"><div class="panel-cab">Emisores <span class="badge b-gris">{{ emisores|length }}</span></div><div class="panel-cuerpo sin"><table class="t no-dt"><tr><th>Nombre</th><th>Equipo</th><th>IP</th><th>Estado</th></tr>
-{% for e in emisores %}<tr><td>{{ e.nombre }}</td><td>{{ e.equipo }}</td><td>{{ e.ip }}</td><td>{{ e.estado }}</td></tr>{% else %}<tr><td colspan="4" class="c">Ningún registro disponible</td></tr>{% endfor %}</table></div></div>
-<div class="panel"><div class="panel-cab">Clientes por router</div><table class="t no-dt"><tr><th>Router</th><th class="num">Activos</th><th class="num">Susp.</th></tr>
-{% for x in por_pop %}<tr><td>{{ x.nodo }}</td><td class="num">{{ x.activos|int }}</td><td class="num">{{ x.suspendidos|int }}</td></tr>{% endfor %}</table></div></div>
+<div class="panel"><div class="panel-cab">Últimos conectados</div><div class="panel-cuerpo sin"><table class="t no-dt">{% for x in conectados %}<tr><td>{% if x.id %}<a href="/clientes/{{ x.id }}">{{ x.nombre }}</a>{% else %}{{ x.username }}{% endif %}</td><td>{{ x.ip }}</td><td>{{ x.acctstarttime }}</td></tr>{% endfor %}</table>
+<div style="text-align:center;padding:10px"><a href="/red/trafico">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div></div>
+<div class="cols"><div class="panel ini-srv"><div class="panel-cab">DATOS DEL SERVIDOR</div><ul>
+<li><i class="ic" style="background:#8753de"><i class="fa-solid fa-microchip"></i></i>CPU Cores <span>{{ servidor.cores }}</span></li>
+<li><i class="ic" style="background:#348fe2"><i class="fa-solid fa-server"></i></i>Carga promedio (1,5,15 min) <span>{{ servidor.carga }}</span></li>
+<li><i class="ic" style="background:#49b6d6"><i class="fa-solid fa-chart-column"></i></i>Uso de CPU <span class="srv-barra"><b class="us" style="width:{{ [servidor.cpu,100]|min }}%;min-width:38px">{{ servidor.cpu }}%</b></span></li>
+<li><i class="ic" style="background:#ff5b57"><i class="fa-solid fa-memory"></i></i>Mem.: {{ servidor.mem_total|round|int }} GB (Libre {{ servidor.mem_libre|round(2) }}%) <span class="srv-barra"><b class="us" style="width:{{ 100 - servidor.mem_libre }}%">{{ 'Usado' if servidor.mem_libre < 80 }}</b><b class="li" style="width:{{ servidor.mem_libre }}%">Libre</b></span></li>
+<li><i class="ic" style="background:#fb5597"><i class="fa-solid fa-hard-drive"></i></i>Disco: {{ servidor.disco_total|round|int }} GB (Libre {{ servidor.disco_libre|round(2) }}%) <span class="srv-barra"><b class="us" style="width:{{ 100 - servidor.disco_libre }}%">{{ 'Usado' if servidor.disco_libre < 80 }}</b><b class="li" style="width:{{ servidor.disco_libre }}%">Libre</b></span></li>
+<li><i class="ic" style="background:#e83e8c"><i class="fa-brands fa-instagram"></i></i>Ultima copia de seguridad <span>{{ servidor.copia }}</span></li></ul></div>
+<div class="panel"><div class="panel-cab">Resumen Facturación</div><div class="panel-cuerpo ini-fac">
+{% for titulo, m, c in [('Mes actual', r.actual, '#348fe2'), ('El mes pasado', r.anterior, '#49b6d6')] %}<div class="cab" style="background:{{ c }}">{{ titulo }}</div><ul class="lista">
+<li>Pagos <span>{{ m.pagos.n }} <b>({{ m.pagos.m|soles }})</b></span></li><li>Facturas pagadas <span>{{ m.pagadas.n }} <b>({{ m.pagadas.m|soles }})</b></span></li><li>Facturas sin Pagar <span>{{ m.sin_pagar.n }} <b>({{ m.sin_pagar.m|soles }})</b></span></li></ul>{% endfor %}</div></div></div>
+<div class="panel"><div class="panel-cab">Emisores</div><div class="panel-cuerpo"><table class="t" data-dt="1"><tr><th>Nombre</th><th>Equipo</th><th>IP</th><th>Estado</th></tr>
+{% for e in emisores %}<tr><td>{{ e.nombre }}</td><td>{{ e.equipo }}</td><td>{{ e.ip }}</td><td>{{ e.estado }}</td></tr>{% endfor %}</table></div></div>
 <style>.ini2{display:grid;grid-template-columns:2.6fr 1fr;gap:16px;align-items:start}.ini-traf{display:grid;grid-template-columns:1.6fr 1fr;background:#2d353c;color:#fff;border-radius:4px;overflow:hidden}
 .it-g{padding:16px}.it-g h3{margin:0;font-size:18px;font-weight:400}.it-g small,.it-d small{color:#aab;display:block}.it-d{background:#242a30;padding:16px}
+.ini-srv{background:#2d353c;color:#fff}.ini-srv>ul{list-style:none;margin:0;padding:12px 18px}.ini-srv li{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:12.5px}
+.ini-srv li>span{margin-left:auto;color:#ddd}.ini-srv .ic{width:28px;height:28px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.srv-barra{display:flex;width:170px;height:12px;border-radius:2px;background:#e9ecef;overflow:hidden;font-size:9px}.srv-barra b{display:block;height:100%;color:#fff;font-weight:600;text-align:center;line-height:12px;white-space:nowrap;overflow:hidden;background-image:linear-gradient(45deg,rgba(255,255,255,.18) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.18) 75%,transparent 75%);background-size:12px 12px}
+.srv-barra .us{background-color:#f59c1a}.srv-barra .li{background-color:#348fe2}.ini-fac .cab{color:#fff;text-align:center;padding:6px;font-size:12.5px}.ini-fac .lista{margin:4px 0 8px}.ini-fac .lista b{font-weight:700}
 @media(max-width:1000px){.ini2,.ini-traf{grid-template-columns:1fr}}</style>
 {% endblock %}
