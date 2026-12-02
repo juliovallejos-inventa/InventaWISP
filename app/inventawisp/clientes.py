@@ -582,16 +582,18 @@ def correo_nuevo(request: Request):
     grupos = {"Router": [(f"r{x['id']}", x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")],
               "Plan": [(f"p{x['id']}", x["plan"]) for x in filas("SELECT id, plan FROM perfiles WHERE is_disabled=0 ORDER BY plan")],
               "Ubicación": [(f"z{x['id']}", x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY zona")]}
+    from .plantillas import limpiar
     base = fila("SELECT html FROM formatos WHERE tipoaviso='email' ORDER BY id LIMIT 1") or {}
     return _pagina(request, "correo_nuevo.html", plantillas_=plantillas_, remitentes=remitentes, grupos=grupos, tags=TAGS_CORREO,
-                   html_inicial=base.get("html") or "")
+                   html_inicial=limpiar(base.get("html") or ""))
 
 
 @r.get("/correos/plantilla/{pid:int}")
 def correo_plantilla(pid: int):
     from fastapi.responses import JSONResponse
+    from .plantillas import limpiar
     p = fila("SELECT html, asuntofactura FROM formatos WHERE id=:i AND tipoaviso='email'", i=pid) or {}
-    return JSONResponse({"html": p.get("html") or "", "asunto": p.get("asuntofactura") or ""})
+    return JSONResponse({"html": limpiar(p.get("html") or ""), "asunto": p.get("asuntofactura") or ""})
 
 
 @r.get("/correos/total")

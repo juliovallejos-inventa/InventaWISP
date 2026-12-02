@@ -2,7 +2,7 @@
 <div class="panel"><div class="panel-cab" style="background:#1f2225;color:#fff">Correos Enviados</div><div class="panel-cuerpo">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="dt-barra-extra" hidden><span class="ddw"><button type="button" class="btn" onclick="ddAbrir3(this)"><i class="fa-solid fa-screwdriver-wrench"></i> Acciones</button>
-<span class="ddm"><a href="/correos/nuevo" data-modal="lg"><i class="fa-regular fa-envelope"></i> Nuevo</a><a href="javascript:;" onclick="reenviarSel()"><i class="fa-regular fa-share-from-square"></i> Reenviar</a></span></span>
+<span class="ddm"><a href="/correos/nuevo" data-modal="full"><i class="fa-regular fa-envelope"></i> Nuevo</a><a href="javascript:;" onclick="reenviarSel()"><i class="fa-regular fa-share-from-square"></i> Reenviar</a></span></span>
 <form class="grupo" onchange="this.submit()" style="margin:0"><input class="f" type="date" name="desde" value="{{ desde }}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{{ hasta }}"></form></div>
 <form method="post" action="/correos/reenviar" id="f-sel"></form>
 <table class="t" data-dt="1"><tr><th style="width:26px"><input type="checkbox" onclick="document.querySelectorAll('.c-sel').forEach(c=>{if(c.closest('tr').style.display!=='none')c.checked=this.checked})"></th><th>ID</th><th>Cliente</th><th>Asunto</th><th>Fecha</th><th>Remitente</th><th>Destinatario</th><th>Estado</th><th></th></tr>

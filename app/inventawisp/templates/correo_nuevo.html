@@ -1,5 +1,7 @@
 {% extends "base.html" %}{% block titulo %}Nuevo correo{% endblock %}{% block cuerpo %}
 <link rel="stylesheet" href="/static/vendor/jodit/jodit.fat.min.css"><script src="/static/vendor/jodit/jodit.fat.min.js"></script>
+<link rel="stylesheet" href="/static/vendor/codemirror/codemirror.min.css"><script src="/static/vendor/codemirror/codemirror.min.js"></script>
+{% for x in ['xml','javascript','css','htmlmixed'] %}<script src="/static/vendor/codemirror/mode/{{ x }}.min.js"></script>{% endfor %}
 <div class="panel"><div class="panel-cab azul">Nuevo correo</div><div class="panel-cuerpo">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <form method="post" id="fc" action="/correos/nuevo{{ '?modal=1' if request.query_params.get('modal') == '1' }}"><input type="hidden" name="html" id="h">
@@ -12,20 +14,26 @@
 <button type="button" class="btn prim cn-tot" id="b-tot" onclick="contar()">Total clientes (…)</button>
 <span class="cn-tags"><a href="javascript:;" onclick="this.nextElementSibling.hidden^=1">Insertar datos con Tags <i class="fa-solid fa-tags"></i></a>
 <span class="cn-tl" hidden>{% for t in tags %}<a href="javascript:;" onclick="insTag('{{ t }}')">{{ '{' ~ t ~ '}' }}</a>{% endfor %}</span></span>
-</div><div class="cn-d"><textarea id="jd">{{ html_inicial }}</textarea></div></div>
+</div><div class="cn-d"><div class="cn-modos"><a href="javascript:;" data-m="v" class="on" onclick="modo('v')"><i class="fa-regular fa-eye"></i> Editor visual</a><a href="javascript:;" data-m="c" onclick="modo('c')"><i class="fa-solid fa-code"></i> Código HTML + vista previa</a></div>
+<div id="m-v"><textarea id="jd">{{ html_inicial }}</textarea></div><div id="m-c" hidden><div id="cm"></div><iframe id="cmpv" title="Vista previa"></iframe></div></div></div>
 <div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar?parent.iwModalCerrar():history.back()">Cerrar</button>
 <button class="btn" name="accion" value="plantilla"><i class="fa-regular fa-floppy-disk"></i> Guardar como plantilla</button>
 <button class="btn prim" name="accion" value="enviar" onclick="return confirm('¿Enviar este correo a '+(window._n??'los')+' clientes? (quedan en cola como pendiente; el envío real está desactivado)')">Enviar correos</button></div></form>
 </div></div>
 <style>.cn{display:grid;grid-template-columns:300px 1fr;gap:18px}.cn-i label{display:block;margin:10px 0 6px}.cn-i .f{width:100%}.cn-tot{width:100%;justify-content:center;margin-top:12px}
 .cn-tags{display:block;margin-top:12px;position:relative}.cn-tags>a{color:#43a047}.cn-tl{position:absolute;z-index:5;left:120px;top:-10px;background:#fff;border:1px solid #ddd;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:6px 10px;display:flex;flex-direction:column;font-size:12px}
-.cn-tl[hidden]{display:none}.cn-tl a{color:#333;padding:2px 0}.cn-d{min-width:0}@media(max-width:800px){.cn{grid-template-columns:1fr}}
+.cn-tl[hidden]{display:none}.cn-tl a{color:#333;padding:2px 0}.cn-d{min-width:0}.cn-modos{display:flex;gap:4px;margin-bottom:6px}.cn-modos a{padding:6px 12px;border:1px solid #d1d5da;border-radius:3px;color:#333;font-size:12px}.cn-modos a.on{background:var(--azul);color:#fff;border-color:var(--azul)}
+#m-c{display:flex;height:430px;border:1px solid #d1d5da}#m-c[hidden]{display:none}#cm{flex:1;min-width:0;border-right:1px solid #d1d5da}#cm .CodeMirror{height:100%;font-size:12px}#cmpv{flex:1;border:0;background:#fff;min-width:0}@media(max-width:800px){.cn{grid-template-columns:1fr}}
 body.en-modal .panel-cuerpo>form>.modal-pie{margin:22px -29px -29px;padding:12px 20px}</style>
 <script>
 const jo=Jodit.make('#jd',{height:430,language:'es',iframe:true,toolbarAdaptive:false});
-document.getElementById('fc').addEventListener('submit',()=>{document.getElementById('h').value=jo.value});
-function insTag(t){jo.selection.insertHTML('{'+t+'}');document.querySelector('.cn-tl').hidden=true}
-async function cargarPl(id){if(!id)return;const d=await (await fetch('/correos/plantilla/'+id)).json();jo.value=d.html;if(!document.getElementById('asunto').value)document.getElementById('asunto').value=d.asunto}
+let cm=null,md='v';const val=()=>md=='c'&&cm?cm.getValue():jo.value;
+function modo(m){const v=val();md=m;document.querySelectorAll('.cn-modos a').forEach(a=>a.classList.toggle('on',a.dataset.m==m));
+ document.getElementById('m-v').hidden=m!='v';document.getElementById('m-c').hidden=m!='c';
+ if(m=='c'){if(!cm){cm=CodeMirror(document.getElementById('cm'),{mode:'htmlmixed',lineNumbers:true,lineWrapping:true});cm.on('change',()=>{document.getElementById('cmpv').srcdoc=cm.getValue()})}cm.setValue(v);setTimeout(()=>cm.refresh(),10)}else{jo.value=v}}
+document.getElementById('fc').addEventListener('submit',()=>{document.getElementById('h').value=val()});
+function insTag(t){if(md=='c'&&cm)cm.replaceSelection('{'+t+'}');else jo.selection.insertHTML('{'+t+'}');document.querySelector('.cn-tl').hidden=true}
+async function cargarPl(id){if(!id)return;const d=await (await fetch('/correos/plantilla/'+id)).json();if(md=='c'&&cm)cm.setValue(d.html);else jo.value=d.html;if(!document.getElementById('asunto').value)document.getElementById('asunto').value=d.asunto}
 async function contar(){const f=document.getElementById('fc');const q=new URLSearchParams({estado:f.estado.value,grupo:f.grupo.value});
  const d=await (await fetch('/correos/total?'+q)).json();window._n=d.n;document.getElementById('b-tot').textContent='Total clientes ('+d.n+')'}
 contar();
