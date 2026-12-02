@@ -284,16 +284,18 @@ def redes(request: Request):
         total = max((n.num_addresses - 2) if n else int(x["host"] or 0), 1)
         uso = sum(1 for ip in usadas if n and ip in n)
         pct = round(uso * 100 / total)
-        color = "#00acac" if pct < 70 else ("#f59c1a" if pct < 90 else "#ff5b57")
-        x["uso"] = (f'<div style="background:#e9ecef;border-radius:3px;height:14px;width:140px;display:inline-block;'
-                    f'vertical-align:middle"><div style="width:{min(pct,100)}%;height:14px;background:{color};border-radius:3px">'
-                    f'</div></div> <small>{uso}/{total}</small>')
-        x["tipo_txt"] = "PPP/Hotspot (Pool)" if int(x["tipo"] or 0) == 0 else "Estática"
+        pct1 = round(uso * 100 / total, 1)
+        color = "#00acac" if pct1 < 70 else ("#f59c1a" if pct1 < 90 else "#ff5b57")
+        x["uso"] = (f'<div class="barra-uso"><div style="width:{min(pct1, 100)}%;background:{color}"></div>'
+                    f'<span>{pct1}% ({uso} de {total})</span></div>')
+        x["tipo_txt"] = "ESTATICO" if int(x["tipo"] or 0) == 0 else "POOL"
+        x["tipo_txt_color"] = "#00acac"
     return _pagina(request, "lista.html", titulo="Redes IPv4", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("red", "Red", ""), ("uso", "Uso IPs", "html"),
-                             ("cidr", "CIDR", ""), ("router", "Router", ""), ("tipo_txt", "Tipo", "")],
+                             ("cidr", "CIDR", ""), ("router", "Router", ""), ("tipo_txt", "Tipo", "lbl")],
                    url_nuevo="/red/ipv4/nuevo", url_editar="/red/ipv4/{id}", url_eliminar="/red/ipv4/{id}/eliminar",
-                   acciones=[{"url": "/red/ipv4/{id}/detalle", "titulo": "Detalles de Red", "icono": "fa-solid fa-list"}])
+                   acciones=[{"url": "/red/ipv4/{id}/detalle", "titulo": "Detalles de Red", "icono": "fa-solid fa-circle-info", "modal": "lg"},
+                             {"url": "/red/ipv4/{id}/detalle", "titulo": "Escanear red", "icono": "fa-solid fa-sitemap"}])
 
 
 def _campos_red():
@@ -303,7 +305,7 @@ def _campos_red():
         Campo("red", "Red", requerido=True, ayuda="Ej. 10.10.0.0"),
         Campo("cidr", "CIDR", "select", [(str(i), f"{i} ({ipaddress.ip_network(f'0.0.0.0/{i}').netmask} - "
                                                 f"{2 ** (32 - i) - 2:,} hosts, {2 ** (32 - i):,} IP)") for i in range(8, 31)]),
-        Campo("tipo", "Tipo de Uso", "select", [("0", "PPP/Hotspot (Pool)"), ("1", "Estática")]),
+        Campo("tipo", "Tipo de Uso", "select", [("0", "Estático"), ("1", "Pool")]),
     ])]
 
 
