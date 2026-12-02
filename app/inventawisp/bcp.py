@@ -20,9 +20,9 @@ ORIGENES = {"PZ": "Agente BCP", "CJ": "Cajero automático", "BM": "Banca móvil"
 
 AJUSTES = {  # clave: (etiqueta, valor por defecto)
     "bcp_cuenta": ("Cuenta de Afiliado (sucursal-cuenta)", ""),
-    "bcp_empresa": ("Empresa (máx. 40)", "INVENTA TELECOMUNICACIONES"),
-    "bcp_servicio": ("Cod. Servicio BCP (6)", "000000"),
-    "bcp_mora": ("Mora fija para meses anteriores (S/)", "2.5"),
+    "bcp_empresa": ("Empresa (máx. 40)", ""),
+    "bcp_servicio": ("Cod. Servicio BCP (6)", ""),
+    "bcp_mora": ("Mora fija para meses anteriores (S/)", ""),
     "bcp_tipo": ("Tipo de archivo: R = reemplazo, A = actualización", "R"),
 }
 
@@ -130,6 +130,8 @@ def generar_crep(filas_crep: list[dict]) -> tuple[str, dict]:
         raise ErrorBCP("Configura la cuenta recaudadora (sucursal y cuenta, ej. 000-0000000-0-00).")
     if not a["bcp_empresa"].strip():
         raise ErrorBCP("Configura el nombre de la empresa.")
+    if not re.fullmatch(r"\d{6}", a["bcp_servicio"].strip() or ""):
+        raise ErrorBCP("Configura el código de servicio BCP (6 dígitos).")
     if not filas_crep:
         raise ErrorBCP("No hay deudas para generar.")
     suc, cta = cuenta[:3], cuenta[3:10]

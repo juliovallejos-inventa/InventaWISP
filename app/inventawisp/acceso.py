@@ -136,6 +136,7 @@ _R = [
     (P, rf"/bcp/item/{N}/editar", ["modulos/bcp/editar"]),
     (A, r"/bcp/crep(-generar|/.*)?", ["modulos/bcp/crep"]),
     (P, r"/bcp/ajustes", ["modulos/bcp/ajustes"]),
+    (G, r"/bcp", ["modulos/bcp/menu", "modulos/bcp/crep"]),
     (G, r"/bcp(/.*)?", ["modulos/bcp/menu"]),
     (A, r"/sunat(/.*)?", ["ajustes/facturaelectronica"]),
     (G, r"/ciclo", ["modulos/ciclo/menu"]),

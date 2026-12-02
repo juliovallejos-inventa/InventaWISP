@@ -22,8 +22,8 @@ from . import bcp
 from .db import engine, fila, filas
 
 r = APIRouter()
-PEST = [("cobros", "/bcp/cobros", "Validar cobros"), ("calendario", "/bcp/calendario", "Calendario de recaudación"),
-        ("crep", "/bcp/crep-generar", "Generar archivo CREP")]
+PEST = [("crep", "/bcp/crep-generar", "Generar archivo CREP"), ("cobros", "/bcp/cobros", "Validar cobros"),
+        ("calendario", "/bcp/calendario", "Calendario de recaudación")]
 
 
 def _pagina(request, nombre, **ctx):
@@ -46,7 +46,13 @@ def _lotes_de(s: str) -> list[int]:
 
 # ---------------------------------------------------------------- Validar cobros: lotes
 @r.get("/bcp")
-def bcp_inicio():
+def bcp_inicio(request: Request):
+    """Pagos BCP: abre la primera pestaña que el operador puede usar."""
+    from . import acceso
+    op = request.state.op
+    for _, url, _ in PEST:
+        if acceso.puede(op, "GET", url):
+            return RedirectResponse(url, status_code=303)
     return RedirectResponse("/bcp/cobros", status_code=303)
 
 

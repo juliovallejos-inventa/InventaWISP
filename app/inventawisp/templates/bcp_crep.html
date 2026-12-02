@@ -1,6 +1,9 @@
 {% extends "base.html" %}{% block titulo %}Pagos BCP · Generar CREP{% endblock %}{% block cuerpo %}
 {% include "_bcp_tabs.html" %}
-<div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">02</span>
+{% if puede('modulos/bcp/ajustes') %}<div class="bcp-card"><div class="bcp-eti">Configuración</div><div class="bcp-h">Ajustes del BCP</div>
+<form method="post" action="/bcp/ajustes" class="crep-aj">{% for k,(et,_) in etiquetas.items() %}<label>{{ et }}<input class="f" name="{{ k }}" value="{{ aj[k] }}"></label>{% endfor %}
+<div><button class="btn prim">Guardar ajustes</button></div></form></div>{% endif %}
+<div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">01</span>
 <div class="bcp-h" style="font-size:26px">Generar archivo CREP</div>
 <p class="bcp-sub">Consulta de todas las facturas <b>No pagado</b> del sistema, desde la más antigua (también de clientes retirados, igual que el Procesador). Código de depositante = DNI/RUC, referencia = Nº de factura; a las facturas de meses anteriores se suma la mora fija configurada. El archivo sale listo para subir al BCP.</p>
 <form class="crep-f" method="get">
@@ -25,9 +28,6 @@
 <table class="t"><tr><th>Archivo</th><th>Generado</th><th>Por</th><th class="num">Facturas</th><th class="num">Total</th><th class="num">Mora</th><th></th></tr>
 {% for h in historial %}<tr><td>{{ h.nombre }}</td><td>{{ h.creado.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ h.por or '' }}</td><td class="num">{{ h.registros }}</td><td class="num">{{ h.total|soles }}</td><td class="num">{{ h.mora|soles }}</td><td><a class="btn" style="height:28px" href="/bcp/crep/{{ h.id }}"><i class="fa-solid fa-download"></i> Descargar</a></td></tr>
 {% else %}<tr><td colspan="7" class="c" style="color:#8a97a6">Todavía no se generó ningún CREP desde InventaWISP.</td></tr>{% endfor %}</table></div>
-{% if puede('modulos/bcp/ajustes') %}<div class="bcp-card"><div class="bcp-eti">Configuración</div><div class="bcp-h">Ajustes del BCP</div>
-<form method="post" action="/bcp/ajustes" class="crep-aj">{% for k,(et,_) in etiquetas.items() %}<label>{{ et }}<input class="f" name="{{ k }}" value="{{ aj[k] }}"></label>{% endfor %}
-<div><button class="btn prim">Guardar ajustes</button></div></form></div>{% endif %}
 <style>.crep-f{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.crep-f label,.crep-aj label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600}
 .crep-f .f{height:36px;min-width:170px}.btn.crep-g{background:#14233a;color:#fff;border:0;height:42px;padding:0 20px;border-radius:10px;font-weight:600}.btn.crep-g:disabled{opacity:.4}
 .crep-aj{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end}.crep-aj .f{height:36px}</style>

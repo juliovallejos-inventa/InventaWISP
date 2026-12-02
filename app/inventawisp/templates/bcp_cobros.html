@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block titulo %}Pagos BCP · Validar cobros{% endblock %}{% block cuerpo %}
 {% include "_bcp_tabs.html" %}
-<div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">01</span>
+<div class="bcp-card"><span class="bcp-eti" style="background:#e6f4ee;padding:3px 8px;border-radius:6px">02</span>
 <div class="bcp-h" style="font-size:26px">Importar reportes de cobros</div>
 <p class="bcp-sub">Sube uno o varios TXT del BCP (CREP de 250 o CDPG de 208 posiciones). Cada archivo se valida, se cruza con las facturas y queda como un lote independiente para procesarlo después. Un mismo archivo no se puede subir dos veces.</p>
 <form method="post" action="/bcp/subir" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-spinner fa-spin&quot;></i> Validando…'">
