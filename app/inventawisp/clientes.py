@@ -852,6 +852,10 @@ async def guardar_cobro(request: Request, cid: int):
         if sec in ("facturacion", "todo"):
             d["mora"] = "on" if form.get("mora") else ""
             d["reconexion"] = "on" if form.get("reconexion") else ""
+            if "monto_mora" in form or "monto_reconexion" in form:
+                from . import cargos
+                actual = cargos.montos(cid)
+                cargos.guardar(cid, form.get("monto_mora", actual["mora"]), form.get("monto_reconexion", actual["reconexion"]))
             for k in ("fecha_factura", "fecha_corte_fija"):
                 if k in form:
                     d[k] = form.get(k) or "0000-00-00"

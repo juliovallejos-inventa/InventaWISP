@@ -75,6 +75,8 @@ def _inicio() -> None:
     from . import bcp, sunat
     bcp.preparar_tablas()
     sunat.preparar_tablas()
+    from . import automatico
+    automatico.iniciar()  # reloj de la facturación automática (respeta el modo de Ajustes › Facturación automática)
 
 
 @app.middleware("http")
@@ -549,6 +551,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
     return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, deuda=deuda, saldo=saldo, zonas=zonas,
                   prox=prox, tab=tab, sub=sub, d=d, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
                   opc=__import__("inventawisp.clientes", fromlist=["opciones_cobro"]).opciones_cobro() if sub == "configuracion" else {},
+                  montos_cargos=__import__("inventawisp.cargos", fromlist=["montos"]).montos(cid) if sub == "configuracion" else {},
                   ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 
@@ -985,6 +988,8 @@ app.include_router(_servicios.r)
 app.include_router(_finanzas.r)
 app.include_router(_clientes.r)
 app.include_router(_ajustes.r)
+from . import automatico_web as _automatico_web  # noqa: E402
+app.include_router(_automatico_web.r)
 from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
 from . import api as _api  # noqa: E402

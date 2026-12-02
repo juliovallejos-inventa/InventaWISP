@@ -137,12 +137,17 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
             continue  # todo el mes cortado: no hay recibo
         nombres = [(s["descripcion"] or s["plan"] or "Servicio de internet").strip() for s in sv]
         items = list(nombres)
+        lineas = [(n_, Decimal(s_["costo"] or 0)) for n_, s_ in zip(nombres, sv)]  # (descripción, monto) para la factura real
         prorrateo = None
         if 0 < act < dias_mes:
             total = (total * act / dias_mes).quantize(Decimal("0.01"))
             prorrateo = {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
             items = [f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y}) S/ {(Decimal(s['costo']) * act / dias_mes):.2f}"
                      for i, s in zip(nombres, sv)]
+            lineas = [(f"{i} ({act} de {dias_mes} días consumidos en {p_ini:%m/%Y})",
+                       (Decimal(s["costo"] or 0) * act / dias_mes).quantize(Decimal("0.01"))) for i, s in zip(nombres, sv)]
+            if lineas and sum(m for _, m in lineas) != total:  # el redondeo se ajusta en la 1ª línea para que cuadre con el total
+                lineas[0] = (lineas[0][0], lineas[0][1] + total - sum(m for _, m in lineas))
         # días del mes anterior posteriores a su emisión que no se cobraron (estaba cortado al emitir y reconectó después,
         # p. ej. reconexión 29/10 -> 29-31/10): van como 1ª línea de este recibo
         pend, monto_pend = [], Decimal("0")
@@ -159,6 +164,7 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         if pend:
             monto_pend = monto_pend.quantize(Decimal("0.01"))
             items.insert(0, f"Días consumidos sin facturar ({' y '.join(pend)}) S/ {monto_pend:.2f}")
+            lineas.insert(0, (f"Días consumidos sin facturar ({' y '.join(pend)})", monto_pend))
             total += monto_pend
             prorrateo = prorrateo or {"dias": act, "dias_mes": dias_mes, "desde": p_ini, "hasta": p_fin}
             prorrateo["pendientes"] = pend
@@ -174,6 +180,7 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
                     items.append(f"{_textos()['reconexion']} - pago a destiempo (corte del {corte:%d/%m/%Y}, reconexión {e['f']:%d/%m/%Y}) "
                                  f"S/ {mts['reconexion']:.2f}")
                     total += mts["reconexion"]
+                    lineas.append((f"{_textos()['reconexion']} (corte del {corte:%d/%m/%Y}, reconexión {e['f']:%d/%m/%Y})", mts["reconexion"]))
                     break
         if c.get("mora") == "on" and mts["mora"] > 0:
             ant = fila("SELECT id, vencimiento, pago FROM facturas WHERE idcliente=:c AND tipo=2 AND estado='pagado' AND vencimiento=:v",
@@ -182,8 +189,9 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
                 items.append(f"{_textos()['mora']} Nº {int(ant['id']):08d} (venció {ant['vencimiento']:%d/%m/%Y}, pagada {ant['pago']:%d/%m/%Y}) "
                              f"S/ {mts['mora']:.2f}")
                 total += mts["mora"]
+                lineas.append((f"{_textos()['mora']} Nº {int(ant['id']):08d} (venció {ant['vencimiento']:%d/%m/%Y})", mts["mora"]))
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
-                    "total": total, "items": items, "prorrateo": prorrateo})
+                    "total": total, "items": items, "lineas": lineas, "prorrateo": prorrateo})
     return out
 
 
@@ -198,9 +206,26 @@ def cortes(fecha: date) -> list[dict]:
         "SELECT u.id, u.nombre, a.meses, a.corteautomatico, COUNT(f.id) n, SUM(f.total) deuda, MIN(f.vencimiento) desde "
         "FROM usuarios u JOIN tblavisouser a ON a.cliente=u.id JOIN facturas f ON f.idcliente=u.id "
         "WHERE u.estado='ACTIVO' AND a.meses > 0 AND f.estado='No pagado' "
-        "AND DATE_ADD(f.vencimiento, INTERVAL a.corteautomatico DAY) < :f "
+        "AND DATE_ADD(f.vencimiento, INTERVAL a.corteautomatico DAY) <= :f "
         "GROUP BY u.id HAVING n >= MAX(a.meses) ORDER BY deuda DESC", f=fecha):
         out.append(r)
+    return out
+
+
+def cortes_del_dia(fecha: date) -> list[dict]:
+    """Como el cron de MikroWISP: el corte corre el día de pago + días de gracia de cada cliente (p. ej. día 1 + 3 = día 4,
+    02:30) y suspende a los clientes ACTIVOS con `meses` o más facturas vencidas fuera de la gracia. Los demás días no
+    corta a nadie: así, si el personal reactivó a alguien con deuda, no se le vuelve a cortar hasta el próximo ciclo.
+    Verificado con el corte del 04/11/2026 de MikroWISP (440 suspendidos, todos con día 1 y 3 días de gracia)."""
+    out = []
+    datos = {int(x["cliente"]): x for x in filas("SELECT cliente, diapago, corteautomatico FROM tblavisouser")}
+    for r_ in cortes(fecha):
+        a = datos.get(int(r_["id"]))
+        if not a:
+            continue
+        dia = max(1, min(int(a["diapago"] or 1), 28))
+        if fecha.replace(day=dia) + timedelta(days=int(a["corteautomatico"] or 0)) == fecha:
+            out.append(r_)
     return out
 
 

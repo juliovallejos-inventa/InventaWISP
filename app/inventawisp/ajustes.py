@@ -44,6 +44,7 @@ SECCIONES = [
     ("google", "fa-brands fa-google", "Google", "/ajustes/google"),
     ("database", "fa-solid fa-database", "Base de datos", "/ajustes/base-datos"),
     ("crontab", "fa-regular fa-clock", "Crontab", "/ajustes/crontab"),
+    ("automatico", "fa-solid fa-robot", "Facturación automática", "/ajustes/facturacion-automatica"),
     ("logs", "fa-solid fa-clipboard-list", "Logs", "/ajustes/logs"),
     ("sistema", "fa-solid fa-broom", "Sistema", "/ajustes/sistema"),
     ("server", "fa-solid fa-server", "Servidor", "/ajustes/servidor"),
