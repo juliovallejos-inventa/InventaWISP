@@ -82,6 +82,47 @@ def _enviar(para: str, asunto: str, cuerpo: str, forzar: bool = False) -> str:
     return estado
 
 
+LOGO = "https://inventa.pe/wp-content/themes/inventaV2/images/logo-inventa3.png"
+
+
+def cuerpo_correo(op: dict, enlace: str) -> str:
+    """Correo moderno (tablas e estilos en línea para que se vea bien en Gmail, Outlook y el celular)."""
+    import html as _h
+    emp = crud.ajustes_leer(["nombre_empresa", "telefono_empresa", "direccion_empresa"])
+    nombre = _h.escape((op.get("nombre") or op.get("username") or "").split(" ")[0])
+    usuario = _h.escape(op.get("username") or "")
+    empresa = _h.escape(emp.get("nombre_empresa") or "Inventa Telecom")
+    pie = " · ".join(_h.escape(x) for x in (emp.get("telefono_empresa"), emp.get("direccion_empresa")) if x)
+    f = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    return f"""<!doctype html><html><body style="margin:0;padding:0;background:#eef2f7">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 12px 34px rgba(15,27,46,.12)">
+ <tr><td style="height:6px;line-height:6px;font-size:0;background-color:#2a78d8;background-image:linear-gradient(90deg,#348fe2,#1f5fc4)">&nbsp;</td></tr>
+ <tr><td style="padding:26px 32px 4px" align="center"><img src="{LOGO}" alt="Inventa" height="40" style="display:block;height:40px;border:0"></td></tr>
+ <tr><td style="padding:36px 36px 8px;{f}" align="center">
+  <div style="width:76px;height:76px;border-radius:50%;background:#e8f1fc;line-height:76px;font-size:36px;text-align:center">&#128274;</div>
+  <h1 style="margin:22px 0 6px;font-size:24px;line-height:1.3;color:#14233a;font-weight:700">¿Olvidaste tu contraseña?</h1>
+  <p style="margin:0;font-size:15px;color:#5b6b7c">No te preocupes, {nombre}. Te ayudamos a recuperarla.</p></td></tr>
+ <tr><td style="padding:22px 40px 0;{f};font-size:14.5px;line-height:1.7;color:#3d4b5c" align="left">
+  Recibimos una solicitud para restablecer la contraseña del usuario
+  <span style="display:inline-block;background:#eef4fd;color:#1f5fc4;font-weight:700;border-radius:6px;padding:1px 8px">{usuario}</span>
+  en <b>InventaWISP</b>. Pulsa el botón para crear una nueva:</td></tr>
+ <tr><td align="center" style="padding:28px 40px 8px">
+  <a href="{enlace}" style="{f};display:inline-block;background:#2a78d8;background-image:linear-gradient(90deg,#348fe2,#1f5fc4);color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;letter-spacing:.3px;padding:15px 34px;border-radius:30px;box-shadow:0 8px 20px rgba(31,95,196,.35)">Crear nueva contraseña</a></td></tr>
+ <tr><td align="center" style="padding:10px 40px 0;{f};font-size:12.5px;color:#8a97a6">&#9201; El enlace vence en <b>1 hora</b> y solo se puede usar una vez.</td></tr>
+ <tr><td style="padding:26px 40px 0"><div style="border-top:1px solid #e8edf3"></div></td></tr>
+ <tr><td style="padding:18px 40px 0;{f};font-size:12.5px;line-height:1.6;color:#8a97a6">
+  ¿El botón no funciona? Copia y pega este enlace en tu navegador:<br>
+  <a href="{enlace}" style="color:#2a78d8;word-break:break-all;font-size:11.5px">{enlace}</a></td></tr>
+ <tr><td style="padding:18px 40px 32px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff8e6;border-radius:12px"><tr><td style="padding:14px 16px;{f};font-size:12.5px;line-height:1.6;color:#7a5a12">
+  &#128737; <b>¿No fuiste tú?</b> Ignora este correo: tu contraseña no cambiará. Por seguridad, nunca compartas este enlace.</td></tr></table></td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td align="center" style="padding:20px 12px;{f};font-size:11.5px;line-height:1.6;color:#94a1b0">
+ <b style="color:#5b6b7c">{empresa}</b><br>{pie}<br>Este es un correo automático de InventaWISP, por favor no lo respondas.</td></tr></table>
+</td></tr></table></body></html>"""
+
+
 @r.post("/login/recuperar")
 async def recuperar(request: Request):
     f = await request.form()
@@ -99,11 +140,7 @@ async def recuperar(request: Request):
         token = _firma.dumps({"i": int(op["id"]), "h": _huella(int(op["id"]))})
         base = str(request.base_url).rstrip("/")
         enlace = f"{base}/login/restablecer?t={token}"
-        cuerpo = (f'<div style="font-family:Arial,sans-serif;font-size:14px;color:#333;max-width:520px">'
-                  f'<p>Hola <b>{op["nombre"] or op["username"]}</b>,</p><p>Recibimos una solicitud para restablecer la contraseña de tu usuario '
-                  f'<b>{op["username"]}</b> en InventaWISP.</p><p style="text-align:center;margin:26px 0"><a href="{enlace}" style="background:#348fe2;'
-                  f'color:#fff;padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:bold">Crear nueva contraseña</a></p>'
-                  f'<p style="font-size:12px;color:#777">El enlace vence en 1 hora y solo sirve una vez. Si no lo pediste, ignora este correo.</p></div>')
+        cuerpo = cuerpo_correo(op, enlace)
         estado = _enviar(correo, "Recuperar contraseña - InventaWISP", cuerpo)
         crud.log(0, int(op["id"]), f"Recuperar contraseña solicitado para {op['username']} ({estado})")
     # mismo mensaje exista o no el correo (no revelar qué correos están registrados)
