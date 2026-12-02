@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
+<div class="ipv4-calc"><table class="t no-dt"><tr><th>Detalles Red IPv4 {{ red }}</th><th>Valor</th><th>Hex</th><th>Binario</th></tr>
+{% for e, v, hx, b in filas_calc %}<tr><td><b>{{ e }}</b></td><td>{{ v }}</td><td>{{ hx }}</td><td class="bin">{{ b }}</td></tr>{% endfor %}</table>
+<p class="ipv4-uso">Uso de IPs: <b>{{ ocupadas }}</b> ocupadas de {{ '{:,}'.format(utiles) }} <a href="/red/ipv4/{{ x.id }}/escanear" target="_top"><i class="fa-solid fa-sitemap"></i> Escanear red</a></p></div>
+{% if request.query_params.get('modal') == '1' %}<div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button></div>{% endif %}
+</div></div>
+<style>.ipv4-calc .t{width:100%;font-size:12px}.ipv4-calc .bin{font-family:Menlo,monospace;font-size:11px}.ipv4-calc .t td,.ipv4-calc .t th{white-space:nowrap}
+.ipv4-uso{margin:12px 0 0;font-size:13px}.ipv4-uso a{margin-left:10px}body.en-modal .panel-cuerpo>.modal-pie{margin:22px -29px -29px;padding:12px 20px}</style>
+{% endblock %}

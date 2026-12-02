@@ -368,26 +368,27 @@ def redes(request: Request):
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("red", "Red", ""), ("uso", "Uso IPs", "html"),
                              ("cidr", "CIDR", ""), ("router", "Router", ""), ("tipo_txt", "Tipo", "lbl")],
                    url_nuevo="/red/ipv4/nuevo", url_editar="/red/ipv4/{id}", url_eliminar="/red/ipv4/{id}/eliminar",
-                   acciones=[{"url": "/red/ipv4/{id}/detalle", "titulo": "Detalles de Red", "icono": "fa-solid fa-circle-info", "modal": "lg"},
-                             {"url": "/red/ipv4/{id}/detalle", "titulo": "Escanear red", "icono": "fa-solid fa-sitemap"}])
+                   acciones=[{"url": "/red/ipv4/{id}/detalle", "titulo": "Detalles de Red", "icono": "fa-solid fa-circle-info", "modal": "md"},
+                             {"url": "/red/ipv4/{id}/escanear", "titulo": "Escanear red", "icono": "fa-solid fa-sitemap"}])
 
 
 def _campos_red():
-    return [("Red", [
-        Campo("nombre", "Nombre", requerido=True, ayuda="nombre de red"),
-        Campo("nodo", "Router", "select", [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]),
-        Campo("red", "Red", requerido=True, ayuda="Ej. 10.10.0.0"),
+    return [("", [
+        Campo("nombre", "Nombre", requerido=True, placeholder="nombre de red"),
+        Campo("nodo", "Router", "select", [("", "Seleccionar...")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")],
+              requerido=True),
+        Campo("red", "Red", requerido=True, placeholder="Ejm: 192.168.1.0", prefijo="fa-solid fa-sitemap", ayuda="Ejm: 192.168.1.0"),
         Campo("cidr", "CIDR", "select", [(str(i), f"{i} ({ipaddress.ip_network(f'0.0.0.0/{i}').netmask} - "
                                                 f"{2 ** (32 - i) - 2:,} hosts, {2 ** (32 - i):,} IP)") for i in range(8, 31)]),
-        Campo("tipo", "Tipo de Uso", "select", [("0", "Estático"), ("1", "Pool")]),
+        Campo("tipo", "Tipo de Uso", "select", [("", "Seleccionar..."), ("0", "Estático"), ("1", "Pool")], requerido=True),
     ])]
 
 
 @r.get("/red/ipv4/{nid:int}")
 @r.get("/red/ipv4/nuevo")
 def red_form(request: Request, nid: int = 0):
-    v = fila("SELECT * FROM ipv4 WHERE id=:i", i=nid) if nid else {"cidr": "24", "tipo": "0"}
-    return _pagina(request, "form.html", titulo="Editar red" if nid else "Nueva red IPv4", grupos=_campos_red(),
+    v = fila("SELECT * FROM ipv4 WHERE id=:i", i=nid) if nid else {"cidr": "24"}
+    return _pagina(request, "form.html", titulo="Editar Red IPv4" if nid else "Nueva Red IPv4", grupos=_campos_red(),
                    valores=v, volver="/red/ipv4")
 
 
@@ -396,6 +397,8 @@ def red_form(request: Request, nid: int = 0):
 async def red_guardar(request: Request, nid: int = 0):
     try:
         datos = crud.valores_form(_todos(_campos_red()), await request.form())
+        if not datos.get("nodo") or datos.get("tipo") in (None, ""):
+            raise ValueError("Selecciona el router y el tipo de uso")
         n = ipaddress.ip_network(f"{datos['red']}/{datos['cidr']}", strict=False)
         datos["red"] = str(n.network_address)
         datos["host"] = n.num_addresses - 2
@@ -413,40 +416,81 @@ def red_eliminar(nid: int):
     return _msg("/red/ipv4", ok="Red eliminada")
 
 
-@r.get("/red/ipv4/{nid:int}/detalle")
-def red_detalle(request: Request, nid: int):
-    x = fila("SELECT * FROM ipv4 WHERE id=:i", i=nid)
-    n = _red(x) if x else None
-    if not n:
-        return _msg("/red/ipv4", error="Red no válida")
+def _uso_red(n):
     uso = {}
-    for s in filas("SELECT s.ip, s.pppuser, u.id uid, u.nombre, u.estado FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.ip<>''"):
-        for p in str(s["ip"]).replace(" ", "").split(","):
+    for sv in filas("SELECT s.ip, s.pppuser, u.id uid, u.nombre, u.estado FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.ip<>''"):
+        for p in str(sv["ip"]).replace(" ", "").split(","):
             try:
                 ip = ipaddress.ip_address(p.split("/")[0])
             except ValueError:
                 continue
             if ip in n:
-                uso[ip] = s
-    lista = []
-    for ip in list(n.hosts())[:1024]:
-        s = uso.get(ip)
-        lista.append({"ip": str(ip), "cliente": f'<a href="/clientes/{s["uid"]}">{s["nombre"]}</a>' if s else "",
-                      "pppuser": s["pppuser"] if s else "", "estado": s["estado"] if s else "LIBRE",
-                      "estado_color": None if s else "#b6c2c9"})
-    def fila_calc(etq, ip):
-        ip = ipaddress.ip_address(ip)
-        return f"<tr><td><b>{etq}</b></td><td>{ip}</td><td>{int(ip):08X}</td><td style='font-family:monospace'>{int(ip):032b}</td></tr>"
-    calc = ("<table class='t' style='max-width:900px;margin-bottom:18px'><tr><th>Detalles Red IPv4 " + str(n) + "</th><th>Valor</th><th>Hex</th><th>Binario</th></tr>"
-            + fila_calc("Dirección IP:", n.network_address) + fila_calc("Máscara de subred:", n.netmask)
-            + fila_calc("Network Portion:", n.network_address) + fila_calc("Host Portion:", ipaddress.ip_address(0))
-            + f"<tr><td><b>Número de direcciones IP:</b></td><td colspan=3>{n.num_addresses:,}</td></tr>"
-            + f"<tr><td><b>Número de IP utilizables:</b></td><td colspan=3>{max(n.num_addresses - 2, 0):,}</td></tr>"
-            + f"<tr><td><b>Rango de direcciones IP:</b></td><td colspan=3>{n.network_address} - {n.broadcast_address}</td></tr>"
-            + f"<tr><td><b>Broadcast :</b></td><td colspan=3>{n.broadcast_address}</td></tr></table>"
-            + f"<h3 class='subt'>Uso de IPs ({len(uso)} ocupadas de {max(n.num_addresses - 2, 0):,})</h3>")
-    return _pagina(request, "lista.html", titulo=f"Detalles Red IPv4 · {x['nombre']}", pk="ip", filas=lista, nota=calc,
-                   columnas=[("ip", "IP", ""), ("cliente", "Cliente", "html"), ("pppuser", "User PPP", ""), ("estado", "Estado", "lbl")])
+                uso[ip] = sv
+    return uso
+
+
+@r.get("/red/ipv4/{nid:int}/detalle")
+def red_detalle(request: Request, nid: int):
+    """Detalles de Red (ventana): calculadora de la red, como MikroWISP."""
+    x = fila("SELECT * FROM ipv4 WHERE id=:i", i=nid)
+    n = _red(x) if x else None
+    if not n:
+        return _msg("/red/ipv4", error="Red no válida")
+    fil = [(e, str(ip), f"{int(ip):08X}", f"{int(ip):032b}") for e, ip in
+           (("Dirección IP:", n.network_address), ("Máscara de subred:", n.netmask), ("Network Portion:", n.network_address),
+            ("Host Portion:", ipaddress.ip_address(0)))]
+    fil += [(e, v, "", "") for e, v in (("Número de direcciones IP:", f"{n.num_addresses:,}"),
+                                         ("Número de IP utilizables:", f"{max(n.num_addresses - 2, 0):,}"),
+                                         ("Rango de direcciones IP:", f"{n.network_address} - {n.broadcast_address}"),
+                                         ("Broadcast :", str(n.broadcast_address)))]
+    return _pagina(request, "ipv4_detalle.html", titulo=f"Detalles Red IPv4 {n}", red=n, filas_calc=fil, x=x,
+                   ocupadas=len(_uso_red(n)), utiles=max(n.num_addresses - 2, 0))
+
+
+@r.get("/red/ipv4/{nid:int}/escanear")
+def red_escanear(request: Request, nid: int, subred: str = ""):
+    """Escanear Red: IPs de la red con quién la usa y ping en vivo, como MikroWISP."""
+    x = fila("SELECT * FROM ipv4 WHERE id=:i", i=nid)
+    n = _red(x) if x else None
+    if not n:
+        return _msg("/red/ipv4", error="Red no válida")
+    subredes = list(n.subnets(new_prefix=24)) if n.prefixlen < 24 else [n]
+    sel = next((s_ for s_ in subredes if str(s_.network_address) == subred), None)
+    uso = _uso_red(n)
+    tipo = "Pool" if int(x["tipo"] or 0) == 1 else "Estático"
+    ips = [ip for ip in n.hosts() if not sel or ip in sel][:4096]
+    lista = [{"ip": str(ip), "tipo": tipo if ip in uso else "- - -", "por": uso[ip]["nombre"] if ip in uso else "- - -",
+              "uid": uso[ip]["uid"] if ip in uso else 0} for ip in ips]
+    return _pagina(request, "ipv4_escanear.html", titulo="Escanear Red", red=n, x=x, lista=lista, subredes=subredes,
+                   sel=str(sel.network_address) if sel else "")
+
+
+@r.post("/red/ipv4/ping")
+async def red_ping(request: Request):
+    """Ping (1 paquete, 1 s) a las IPs visibles en Escanear Red. Solo direcciones privadas, máx. 100 por llamada."""
+    import asyncio
+    datos = await request.json()
+    ips = []
+    for t in (datos.get("ips") or [])[:100]:
+        try:
+            ip = ipaddress.ip_address(str(t))
+        except ValueError:
+            continue
+        if ip.is_private:
+            ips.append(str(ip))
+
+    async def uno(ip):
+        try:
+            p = await asyncio.create_subprocess_exec("ping", "-c", "1", "-W", "1", "-n", ip,
+                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            out = (await p.communicate())[0].decode(errors="ignore")
+            import re as _re
+            m = _re.search(r"time[=<]([\d.]+)", out)
+            return ip, float(m.group(1)) if p.returncode == 0 and m else None
+        except FileNotFoundError:
+            return ip, None
+    from fastapi.responses import JSONResponse
+    return JSONResponse(dict(await asyncio.gather(*(uno(i) for i in ips))))
 
 
 # ---------------------------------------------------------------- Monitoreo y Cajas NAP

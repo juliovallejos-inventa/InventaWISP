@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag"><h1>Escanear Red</h1><div class="miga">Inicio / <a href="/red/ipv4">Redes Ipv4</a> / <span class="az">Red {{ red }}</span></div></div>
+<div class="panel"><div class="panel-cab azul">RED {{ red }}</div><div class="panel-cuerpo">
+<div class="esc-sub"><select class="f" onchange="location='?subred='+this.value">{% if subredes|length > 1 %}<option value="">Todas las subredes</option>{% endif %}
+{% for s in subredes %}<option value="{{ s.network_address }}" {{ 'selected' if sel == s.network_address|string }}>Subred &gt;&gt; {{ s.network_address }}</option>{% endfor %}</select></div>
+<table class="t esc-t" data-dt="1"><tr><th>IP</th><th>Tipo IP</th><th>Utilizado por</th><th>Tipo de Equipo</th><th>Ping</th></tr>
+{% for f in lista %}<tr data-ip="{{ f.ip }}"><td>{{ f.ip }}</td><td>{{ f.tipo }}</td><td>{% if f.uid %}<a href="/clientes/{{ f.uid }}">{{ f.por }}</a>{% else %}{{ f.por }}{% endif %}</td>
+<td>{% if f.uid %}<i class="fa-solid fa-user"></i> Otro{% else %}- - -{% endif %}</td><td class="png"><span class="lbl" style="background:#b6c2c9">…</span></td></tr>{% endfor %}</table>
+</div></div>
+<style>.tit-pag{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tit-pag h1{font-size:22px;font-weight:600;margin:0}.miga{font-size:13px;color:#555}.miga .az{color:#2f6fd6}
+.esc-sub{margin-bottom:8px}.esc-sub select{width:auto;min-width:180px}.esc-t tr.vivo td{background:#e0f7f4}.esc-t td.png .lbl{font-size:10px}</style>
+<script>
+(function(){const tb=document.querySelector('.esc-t');const hechos={};
+ function pintar(tr){const ms=hechos[tr.dataset.ip];const c=tr.querySelector('.png');if(ms===undefined)return;
+  tr.classList.toggle('vivo',ms!==null);c.innerHTML=ms===null?'<span class="lbl" style="background:#f59c1a">Inaccesible</span>':'<span class="lbl" style="background:#348fa2">Latencia '+ms.toFixed(2)+' ms</span>'}
+ async function pingVisibles(){const trs=[...tb.querySelectorAll('tr[data-ip]')].filter(t=>t.style.display!=='none');
+  const faltan=trs.map(t=>t.dataset.ip).filter(ip=>!(ip in hechos));trs.forEach(pintar);if(!faltan.length)return;
+  try{const r=await fetch('/red/ipv4/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ips:faltan})});Object.assign(hechos,await r.json())}catch(e){}
+  trs.forEach(pintar)}
+ tb.addEventListener('iw:dt',()=>setTimeout(pingVisibles,50));setTimeout(pingVisibles,300)})();
+</script>{% endblock %}

@@ -147,7 +147,7 @@ window.iniciarTablas=function(raiz){
   let pag=1,por=15,gq='';const dt=tb.dataset.dt==='1';
   function aplicar(){const fs=[...fr.cells].map(c=>(c.querySelector('input')||{}).value?.toLowerCase().trim()||'');
    const pasa=datos().filter(r=>{const ok=fs.every((f,i)=>!f||((r.cells[i]||{}).innerText||'').toLowerCase().includes(f))&&(!gq||r.innerText.toLowerCase().includes(gq));grupo(r).forEach(x=>x.style.display='none');return ok});
-   const ini=dt?(pag-1)*por:0,fin=dt?ini+por:pasa.length;pasa.forEach((r,k)=>{if(k>=ini&&k<fin)r.style.display=''});if(dt)pie(pasa.length)}
+   const ini=dt?(pag-1)*por:0,fin=dt?ini+por:pasa.length;pasa.forEach((r,k)=>{if(k>=ini&&k<fin)r.style.display=''});if(dt)pie(pasa.length);tb.dispatchEvent(new Event('iw:dt'))}
   tb._aplicar=aplicar;
   if(dt){const bar=document.createElement('div');bar.className='dt-bar';
    bar.innerHTML='<span class="grupo"><select class="f dt-por"><option>15</option><option>25</option><option>50</option><option>100</option></select><button type="button" class="btn dt-col" title="Columnas visibles"><i class="fa-solid fa-list-ul"></i></button><button type="button" class="btn dt-exp" title="Exportar (Excel/CSV)"><i class="fa-regular fa-floppy-disk"></i></button></span><span class="dt-extra"></span><input class="f dt-q" placeholder="Buscar..."><div class="dt-cols"></div>';
