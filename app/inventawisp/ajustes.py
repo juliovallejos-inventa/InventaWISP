@@ -59,7 +59,8 @@ def _pagina(request, nombre, **ctx):
 
 
 def _ir(url, ok="", error=""):
-    q = ("?ok=" + quote(ok)) if ok else (("?error=" + quote(error)) if error else "")
+    sep = "&" if "?" in url else "?"
+    q = (sep + "ok=" + quote(ok)) if ok else ((sep + "error=" + quote(error)) if error else "")
     return RedirectResponse(url + q, status_code=303)
 
 
@@ -452,31 +453,38 @@ async def sms_guardar(request: Request, iid: int):
 
 
 # ---------------------------------------------------------------- Plantillas de configuración y cambios masivos
-OPC_CONFIG = [
-    Campo("tipopago", "Tipo", "select", [("0", "Prepago (Adelantado)"), ("1", "Postpago (Vencido)")]),
-    Campo("diapago", "Día pago", "select", [(str(i), f"{i:02d}") for i in range(1, 29)]),
-    Campo("diafactura", "Crear Factura", "select", [("0", "Desactivado")] + DIAS[1:]),
-    Campo("impuesto", "Tipo impuesto", "select", [("NO", "Impuestos incluido"), ("SI", "Mas Impuestos"), ("", "Ninguno")]),
-    Campo("corteautomatico", "Días de gracia", "select", [(str(i), f"{i} Días") for i in range(0, 16)]),
-    Campo("meses", "Aplicar Corte", "select", [("0", "Desactivado")] + [(str(i), f"{i} Mes(es) vencido(s)") for i in range(1, 7)]),
-    Campo("mora", "Aplicar Mora", "select", [("", "NO aplicar mora"), ("on", "SI aplicar mora")]),
-    Campo("reconexion", "Aplicar Reconexión", "select", [("", "NO cobrar reconexión"), ("on", "SI cobrar reconexión")]),
-    Campo("tipoaviso", "Aviso nueva factura", "select", [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"), ("5", "Correo + SMS"), ("6", "Telegram + SMS")]),
-    Campo("tiporecordatorio", "Recordatorios de pago", "select", [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"), ("5", "Correo + SMS"), ("6", "Telegram + SMS")]),
-    Campo("avisosms", "Recordatorio #1", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")]),
-    Campo("limit_velocidad", "Bajar Velocidad", "select", [("0", "Desactivado"), ("1", "Activar")]),
-    Campo("avisosms2", "Recordatorio #2", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")]),
-]
+def _opc_config():
+    """Mismos campos y valores que la configuración de facturación del cliente (MikroWISP)."""
+    from .clientes import AVISOS, DIAS_ANTES, GRACIA, IMPUESTO, MESES_CORTE, RECORDATORIO
+    return [
+        Campo("tipopago", "Tipo", "select", [("0", "Prepago (Adelantado)"), ("1", "Postpago (Vencido)")]),
+        Campo("diapago", "Día pago", "select", [(str(i), f"{i:02d}") for i in range(1, 29)]),
+        Campo("diafactura", "Crear Factura", "select", DIAS_ANTES),
+        Campo("impuesto", "Tipo impuesto", "select", IMPUESTO),
+        Campo("corteautomatico", "Días de gracia", "select", GRACIA),
+        Campo("meses", "Aplicar Corte", "select", MESES_CORTE),
+        Campo("limit_velocidad", "Bajar Velocidad", "select", [("0", "Desactivado"), ("1", "Activar")]),
+        Campo("mora", "Aplicar Mora", "select", [("", "NO aplicar mora"), ("on", "SI aplicar mora")]),
+        Campo("reconexion", "Cobrar Reconexión", "select", [("", "NO cobrar reconexión"), ("on", "SI cobrar reconexión")]),
+        Campo("imp1", "Impuesto #1 (%)", "numero"), Campo("imp2", "Impuesto #2 (%)", "numero"), Campo("imp3", "Impuesto #3 (%)", "numero"),
+        Campo("tipoaviso", "Aviso nueva factura", "select", AVISOS),
+        Campo("avisopantalla", "Aviso en Pantalla", "select", DIAS_ANTES),
+        Campo("tiporecordatorio", "Recordatorios de pago", "select", AVISOS),
+        Campo("avisosms", "Recordatorio #1", "select", RECORDATORIO),
+        Campo("avisosms2", "Recordatorio #2", "select", RECORDATORIO),
+        Campo("avisosms3", "Recordatorio #3", "select", RECORDATORIO),
+    ]
+
+
 
 
 def _campos_plantilla():
-    extra = [Campo("avisopantalla", "Aviso en Pantalla", "select", [("0", "Desactivado")] + DIAS[1:11]),
-             Campo("avisosms3", "Recordatorio #3", "select", [("0", "Desactivado")] + [(f"-{i}", f"{i} Días antes") for i in range(1, 11)] + [("1", "1 Día después")])]
+    opc = {c.nombre: c for c in _opc_config()}
     imp = [Campo(f"imp{i}", f"Impuesto #{i} (%)", "numero", ayuda="* Dejar en 0 (cero) para quedar deshabilitado") for i in (1, 2, 3)]
     return [("Plantilla", [Campo("nombre", "Nombre Plantilla", requerido=True)]),
-            ("Facturación", [c for c in OPC_CONFIG if c.nombre in ("tipopago", "diapago", "diafactura", "impuesto", "corteautomatico", "meses", "mora", "reconexion")]),
+            ("Facturación", [opc[k] for k in ("tipopago", "diapago", "diafactura", "impuesto", "corteautomatico", "meses", "mora", "reconexion")]),
             ("Otros Impuestos", imp),
-            ("Notificaciones", [c for c in OPC_CONFIG if c.nombre in ("tipoaviso", "tiporecordatorio", "avisosms", "avisosms2")] + extra)]
+            ("Notificaciones", [opc[k] for k in ("tipoaviso", "avisopantalla", "tiporecordatorio", "avisosms", "avisosms2", "avisosms3")])]
 
 
 @r.get("/ajustes/plantillas")
@@ -534,14 +542,15 @@ def masivos(request: Request):
     pops = [("", "Cualquiera")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
     planes = [("", "Cualquiera")] + [(str(x["id"]), x["plan"]) for x in filas("SELECT id, plan FROM perfiles ORDER BY id")]
     zonas = [("", "Cualquiera")] + [(str(x["id"]), x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY id")]
-    filtros = [Campo("f_nodo", "Router", "select", pops), Campo("f_perfil", "Plan", "select", planes),
-               Campo("f_estado", "Estado", "select", [("", "Cualquiera"), ("ACTIVO", "ACTIVO"), ("SUSPENDIDO", "SUSPENDIDO"), ("RETIRADO", "RETIRADO")]),
-               Campo("f_zona", "Ubicación", "select", zonas),
-               Campo("f_diapago", "Día de pago", "select", [("", "Cualquiera")] + [(str(i), f"{i:02d}") for i in range(1, 29)])]
-    cambios = [Campo(c.nombre, c.etiqueta, "select", [("__", "— no cambiar —")] + c.opciones) for c in OPC_CONFIG]
+    filtros = [Campo("f_nodo", "Filtrar por Router", "select", pops), Campo("f_perfil", "Filtrar por Plan", "select", planes),
+               Campo("f_estado", "Estado del cliente", "select", [("", "Cualquiera"), ("ACTIVO", "ACTIVO"), ("SUSPENDIDO", "SUSPENDIDO"), ("RETIRADO", "RETIRADO")]),
+               Campo("f_zona", "Filtrar por Ubicación", "select", zonas),
+               Campo("f_diapago", "Filtrar por Día de pago", "select", [("", "Cualquiera")] + [(str(i), f"{i:02d}") for i in range(1, 29)])]
+    cambios = [Campo(c.nombre, c.etiqueta, "select", [("__", "— no cambiar —")] + c.opciones) if c.tipo == "select"
+               else Campo(c.nombre, c.etiqueta, "texto", placeholder="— no cambiar —") for c in _opc_config()]
     return _pagina(request, "form.html", titulo="Cambios masivos", grupos=[("Aplicar a los clientes que cumplan", filtros),
                                                                             ("Cambiar", cambios)],
-                   valores={c.nombre: "__" for c in cambios}, volver="/ajustes",
+                   valores={c.nombre: "__" for c in cambios if c.tipo == "select"}, volver="/ajustes",
                    nota="Se aplica sobre la configuración de cobro de cada cliente. Primero verás cuántos clientes se afectan.")
 
 
@@ -563,7 +572,11 @@ def _filtro_masivo(form):
 @r.post("/ajustes/masivos")
 async def masivos_aplicar(request: Request):
     form = dict(await request.form())
-    cambios = {c.nombre: form[c.nombre] for c in OPC_CONFIG if form.get(c.nombre, "__") != "__"}
+    cambios = {c.nombre: form[c.nombre] for c in _opc_config() if c.tipo == "select" and form.get(c.nombre, "__") != "__"}
+    imps = {k: (form.get(k) or "").strip() for k in ("imp1", "imp2", "imp3")}
+    if any(imps.values()):
+        from . import phpser
+        cambios["otros_impuestos"] = phpser.dumps({1: imps["imp1"] or "0", 2: imps["imp2"] or "0", 3: imps["imp3"] or "0"})
     if not cambios:
         return _ir("/ajustes/masivos", error="No elegiste ningún cambio")
     where, p = _filtro_masivo(form)

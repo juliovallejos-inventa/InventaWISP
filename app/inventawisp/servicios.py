@@ -25,7 +25,8 @@ def _pagina(request, nombre, **ctx):
 
 
 def _ir(url, ok="", error=""):
-    q = ("?ok=" + quote(ok)) if ok else (("?error=" + quote(error)) if error else "")
+    sep = "&" if "?" in url else "?"
+    q = (sep + "ok=" + quote(ok)) if ok else ((sep + "error=" + quote(error)) if error else "")
     return RedirectResponse(url + q, status_code=303)
 
 
