@@ -503,8 +503,9 @@ def _campos_plantilla():
 def plantillas(request: Request, pid: int = 0):
     from . import phpser
     lista = filas("SELECT id, nombre, data FROM predeterminado ORDER BY id")
-    sel = next((x for x in lista if int(x["id"]) == pid), lista[0] if lista else None)
-    v = {}
+    sel = next((x for x in lista if int(x["id"]) == pid), None)  # como MikroWISP: al entrar no hay plantilla elegida
+    v = {"tipopago": "0", "diapago": "1", "diafactura": "0", "impuesto": "NO", "corteautomatico": "0", "meses": "0",
+         "tipoaviso": "0", "avisopantalla": "0", "tiporecordatorio": "0", "avisosms": "0", "avisosms2": "0", "avisosms3": "0", "nombre": ""}
     if sel:
         d = phpser.loads(sel["data"] or "")
         v = {**(d.get("config") or {}), "nombre": sel["nombre"]}
@@ -537,8 +538,8 @@ async def plantillas_guardar(request: Request, pid: int = 0):
     data = phpser.dumps({"config": cfg, "impuestos": imp})
     actual = fila("SELECT id, nombre FROM predeterminado WHERE id=:i", i=pid)
     with engine.begin() as c:
-        if actual and actual["nombre"] == nombre:
-            c.execute(text("UPDATE predeterminado SET data=:d WHERE id=:i"), {"d": data, "i": pid})
+        if actual:  # «Guardar cambios»: actualiza la plantilla elegida (también su nombre)
+            c.execute(text("UPDATE predeterminado SET nombre=:n, data=:d WHERE id=:i"), {"n": nombre, "d": data, "i": pid})
         else:
             pid = c.execute(text("INSERT INTO predeterminado (nombre, data) VALUES (:n, :d)"), {"n": nombre, "d": data}).lastrowid
     from . import cargos

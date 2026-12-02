@@ -4,7 +4,7 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="pc-info">Plantillas de configuración predeterminada al registrar un nuevo cliente.</div>
 <form method="post" action="/ajustes/plantillas?pid={{ sel.id if sel else 0 }}">
-<div class="pc-top"><label>Seleccionar Plantilla</label><select class="f" onchange="location='/ajustes/plantillas?pid='+this.value">{% for x in lista %}<option value="{{ x.id }}" {{ 'selected' if sel and x.id == sel.id }}>{{ x.nombre }}</option>{% endfor %}</select>
+<div class="pc-top"><label>Seleccionar Plantilla</label><select class="f" onchange="location='/ajustes/plantillas?pid='+this.value"><option value="0">Seleccionar plantilla</option>{% for x in lista %}<option value="{{ x.id }}" {{ 'selected' if sel and x.id == sel.id }}>{{ x.nombre }}</option>{% endfor %}</select>
 <label>Nombre Plantilla</label><input class="f" name="nombre" value="{{ v.nombre }}" required></div>
 <div class="pc-cols"><div class="pc-p"><div class="pc-h"><i class="fa-regular fa-file-lines"></i> Facturación</div><div class="pc-g">
 <label>Tipo</label>{{ sel('tipopago') }}<label>Día pago</label>{{ sel('diapago') }}<label>Crear Factura</label>{{ sel('diafactura') }}
@@ -22,7 +22,7 @@
 <label>Aviso nueva factura</label>{{ sel('tipoaviso') }}<label>Aviso en Pantalla</label><div>{{ sel('avisopantalla') }}<small class="nota-n">* Aviso solo en páginas HTTP</small></div>
 <label>Recordatorios de pago</label>{{ sel('tiporecordatorio') }}<label>Recordatorio #1</label>{{ sel('avisosms') }}<label>Recordatorio #2</label>{{ sel('avisosms2') }}
 <label>Recordatorio #3</label><div>{{ sel('avisosms3') }}<small class="nota-n">* Días antes/después del vencimiento de una factura</small></div></div>
-<div class="pc-bt"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button><button class="btn prim-o" name="nueva" value="1"><i class="fa-regular fa-floppy-disk"></i> Guardar Nueva plantilla</button></div></div></div>
+<div class="pc-bt"><button class="btn prim-o" {% if not sel %}disabled title="Primero selecciona una plantilla, o usa «Guardar Nueva plantilla»"{% endif %}><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button><button class="btn prim-o" name="nueva" value="1"><i class="fa-regular fa-floppy-disk"></i> Guardar Nueva plantilla</button></div></div></div>
 </form></div></div>
 <style>.pc-info{background:#eceef0;text-align:center;padding:9px;margin-bottom:16px;font-size:12px}.pc-top{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:10px 14px;align-items:center;max-width:1000px;margin:0 auto 16px}
 .pc-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}.pc-p{border:1px solid #e3e6ea;border-radius:3px;padding:0 0 16px}.pc-h{background:#f2f3f4;padding:9px 12px;font-weight:600;margin-bottom:14px}
