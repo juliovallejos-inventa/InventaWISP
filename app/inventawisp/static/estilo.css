@@ -250,3 +250,13 @@ body.en-modal .modal-pie{position:sticky;bottom:0;z-index:20}
 /* pie fijo sin margen negativo abajo (si no, se monta sobre el último campo); el espacio inferior lo quita el contenedor */
 body.en-modal .modal-pie{margin-bottom:0!important}body.en-modal .panel-cuerpo>form>.modal-pie,body.en-modal .panel-cuerpo>.modal-pie{margin:22px -29px 0!important}
 body.en-modal #cont:has(.modal-pie){padding-bottom:0!important}body.en-modal .panel-cuerpo:has(.modal-pie){padding-bottom:0}
+/* menú lateral contraído (solo íconos), como el «« de MikroWISP */
+#lat-min{display:inline-flex;align-items:center;justify-content:center;width:44px;height:30px;margin:14px 0 20px auto;float:right;background:#151c26;color:#fff;border-radius:15px 0 0 15px}
+#lat-min:hover{text-decoration:none;background:var(--azul)}
+@media(min-width:901px){
+body.menu-min #lat{width:60px;overflow:visible}body.menu-min #cont{margin-left:60px!important}body.menu-min #lat .perfil b,body.menu-min #lat .perfil small,body.menu-min #lat .tit{display:none}
+body.menu-min #lat .perfil{padding:12px 13px}body.menu-min #lat li>a,body.menu-min #lat li>span{font-size:0;padding:11px 0 11px 22px;gap:0}body.menu-min #lat li>a i.ic,body.menu-min #lat li>span i.ic{font-size:14px}
+body.menu-min #lat li>span .flecha{font-size:9px;margin-left:6px}body.menu-min #lat>ul>li{position:relative}
+body.menu-min #lat>ul>li>ul{display:none!important;position:absolute;left:60px;top:0;min-width:200px;background:var(--side);box-shadow:4px 4px 14px rgba(0,0,0,.3);z-index:40}
+body.menu-min #lat>ul>li:hover>ul{display:block!important}body.menu-min #lat>ul>li>ul a{font-size:12px!important;padding:7px 18px 7px 36px!important}
+body.menu-min #lat-min{width:44px;margin-right:8px}body.menu-min #lat-min i{transform:rotate(180deg)}}
