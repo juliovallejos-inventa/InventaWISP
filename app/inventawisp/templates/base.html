@@ -121,7 +121,7 @@ window.iniciarTablas=function(raiz){
   const ths=[...cab.cells];if(ths.length<2)return;
   const tieneFiltro=!!tb.querySelector('tr.filtro');
   const datos=()=>[...tb.rows].filter(r=>r!==cab&&!r.classList.contains('filtro')&&!r.classList.contains('dt-filtro')&&!r.classList.contains('detalle')&&r.querySelector('td')&&!(r.cells.length==1&&r.cells[0].colSpan>1));
-  if(datos().length<1&&!tb.dataset.orden)return;
+  if(datos().length<1&&!tb.dataset.orden&&tb.dataset.dt!=='1')return;
   const grupo=r=>{const g=[r];let n=r.nextElementSibling;while(n&&n.classList.contains('detalle')){g.push(n);n=n.nextElementSibling}return g};
   if(tb.querySelector('tr.filtro')){const ff=document.getElementById('ff');if(ff){const ir=(el,inm)=>{const u=new URL(ff.action||location.href,location.href);const fd=new URLSearchParams();for(const [k,v] of new FormData(ff))if(String(v).trim())fd.set(k,v);u.search=fd.toString();u.searchParams.set('pagina_n',1);buscarServidor(el,u.toString(),inm)};
    document.querySelectorAll('#ff input[name], input[form="ff"]').forEach(i=>{if(i.type=='hidden'||i.dataset.vivo)return;i.dataset.vivo=1;i.addEventListener('input',()=>ir(i,false));i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ir(i,true)}})})}}
@@ -147,12 +147,12 @@ window.iniciarTablas=function(raiz){
   let pag=1,por=15,gq='';const dt=tb.dataset.dt==='1';
   function aplicar(){const fs=[...fr.cells].map(c=>(c.querySelector('input')||{}).value?.toLowerCase().trim()||'');
    const pasa=datos().filter(r=>{const ok=fs.every((f,i)=>!f||((r.cells[i]||{}).innerText||'').toLowerCase().includes(f))&&(!gq||r.innerText.toLowerCase().includes(gq));grupo(r).forEach(x=>x.style.display='none');return ok});
-   const ini=dt?(pag-1)*por:0,fin=dt?ini+por:pasa.length;pasa.forEach((r,k)=>{if(k>=ini&&k<fin)r.style.display=''});if(dt)pie(pasa.length);tb.dispatchEvent(new Event('iw:dt'))}
+   const ini=dt?(pag-1)*por:0,fin=dt?ini+por:pasa.length;pasa.forEach((r,k)=>{if(k>=ini&&k<fin)r.style.display=''});if(dt){pie(pasa.length);let v=tb.querySelector('tr.dt-vacio');if(!pasa.length&&!v&&!tb.querySelector('td[colspan]')){v=document.createElement('tr');v.className='dt-vacio';v.innerHTML='<td colspan="'+ths.length+'" class="c" style="color:#707478">Ningún registro disponible</td>';(tb.tBodies[tb.tBodies.length-1]||tb).append(v)}if(v)v.style.display=pasa.length?'none':''}tb.dispatchEvent(new Event('iw:dt'))}
   tb._aplicar=aplicar;
   if(dt){const bar=document.createElement('div');bar.className='dt-bar';
    bar.innerHTML='<span class="grupo"><select class="f dt-por"><option>15</option><option>25</option><option>50</option><option>100</option></select><button type="button" class="btn dt-col" title="Columnas visibles"><i class="fa-solid fa-list-ul"></i></button><button type="button" class="btn dt-exp" title="Exportar (Excel/CSV)"><i class="fa-regular fa-floppy-disk"></i></button></span><span class="dt-extra"></span><input class="f dt-q" placeholder="Buscar..."><div class="dt-cols"></div>';
    const envu=tb.closest('div[style*="overflow"]')||tb;envu.before(bar);
-   const nb=document.querySelector('#cont .panel-cab .der a.btn');if(nb&&nb.textContent.includes('Nuevo')){nb.classList.add('prim');nb.style.height='';bar.querySelector('.dt-extra').append(nb)}
+   const nb=document.querySelector('#cont .panel-cab .der a.btn');if(nb&&nb.textContent.includes('Nuevo')){nb.classList.add('prim');nb.style.height='';bar.querySelector('.dt-extra').append(nb)};const ex=document.querySelector('#cont .dt-barra-extra');if(ex&&!tb.closest('.dt-sin-extra')){[...ex.children].forEach(c=>bar.querySelector('.dt-extra').append(c));ex.remove()}
    bar.querySelector('.dt-por').onchange=e=>{por=+e.target.value;pag=1;aplicar()};
    bar.querySelector('.dt-q').oninput=e=>{gq=e.target.value.toLowerCase().trim();pag=1;aplicar()};
    const cc=bar.querySelector('.dt-cols');ths.forEach((th,i)=>{if(!th.textContent.trim())return;const l=document.createElement('label');l.innerHTML='<input type="checkbox" checked> ';l.append(th.textContent.trim());
@@ -164,7 +164,7 @@ window.iniciarTablas=function(raiz){
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lin.join('\n')],{type:'text/csv'}));a.download=(document.title.split(' · ')[0]||'lista')+'.csv';a.click()};
    const pg=document.createElement('div');pg.className='pag';const viejo=envu.nextElementSibling;if(viejo&&viejo.classList.contains('pag'))viejo.remove();envu.after(pg);
    function pieF(n){const tot=Math.max(1,Math.ceil(n/por));if(pag>tot)pag=tot;const a=n?(pag-1)*por+1:0,b=Math.min(pag*por,n);
-    pg.innerHTML='<span>Mostrando de '+a+' al '+b+' de un total de '+n+'</span><div class="nums"></div>';const nums=pg.querySelector('.nums');
+    pg.innerHTML='<span>'+(n?'Mostrando de '+a+' al '+b+' de un total de '+n:'Mostrando 0 registros')+'</span><div class="nums"></div>';const nums=pg.querySelector('.nums');
     const btn=(t,p,act)=>{const e=document.createElement(act?'span':'a');e.innerHTML=t;if(act)e.className='act';else{e.href='javascript:;';e.onclick=()=>{pag=p;aplicar()}}nums.append(e)};
     if(pag>1)btn('<i class="fa-solid fa-arrow-left"></i>',pag-1);for(let k=Math.max(1,pag-2);k<=Math.min(tot,pag+2);k++)btn(k,k,k==pag);if(pag<tot)btn('<i class="fa-solid fa-arrow-right"></i>',pag+1)}
    var pie=pieF;aplicar()}

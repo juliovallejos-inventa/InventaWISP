@@ -174,9 +174,11 @@ def gasto_eliminar(gid: int):
 
 # ---------------------------------------------------------------- Reportes de pago (portal cliente)
 @r.get("/finanzas/reportes-pago")
-def reportes(request: Request):
+def reportes(request: Request, desde: str = "", hasta: str = ""):
+    d, h = _rango_mes(desde, hasta)
     lista = filas("SELECT r.id, u.nombre cliente, r.asunto, r.total, r.fecha, r.transaccion, r.fecha2 enviado, r.estado, "
-                  "r.tipo, r.lugar, r.nfactura FROM reporte r LEFT JOIN usuarios u ON u.id=r.idcliente ORDER BY r.id DESC LIMIT 300")
+                  "r.tipo, r.lugar, r.nfactura FROM reporte r LEFT JOIN usuarios u ON u.id=r.idcliente "
+                  "WHERE DATE(r.fecha) BETWEEN :d AND :h ORDER BY r.id DESC LIMIT 3000", d=d, h=h)
     for x in lista:
         x["estado"] = {0: "PENDIENTE", 1: "APROBADO", 2: "RECHAZADO"}.get(int(x["estado"] or 0), str(x["estado"]))
     return _pagina(request, "lista.html", titulo="Reportes de pago", pk="id", filas=lista,
@@ -184,7 +186,21 @@ def reportes(request: Request):
                              ("fecha", "Fecha pago", "fecha"), ("transaccion", "# Operación", ""), ("enviado", "Enviado", ""),
                              ("tipo", "Tipo pago", ""), ("lugar", "Dscp. pago", ""), ("nfactura", "# Factura", ""),
                              ("estado", "Estado", "lbl")],
-                   nota="Aquí llegarán los pagos que los clientes reporten desde el portal (hoy no hay ninguno).")
+                   barra=_barra_rango(d, h))
+
+
+def _rango_mes(desde: str, hasta: str):
+    """Rango de fechas como MikroWISP: por defecto el mes actual completo."""
+    from datetime import date, timedelta
+    hoy = date.today()
+    ini = hoy.replace(day=1)
+    return desde or ini.isoformat(), hasta or ((ini + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
+
+
+def _barra_rango(d: str, h: str) -> str:
+    """Rango de fechas dentro de la barra de la tabla (como MikroWISP); se aplica al cambiar."""
+    return (f'<form class="grupo" onchange="this.submit()" style="margin:0"><input class="f" type="date" name="desde" value="{d}">'
+            f'<span class="al">al</span><input class="f" type="date" name="hasta" value="{h}"></form>')
 
 
 # ---------------------------------------------------------------- Pagos masivos

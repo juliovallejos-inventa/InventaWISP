@@ -1,18 +1,28 @@
 {% extends "base.html" %}{% block titulo %}Registrar pagos{% endblock %}{% block cuerpo %}
 {% if ok %}<div class="aviso ok">{{ ok }}{% if imprimir %} · <a href="{{ imprimir }}" target="_blank">Imprimir</a><script>window.open({{ imprimir|tojson }},'_blank')</script>{% endif %}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-<div class="pestanas inv">{% for k,i,n,s in [('registrar','fa-regular fa-credit-card','Registrar pago',''),('hoy','fa-solid fa-cart-shopping','Pagos registrados','(hoy)'),('promesas','fa-regular fa-calendar','Promesas de pago','(activos)')] %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }} <small>{{ s }}</small></a>{% endfor %}</div>
+<div class="pestanas">{% for k,i,n,s in [('registrar','fa-regular fa-credit-card','Registrar pago',''),('hoy','fa-solid fa-cart-shopping','Pagos registrados','(hoy)'),('promesas','fa-regular fa-calendar','Promesas de pago','(activos)')] %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }} <small>{{ s }}</small></a>{% endfor %}</div>
 <div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
 {% if tab == 'hoy' %}
+<form class="tr-f" id="fh" onchange="this.submit()"><input type="hidden" name="tab" value="hoy">
+<div class="tr-col"><label>Tipo Pago</label><select class="f" name="forma"><option value="">Cualquiera</option>{% for x in f_formas %}<option {{ 'selected' if x==fh.forma }}>{{ x }}</option>{% endfor %}</select>
+<label>Fechas</label><span class="grupo"><input class="f" type="date" name="desde" value="{{ fh.desde }}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{{ fh.hasta }}"></span>
+<label>Ubicación</label><select class="f" name="zona"><option value="0">Cualquiera</option>{% for z in f_zonas %}<option value="{{ z.id }}" {{ 'selected' if z.id==fh.zona }}>{{ z.zona }}</option>{% endfor %}</select></div>
+<div class="tr-col"><label>Operador</label><select class="f" name="operador"><option value="0">Cualquiera</option>{% for x in f_ops %}<option value="{{ x.id }}" {{ 'selected' if x.id==fh.operador }}>{{ x.username }}</option>{% endfor %}</select>
+<label>Router</label><select class="f" name="pop"><option value="0">Cualquiera</option>{% for x in f_pops %}<option value="{{ x.id }}" {{ 'selected' if x.id==fh.pop }}>{{ x.nodo }}</option>{% endfor %}</select></div></form>
+<div class="dt-barra-extra" hidden><a class="btn" target="_blank" href="/transacciones/resumen?{{ request.query_params }}"><i class="fa-regular fa-file-pdf"></i> Resumen PDF</a></div>
 <table class="t" data-dt="1"><tr><th>ID</th><th>Cliente</th><th># Factura</th><th># Legal</th><th># Transacción</th><th>Tipo</th><th>Fecha &amp; Hora</th><th class="num">Cobrado</th><th>Acción</th></tr>
-{% for p in hoy %}<tr><td>{{ p.id }}</td><td><a href="/clientes/{{ p.idcliente|int }}">{{ p.nombre }}</a></td><td><a href="/facturas/{{ p.nfactura }}">{{ '%08d'|format(p.nfactura|int) }}</a></td><td>{{ p.legal|int }}</td><td>{{ p.transaccion }}</td><td>{{ p.forma_pago }}</td><td>{{ p.fecha_pago }}</td><td class="num">{{ p.cobrado|soles }}</td>
+{% for p in hoy %}<tr><td>{{ p.id }}</td><td>{{ p.nombre }}</td><td>{{ '%08d'|format(p.nfactura|int) }}</td><td>{{ p.legal|int }}</td><td>{{ p.transaccion }}</td><td>{{ 'SERVICIOS' if p.ftipo|int == 2 else 'LIBRE' }}</td><td>{{ p.fecha_pago.strftime('%d/%m/%Y %H:%M:%S') if p.fecha_pago and p.fecha_pago.strftime else p.fecha_pago }}</td><td class="num">{{ p.cobrado|soles }}</td>
 <td class="acc"><a href="/facturas/{{ p.nfactura }}/recibo" target="_blank" title="Imprimir recibo"><i class="fa-solid fa-print"></i></a><form method="post" action="/transacciones/{{ p.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar este pago?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>
-{% else %}<tr><td colspan="9" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
-<table class="t no-dt" style="max-width:520px;margin:16px 0 0 auto"><tr><th class="c">Total cobrado</th><th class="c">Total comision</th><th class="c">Total neto</th></tr><tr><td class="c">{{ tot_hoy.cobrado|soles }}</td><td class="c">{{ tot_hoy.comision|soles }}</td><td class="c">{{ (tot_hoy.cobrado - tot_hoy.comision)|soles }}</td></tr></table>
+{% endfor %}</table>
+<table class="t no-dt tr-tot"><tr><th class="c">TOTAL COBRADO</th><th class="c">TOTAL COMISION</th><th class="c">TOTAL NETO</th></tr><tr><td class="c">PEN {{ '%.2f'|format(tot_hoy.cobrado|float) }}</td><td class="c">PEN {{ '%.2f'|format(tot_hoy.comision|float) }}</td><td class="c">PEN {{ '%.2f'|format((tot_hoy.cobrado - tot_hoy.comision)|float) }}</td></tr></table>
+<style>.tr-f{display:grid;grid-template-columns:1fr 1fr;gap:6px 40px;margin-bottom:14px}.tr-col{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;align-items:center}
+.tr-col>label{text-align:right}.tr-col .f{width:100%}.tr-col .grupo{display:flex}.tr-col .grupo .f{flex:1}@media(max-width:900px){.tr-f{grid-template-columns:1fr}}
+.tr-tot{max-width:680px;margin:24px auto 0;border:1px solid #dee2e6}.tr-tot th,.tr-tot td{border:1px solid #dee2e6;font-weight:600}</style>
 {% elif tab == 'promesas' %}
 <table class="t" data-dt="1"><tr><th>ID</th><th>Cliente</th><th># Factura</th><th>Fecha</th><th>Fecha corte</th><th>Operador</th><th>Descripción</th><th></th></tr>
 {% for p in promesas %}<tr><td>{{ p.id }}</td><td><a href="/clientes/{{ p.idcliente }}">{{ p.nombre }}</a></td><td><a href="/facturas/{{ p.idfactura }}">{{ '%08d'|format(p.idfactura|int) }}</a></td><td>{{ p.creado }}</td><td>{{ p.fechalimite|fecha }}</td><td>{{ p.operador or '' }}</td><td>{{ p.descripcion or '' }}</td>
 <td class="acc"><form method="post" action="/pagos/promesas/{{ p.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar esta promesa de pago?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>
-{% else %}<tr><td colspan="8" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+{% endfor %}</table>
 {% else %}
 <form class="pg-bus" onsubmit="return false"><label class="rd"><input type="radio" name="modo" value="cliente" checked onchange="modo=this.value;document.getElementById('pq').placeholder='Nombre ó Nº cliente ó Cedula/RUT/RUC/DNI'"> Buscar Cliente</label>
 <label class="rd"><input type="radio" name="modo" value="factura" onchange="modo=this.value;document.getElementById('pq').placeholder='Nº de comprobante (factura) y Enter'"> Buscar Nº comprobante</label>

@@ -508,10 +508,28 @@ def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", err
                  "ORDER BY vencimiento, id", c=cliente) if c else []
     diapago = int(valor("SELECT diapago FROM tblavisouser WHERE cliente=:c", c=cliente) or 1) if c else 1
     ctx = {}
-    if tab == "hoy":
-        ctx["hoy"] = filas("SELECT o.id, o.idcliente, u.nombre, o.nfactura, f.legal, o.transaccion, o.forma_pago, o.fecha_pago, o.cobrado, o.comision "
+    if tab == "hoy":  # Pagos registrados: filtros como MikroWISP (por defecto hoy, cualquier operador)
+        qp = request.query_params
+        hoy_s = date.today().isoformat()
+        fh = {"forma": qp.get("forma", ""), "desde": qp.get("desde") or hoy_s, "hasta": qp.get("hasta") or hoy_s,
+              "zona": int(qp.get("zona") or 0), "operador": int(qp.get("operador") or 0), "pop": int(qp.get("pop") or 0)}
+        cond, pr = ["o.fecha_pago >= :d", "o.fecha_pago < DATE_ADD(:h, INTERVAL 1 DAY)"], {"d": fh["desde"], "h": fh["hasta"]}
+        if fh["forma"]:
+            cond.append("o.forma_pago=:fo"); pr["fo"] = fh["forma"]
+        if fh["operador"]:
+            cond.append("o.operador=:op"); pr["op"] = fh["operador"]
+        if fh["pop"]:
+            cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)"); pr["pop"] = fh["pop"]
+        if fh["zona"]:
+            cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=o.idcliente AND a.zona=:z)"); pr["z"] = fh["zona"]
+        ctx["fh"] = fh
+        ctx["f_formas"] = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
+        ctx["f_ops"] = filas("SELECT id, COALESCE(NULLIF(nombre,''), username) username FROM login ORDER BY 2")
+        ctx["f_pops"] = filas("SELECT id, nodo FROM server ORDER BY id")
+        ctx["f_zonas"] = filas("SELECT id, zona FROM zonas ORDER BY zona")
+        ctx["hoy"] = filas("SELECT o.id, o.idcliente, u.nombre, o.nfactura, f.legal, f.tipo ftipo, o.transaccion, o.forma_pago, o.fecha_pago, o.cobrado, o.comision "
                            "FROM operaciones o LEFT JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura "
-                           "WHERE DATE(o.fecha_pago)=CURDATE() AND o.operador=:op ORDER BY o.id DESC", op=request.state.op["id"])
+                           f"WHERE {' AND '.join(cond)} ORDER BY o.id DESC LIMIT 5000", **pr)
         ctx["tot_hoy"] = {"cobrado": sum((x["cobrado"] or 0) for x in ctx["hoy"]), "comision": sum((x["comision"] or 0) for x in ctx["hoy"])}
     elif tab == "promesas":
         _pagos.tabla_promesas()
