@@ -80,7 +80,7 @@ def routers(request: Request):
         " (SELECT COUNT(*) FROM tblservicios s WHERE s.nodo=sv.id) clientes FROM server sv ORDER BY sv.nodo")
     for x in lista:
         x["nombre_html"] = (f'<a href="/red/routers/{x["id"]}">{x["nodo"]}</a><br>'
-                            f'<small style="color:#e69a28">{_subtitulo(x["seguridad"], x["velocidad"])}</small>')
+                            f'<small style="color:#e69a28;white-space:nowrap">{_subtitulo(x["seguridad"], x["velocidad"])}</small>')
         x["estado_color"] = "#43a047" if x["estado"] == "CONECTADO" else "#e05545"
         if int(x["mantenimiento"] or 0):
             x["estado"], x["estado_color"] = "MANTENIMIENTO", "#e69a28"

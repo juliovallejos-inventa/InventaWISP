@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=15"></head><body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}">
+<link rel="stylesheet" href="/static/estilo.css?v=16"></head><body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}">
 {% if op %}
 <div id="cab"><div class="logo"><a href="/"><img src="/static/logo.png" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -137,13 +137,35 @@ window.iniciarTablas=function(raiz){
     const ds=datos(),padre=ds[0].parentNode,ult=grupo(ds[ds.length-1]),fin=ult[ult.length-1].nextElementSibling;
     const gs=ds.map(r=>({k:clave((r.cells[i]||{}).innerText||''),g:grupo(r)}));
     gs.sort((a,b)=>{if(a.k[0]!==b.k[0])return a.k[0]-b.k[0];const r=a.k[1]<b.k[1]?-1:a.k[1]>b.k[1]?1:0;return dir=='asc'?r:-r});
-    gs.forEach(x=>x.g.forEach(r=>padre.insertBefore(r,fin)))})});
+    gs.forEach(x=>x.g.forEach(r=>padre.insertBefore(r,fin)));if(tb._aplicar)tb._aplicar()})});
   if(tieneFiltro)return;
   const fr=document.createElement('tr');fr.className='dt-filtro';
   ths.forEach((th,i)=>{const c=document.createElement('th');if(th.textContent.trim()&&datos().length>1){const inp=document.createElement('input');inp.placeholder='Buscar';inp.oninput=aplicar;c.append(inp)}fr.append(c)});
   cab.after(fr);
+  /* Barra tipo DataTables de MikroWISP (por página, columnas, exportar, buscar y paginación) en las listas */
+  let pag=1,por=15,gq='';const dt=tb.dataset.dt==='1';
   function aplicar(){const fs=[...fr.cells].map(c=>(c.querySelector('input')||{}).value?.toLowerCase().trim()||'');
-   datos().forEach(r=>{const ok=fs.every((f,i)=>!f||((r.cells[i]||{}).innerText||'').toLowerCase().includes(f));grupo(r).forEach((x,j)=>{if(j==0)x.style.display=ok?'':'none';else if(!ok)x.style.display='none'})})}
+   const pasa=datos().filter(r=>{const ok=fs.every((f,i)=>!f||((r.cells[i]||{}).innerText||'').toLowerCase().includes(f))&&(!gq||r.innerText.toLowerCase().includes(gq));grupo(r).forEach(x=>x.style.display='none');return ok});
+   const ini=dt?(pag-1)*por:0,fin=dt?ini+por:pasa.length;pasa.forEach((r,k)=>{if(k>=ini&&k<fin)r.style.display=''});if(dt)pie(pasa.length)}
+  tb._aplicar=aplicar;
+  if(dt){const bar=document.createElement('div');bar.className='dt-bar';
+   bar.innerHTML='<span class="grupo"><select class="f dt-por"><option>15</option><option>25</option><option>50</option><option>100</option></select><button type="button" class="btn dt-col" title="Columnas visibles"><i class="fa-solid fa-list-ul"></i></button><button type="button" class="btn dt-exp" title="Exportar (Excel/CSV)"><i class="fa-regular fa-floppy-disk"></i></button></span><span class="dt-extra"></span><input class="f dt-q" placeholder="Buscar..."><div class="dt-cols"></div>';
+   const envu=tb.closest('div[style*="overflow"]')||tb;envu.before(bar);
+   const nb=document.querySelector('#cont .panel-cab .der a.btn');if(nb&&nb.textContent.includes('Nuevo')){nb.classList.add('prim');nb.style.height='';bar.querySelector('.dt-extra').append(nb)}
+   bar.querySelector('.dt-por').onchange=e=>{por=+e.target.value;pag=1;aplicar()};
+   bar.querySelector('.dt-q').oninput=e=>{gq=e.target.value.toLowerCase().trim();pag=1;aplicar()};
+   const cc=bar.querySelector('.dt-cols');ths.forEach((th,i)=>{if(!th.textContent.trim())return;const l=document.createElement('label');l.innerHTML='<input type="checkbox" checked> ';l.append(th.textContent.trim());
+    l.querySelector('input').onchange=e=>{[...tb.rows].forEach(r=>{if(r.cells[i])r.cells[i].style.display=e.target.checked?'':'none'})};cc.append(l)});
+   bar.querySelector('.dt-col').onclick=()=>cc.classList.toggle('ver');
+   bar.querySelector('.dt-exp').onclick=()=>{const vis=i=>ths[i]&&ths[i].textContent.trim()&&ths[i].style.display!=='none';const q=t=>'"'+(t||'').replace(/\s+/g,' ').trim().replace(/"/g,'""')+'"';
+    const lin=[ths.map((t,i)=>vis(i)?q(t.textContent):null).filter(x=>x!==null).join(';')].concat(datos().filter(r=>r.style.display!=='none'||true).map(r=>[...r.cells].map((c,i)=>vis(i)?q(c.innerText):null).filter(x=>x!==null).join(';')));
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lin.join('\n')],{type:'text/csv'}));a.download=(document.title.split(' · ')[0]||'lista')+'.csv';a.click()};
+   const pg=document.createElement('div');pg.className='pag';const viejo=envu.nextElementSibling;if(viejo&&viejo.classList.contains('pag'))viejo.remove();envu.after(pg);
+   function pieF(n){const tot=Math.max(1,Math.ceil(n/por));if(pag>tot)pag=tot;const a=n?(pag-1)*por+1:0,b=Math.min(pag*por,n);
+    pg.innerHTML='<span>Mostrando de '+a+' al '+b+' de un total de '+n+'</span><div class="nums"></div>';const nums=pg.querySelector('.nums');
+    const btn=(t,p,act)=>{const e=document.createElement(act?'span':'a');e.innerHTML=t;if(act)e.className='act';else{e.href='javascript:;';e.onclick=()=>{pag=p;aplicar()}}nums.append(e)};
+    if(pag>1)btn('<i class="fa-solid fa-arrow-left"></i>',pag-1);for(let k=Math.max(1,pag-2);k<=Math.min(tot,pag+2);k++)btn(k,k,k==pag);if(pag<tot)btn('<i class="fa-solid fa-arrow-right"></i>',pag+1)}
+   var pie=pieF;aplicar()}
  });
 };
 iniciarTablas(document.getElementById('cont')||document);

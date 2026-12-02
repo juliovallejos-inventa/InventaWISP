@@ -159,3 +159,9 @@ body.en-modal{background:#fff}body.en-modal #cab,body.en-modal #lat,body.en-moda
 body.en-modal #cont{margin:0!important;padding:14px!important}body.en-modal #cont .panel{box-shadow:none;margin:0}body.en-modal #cont .panel>.panel-cab{display:none}
 #iw-modal{padding-top:4vh}#iw-modal .mod-c{display:flex;flex-direction:column;max-height:90vh}#iw-modal iframe{border:0;width:100%;height:70vh;display:block}
 #iw-modal .mod-sm{width:420px}#iw-modal .mod-md{width:640px}#iw-modal .mod-lg{width:940px}#iw-modal .mod-full{width:96vw}#iw-modal .mod-full iframe{height:84vh}
+
+/* barra tipo DataTables */
+.dt-bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;position:relative;flex-wrap:wrap}.dt-bar .grupo{display:inline-flex}.dt-bar .grupo>*{border-radius:0;margin-left:-1px}
+.dt-bar .grupo>*:first-child{border-radius:3px 0 0 3px;margin-left:0}.dt-bar .grupo>*:last-child{border-radius:0 3px 3px 0}.dt-bar .dt-por{width:62px}
+.dt-bar .dt-q{margin-left:auto;width:240px}.dt-cols{display:none;position:absolute;top:36px;left:0;z-index:30;background:#fff;border:1px solid var(--borde);border-radius:4px;padding:8px 14px;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.dt-cols.ver{display:block}.dt-cols label{display:block;padding:3px 0;font-weight:400;white-space:nowrap}
