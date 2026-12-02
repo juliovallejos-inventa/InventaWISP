@@ -134,11 +134,12 @@ window.iniciarTablas=function(raiz){
     cab.after(fr)}
    return}
   ths.forEach((th,i)=>{if(!th.textContent.trim()||th.querySelector('input'))return;th.classList.add('ord');
-   th.addEventListener('click',()=>{const dir=th.classList.contains('asc')?'desc':'asc';ths.forEach(x=>x.classList.remove('asc','desc'));th.classList.add(dir);
+   th.addEventListener('click',()=>{const dir=th.classList.contains('asc')&&!th.dataset.ini?'desc':'asc';ths.forEach(x=>delete x.dataset.ini);ths.forEach(x=>x.classList.remove('asc','desc'));th.classList.add(dir);
     const ds=datos(),padre=ds[0].parentNode,ult=grupo(ds[ds.length-1]),fin=ult[ult.length-1].nextElementSibling;
     const gs=ds.map(r=>({k:clave((r.cells[i]||{}).innerText||''),g:grupo(r)}));
     gs.sort((a,b)=>{if(a.k[0]!==b.k[0])return a.k[0]-b.k[0];const r=a.k[1]<b.k[1]?-1:a.k[1]>b.k[1]?1:0;return dir=='asc'?r:-r});
     gs.forEach(x=>x.g.forEach(r=>padre.insertBefore(r,fin)));if(tb._aplicar)tb._aplicar()})});
+  {const pri=ths.find(th=>th.classList.contains('ord'));if(pri&&tb.dataset.dt==='1'){pri.classList.add('asc');pri.dataset.ini=1}} /* indicador inicial como MikroWISP (los datos vienen ya ordenados del servidor) */
   if(tieneFiltro)return;
   const fr=document.createElement('tr');fr.className='dt-filtro';
   ths.forEach((th,i)=>{const c=document.createElement('th');if(th.textContent.trim()&&datos().length>1){const inp=document.createElement('input');inp.placeholder='Buscar';inp.oninput=aplicar;c.append(inp)}fr.append(c)});
