@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 {% if pestanas %}{% include "_pestanas.html" %}{% endif %}
 <div class="panel"{% if pestanas %} style="border-radius:0 0 3px 3px"{% endif %}><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
-{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if valores is none %}{% set valores = {} %}<div class="aviso err">El registro no existe o fue eliminado.</div>{% endif %}{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if nota %}<div class="aviso">{{ nota|safe }}</div>{% endif %}
 {% set ns = namespace(mp=false) %}{% for g, cs in grupos %}{% for c in cs %}{% if c.tipo == 'archivo' %}{% set ns.mp = true %}{% endif %}{% endfor %}{% endfor %}
 <form method="post" {% if accion %}action="{{ accion }}"{% endif %}{% if ns.mp %} enctype="multipart/form-data"{% endif %} {% if target %}target="{{ target }}"{% endif %}>

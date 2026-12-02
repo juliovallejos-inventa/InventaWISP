@@ -22,13 +22,25 @@ def _proximo_pago(fecha: date, dia: int) -> date:
     return p
 
 
+_EVS = {}
+
+
+def _eventos(cid: int):
+    """Eventos Suspendido/Activado del cliente; se cargan todos de una vez por cada cálculo del ciclo."""
+    if "por" not in _EVS:
+        por = defaultdict(list)
+        for e in filas("SELECT idcliente c, DATE(fechalog) f, IF(log LIKE 'Servicio Suspendido%%', 0, 1) activo FROM logsistema "
+                       "WHERE (log LIKE 'Servicio Suspendido%%' OR log LIKE 'Servicio Activado%%') AND idcliente>0 ORDER BY fechalog, id"):
+            por[int(e["c"])].append(e)
+        _EVS["por"] = por
+    return _EVS["por"].get(int(cid), [])
+
+
 def dias_activos(cid: int, ini: date, fin: date) -> int:
     """Días del periodo [ini, fin] en que el servicio estuvo activo, según los logs «Servicio Suspendido» / «Servicio Activado»
     (los escriben MikroWISP e InventaWISP). Pedido de Julio 2026-12-02: si el cliente se reactiva a mitad de mes
     (p. ej. paga el 07/11 tras un corte del 04/10), la factura del mes cobra solo del 07 al fin de mes."""
-    evs = filas("SELECT DATE(fechalog) f, IF(log LIKE 'Servicio Suspendido%%', 0, 1) activo FROM logsistema WHERE idcliente=:c "
-                "AND (log LIKE 'Servicio Suspendido%%' OR log LIKE 'Servicio Activado%%') AND fechalog < DATE_ADD(:h, INTERVAL 1 DAY) "
-                "ORDER BY fechalog, id", c=cid, h=fin)
+    evs = [e for e in _eventos(cid) if e["f"] <= fin]
     activo = True
     for e in evs:  # estado al empezar el periodo
         if e["f"] < ini:
@@ -48,12 +60,12 @@ def dias_activos(cid: int, ini: date, fin: date) -> int:
 
 def suspendido_al_inicio(cid: int, ini: date) -> bool:
     """¿Llegó suspendido al primer día del periodo? (último log Suspendido/Activado antes de ese día)."""
-    e = filas("SELECT log LIKE 'Servicio Suspendido%%' susp FROM logsistema WHERE idcliente=:c AND fechalog < :i "
-              "AND (log LIKE 'Servicio Suspendido%%' OR log LIKE 'Servicio Activado%%') ORDER BY fechalog DESC, id DESC LIMIT 1", c=cid, i=ini)
-    return bool(e) and bool(e[0]["susp"])
+    previos = [e for e in _eventos(cid) if e["f"] < ini]
+    return bool(previos) and not previos[-1]["activo"]
 
 
 def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: bool = False) -> list[dict]:
+    _EVS.clear()
     clientes = filas(
         "SELECT u.id, u.nombre, a.diapago, a.diafactura, a.tipopago FROM usuarios u "
         "JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado='ACTIVO' AND a.diafactura > 0")

@@ -13,8 +13,8 @@
 const P={{ puntos|tojson }};const m=L.map('mapa',{zoomControl:true}).setView([-6.77,-79.84],10);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(m);
 const c={ACTIVO:'#00acac',SUSPENDIDO:'#f59c1a',NAP:'#348fe2'};const g=[];
-const esc=t=>String(t||'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const escM=t=>String(t||'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 P.forEach(p=>{const k=L.circleMarker([p.la,p.lo],{radius:7,color:c[p.e]||'#999',fillOpacity:.8}).addTo(m);
- k.bindPopup(p.id?`<a href="/clientes/${p.id}">${esc(p.n)}</a><br>${esc(p.e)} · ${esc(p.r)}`:esc(p.n));g.push([p.la,p.lo])});
+ k.bindPopup(p.id?`<a href="/clientes/${p.id}">${escM(p.n)}</a><br>${escM(p.e)} · ${escM(p.r)}`:escM(p.n));g.push([p.la,p.lo])});
 if(g.length)m.fitBounds(g,{maxZoom:14});
 </script>{% endblock %}

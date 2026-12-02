@@ -381,7 +381,7 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
                 cambios.append(f"Cambio de plan de {antes.get('plan') or antes.get('idperfil')} a {plan['plan']}")
             for k, et in (("ip", "IP"), ("nodo", "Router"), ("pppuser", "Usuario PPP"), ("costo", "Costo")):
                 if k in serv and str(antes.get(k) or "") != str(serv.get(k) or ""):
-                    cambios.append(f"{et}: {antes.get(k) or '-'} → {serv.get(k) or '-'}")
+                    cambios.append(f"{et}: de {antes.get(k) or '-'} a {serv.get(k) or '-'}")
             if "ppppass" in serv and str(antes.get("ppppass") or "") != str(serv.get("ppppass") or ""):
                 cambios.append("Clave PPP cambiada")
             mk_txt = provision.seguro(provision.actualizar, sid, antes)
