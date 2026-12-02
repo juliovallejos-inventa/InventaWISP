@@ -45,8 +45,8 @@
 <label>Código de operación<input class="f" name="operacion" required></label>
 <label>Monto<input class="f" name="monto" required></label>
 <label>Origen de pago<input class="f" name="origen"></label></div>
-<div id="ed-fac"></div><div id="ed-err" class="aviso err" style="display:none"></div></div>
-<div class="bcp-mf"><button type="button" class="btn" onclick="cerrarM()">Cancelar</button><button class="btn bcp-verde">Guardar corrección</button></div></form></div>
+<div id="ed-sug" class="aviso" style="display:none;margin-top:12px">Transacción duplicada: el banco reutilizó un Nº de operación que ya está en otra factura. <a href="javascript:;" onclick="anteponer()"><b>Anteponer un 1 a la operación</b></a> (como lo corriges siempre) y guarda.</div><div id="ed-fac"></div><div id="ed-err" class="aviso err" style="display:none"></div></div>
+<div class="bcp-mf"><button type="button" class="btn" onclick="cerrarM()">Cancelar</button><button class="btn bcp-verde">Guardar corrección y reenviar</button></div></form></div>
 
 <style>
 .bcp-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 10px}.bcp-barra .chip{border:1px solid #dfe5ec;border-radius:10px;padding:8px 14px;font-weight:600;font-size:12.5px;background:#fff}
@@ -130,7 +130,10 @@ function detalle(id){const x=ITEMS.find(y=>y.id==id);document.getElementById('de
 let editando=null;
 function editar(id){const x=ITEMS.find(y=>y.id==id);editando=id;const f=document.querySelector('#m-edi form')||document.querySelector('#m-edi .bcp-mc');
  const fm=document.querySelector('#m-edi .bcp-mc');fm.codigo_cliente.value=x.cliente;fm.factura_id.value=x.factura;fm.pagado.value=x.fecha;fm.operacion.value=x.operacion;fm.monto.value=x.monto.toFixed(2);fm.origen.value=x.origen;
- document.getElementById('ed-err').style.display='none';document.getElementById('m-edi').classList.add('on');verFactura()}
+ document.getElementById('ed-err').style.display='none';
+ const sug=document.getElementById('ed-sug');sug.style.display=x.estado=='err_duplicada'?'block':'none';
+ document.getElementById('m-edi').classList.add('on');verFactura()}
+function anteponer(){const fm=document.querySelector('#m-edi .bcp-mc');if(!/^1/.test(fm.operacion.value)||fm.operacion.value.length<7)fm.operacion.value='1'+fm.operacion.value;fm.operacion.focus()}
 async function verFactura(){const fm=document.querySelector('#m-edi .bcp-mc');const id=fm.factura_id.value.replace(/\D/g,'');const c=document.getElementById('ed-fac');if(!id){c.innerHTML='';return}
  const f=await (await fetch('/bcp/factura/'+id+'.json')).json();
  if(!f.id){c.innerHTML='<div class="bcp-fac"><h4>Información de la factura</h4><b style="color:#b23a3a">La factura '+bEsc(id)+' no existe</b></div>';return}
@@ -138,7 +141,8 @@ async function verFactura(){const fm=document.querySelector('#m-edi .bcp-mc');co
  +'</div><div style="margin-top:8px;font-size:12px;color:#5b6b7c">'+bEsc(f.nombre)+'</div><details style="margin-top:10px"><summary style="cursor:pointer;color:#2a7f62;font-weight:600">Respuesta completa</summary><div class="bcp-res">'+bEsc(JSON.stringify(f,null,2))+'</div></details></div>'}
 async function guardarEd(e){e.preventDefault();const fm=e.target;const j=await post('/bcp/item/'+editando+'/editar',new FormData(fm));
  if(!j.ok){const er=document.getElementById('ed-err');er.textContent=j.salida;er.style.display='block';return false}
- actualizar(j.item);cerrarM();pintar();iwAviso('exito','Registro corregido: queda pendiente de envío');return false}
+ actualizar(j.item);cerrarM();pintar();
+ if((window.iwPuede||(()=>true))('POST','/bcp/item/1/enviar'))await enviarUno(editando);else iwAviso('exito','Registro corregido: queda pendiente de envío');return false}
 document.addEventListener('DOMContentLoaded',()=>{pintar();resumenServidor()});
 </script>
 {% endblock %}
