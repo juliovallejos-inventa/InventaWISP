@@ -163,8 +163,20 @@ def _hoja(p) -> str:
     return t + (" landscape" if (p.get("posicion") or "") == "-L" else "")
 
 
+def formato(tipo: str) -> dict | None:
+    """Plantilla MikroWISP de ese tipo, o la copia suya marcada «en uso» en Ajustes > Editor plantillas."""
+    from . import diseno
+    p = fila("SELECT id, html, asuntofactura, tamano, posicion, ancho, alto FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1", t=tipo)
+    a = diseno.activa(_CLAVE_MW.get(tipo, tipo))
+    if a.isdigit() and int(a):
+        v = diseno.version(int(a))
+        if v and v["motor"] == "mw":
+            p = {**(p or {}), "html": v["html"], "asuntofactura": v["asunto"] or (p or {}).get("asuntofactura") or ""}
+    return p
+
+
 def _imprimir(tipo: str, fid: int):
-    p = fila("SELECT html, tamano, posicion, ancho, alto FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1", t=tipo)
+    p = formato(tipo)
     if not p:
         return HTMLResponse(f"No existe la plantilla '{tipo}'. Créala en Ajustes > Editor plantillas.", status_code=404)
     datos = datos_factura(fid)
@@ -184,8 +196,8 @@ def _imprimir(tipo: str, fid: int):
 
 
 def _moderno_activo(clave: str = "recibo") -> bool:
-    from .diseno import activa
-    return activa(clave) != "mikrowisp"
+    from .diseno import es_moderno
+    return es_moderno(clave)
 
 
 def _moderno(request, clave: str = "recibo") -> bool:
@@ -265,22 +277,23 @@ def lista(request: Request):
                            "borrable": True} for x in regs]
             elif regs:
                 cards.append({"id": regs[0]["id"], "titulo": et, "tipo": tipo, "borrable": False})
-        # las tarjetas de MikroWISP que tienen diseño moderno llevan un combo de versiones (MikroWISP, Moderno y copias)
-        por_mw = {m["mw"]: clave for clave, m in MODERNAS.items()}
+        # cada plantilla fija lleva un combo de versiones: MikroWISP (original), Moderno (si existe), las nuevas y «+ Nuevo»
         for i, c in enumerate(cards):
-            clave = por_mw.get(c["tipo"])
-            if not clave:
+            if c["tipo"] not in FIJOS:
                 continue
+            clave = _CLAVE_MW.get(c["tipo"], c["tipo"])
             act = diseno.activa(clave)
             ops = [{"v": "mikrowisp", "nombre": "MikroWISP (original)", "vista": f"/ajustes/plantillas-formatos/{c['id']}/vista",
                     "editor": f"/ajustes/plantillas-formatos/{c['id']}", "usar": f"/ajustes/plantillas-modernas/{clave}/mikrowisp/usar",
-                    "en_uso": act == "mikrowisp", "borrar": "", "copia": False}]
-            for v in [{"id": 0, "nombre": "Moderno InventaWISP (original)"}] + diseno.versiones(clave):
-                base = f"/ajustes/plantillas-modernas/{clave}/{v['id']}"
-                ops.append({"v": str(v["id"]), "nombre": v["nombre"], "vista": base + "/vista", "editor": base, "accion": base,
-                            "usar": base + "/usar", "en_uso": act == str(v["id"]), "borrar": base + "/eliminar" if v["id"] else "",
-                            "copia": True})
-            cards[i] = {"grupo": clave, "titulo": c["titulo"], "opciones": ops, "sel": next((o for o in ops if o["en_uso"]), ops[0])}
+                    "en_uso": act == "mikrowisp", "borrar": ""}]
+            vers = ([{"id": 0, "nombre": "Moderno InventaWISP (original)", "motor": "jinja"}] if clave in MODERNAS else []) + diseno.versiones(clave)
+            for v in vers:
+                base = f"/ajustes/plantillas-modernas/{clave}/{v['id']}" if v["motor"] == "jinja" else f"/ajustes/plantillas-copias/{v['id']}"
+                ops.append({"v": str(v["id"]), "nombre": v["nombre"], "vista": base + "/vista", "editor": base,
+                            "usar": f"/ajustes/plantillas-modernas/{clave}/{v['id']}/usar", "en_uso": act == str(v["id"]),
+                            "borrar": f"/ajustes/plantillas-modernas/{clave}/{v['id']}/eliminar" if v["id"] else ""})
+            cards[i] = {"grupo": clave, "titulo": c["titulo"], "opciones": ops, "sel": next((o for o in ops if o["en_uso"]), ops[0]),
+                        "sms": k == "sms"}
         modernas = []
         tabs.append({"k": k, "icono": ic, "titulo": titulo, "cards": modernas + cards})
     return _pagina(request, "plantillas.html", tabs=tabs, activa=request.query_params.get("tab", "doc"), moderno=moderno)
@@ -392,7 +405,7 @@ async def herramientas_descargar(request: Request):
     if f.get("formapago"):
         cond.append("EXISTS (SELECT 1 FROM operaciones o WHERE o.nfactura=f.id AND o.forma_pago=:fp)"); p["fp"] = f.get("formapago")
     ids = [int(x["id"]) for x in filas(f"SELECT f.id FROM facturas f WHERE {' AND '.join(cond)} ORDER BY f.id LIMIT 300", **p)]
-    pl = fila("SELECT html, tamano, posicion, ancho, alto FROM formatos WHERE tipoaviso='factura' ORDER BY id LIMIT 1")
+    pl = formato("factura")
     if not ids or not pl:
         return HTMLResponse("<p style='font-family:Arial;padding:20px'>No hay facturas con esos filtros.</p>")
     partes = []
@@ -444,12 +457,26 @@ table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ccc;padding
 
 
 # ---------------------------------------------------------------- formatos modernos editables (varias versiones + "en uso")
+FIJOS = {t for k, _, _, items in PESTANAS for t, et in items if et is not None}
+
 MODERNAS = {  # mw = tipoaviso de la plantilla MikroWISP equivalente
     "factura": {"titulo": "FACTURA", "tab": "doc", "tipo": "", "mw": "factura"},
     "recibo": {"titulo": "RECIBO", "tab": "doc", "tipo": "", "mw": "recibo"},
     "correo-factura": {"titulo": "FACTURA GENERADA", "tab": "correo", "tipo": "factura", "mw": "newfactura"},
     "correo-pago": {"titulo": "CONFIRMACIÓN PAGO", "tab": "correo", "tipo": "pago", "mw": "confirmacion"},
 }
+_CLAVE_MW = {m["mw"]: c for c, m in MODERNAS.items()}
+_TIPO_DE = {c: m["mw"] for c, m in MODERNAS.items()}
+
+
+def _tab_de(clave: str) -> str:
+    return MODERNAS[clave]["tab"] if clave in MODERNAS else _cat(clave)
+
+
+def _clave_valida(clave: str) -> bool:
+    return clave in MODERNAS or clave in FIJOS
+
+
 VARS_MODERNAS = ["f.id", "f.nombre", "f.cedula", "f.correo", "f.direccion_principal", "f.estado", "mes", "anio", "emitido", "venc", "corte",
                  "ini", "fin", "items", "plan", "total", "sub", "igv", "deuda", "pagos", "a_pagar", "pagado", "nombre_corto", "hist",
                  "qr_pago", "tipo", "a.nombre_empresa", "a.ruc_empresa", "a.pago_bcp_agente", "a.pago_yape_empresa",
@@ -476,8 +503,8 @@ def _ir_mod(request, clave, vid, clave_msg, msg):
     return RedirectResponse(f"/ajustes/plantillas-modernas/{clave}/{vid}?{q}{clave_msg}=" + quote(msg), status_code=303)
 
 
-def _ir_lista(clave, msg, clave_msg="ok"):
-    return RedirectResponse(f"/ajustes/plantillas-formatos?tab={MODERNAS[clave]['tab']}&{clave_msg}=" + quote(msg), status_code=303)
+def _ir_lista(clave, msg, clave_msg="ok", extra=""):
+    return RedirectResponse(f"/ajustes/plantillas-formatos?tab={_tab_de(clave)}{extra}&{clave_msg}=" + quote(msg), status_code=303)
 
 
 def _usar(clave: str, valor: str):
@@ -559,25 +586,105 @@ async def moderna_guardar(request: Request, clave: str, vid: int):
 @r.post("/ajustes/plantillas-modernas/{clave}/{vid}/usar")
 def moderna_usar(request: Request, clave: str, vid: str):
     from . import diseno
-    if clave not in MODERNAS or not (vid.isdigit() or vid == "mikrowisp"):
+    if not _clave_valida(clave) or not (vid.isdigit() or vid == "mikrowisp") or (vid == "0" and clave not in MODERNAS):
         return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
-    if vid.isdigit() and int(vid) and not diseno.version(int(vid)):
+    if vid.isdigit() and int(vid) and (diseno.version(int(vid)) or {}).get("clave") != clave:
         return _ir_lista(clave, "Ese formato ya no existe", "error")
     _usar(clave, vid)
     if request.query_params.get("editor") == "1":
         return _ir_mod(request, clave, vid, "ok", "Marcado en uso")
-    return _ir_lista(clave, f"{MODERNAS[clave]['titulo'].capitalize()}: formato en uso actualizado")
+    return _ir_lista(clave, "Plantilla en uso actualizada")
 
 
 @r.post("/ajustes/plantillas-modernas/{clave}/{vid:int}/eliminar")
 def moderna_eliminar(clave: str, vid: int):
     from . import diseno
-    if clave not in MODERNAS or not vid:
+    if not _clave_valida(clave) or not vid:
         return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
     diseno.tabla()
     with engine.begin() as c:
         c.execute(text("DELETE FROM iw_plantillas WHERE id=:i AND clave=:c"), {"i": vid, "c": clave})
     if diseno.activa(clave) == str(vid):
-        _usar(clave, "0")
-        return _ir_lista(clave, "Formato eliminado; vuelve a usarse el Original")
+        with engine.begin() as c:  # vuelve al predeterminado
+            c.execute(text("DELETE FROM iw_ajustes WHERE clave=:c"), {"c": "tpl_activa:" + clave})
+        return _ir_lista(clave, "Formato eliminado; vuelve a usarse el original")
     return _ir_lista(clave, "Formato eliminado")
+
+
+# ---------------------------------------------------------------- «+ Nuevo» desde el combo y copias de plantillas MikroWISP
+@r.post("/ajustes/plantillas-nuevo")
+async def plantilla_nueva(request: Request):
+    from . import diseno
+    form = await request.form()
+    clave, base = form.get("clave") or "", form.get("base") or "mikrowisp"
+    if not _clave_valida(clave):
+        return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
+    tipo = _TIPO_DE.get(clave, clave)
+    if base == "mikrowisp":
+        p = fila("SELECT html, asuntofactura FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1", t=tipo) or {}
+        motor, html, asunto, origen = "mw", p.get("html") or "", p.get("asuntofactura") or "", "MikroWISP"
+    elif base == "0" and clave in MODERNAS:
+        motor, html, asunto, origen = "jinja", diseno.fuente_original(diseno.ARCHIVOS[clave]), "", "Moderno"
+    else:
+        v = diseno.version(int(base)) if base.isdigit() else None
+        if not v or v["clave"] != clave:
+            return _ir_lista(clave, "No existe la plantilla de origen", "error")
+        motor, html, asunto, origen = v["motor"], v["html"], v["asunto"], v["nombre"]
+    nombre = (form.get("nombre") or "").strip()[:120] or f"Nueva desde {origen}"
+    diseno.tabla()
+    with engine.begin() as c:
+        vid = c.execute(text("INSERT INTO iw_plantillas (clave, nombre, html, motor, asunto) VALUES (:c, :n, :h, :m, :a)"),
+                        {"c": clave, "n": nombre, "h": html, "m": motor, "a": asunto}).lastrowid
+    ed = f"/ajustes/plantillas-modernas/{clave}/{vid}" if motor == "jinja" else f"/ajustes/plantillas-copias/{vid}"
+    return _ir_lista(clave, f"Plantilla «{nombre}» creada. Edítala y luego elige «Usar esta».", extra="&editar=" + quote(ed))
+
+
+def _copia(vid: int):
+    from . import diseno
+    v = diseno.version(vid)
+    if not v or v["motor"] != "mw":
+        return None, None
+    o = fila("SELECT * FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1", t=_TIPO_DE.get(v["clave"], v["clave"])) or {}
+    return v, {**o, "id": vid, "tipoaviso": _TIPO_DE.get(v["clave"], v["clave"]), "html": v["html"], "asuntofactura": v["asunto"]}
+
+
+@r.get("/ajustes/plantillas-copias/{vid:int}/vista")
+def copia_vista(vid: int):
+    v, p = _copia(vid)
+    if not v:
+        return HTMLResponse("No existe", status_code=404)
+    d = _muestra()
+    if _cat(p["tipoaviso"]) == "sms":
+        return HTMLResponse(f'<pre style="font-family:Arial;white-space:pre-wrap;padding:12px">{_html.escape(render(p["html"], d))}</pre>')
+    if p["tipoaviso"] == "recibo":
+        d["items"] = d.get("items2", "")
+    return HTMLResponse(render(p["html"], d))
+
+
+@r.get("/ajustes/plantillas-copias/{vid:int}")
+def copia_editar(request: Request, vid: int):
+    from . import diseno
+    v, p = _copia(vid)
+    if not v:
+        return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
+    tipo, cat = p["tipoaviso"], _cat(p["tipoaviso"])
+    hojas = [("80", "80 MM"), ("58", "58 MM"), ("0", "Ancho Personalizado")] if tipo in ("recibopos", "recibopos80") else \
+        [(h, h) for h in HOJAS] + [("0", "Personalizado")]
+    return _pagina(request, "plantilla_editor.html", p=p, cat=cat, html_inicial=limpiar(p["html"]), hojas=hojas, variables=VARIABLES,
+                   nombre_pl=f"{NOMBRES.get(tipo, tipo)} · {v['nombre']}", con_nombre=cat == "correo", con_hoja=False, con_orient=False,
+                   accion_url=f"/ajustes/plantillas-copias/{vid}", nombre_version=v["nombre"],
+                   en_uso=diseno.activa(v["clave"]) == str(vid))
+
+
+@r.post("/ajustes/plantillas-copias/{vid:int}")
+async def copia_guardar(request: Request, vid: int):
+    v, p = _copia(vid)
+    if not v:
+        return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
+    form = await request.form()
+    m = "modal=1&" if request.query_params.get("modal") == "1" else ""
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_plantillas SET html=:h, asunto=:a, nombre=:n WHERE id=:i"),
+                  {"h": form.get("html", v["html"]), "a": (form.get("asunto") if form.get("asunto") is not None else v["asunto"])[:200],
+                   "n": (form.get("nombre_version") or v["nombre"]).strip()[:120], "i": vid})
+    return RedirectResponse(f"/ajustes/plantillas-copias/{vid}?{m}ok=" + quote("Plantilla guardada"), status_code=303)

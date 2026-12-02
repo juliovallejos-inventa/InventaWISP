@@ -438,8 +438,8 @@ def instalaciones(request: Request, tab: str = "registro", desde: str = "", hast
 @r.get("/instalaciones/{iid:int}/hoja")
 def hoja_instalacion(iid: int):
     from fastapi.responses import HTMLResponse
-    from .plantillas import render
-    p = fila("SELECT html FROM formatos WHERE tipoaviso='instalacion' LIMIT 1")
+    from .plantillas import formato, render
+    p = formato("instalacion")
     i = fila("SELECT i.*, z.zona nzona, l.nombre ntecnico FROM instalaciones i LEFT JOIN zonas z ON z.id=i.zona "
              "LEFT JOIN login l ON l.id=i.idtecnico WHERE i.id=:i", i=iid) or {}
     emp = crud.ajustes_leer(["nombre_empresa", "direccion_empresa", "telefono_empresa", "ruc_empresa"])

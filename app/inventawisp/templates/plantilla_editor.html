@@ -20,9 +20,11 @@ body.full .ed-wrap{grid-template-columns:0 1fr;gap:0}body.full .ed-izq{display:n
 #m-codigo{flex-direction:row}#cm{flex:1;min-width:0;overflow:hidden;border-right:1px solid #d1d5da}#cmpv{min-width:0}#cm .CodeMirror{height:100%;font-size:12px}#cmpv{flex:1;border:0;background:#fff}
 .sms-area{width:100%;height:260px;font:inherit;padding:10px;border:1px solid #d1d5da;border-radius:4px;box-sizing:border-box}</style></head><body>
 {% if request.query_params.get('modal') != '1' %}<div style="padding:10px 20px;background:#eceef0;display:flex;justify-content:space-between"><b>Editar Plantilla · {{ nombre_pl }}</b><a href="/ajustes/plantillas-formatos?tab={{ cat }}">Volver</a></div>{% else %}<div style="height:0"></div>{% endif %}
-<form method="post" id="fp" action="/ajustes/plantillas-formatos/{{ p.id }}{{ '?modal=1' if request.query_params.get('modal') == '1' else '' }}"><input type="hidden" name="html" id="h">
+<form method="post" id="fp" action="{{ accion_url or '/ajustes/plantillas-formatos/%s'|format(p.id) }}{{ '?modal=1' if request.query_params.get('modal') == '1' else '' }}"><input type="hidden" name="html" id="h">
 <div class="ed-wrap"><div class="ed-izq">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if accion_url %}<label>Nombre de la plantilla</label><input class="f" name="nombre_version" value="{{ nombre_version }}" maxlength="120">
+<div style="font-size:12px;margin-top:6px;color:{{ '#1fa35c' if en_uso else '#8a6d00' }}"><i class="fa-solid {{ 'fa-circle-check' if en_uso else 'fa-circle-info' }}"></i> {{ 'En uso' if en_uso else 'No está en uso: elígela con «Usar esta» en el listado.' }}</div>{% endif %}
 {% if con_nombre %}<label>{{ 'Nombre' if p.tipoaviso == 'contrato' else 'Nombre/Asunto' }}</label><input class="f" name="asunto" value="{{ p.asuntofactura or '' }}">{% endif %}
 {% if con_hoja %}<label>Tamaño Hoja</label><select class="f" name="tamano" id="tam">{% for v,t in hojas %}<option value="{{ v }}" {{ 'selected' if v == (p.tamano or '')|string|upper or (v == '0' and not p.tamano) }}>{{ t }}</option>{% endfor %}</select>
 {% if con_orient %}<label>Orientación Hoja</label><select class="f" name="posicion"><option value="">VERTICAL</option><option value="-L" {{ 'selected' if p.posicion == '-L' }}>HORIZONTAL</option></select>{% endif %}

@@ -108,6 +108,9 @@ def tabla():
             c.execute(text("CREATE TABLE IF NOT EXISTS iw_plantillas (id INT AUTO_INCREMENT PRIMARY KEY, clave VARCHAR(30) NOT NULL, "
                            "nombre VARCHAR(120) NOT NULL, html MEDIUMTEXT NOT NULL, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
                            "actualizado DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, KEY (clave))"))
+            # motor: jinja (diseño moderno) | mw (copia de una plantilla MikroWISP, variables {nombre_cliente}...)
+            c.execute(text("ALTER TABLE iw_plantillas ADD COLUMN IF NOT EXISTS motor VARCHAR(10) NOT NULL DEFAULT 'jinja', "
+                           "ADD COLUMN IF NOT EXISTS asunto VARCHAR(200) NOT NULL DEFAULT ''"))
         _TABLA = True
 
 
@@ -118,9 +121,20 @@ def activa(clave: str) -> str:
         x = None
     if x and x["valor"]:
         return x["valor"]
-    if clave in ("recibo", "factura") and ajustes().get("diseno_documentos") == "mikrowisp":
+    if clave not in ARCHIVOS or (clave in ("recibo", "factura") and ajustes().get("diseno_documentos") == "mikrowisp"):
         return "mikrowisp"
     return "0"
+
+
+def es_moderno(clave: str) -> bool:
+    """True si la versión en uso es el diseño moderno (original o copia jinja)."""
+    a = activa(clave)
+    if a == "0":
+        return clave in ARCHIVOS
+    if a.isdigit():
+        v = version(int(a))
+        return bool(v) and v["motor"] == "jinja"
+    return False
 
 
 def version(vid: int) -> dict | None:
@@ -130,7 +144,7 @@ def version(vid: int) -> dict | None:
 
 def versiones(clave: str) -> list:
     tabla()
-    return filas("SELECT id, nombre, actualizado FROM iw_plantillas WHERE clave=:c ORDER BY id", c=clave)
+    return filas("SELECT id, nombre, motor, actualizado FROM iw_plantillas WHERE clave=:c ORDER BY id", c=clave)
 
 
 def fuente_original(nombre: str) -> str:
@@ -160,7 +174,7 @@ def render_formato(clave: str, ctx: dict, fuente: str | None = None, vid: int | 
             a = activa(clave)
             vid = int(a) if a.isdigit() else 0
         v = version(vid)
-        fuente = v["html"] if v else ""
+        fuente = v["html"] if v and v["motor"] == "jinja" else ""
     if fuente:
         return _env().from_string(fuente).render(**ctx)
     from .main import plantillas
@@ -180,10 +194,9 @@ def recibo(request: Request, fid: int, clave: str = "recibo") -> HTMLResponse:
 def correo_html(fid: int, tipo: str = "factura") -> tuple[str, str]:
     """(asunto, html) del correo moderno. tipo: factura (recibo disponible) | pago (confirmación)."""
     clave = "correo-pago" if tipo == "pago" else "correo-factura"
-    if activa(clave) == "mikrowisp":  # formato heredado de MikroWISP (Ajustes > Editor plantillas)
-        from .plantillas import datos_factura, render
-        p = fila("SELECT html, asuntofactura FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1",
-                 t="confirmacion" if tipo == "pago" else "newfactura")
+    if not es_moderno(clave):  # formato MikroWISP (o una copia suya) elegido en Ajustes > Editor plantillas
+        from .plantillas import datos_factura, formato, render
+        p = formato("confirmacion" if tipo == "pago" else "newfactura")
         if p:
             d = datos_factura(fid)
             return render(p["asuntofactura"] or "", d), render(p["html"] or "", d)

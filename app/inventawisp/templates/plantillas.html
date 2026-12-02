@@ -2,16 +2,15 @@
 <div class="tit-pag"><h1>Plantillas</h1><div class="miga">Inicio / Ajustes / <a href="/ajustes/plantillas-formatos">Editor plantillas</a></div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="pestanas">{% for t in tabs %}<a href="javascript:;" data-tab="{{ t.k }}" class="{{ 'act' if t.k == activa }}"><i class="{{ t.icono }}"></i> {{ t.titulo }}</a>{% endfor %}</div>
-<p class="pl-ayuda"><i class="fa-solid fa-circle-check"></i> En las tarjetas con selector, elige abajo una versión para verla; con <b>Usar esta</b> la dejas en uso. <b>Copia</b> crea una versión nueva (te pide el nombre) a partir de la que estás viendo. Las originales no se pueden borrar.</p>
+<p class="pl-ayuda"><i class="fa-solid fa-circle-check"></i> Elige abajo de cada plantilla la versión que quieres ver; con <b>Usar esta</b> la dejas en uso. Con <b>＋ Nuevo…</b> creas una plantilla a partir de la que estás viendo (te pide el nombre). Las originales no se pueden borrar.</p>
 <div class="pl-cont">{% for t in tabs %}<div class="pl-grid" id="tab-{{ t.k }}" {% if t.k != activa %}style="display:none"{% endif %}>
-{% for c in t.cards %}{% if c.grupo %}<div class="pl-item pl-g" data-ops='{{ c.opciones|tojson|forceescape }}'>
-<div class="pl-top"><button type="button" class="b-copia" onclick="copiar(this)" {{ 'hidden' if not c.sel.copia }}><i class="fa-regular fa-copy"></i> Copia</button></div>
+{% for c in t.cards %}{% if c.grupo %}<div class="pl-item pl-g{{ ' sms' if c.sms }}" data-clave="{{ c.grupo }}" data-ops='{{ c.opciones|tojson|forceescape }}'>
 <div class="pl-prev"><iframe loading="lazy" src="{{ c.sel.vista }}" tabindex="-1" scrolling="no"></iframe><span class="pl-uso"><i class="fa-solid fa-check"></i> EN USO</span>
 <div class="pl-acc"><a class="btn prim b-ed" href="javascript:;" onclick="abrirEditor(this.dataset.u)" data-u="{{ c.sel.editor }}"><i class="fa-regular fa-pen-to-square"></i> Editar plantilla</a>
 <a class="btn prim b-vi" href="{{ c.sel.vista }}" target="_blank"><i class="fa-regular fa-eye"></i> Vista previa</a>
 <form method="post" class="f-borrar" action="{{ c.sel.borrar }}" onsubmit="return confirm('¿Eliminar este formato?')" {{ 'hidden' if not c.sel.borrar }}><button class="btn" style="background:#e05545;color:#fff;border:0"><i class="fa-regular fa-trash-can"></i> Eliminar</button></form></div></div>
-<div class="pl-tit moder">{{ c.titulo }}</div>
-<div class="pl-sel"><select onchange="cambiar(this)">{% for o in c.opciones %}<option value="{{ loop.index0 }}" {{ 'selected' if o is sameas c.sel }}>{{ o.nombre }}{{ ' ✓' if o.en_uso }}</option>{% endfor %}</select>
+<div class="pl-tit">{{ c.titulo|safe }}</div>
+<div class="pl-sel"><select onchange="cambiar(this)">{% for o in c.opciones %}<option value="{{ loop.index0 }}" {{ 'selected' if o is sameas c.sel }}>{{ o.nombre }}{{ ' ✓' if o.en_uso }}</option>{% endfor %}<option value="nuevo">＋ Nuevo…</option></select>
 <form method="post" class="f-usar" action="{{ c.sel.usar }}"><button class="b-usar" hidden><i class="fa-solid fa-check"></i> Usar esta</button><span class="t-uso"><i class="fa-solid fa-circle-check"></i> En uso</span></form></div></div>
 {% else %}<div class="pl-item"><div class="pl-prev">
 {% if t.k == 'sms' %}<div class="pl-ico">{% if c.tipo.startswith('tl') %}<i class="fa-brands fa-telegram"></i> <b>Telegram</b>{% else %}<i class="fa-regular fa-comment-dots"></i>{% endif %}</div>
@@ -31,14 +30,14 @@
 .pl-ico{height:100%;display:flex;align-items:center;justify-content:center;gap:6px;font-size:40px;color:#2d353c}.pl-ico b{font-size:15px}
 .pl-acc{position:absolute;inset:0;background:rgba(16,32,58,.75);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px}.pl-item:hover .pl-acc{display:flex}
 .pl-acc .btn{font-size:12px}.pl-uso{position:absolute;top:6px;right:6px;background:#1fa35c;color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
-.pl-item.uso{border-color:#1fa35c}.pl-top{margin:0;background:#2d353c;display:flex;justify-content:flex-end;padding:3px}.pl-item.uso .pl-top{background:#1fa35c}
+.pl-top{margin:0;background:#2d353c;display:flex;justify-content:flex-end;padding:3px}
 .pl-top button{border:0;background:#fff;color:#2f6fd6;border-radius:3px;font:inherit;font-size:11px;font-weight:700;padding:3px 9px;cursor:pointer}.pl-top button:hover{background:#2f6fd6;color:#fff}
 .pl-top span{color:#cfd6df;font-size:11px;padding:3px 6px;margin-right:auto}
-.pl-g{border-color:#2f6fd6}.pl-g .pl-top{background:#2f6fd6}.pl-g.uso{border-color:#1fa35c}.pl-g.uso .pl-top,.pl-g.uso .pl-tit{background:#1fa35c}.pl-g:not(.uso) .pl-uso,.pl-g:not(.uso) .t-uso{display:none}
+.pl-g.sms .pl-prev iframe{width:340px;height:380px;transform:scale(.5)}.pl-g:not(.uso) .pl-uso,.pl-g:not(.uso) .t-uso{display:none}
 .pl-sel select{width:100%;height:28px;font:inherit;font-size:12px;border:1px solid #c9ced4;border-radius:3px;margin-bottom:5px}.pl-sel form{margin:0}.t-uso{color:#1fa35c;font-size:12px;font-weight:700}
 .b-usar{border:0;background:#1fa35c;color:#fff;border-radius:3px;font:inherit;font-size:12px;font-weight:700;padding:4px 12px;cursor:pointer;width:100%}
 .pl-sel{margin:0;background:#fff;padding:7px 6px;text-align:center}.pl-sel label{display:flex;gap:6px;justify-content:center;align-items:center;cursor:pointer;font-size:12px;font-weight:600;color:#2d353c}
-.pl-item.uso .pl-sel label{color:#1fa35c}.pl-sel input{accent-color:#1fa35c;width:15px;height:15px}.pl-item.uso .pl-tit{background:#1fa35c}.pl-acc form{margin:0}
+.pl-item.uso .pl-sel label{color:#1fa35c}.pl-sel input{accent-color:#1fa35c;width:15px;height:15px}.pl-acc form{margin:0}
 .pl-mas{background:#f5f7fa;border:3px dashed #b8c4d6}.pl-mas button{width:100%;height:100%;min-height:230px;border:0;background:none;cursor:pointer;color:#2f6fd6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font:inherit;font-weight:700;font-size:12px}
 .pl-mas button i{font-size:30px}.pl-mas:hover{border-color:#2f6fd6}.pl-ayuda{background:#fff;border-left:4px solid #1fa35c;padding:9px 14px;margin:0 0 12px;font-size:13px}.pl-ayuda i{color:#1fa35c}
 .pl-tit.moder{background:#2f6fd6}.pl-tit small{display:block;font-weight:400;text-transform:none;opacity:.8}
@@ -48,13 +47,17 @@ document.querySelectorAll('.pestanas a[data-tab]').forEach(a=>a.onclick=()=>{doc
  document.querySelectorAll('.pl-grid').forEach(g=>g.style.display=g.id=='tab-'+a.dataset.tab?'':'none');history.replaceState(null,'','?tab='+a.dataset.tab)});
 function opsDe(el){const c=el.closest('.pl-g');return [c,JSON.parse(c.dataset.ops)]}
 function pintar(c,o){c.classList.toggle('uso',o.en_uso);c.querySelector('iframe').src=o.vista;c.querySelector('.b-vi').href=o.vista;c.querySelector('.b-ed').dataset.u=o.editor;
- const fb=c.querySelector('.f-borrar');fb.hidden=!o.borrar;fb.action=o.borrar||'';c.querySelector('.b-copia').hidden=!o.copia;
+ const fb=c.querySelector('.f-borrar');fb.hidden=!o.borrar;fb.action=o.borrar||'';
  c.querySelector('.f-usar').action=o.usar;c.querySelector('.b-usar').hidden=o.en_uso}
-function cambiar(s){const [c,ops]=opsDe(s);c.dataset.i=s.value;pintar(c,ops[s.value])}
-function copiar(b){const [c,ops]=opsDe(b);const o=ops[c.dataset.i||c.querySelector('select').value];const n=prompt('Nombre del nuevo formato (copia de «'+o.nombre+'»):','Copia de '+o.nombre);
- if(!n)return;const f=document.createElement('form');f.method='post';f.action=o.accion;f.innerHTML='<input name="accion" value="nuevo"><input name="nombre">';f.elements.nombre.value=n;
- f.style.display='none';document.body.appendChild(f);f.submit()}
-document.querySelectorAll('.pl-g select').forEach(s=>{const [c,ops]=opsDe(s);pintar(c,ops[s.value])});
+function cambiar(s){const [c,ops]=opsDe(s);
+ if(s.value==='nuevo'){const o=ops[c.dataset.i||0];s.value=c.dataset.i||0;
+  const n=prompt('Nueva plantilla a partir de «'+o.nombre+'».\nNombre de la nueva plantilla:');if(!n)return;
+  const f=document.createElement('form');f.method='post';f.action='/ajustes/plantillas-nuevo';f.style.display='none';
+  f.innerHTML='<input name="clave"><input name="base"><input name="nombre">';f.elements.clave.value=c.dataset.clave;f.elements.base.value=o.v;f.elements.nombre.value=n;
+  document.body.appendChild(f);f.submit();return}
+ c.dataset.i=s.value;pintar(c,ops[s.value])}
+document.querySelectorAll('.pl-g select').forEach(s=>{const [c,ops]=opsDe(s);c.dataset.i=s.value;pintar(c,ops[s.value])});
+{% if request.query_params.get('editar', '').startswith('/ajustes/plantillas-') %}addEventListener('load',()=>abrirEditor({{ request.query_params.get('editar')|tojson }}));{% endif %}
 function abrirEditor(u){document.getElementById('ed-fr').src=u+'?modal=1';document.getElementById('m-ed').classList.add('on')}
 function cerrarEditor(){document.getElementById('m-ed').classList.remove('on');document.getElementById('ed-fr').src='about:blank';document.querySelectorAll('.pl-prev iframe').forEach(f=>f.src=f.src)}
 </script>{% endblock %}
