@@ -616,7 +616,11 @@ async def pago_guardar(request: Request):
                 if not pendientes and cx.execute(_t("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cliente}).rowcount:
                     extra = " · Cliente ACTIVADO (pendiente de aplicar en el MikroTik)"
         if extra:
-            crud.log(cliente, op, "Servicio Activado por pago (pendiente de aplicar en el MikroTik)")
+            from . import provision as _prov
+            mk_txt = _prov.seguro(_prov.estado_cliente, cliente, False)
+            if mk_txt:
+                extra = " · Cliente ACTIVADO · " + mk_txt
+            crud.log(cliente, op, "Servicio Activado por pago" + (f" | {mk_txt}" if mk_txt else " (pendiente de aplicar en el MikroTik)"))
         msg = f"Pago registrado: {r['facturas']} factura(s) por {soles(r['total'])}, Nº legal {', '.join(map(str, r['legales']))}{extra}"
         imp = form.get("imprimir") or ""
         url = f"/pagos/nuevo?cliente={cliente}&ok={quote(msg)}"
