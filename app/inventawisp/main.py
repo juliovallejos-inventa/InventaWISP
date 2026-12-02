@@ -992,3 +992,5 @@ app.include_router(_exportar.r)
 from . import diseno as _diseno, portal as _portal  # noqa: E402
 app.include_router(_diseno.r)
 app.include_router(_portal.r)
+from . import recuperar as _recuperar  # noqa: E402
+app.include_router(_recuperar.r)

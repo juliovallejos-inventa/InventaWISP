@@ -45,23 +45,35 @@ body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;d
 .der p{font-size:13px;line-height:1.75;color:rgba(255,255,255,.86);margin:0}
 .der .chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:24px}
 .der .chips span{font-size:11px;border:1px solid rgba(255,255,255,.4);border-radius:20px;padding:5px 12px;background:rgba(255,255,255,.08)}
+.lnk{color:#1f5fc4;font-weight:600;text-decoration:none}.lnk:hover{text-decoration:underline}
+.ok{background:#e6f6ec;border:1px solid #b9e2c6;color:#1e7a3c;border-radius:12px;padding:10px 14px;font-size:12.5px;margin-bottom:16px;text-align:left}
+.rec{position:fixed;inset:0;background:rgba(15,27,46,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}.rec.on{display:flex}
+.rec-c{width:100%;max-width:440px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.3);animation:recIn .2s ease}
+@keyframes recIn{from{transform:translateY(12px);opacity:0}}
+.rec-h{display:flex;justify-content:space-between;align-items:center;padding:16px 22px;font-weight:600;font-size:15px;border-bottom:1px solid #eef1f5}.rec-h a{color:#9aa8b8;text-decoration:none}
+.rec-b{padding:20px 22px 8px;text-align:left}.rec-b label{display:block;font-size:12.5px;font-weight:500;margin-bottom:8px;color:#4a5866}.rec-b small{display:block;font-size:11.5px;color:#8a97a6;margin-top:-8px}
+.rec-m{font-size:12.5px;border-radius:10px;padding:0;margin:4px 0 10px}.rec-m.ok{background:#e6f6ec;color:#1e7a3c;padding:10px 12px}.rec-m.error{background:#fdecec;color:#b23a3a;padding:10px 12px}
+.rec-f{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;background:#f6f8fb}.rec-f button{height:40px;border-radius:22px;padding:0 20px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border:0}
+.rec-f .b1{background:linear-gradient(90deg,#348fe2,#1f5fc4);color:#fff}.rec-f .b2{background:#fff;border:1px solid #dfe5ec;color:#4a5866}.rec-f .b1:disabled{opacity:.7}
 @media(max-width:860px){.tarjeta{grid-template-columns:1fr;min-height:0}.der{display:none}.izq{padding:40px 26px}body{padding:16px}.b1{width:300px;height:300px}}
 </style></head><body>
 <div class="bola b1"></div><div class="bola b2"></div><div class="bola b3"></div>
 <div class="tarjeta">
+ {% block formulario %}
  <div class="izq"><form class="caja" method="post" action="/login" onsubmit="const b=this.querySelector('.btn-in');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-circle-notch fa-spin&quot;></i> INGRESANDO…'">
   <p class="hola">{{ tl.saludo }}</p>
   <img class="logo" src="/logo/principal" alt="Inventa">
   <p class="sub">{{ tl.subtitulo }}</p>
-  {% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
+  {% if request.query_params.get("ok") %}<div class="ok"><i class="fa-solid fa-circle-check"></i> {{ request.query_params.get("ok") }}</div>{% endif %}{% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
   <div class="campo"><i class="fa-regular fa-user"></i><input name="usuario" placeholder="Usuario" autocomplete="username" autofocus required></div>
   <div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required>
    <button type="button" class="ojo" title="Mostrar contraseña" onclick="const c=document.getElementById('clave');c.type=c.type=='password'?'text':'password';this.firstChild.className=c.type=='password'?'fa-regular fa-eye':'fa-regular fa-eye-slash'"><i class="fa-regular fa-eye"></i></button></div>
   <button class="btn-in">INGRESAR</button>
   <div class="sep"></div>
-  <div class="nota">Usa el mismo usuario y contraseña que en <b>MikroWISP</b>.<br>¿Olvidaste tu contraseña? Pídela al administrador.</div>
+  <div class="nota">¿Olvidaste tu contraseña? Click <a href="javascript:;" class="lnk" onclick="recAbrir()">Aquí</a> para recuperar.</div>
   <div class="segura"><i class="fa-solid fa-shield-halved"></i> Conexión segura</div>
  </form></div>
+ {% endblock %}
  <div class="der">
   <svg class="red" viewBox="0 0 500 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
    <g stroke="#fff" stroke-width="1.2" fill="none">
@@ -84,4 +96,23 @@ body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;d
   </div>
  </div>
 </div>
+
+{% block modales %}
+<div class="rec" id="rec" onclick="if(event.target===this)recCerrar()"><form class="rec-c" id="recf" onsubmit="return recEnviar(event)">
+ <div class="rec-h">Recuperar Contraseña<a href="javascript:;" onclick="recCerrar()">✕</a></div>
+ <div class="rec-b"><label>Correo Electrónico</label><div class="campo"><i class="fa-regular fa-envelope"></i><input type="email" name="mail" required placeholder="correo@inventa.pe"></div>
+ <small>Solo se podrá recuperar su contraseña si ha configurado un correo en su cuenta.</small>
+ <label id="rec-p" style="margin-top:14px">…</label><div class="campo"><i class="fa-solid fa-shield-halved"></i><input name="captcha" required inputmode="numeric" placeholder="Respuesta"></div>
+ <input type="hidden" name="captcha_token"><div class="rec-m" id="rec-m"></div></div>
+ <div class="rec-f"><button type="button" class="b2" onclick="recCerrar()">Cerrar</button><button class="b1">Recuperar</button></div></form></div>
+<script>
+async function recCap(){const j=await (await fetch('/login/captcha')).json();document.getElementById('rec-p').textContent=j.pregunta;document.querySelector('#recf [name=captcha_token]').value=j.token;document.querySelector('#recf [name=captcha]').value=''}
+function recAbrir(){document.getElementById('rec').classList.add('on');document.getElementById('rec-m').className='rec-m';recCap();setTimeout(()=>document.querySelector('#recf [name=mail]').focus(),50)}
+function recCerrar(){document.getElementById('rec').classList.remove('on')}
+document.addEventListener('keydown',e=>{if(e.key=='Escape')recCerrar()});
+async function recEnviar(e){e.preventDefault();const f=e.target,b=f.querySelector('.b1'),m=document.getElementById('rec-m');b.disabled=true;b.textContent='Enviando…';
+ try{const j=await (await fetch('/login/recuperar',{method:'POST',body:new FormData(f)})).json();m.className='rec-m '+(j.estado=='exito'?'ok':'error');m.textContent=j.salida;if(j.estado!='exito')recCap()}
+ catch(x){m.className='rec-m error';m.textContent='No se pudo enviar. Intenta de nuevo.'}b.disabled=false;b.textContent='Recuperar';return false}
+</script>
+{% endblock %}
 </body></html>

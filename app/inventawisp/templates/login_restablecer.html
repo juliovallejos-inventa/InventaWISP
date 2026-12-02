@@ -1,0 +1,16 @@
+{% extends "login.html" %}
+{% block formulario %}
+ <div class="izq"><form class="caja" method="post" action="/login/restablecer">
+  <p class="hola">{{ tl.saludo }}</p>
+  <img class="logo" src="/logo/principal" alt="Inventa">
+  {% if op %}<p class="sub">Crea una nueva contraseña para el usuario <b>{{ op.username }}</b>.</p>{% else %}<p class="sub">Restablecer contraseña</p>{% endif %}
+  {% if error %}<div class="error"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
+  {% if op %}<input type="hidden" name="t" value="{{ t }}">
+  <div class="campo"><i class="fa-solid fa-lock"></i><input name="clave" id="clave" type="password" placeholder="Nueva contraseña" minlength="6" autocomplete="new-password" required autofocus></div>
+  <div class="campo"><i class="fa-solid fa-lock"></i><input name="clave2" type="password" placeholder="Repite la contraseña" minlength="6" autocomplete="new-password" required></div>
+  <button class="btn-in">GUARDAR CONTRASEÑA</button>{% endif %}
+  <div class="sep"></div>
+  <div class="nota"><a class="lnk" href="/login">Volver al ingreso</a></div>
+ </form></div>
+{% endblock %}
+{% block modales %}{% endblock %}
