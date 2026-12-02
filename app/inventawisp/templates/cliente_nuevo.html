@@ -1,0 +1,133 @@
+{% extends "base.html" %}{% block titulo %}Nuevo Cliente{% endblock %}{% block cuerpo %}
+{% macro sel(nombre, opciones, actual, extra='') %}<select class="f" name="{{ nombre }}" {{ extra|safe }}>{% for ov, ot in opciones %}<option value="{{ ov }}" {{ 'selected' if ov|string == actual|string }}>{{ ot }}</option>{% endfor %}</select>{% endmacro %}
+<div class="tit-pag"><h1>Nuevo Cliente</h1><div class="miga">Inicio / <a href="/clientes">Usuarios</a> / <span style="color:#2f6fd6">Nuevo cliente</span></div></div>
+{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form id="fn" method="post" action="/clientes/nuevo?desde_instalacion={{ desde_instalacion }}" autocomplete="off">
+<div class="wz"><div class="wz-pasos">
+ <a data-p="1" class="act"><span class="n">1</span><span><b>Datos personales</b><small>Nombre, dirección, teléfonos</small></span></a>
+ <a data-p="2"><span class="n">2</span><span><b>Facturación y Noficaciones</b><small>Día de pago,Corte,aviso</small></span></a>
+ <a data-p="3"><span class="n">3</span><span><b>Servicios</b><small>Queues,PPPoE,Hotspot,etc.</small></span></a></div>
+<div class="wz-cuerpo">
+<!-- Paso 1 -->
+<div class="wz-p" data-p="1"><div class="fh">
+ <label>ID cliente</label><div><input class="f" name="id" type="number" placeholder="{{ sig }}"><small class="ay">Dejar en blanco para que sea automático.</small></div>
+ <label>Contraseña Portal</label><div><input class="f" name="codigo" placeholder="4243Tdp"><small class="ay">Dejar en blanco para que sea automático.</small></div>
+ <label>Nº Identificación</label><div><div style="display:flex;gap:4px;max-width:260px"><input class="f" name="cedula" id="ced" value="{{ v.cedula or '' }}" placeholder="223456634" style="flex:1">
+  <button type="button" class="btn" id="b-doc" title="Validar DNI(reniec) o RUC (Sunat)"><i class="fa-solid fa-magnifying-glass"></i></button></div>
+  <small class="ay">CEDULA,DNI,RUC,CUIT,NIT,SAT,RUT,RTN,ETC.</small><div id="doc-ya"></div></div>
+ <label>Nombre Completo <span style="color:#e05545">*</span></label><div><input class="f" name="nombre" id="nom" value="{{ v.nombre or '' }}" placeholder="Carlos Miguel Santana castro" required></div>
+ <label>Dirección principal</label><div><input class="f" name="direccion_principal" id="dirp" value="{{ v.direccion_principal or '' }}" placeholder="Av. unios 4453"></div>
+ <label>Ubicación</label><div><select class="f" name="zona" data-buscar><option value="">Seleccionar Ubicación</option>{% for z in zonas %}<option value="{{ z.id }}" {{ 'selected' if z.id|string == v.zona|string }}>{{ z.zona }}</option>{% endfor %}</select></div>
+ <label>Teléfono fijo</label><div><input class="f" name="telefono" value="{{ v.telefono or '' }}" placeholder="564567"></div>
+ <label>Teléfono Movil</label><div><input class="f" name="movil" value="{{ v.movil or '' }}" placeholder="9876526478"></div>
+ <label>E-mail</label><div><input class="f" name="correo" type="email" value="{{ v.correo or '' }}" placeholder="jorge@correo.com"></div>
+ <label>Vendedor</label><div><input class="f" name="Vendedor" value="{{ v.Vendedor or '' }}"></div>
+ <label>Telefonos</label><div><input class="f" name="Telefonos" value="{{ v.Telefonos or '' }}"></div>
+ <label>origen</label><div><input class="f" name="origen" value="{{ v.origen or '' }}"></div>
+ <input type="hidden" name="tipo_estrato" value="{{ v.tipo_estrato }}">
+</div></div>
+<!-- Paso 2 -->
+<div class="wz-p" data-p="2" hidden>
+ <div class="fh" style="max-width:820px;margin:0 auto 14px"><label>Cargar desde plantilla</label><div><select class="f" id="pl" data-buscar><option value="">Seleccionar plantilla</option>{% for x in plantillas %}<option value="{{ x.id }}">{{ x.nombre }}</option>{% endfor %}</select></div></div>
+ <div class="dos"><div class="caja"><div class="caja-h"><i class="fa-regular fa-file"></i> Facturación</div><div class="fh">
+  <label>Tipo</label><div>{{ sel('tipopago', [('0','Prepago (Adelantado)'),('1','Postpago (Vencido)')], v.tipopago) }}</div>
+  <label>Día pago</label><div><select class="f" name="diapago">{% for i in range(1,29) %}<option value="{{ i }}" {{ 'selected' if i|string == v.diapago|string }}>{{ '%02d'|format(i) }}</option>{% endfor %}</select></div>
+  <label>Crear Factura</label><div>{{ sel('diafactura', o.dias, v.diafactura) }}</div>
+  <label>Tipo impuesto</label><div>{{ sel('impuesto', o.impuesto, v.impuesto) }}</div>
+  <label>Días de gracia</label><div>{{ sel('corteautomatico', o.gracia, v.corteautomatico) }}<small class="ay">*días tolerancia para aplicar corte</small></div>
+  <label>Aplicar Corte</label><div>{{ sel('meses', o.meses, v.meses) }}</div>
+  <label>Fecha Fija <i class="fa-regular fa-circle-question" title="Si indicas una fecha, el corte se aplicará ese día en lugar del cálculo automático"></i></label><div style="display:flex"><input class="f" type="date" name="fecha_factura" id="ffija" style="flex:1;border-radius:4px 0 0 4px"><button type="button" class="btn" style="border-radius:0 4px 4px 0" onclick="document.getElementById('ffija').value=''" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></div>
+  <label>Aplicar Mora</label><div><label class="sw az"><input type="checkbox" name="mora" {{ 'checked' if v.mora == 'on' }}><span></span></label></div>
+  <label>Aplicar Reconexión</label><div><label class="sw az"><input type="checkbox" name="reconexion" {{ 'checked' if v.reconexion == 'on' }}><span></span></label></div>
+  <label>Emitir Factura/Boleta</label><div>{{ sel('invoice_electronic', [('1','Activado'),('0','Desactivado')], v.invoice_electronic) }}</div>
+  <div class="sub">Otros Impuestos<small>Estos Impuestos serán Agregados al total de la factura</small></div>
+  {% for n in [1,2,3] %}<label>Impuesto #{{ n }} (%)</label><div><input class="f" type="number" step="any" name="imp{{ n }}" placeholder="10"><small class="ay2">* Dejar en 0 (cero) para quedar deshabilitado</small></div>{% endfor %}
+ </div></div>
+ <div class="caja"><div class="caja-h"><i class="fa-regular fa-bell"></i> Notificaciones</div><div class="fh">
+  <label>Aviso nueva factura</label><div>{{ sel('tipoaviso', o.avisos, v.tipoaviso) }}</div>
+  <label>Aviso en Pantalla</label><div>{{ sel('avisopantalla', [('0','Desactivado')] + o.dias[1:], v.avisopantalla) }}<small class="ay">* Aviso solo en páginas HTTP</small></div>
+  <label>Recordatorios de pago</label><div>{{ sel('tiporecordatorio', o.avisos, v.tiporecordatorio) }}</div>
+  <label>Recordatorio #1</label><div>{{ sel('avisosms', o.rec, v.avisosms) }}</div>
+  <label>Recordatorio #2</label><div>{{ sel('avisosms2', o.rec, v.avisosms2) }}</div>
+  <label>Recordatorio #3</label><div>{{ sel('avisosms3', o.rec, v.avisosms3) }}<small class="ay">* Días antes/despues del vencimiento de una factura</small></div>
+ </div></div></div></div>
+<!-- Paso 3 -->
+<div class="wz-p" data-p="3" hidden><div class="dos"><div class="fh">
+ <label>Router</label><div><select class="f" name="nodo" id="rt" data-buscar><option value="">Seleccionar Router</option>{% for x in routers %}<option value="{{ x.id }}">{{ x.nodo }}</option>{% endfor %}</select></div>
+ <label>Excluir Firewall</label><div><label class="sw az"><input type="checkbox" name="firewall_state"><span></span></label></div>
+ <label class="s3">Perfil Internet</label><div class="s3"><select class="f" name="idperfil" id="pf" data-buscar><option value="">Seleccionar perfil</option>{% for x in perfiles %}<option value="{{ x.id }}" data-costo="{{ x.costo }}">{{ x.plan }}</option>{% endfor %}</select></div>
+ <label class="s3">Descripción</label><div class="s3"><textarea class="f" name="descripcion" rows="2" style="width:100%;height:auto"></textarea><small class="ay2">* Texto para facturación</small></div>
+ <label class="s3">Costo</label><div class="s3"><input class="f" name="costo" id="costo" type="number" step="any"></div>
+ <label class="s3">Tipo IPv4</label><div class="s3"><select class="f" name="tipoipv4" id="tip"><option value="">Seleccionar tipo de IP</option>{% for ov,ot in o.tipoipv4 %}<option value="{{ ov }}">{{ ot }}</option>{% endfor %}</select></div>
+ <label class="s3 ipf">Redes IPv4</label><div class="s3 ipf"><select class="f" name="redipv4" id="red" data-buscar><option value="">Seleccionar...</option></select></div>
+ <label class="s3 ipf">IPv4</label><div class="s3 ipf"><select class="f" name="ip" id="ipv4" data-buscar><option value="">Seleccionar...</option></select></div>
+ <label class="s3">Mac <i class="fa-regular fa-circle-question" title="Opcional: MAC del equipo del cliente"></i></label><div class="s3"><input class="f" name="mac" placeholder="00:00:00:00:00:00"></div>
+ <label class="s3">User PPP/HS <a href="javascript:;" title="Generar" onclick="document.getElementById('pu').value='{{ v.pppuser }}'"><i class="fa-regular fa-user"></i></a></label><div class="s3"><input class="f" name="pppuser" id="pu" value="{{ v.pppuser }}"></div>
+ <label class="s3">password PPP/HS <a href="javascript:;" title="Generar" onclick="genClave()"><i class="fa-solid fa-lock"></i></a></label><div class="s3"><input class="f" name="ppppass" id="pp" value="{{ v.ppppass }}"></div>
+ <label class="s3">Routes</label><div class="s3"><input class="f" name="ppp_routes" placeholder="Ejm: 192.168.10.0/24"><small class="ay">* Dato Opcional</small></div>
+ <label class="s3">Caja Nap</label><div class="s3"><select class="f" name="idnap" id="nap"><option value="0" data-p="0">Ninguno</option>{% for x in naps %}<option value="{{ x.id }}" data-p="{{ x.puertos }}">{{ x.descripcion }}</option>{% endfor %}</select></div>
+ <label class="s3">Puerto Nap</label><div class="s3"><select class="f" name="portnap" id="pnap"><option value="0">Ninguno</option></select></div>
+</div>
+<div class="fh s3">
+ <label>Dirección <a href="javascript:;" title="Copiar la dirección principal" onclick="document.getElementById('dirs').value=document.getElementById('dirp').value"><i class="fa-solid fa-street-view"></i></a></label><div><input class="f" name="direccion" id="dirs" value="{{ v.direccion or '' }}"></div>
+ <label>Coordenadas <a href="javascript:;" title="Mi ubicación actual" onclick="miUbicacion()"><i class="fa-solid fa-location-arrow"></i></a></label><div><input class="f" name="coordenadas" id="coor"><small class="ay2">* Latitud,longitud</small></div>
+ <label>Fecha Instalación</label><div><input class="f" type="date" name="instalado" value="{{ v.instalado }}"></div>
+ <div class="sub2">OTROS DATOS</div>
+ <div class="sub2">EQUIPO RECEPTOR</div>
+ <label>Conectado A</label><div><select class="f" name="emisor" data-buscar><option value="0">Seleccionar...</option>{% for x in emisores %}<option value="{{ x.id }}">{{ x.nombre }} {{ x.ip }}</option>{% endfor %}</select></div>
+ <label>IP administración</label><div><input class="f" name="ipap"><small class="ay2">* Ip antena del cliente</small></div>
+ <label>Tipo antena</label><div>{{ sel('antena', o.antenas, v.antena) }}</div>
+</div></div></div>
+</div>
+<div class="wz-pie"><div id="wz-msg"></div><button type="button" class="btn" id="b-ant">Anterior</button> <button type="button" class="btn" id="b-sig">Siguiente</button>
+<button type="submit" class="btn prim" id="b-reg" style="display:none"><i class="fa-regular fa-floppy-disk"></i> Registrar Cliente</button></div></div></form>
+<div id="toast"></div>
+<style>.tit-pag{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tit-pag h1{font-size:24px;font-weight:400;margin:0}.miga{font-size:13px;color:#555}
+.wz{background:#fff;border-radius:4px;overflow:hidden}.wz-pasos{display:grid;grid-template-columns:repeat(3,1fr);background:#f2f3f5}
+.wz-pasos a{display:flex;gap:12px;align-items:center;padding:16px 22px;color:#333;cursor:pointer}.wz-pasos a b{display:block;font-weight:600;font-size:15px}.wz-pasos a small{color:#707478}
+.wz-pasos .n{width:28px;height:28px;border-radius:50%;background:#d8dde3;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.wz-pasos a.act{background:#2f6fd6;color:#fff}.wz-pasos a.act small{color:#d8e6fb}.wz-pasos a.act .n{background:#1f4f9e;color:#fff}
+.wz-pasos a.ok .n{background:#2d353c;color:#fff;font-size:0}.wz-pasos a.ok .n:before{content:"\f00c";font-family:"Font Awesome 6 Free";font-weight:900;font-size:13px}
+.wz-cuerpo{padding:22px 24px}.fh{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px 18px;align-items:start;max-width:1100px}
+.fh>label{text-align:right;padding-top:7px}.fh .f{width:100%}.ay{display:block;color:#e69a28;font-size:11px;margin-top:3px}.ay2{display:block;color:#555;font-size:11px;margin-top:3px}
+.dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.caja{border:1px solid var(--borde)}.caja-h{background:#f2f3f5;padding:12px 16px;font-weight:600}.caja .fh{padding:16px;grid-template-columns:150px minmax(0,1fr)}
+.sub{grid-column:1/-1;text-align:center;font-weight:700;font-size:16px;margin-top:8px}.sub small{display:block;font-weight:400;font-size:11px}.sub2{grid-column:1/-1;font-size:18px;margin-top:10px}
+.wz-pie{background:#f2f3f5;padding:14px;text-align:center}#wz-msg{margin-bottom:8px}
+#toast{position:fixed;top:60px;right:20px;z-index:99;display:flex;flex-direction:column;gap:8px}.ts{background:#2e7d6b;color:#fff;padding:14px 18px;border-radius:4px;min-width:280px;box-shadow:0 6px 18px rgba(0,0,0,.2)}.ts.err{background:#c0392b}.ts b{display:block}
+.s3.oculto,.ipf.oculto{display:none}@media(max-width:1000px){.dos{grid-template-columns:1fr}.fh{grid-template-columns:1fr}.fh>label{text-align:left}}</style>
+<script>
+let paso=1;const P=[...document.querySelectorAll('.wz-p')],A=[...document.querySelectorAll('.wz-pasos a')];
+function toast(t,m,err){const d=document.createElement('div');d.className='ts'+(err?' err':'');d.innerHTML='<b></b><span></span>';d.querySelector('b').textContent=t;d.querySelector('span').textContent=m;document.getElementById('toast').append(d);setTimeout(()=>d.remove(),4500)}
+function ir(n){if(n>paso&&paso==1&&!document.getElementById('nom').value.trim()){toast('Falta un dato','Ingresa el Nombre Completo',1);document.getElementById('nom').focus();return}
+ paso=n;P.forEach(p=>p.hidden=p.dataset.p!=n);A.forEach(a=>{a.classList.toggle('act',a.dataset.p==n);a.classList.toggle('ok',+a.dataset.p<n)});
+ document.getElementById('b-ant').disabled=n==1;document.getElementById('b-sig').style.display=n==3?'none':'';document.getElementById('b-reg').style.display=n!=3?'none':'';window.scrollTo(0,0)}
+document.getElementById('b-sig').onclick=()=>ir(paso+1);document.getElementById('b-ant').onclick=()=>ir(paso-1);A.forEach(a=>a.onclick=()=>ir(+a.dataset.p));ir(1);
+/* Validar DNI / RUC por internet */
+document.getElementById('b-doc').onclick=async()=>{const b=document.getElementById('b-doc'),c=document.getElementById('ced').value.trim();if(!c)return;
+ b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';b.disabled=true;const fd=new FormData();fd.append('codigo',c);
+ try{const r=await (await fetch('/clientes/validar-doc',{method:'POST',body:fd})).json();
+  if(r.estado=='ok'){toast('Operación Exitosa!','Nº Identificación correcto');document.getElementById('nom').value=r.data.nombre;if(r.data.direccion)document.getElementById('dirp').value=r.data.direccion}
+  else toast('Error',r.salida,1);
+  const y=document.getElementById('doc-ya');y.innerHTML='';if(r.existe){y.innerHTML='<div class="aviso err" style="margin-top:6px">Ya existe un cliente con este documento: <a target="_blank"></a></div>';const l=y.querySelector('a');l.href='/clientes/'+r.existe.id;l.textContent='#'+r.existe.id+' '+r.existe.nombre}
+ }catch(e){toast('Error','No se pudo validar',1)}finally{b.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>';b.disabled=false}};
+document.getElementById('ced').addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();document.getElementById('b-doc').click()}});
+/* Plantilla de configuración */
+document.getElementById('pl').addEventListener('change',async e=>{if(!e.target.value)return;const c=await (await fetch('/ajustes/plantillas/'+e.target.value+'.json')).json();
+ for(const [k,v] of Object.entries(c)){const el=document.querySelector('#fn [name="'+k+'"]');if(!el)continue;if(el.type=='checkbox')el.checked=(v=='on'||v=='1');else{el.value=v;el.dispatchEvent(new Event('change'))}}});
+/* Servicio: router -> redes -> IPs */
+const rt=document.getElementById('rt'),tip=document.getElementById('tip'),red=document.getElementById('red'),ipv4=document.getElementById('ipv4');
+function vis(){const r=!!rt.value;document.querySelectorAll('.s3').forEach(x=>x.classList.toggle('oculto',!r));document.querySelectorAll('.ipf').forEach(x=>x.classList.toggle('oculto',!r||tip.value!=='0'))}
+rt.addEventListener('change',async()=>{vis();red.innerHTML='<option value="">Seleccionar...</option>';ipv4.innerHTML='<option value="">Seleccionar...</option>';ipv4.dispatchEvent(new Event('change'));red.dispatchEvent(new Event('change'));if(!rt.value)return;
+ const gs=await (await fetch('/clientes/nuevo/redes.json?nodo='+rt.value)).json();gs.forEach(g=>{const og=document.createElement('optgroup');og.label=g.titulo;g.redes.forEach(x=>{const o=new Option(x.texto,x.valor);og.append(o)});red.append(og)})});
+tip.addEventListener('change',vis);
+red.addEventListener('change',async()=>{ipv4.innerHTML='<option value="">Seleccionar...</option>';if(red.value){const ips=await (await fetch('/clientes/nuevo/ips.json?red='+encodeURIComponent(red.value))).json();ips.forEach(i=>ipv4.append(new Option(i,i)));if(ips.length)ipv4.value=ips[0]}ipv4.dispatchEvent(new Event('change'))});
+document.getElementById('pf').addEventListener('change',e=>{const o=e.target.selectedOptions[0];const c=document.getElementById('costo');if(o&&o.dataset.costo&&!c.value)c.value=o.dataset.costo});
+document.getElementById('nap').addEventListener('change',e=>{const n=+(e.target.selectedOptions[0].dataset.p||0),p=document.getElementById('pnap');p.innerHTML='<option value="0">Ninguno</option>';for(let i=1;i<=n;i++)p.append(new Option('Puerto '+i,i))});
+function genClave(){const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';let s='';const a=crypto.getRandomValues(new Uint32Array(16));a.forEach(x=>s+=c[x%c.length]);document.getElementById('pp').value=s}
+function miUbicacion(){if(!navigator.geolocation){toast('Error','El navegador no permite ubicación',1);return}navigator.geolocation.getCurrentPosition(p=>document.getElementById('coor').value=p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6),()=>toast('Error','No se pudo obtener la ubicación (se requiere https)',1))}
+vis();
+/* Registrar */
+document.getElementById('fn').addEventListener('submit',async e=>{e.preventDefault();const b=document.getElementById('b-reg');b.disabled=true;const fd=new FormData(e.target);fd.append('__ajax','1');
+ try{const r=await (await fetch(e.target.action,{method:'POST',body:fd})).json();if(r.ok){location=r.url}else{toast('No se registró',r.error,1);const m=document.getElementById('wz-msg');m.innerHTML='<div class="aviso err"></div>';m.firstChild.textContent=r.error}}
+ catch(x){toast('Error','No se pudo registrar',1)}finally{b.disabled=false}});
+</script>{% endblock %}

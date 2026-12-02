@@ -100,6 +100,10 @@ PAGINAS = {
         ("Notificaciones del sistema", [Campo("correo_notificacion", "Correo Emisor/Router Caído", "tags", ayuda="Puede indicar varios correos"),
                                         Campo("sms_numero", "Nº móvil Emisor/Router Caído", "tags", ayuda="Puede indicar varios números"),
                                         Campo("correo_reporte", "Correo reporte pago", "tags", ayuda="Puede indicar varios correos")]),
+        ("Validación DNI / RUC (Reniec / Sunat)", [
+            Campo("docid_proveedor", "Proveedor", "select", [("decolecta", "Decolecta (antes apis.net.pe)"), ("apisperu", "APIsPERU (apisperu.com)")],
+                  ayuda="Botón 🔍 de Nº Identificación en Nuevo cliente"),
+            Campo("docid_token", "Token API", "clave", ayuda="Regístrate gratis en el proveedor y pega aquí tu token")]),
         ("Logo (.png)", []),
     ]),
     "correo": ("Configuración correo", "Servidor de correo", [
@@ -149,16 +153,17 @@ PAGINAS = {
                                  Campo("cron_backup", "Backup")]),
     ]),
 }
+PROPIOS = ("portal_", "docid_")  # ajustes propios de InventaWISP (tabla iw_ajustes, no tblconfiguration)
 PORTAL_DEFECTO = {"portal_comprobantes": "on", "portal_documentos": "on", "portal_reporte": "on", "portal_notificaciones": "on",
                   "portal_autologin": "on", "portal_widget_trafico": "on"}
 
 
 def _valores_pagina(slug):
     claves = [c.nombre for _, cs in PAGINAS[slug][2] for c in cs]
-    v = crud.ajustes_leer([k for k in claves if not k.startswith("portal_")])
-    port = {r_["clave"]: r_["valor"] for r_ in filas("SELECT clave, valor FROM iw_ajustes WHERE clave LIKE 'portal_%'")}
+    v = crud.ajustes_leer([k for k in claves if not k.startswith(PROPIOS)])
+    port = {r_["clave"]: r_["valor"] for r_ in filas("SELECT clave, valor FROM iw_ajustes WHERE clave LIKE 'portal_%' OR clave LIKE 'docid_%'")}
     for k in claves:
-        if k.startswith("portal_"):
+        if k.startswith(PROPIOS):
             v[k] = port.get(k, PORTAL_DEFECTO.get(k, ""))
     return v
 
@@ -182,11 +187,11 @@ def _pagina_paneles(slug):
                     datos[c.nombre] = "on" if form.get(c.nombre) else ""
                 else:
                     datos.update(crud.valores_form([c], form))
-            normales = {k: v for k, v in datos.items() if not k.startswith("portal_")}
+            normales = {k: v for k, v in datos.items() if not k.startswith(PROPIOS)}
             crud.ajustes_guardar(normales)
             with engine.begin() as cx:
                 for k, v in datos.items():
-                    if k.startswith("portal_"):
+                    if k.startswith(PROPIOS):
                         cx.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:k, :v)"), {"k": k, "v": v})
         except Exception as e:  # noqa: BLE001
             return _ir(f"/ajustes/{slug}", error=str(e))

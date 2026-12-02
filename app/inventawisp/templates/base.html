@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" href="/static/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=12"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=13"></head><body>
 {% if op %}
 <div id="cab"><div class="logo"><a href="/"><img src="/static/logo.png" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -64,10 +64,10 @@ document.querySelectorAll('select[data-buscar]').forEach(sel=>{
   const cab=document.createElement('div');cab.className='f sb-cab';w.append(cab);
   const dd=document.createElement('div');dd.className='sb-dd';dd.innerHTML='<input class="f" placeholder="">';const ul=document.createElement('div');ul.className='sb-ul';dd.append(ul);w.append(dd);
   const q=dd.querySelector('input');const txt=()=>cab.textContent=sel.options[sel.selectedIndex]?.text||'';
-  const llenar=()=>{const f=q.value.toLowerCase();ul.innerHTML='';[...sel.options].filter(o=>o.text.toLowerCase().includes(f)).forEach(o=>{const d=document.createElement('div');d.textContent=o.text;if(o.selected)d.className='sel';
+  const llenar=()=>{const f=q.value.toLowerCase();ul.innerHTML='';let gr=null;[...sel.options].filter(o=>o.text.toLowerCase().includes(f)).forEach(o=>{const g=o.parentNode.tagName=='OPTGROUP'?o.parentNode.label:null;if(g&&g!==gr){gr=g;const h=document.createElement('div');h.className='sb-gr';h.textContent=g;ul.append(h)}const d=document.createElement('div');d.textContent=o.text;if(o.selected)d.className='sel';
     d.onmousedown=e=>{e.preventDefault();sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));txt();w.classList.remove('abierto')};ul.append(d)});const s=ul.querySelector('.sel');if(s)s.scrollIntoView({block:'nearest'})};
   cab.onclick=()=>{w.classList.toggle('abierto');if(w.classList.contains('abierto')){q.value='';llenar();q.focus()}};
-  q.oninput=llenar;q.addEventListener('blur',()=>setTimeout(()=>w.classList.remove('abierto'),150));txt();
+  q.oninput=llenar;q.addEventListener('blur',()=>setTimeout(()=>w.classList.remove('abierto'),150));sel.addEventListener('change',txt);txt();
 });
 
 document.querySelectorAll('select[multiple][data-tagsel]').forEach(sel=>{

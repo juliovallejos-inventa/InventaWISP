@@ -19,11 +19,18 @@ r = APIRouter()
 
 ESTRATO = [(str(i), t) for i, t in enumerate(["", "1 - Bajo-bajo", "2 - Bajo", "3 - Medio-bajo", "4 - Medio",
                                               "5 - Medio-Alto", "6 - Alto"]) if i]
-AVISOS = [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("3", "Telegram"), ("4", "Correo + Telegram"),
-          ("5", "Correo + SMS"), ("6", "Telegram + SMS")]
-DIAS_ANTES = [("0", "Desactivado")] + [(str(i), f"{i} Día{'s' if i > 1 else ''} antes") for i in range(1, 16)]
-# Recordatorios: MikroWISP guarda -N para "N días antes" y 1 para "1 día después"
-RECORDATORIO = [("0", "Desactivado")] + [(f"-{i}", f"{i} Día{'s' if i > 1 else ''} Antes") for i in range(1, 11)] + [("1", "1 Día después")]
+# Mismos valores que MikroWISP (3 = Correo + SMS, 4 = Telegram, 5 = Correo + Telegram)
+AVISOS = [("0", "Desactivado"), ("1", "Correo"), ("2", "SMS"), ("4", "Telegram"), ("5", "Correo + Telegram"),
+          ("3", "Correo + SMS"), ("6", "Telegram + SMS")]
+DIAS_ANTES = [("0", "Desactivado")] + [(str(i), f"{i} Día{'s' if i > 1 else ''} antes") for i in range(1, 26)]
+# Recordatorios: MikroWISP guarda -N para "N días antes" y N para "N días después"
+RECORDATORIO = ([("0", "Desactivado")] + [(f"-{i}", f"{i} Día{'s' if i > 1 else ''} Antes") for i in range(1, 11)] +
+                [(str(i), f"{i} Día{'s' if i > 1 else ''} después") for i in range(1, 20)])
+GRACIA = [(str(i), f"{i} Día{'s' if i != 1 else ''}") for i in range(0, 26)]
+MESES_CORTE = [("0", "Desactivado")] + [(str(i), f"{i} Mes{'es' if i > 1 else ''} vencido{'s' if i > 1 else ''}") for i in range(1, 13)]
+IMPUESTO = [("NO", "Impuestos incluido"), ("SI", "Mas Impuestos"), ("NADA", "Ninguno")]
+ANTENAS = [("0", "Otro"), ("1", "Ubiquiti® M"), ("2", "Ubiquiti® AC"), ("3", "Mikrotik"), ("4", "Cambium Networks (ePMP)")]
+TIPO_IPV4 = [("0", "IP fija (Estática)"), ("1", "IP dinámica (Pool IPs)"), ("2", "Ninguno (router asignará IP)")]
 
 
 def _pagina(request, nombre, **ctx):
@@ -60,9 +67,9 @@ def _campos_cobro():
             Campo("tipopago", "Tipo", "select", [("0", "Prepago (Adelantado)"), ("1", "Postpago (Vencido)")]),
             Campo("diapago", "Día pago", "select", [(str(i), f"{i:02d}") for i in range(1, 29)]),
             Campo("diafactura", "Crear Factura", "select", DIAS_ANTES),
-            Campo("impuesto", "Tipo impuesto", "select", [("NO", "Impuestos incluido"), ("SI", "Mas Impuestos"), ("", "Ninguno")]),
-            Campo("corteautomatico", "Días de gracia", "select", [(str(i), f"{i} Días") for i in range(0, 16)]),
-            Campo("meses", "Aplicar Corte", "select", [("0", "Desactivado")] + [(str(i), f"{i} Mes(es) vencido(s)") for i in range(1, 7)]),
+            Campo("impuesto", "Tipo impuesto", "select", IMPUESTO),
+            Campo("corteautomatico", "Días de gracia", "select", GRACIA),
+            Campo("meses", "Aplicar Corte", "select", MESES_CORTE),
             Campo("mora", "Aplicar Mora", "check"), Campo("reconexion", "Aplicar Reconexión", "check"),
             Campo("invoice_electronic", "Emitir Factura/Boleta", "select", [("1", "Activado"), ("0", "Desactivado")]),
             Campo("tipoaviso", "Aviso nueva factura", "select", AVISOS),
@@ -89,57 +96,172 @@ def _campos_servicio():
 
 
 # ---------------------------------------------------------------- alta de cliente
+import ipaddress as _ip  # noqa: E402
+import random as _rnd  # noqa: E402
+import string as _str  # noqa: E402
+
+from fastapi.responses import JSONResponse  # noqa: E402
+
+from . import docid as _docid, phpser as _phpser  # noqa: E402
+
+
+def _siguiente_id() -> int:
+    return int(valor("SELECT AUTO_INCREMENT FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='usuarios'") or
+               (valor("SELECT MAX(id) FROM usuarios") or 0) + 1)
+
+
+def _azar(n, chars=_str.ascii_lowercase + _str.digits):
+    return "".join(_rnd.SystemRandom().choice(chars) for _ in range(n))
+
+
+def _usadas() -> set:
+    us = set()
+    for x in filas("SELECT ip FROM tblservicios WHERE ip<>''"):
+        us.update(i.strip() for i in (x["ip"] or "").split(",") if i.strip())
+    return us
+
+
+def _hosts(pool):
+    """IPs asignables de un pool de MikroWISP: sin red, sin broadcast y sin la primera (puerta de enlace)."""
+    try:
+        red = _ip.ip_network(f"{pool['red']}/{pool['cidr']}", strict=False)
+    except ValueError:
+        return []
+    hs = list(red.hosts())
+    hs = hs[1:] if len(hs) > 2 else hs
+    # como MikroWISP: tampoco ofrece las .0 ni .255 de cada bloque /24
+    return [str(h) for h in hs if not str(h).endswith((".0", ".255"))]
+
+
+@r.get("/clientes/nuevo/redes.json")
+def nuevo_redes(nodo: int = 0):
+    usadas = _usadas()
+    grupos = []
+    for p in filas("SELECT id, nombre, red, cidr, rangos FROM ipv4 WHERE nodo=:n ORDER BY id", n=nodo):
+        hs = _hosts(p)
+        subs = {}
+        for h in hs:
+            subs.setdefault(".".join(h.split(".")[:3]) + ".0", []).append(h)
+        grupos.append({"titulo": f"{p['red']}/{p['cidr']}", "redes": [
+            {"valor": f"{p['id']}|{k}", "texto": f"{k} ({sum(1 for h in v if h not in usadas)} Ips disponibles) - {p['nombre']}"}
+            for k, v in subs.items()]})
+    return JSONResponse(grupos)
+
+
+@r.get("/clientes/nuevo/ips.json")
+def nuevo_ips(red: str = ""):
+    try:
+        pid, sub = red.split("|")
+        p = fila("SELECT id, red, cidr FROM ipv4 WHERE id=:i", i=int(pid))
+    except (ValueError, TypeError):
+        return JSONResponse([])
+    if not p:
+        return JSONResponse([])
+    usadas, pref = _usadas(), ".".join(sub.split(".")[:3]) + "."
+    return JSONResponse([h for h in _hosts(p) if h.startswith(pref) and h not in usadas])
+
+
+@r.post("/clientes/validar-doc")
+async def validar_doc(request: Request):
+    form = await request.form()
+    codigo = (form.get("codigo") or "").strip()
+    res = _docid.consultar(codigo)
+    ya = fila("SELECT id, nombre FROM usuarios WHERE cedula=:c AND cedula<>'' ORDER BY id LIMIT 1", c=codigo)
+    if ya:
+        res["existe"] = {"id": int(ya["id"]), "nombre": ya["nombre"]}
+    return JSONResponse(res)
+
+
 @r.get("/clientes/nuevo")
 def nuevo(request: Request, desde_instalacion: int = 0):
-    v = {"tipopago": "1", "diapago": "1", "diafactura": "8", "impuesto": "NO", "corteautomatico": "3", "meses": "1",
-         "mora": "on", "reconexion": "on", "invoice_electronic": "1", "tipoaviso": "2", "tiporecordatorio": "2",
-         "avisosms": "-7", "avisosms2": "-1", "avisosms3": "0", "tipo_estrato": "1", "tipoipv4": "1",
-         "instalado": date.today().isoformat()}
+    sig = _siguiente_id()
+    v = {"tipopago": "0", "diapago": "1", "diafactura": "5", "impuesto": "NO", "corteautomatico": "5", "meses": "1",
+         "mora": "", "reconexion": "", "invoice_electronic": "1", "tipoaviso": "0", "avisopantalla": "0", "tiporecordatorio": "1",
+         "avisosms": "-2", "avisosms2": "0", "avisosms3": "0", "tipo_estrato": "1", "tipoipv4": "0", "antena": "0",
+         "instalado": date.today().isoformat(), "pppuser": f"{sig:010d}", "ppppass": _azar(16, _str.ascii_letters + _str.digits),
+         "imp1": "", "imp2": "", "imp3": ""}
     if desde_instalacion:
         i = fila("SELECT * FROM instalaciones WHERE id=:i", i=desde_instalacion) or {}
         v.update(nombre=i.get("cliente", ""), cedula=i.get("cedula", ""), direccion_principal=i.get("direccion", ""),
                  telefono=i.get("telefono", ""), movil=i.get("movil", ""), correo=i.get("email", ""),
                  Vendedor=i.get("Vendedor", ""), Telefonos=i.get("Telefonos", ""), origen=i.get("origen", ""),
-                 zona=str(i.get("zona", "")), direccion=i.get("direccion", ""), tipo_estrato=str(i.get("tipo_estrato", "4")))
-    pls = filas("SELECT id, nombre FROM predeterminado ORDER BY id")
-    nota = ('<label>Cargar desde plantilla <select class="f" onchange="cargarPlantilla(this.value)"><option value=""></option>' +
-            "".join(f'<option value="{x["id"]}">{x["nombre"]}</option>' for x in pls) + '</select></label>'
-            '<script>async function cargarPlantilla(id){if(!id)return;const r=await fetch("/ajustes/plantillas/"+id+".json");'
-            'const c=await r.json();for(const [k,v] of Object.entries(c)){const e=document.querySelector("[name="+k+"]");'
-            'if(!e)continue;if(e.type=="checkbox")e.checked=(v=="on");else e.value=v}}</script>')
-    return _pagina(request, "form.html", titulo="Nuevo cliente", valores=v, volver="/clientes", nota=nota,
-                   accion=f"/clientes/nuevo?desde_instalacion={desde_instalacion}",
-                   grupos=[("1 · Datos personales", _campos_datos(True)),
-                           ("2 · Facturación y Notificaciones", _campos_cobro()),
-                           ("3 · Servicio de internet", _campos_servicio())])
+                 zona=str(i.get("zona", "")), direccion=i.get("direccion", ""), tipo_estrato=str(i.get("tipo_estrato", "1")))
+    ctx = dict(
+        v=v, sig=sig, desde_instalacion=desde_instalacion,
+        zonas=filas("SELECT id, zona FROM zonas ORDER BY id"), plantillas=filas("SELECT id, nombre FROM predeterminado ORDER BY id"),
+        routers=filas("SELECT id, nodo FROM server ORDER BY id"),
+        perfiles=filas("SELECT id, plan, costo FROM perfiles WHERE is_disabled=0 ORDER BY plan"),
+        naps=filas("SELECT id, descripcion, puertos FROM nap ORDER BY id"), emisores=filas("SELECT id, nombre, ip FROM emisores ORDER BY nombre"),
+        o=dict(estrato=ESTRATO, avisos=AVISOS, dias=DIAS_ANTES, rec=RECORDATORIO, gracia=GRACIA, meses=MESES_CORTE,
+               impuesto=IMPUESTO, antenas=ANTENAS, tipoipv4=TIPO_IPV4))
+    return _pagina(request, "cliente_nuevo.html", **ctx)
 
 
 @r.post("/clientes/nuevo")
 async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
-    form = await request.form()
+    f = await request.form()
+    g = lambda k, d="": (f.get(k) if f.get(k) is not None else d).strip()  # noqa: E731
     try:
-        datos = crud.valores_form(_campos_datos(True), form)
-        cobro = crud.valores_form(_campos_cobro(), form)
-        serv = crud.valores_form(_campos_servicio(), form)
-        if valor("SELECT COUNT(*) FROM tblservicios WHERE pppuser=:u", u=serv["pppuser"]):
+        nombre = g("nombre")
+        if not nombre:
+            raise ValueError("El Nombre Completo es obligatorio")
+        cid_manual = int(g("id") or 0)
+        if cid_manual and valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid_manual):
+            raise ValueError(f"El ID de cliente {cid_manual} ya existe")
+        nodo, perfil = int(g("nodo") or 0), int(g("idperfil") or 0)
+        if not nodo:
+            raise ValueError("Selecciona el Router")
+        if not perfil:
+            raise ValueError("Selecciona el Perfil de Internet")
+        pppuser = g("pppuser")
+        if pppuser and valor("SELECT COUNT(*) FROM tblservicios WHERE pppuser=:u", u=pppuser):
             raise ValueError("Ese usuario PPP ya existe")
-        plan = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=serv["idperfil"])
-        serv["costo"] = serv.get("costo") if serv.get("costo") not in ("", "0") else plan["costo"]
-        serv["descripcion"] = serv.get("descripcion") or plan["plan"]
+        ips = [x for x in f.getlist("ip") if x.strip()]
+        if g("tipoipv4") == "0" and not ips:
+            raise ValueError("Con IP fija (Estática) selecciona una Red IPv4 y una IP")
+        if ips:
+            ocupadas = _usadas() & set(ips)
+            if ocupadas:
+                raise ValueError("Esa IP ya está asignada: " + ", ".join(sorted(ocupadas)))
+        plan = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=perfil)
+        usuario = {"nombre": nombre, "cedula": g("cedula"), "direccion_principal": g("direccion_principal"), "telefono": g("telefono"),
+                   "movil": g("movil"), "correo": g("correo"), "Vendedor": g("Vendedor"), "Telefonos": g("Telefonos"),
+                   "origen": g("origen"), "codigo": g("codigo") or _azar(6), "estado": "ACTIVO", "pasarela": ""}
+        if cid_manual:
+            usuario["id"] = cid_manual
+        fecha_fija = g("fecha_factura")
+        cobro = {k: g(k) for k in ("zona", "tipo_estrato", "tipopago", "diapago", "diafactura", "impuesto", "corteautomatico", "meses",
+                                   "invoice_electronic", "tipoaviso", "avisopantalla", "tiporecordatorio", "avisosms", "avisosms2", "avisosms3")}
+        cobro.update(mora="on" if f.get("mora") else "", reconexion="on" if f.get("reconexion") else "",
+                     fecha_factura=fecha_fija or "0000-00-00",
+                     otros_impuestos=_phpser.dumps({1: g("imp1") or "0", 2: g("imp2") or "0", 3: g("imp3") or "0"}))
+        red = g("redipv4")
+        serv = {"nodo": nodo, "idperfil": perfil, "descripcion": g("descripcion") or plan["plan"],
+                "costo": g("costo") if g("costo") not in ("", "0") else plan["costo"], "tipoipv4": g("tipoipv4") or "0",
+                "redipv4": int(red.split("|")[0]) if red else 0, "ip": ",".join(ips), "mac": g("mac"), "pppuser": pppuser,
+                "ppppass": g("ppppass"), "ppp_routes": g("ppp_routes"), "idnap": int(g("idnap") or 0), "portnap": int(g("portnap") or 0),
+                "direccion": g("direccion"), "coordenadas": g("coordenadas"), "instalado": g("instalado") or date.today().isoformat(),
+                "emisor": int(g("emisor") or 0), "ipap": g("ipap"), "antena": int(g("antena") or 0),
+                "firewall_state": "on" if f.get("firewall_state") else "",
+                "tiposervicio": "internet", "status_user": "OFFLINE"}
         with engine.begin():
-            cid = crud.guardar("usuarios", "id", 0, crud.completar("usuarios", {**datos, "estado": "ACTIVO", "pasarela": ""}))
+            cid = crud.guardar("usuarios", "id", 0, crud.completar("usuarios", usuario))
+            cid = cid_manual or cid
+            if not serv["pppuser"]:
+                serv["pppuser"] = f"{cid:010d}"
             crud.guardar("tblavisouser", "id", 0, crud.completar("tblavisouser", {**cobro, "cliente": cid}))
-            crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {
-                **serv, "idcliente": cid, "tiposervicio": "internet", "status_user": "OFFLINE"}))
+            crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {**serv, "idcliente": cid}))
             if desde_instalacion:
                 with engine.begin() as c:
                     c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i"),
                               {"c": cid, "i": desde_instalacion})
-        crud.log(cid, _op(request), f"Nuevo cliente registrado ({datos['nombre']})" +
-                 (" desde Instalaciones" if desde_instalacion else ""))
+        crud.log(cid, _op(request), f"Nuevo cliente registrado ({nombre})" + (" desde Instalaciones" if desde_instalacion else ""))
     except Exception as e:  # noqa: BLE001
-        return _ir(f"/clientes/nuevo?desde_instalacion={desde_instalacion}", error=str(e))
-    return _ir(f"/clientes/{cid}", ok="Cliente creado")
+        return JSONResponse({"ok": False, "error": str(e)}) if f.get("__ajax") else \
+            _ir(f"/clientes/nuevo?desde_instalacion={desde_instalacion}", error=str(e))
+    if f.get("__ajax"):
+        return JSONResponse({"ok": True, "url": f"/clientes/{cid}?ok=" + quote("Cliente registrado")})
+    return _ir(f"/clientes/{cid}", ok="Cliente registrado")
 
 
 # ---------------------------------------------------------------- edición
