@@ -91,19 +91,51 @@ def qr_svg(texto: str, escala: int = 3) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(b.getvalue()).decode()
 
 
-# ---------------------------------------------------------------- plantillas editables (Ajustes > Editor plantillas)
-# El HTML editado se guarda en iw_ajustes (clave tpl:<archivo>); si no hay, se usa el archivo original del sistema.
+# ---------------------------------------------------------------- formatos editables (Ajustes > Editor plantillas)
+# Cada formato (recibo, correo recibo disponible, correo confirmación de pago) tiene el diseño Original (archivo del sistema)
+# y las versiones que crea el administrador (tabla iw_plantillas). La versión en uso se guarda en iw_ajustes
+# 'tpl_activa:<clave>' = 0 (original) | id de iw_plantillas | 'mikrowisp' (solo recibo: formatos heredados).
+ARCHIVOS = {"recibo": "recibo_moderno.html", "correo-factura": "correo_recibo.html", "correo-pago": "correo_recibo.html"}
+_TABLA = False
+
+
+def tabla():
+    global _TABLA
+    if not _TABLA:
+        from sqlalchemy import text
+        from .db import engine
+        with engine.begin() as c:
+            c.execute(text("CREATE TABLE IF NOT EXISTS iw_plantillas (id INT AUTO_INCREMENT PRIMARY KEY, clave VARCHAR(30) NOT NULL, "
+                           "nombre VARCHAR(120) NOT NULL, html MEDIUMTEXT NOT NULL, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
+                           "actualizado DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, KEY (clave))"))
+        _TABLA = True
+
+
+def activa(clave: str) -> str:
+    try:
+        x = fila("SELECT valor FROM iw_ajustes WHERE clave=:c", c="tpl_activa:" + clave)
+    except Exception:  # noqa: BLE001
+        x = None
+    if x and x["valor"]:
+        return x["valor"]
+    if clave == "recibo" and ajustes().get("diseno_documentos") == "mikrowisp":
+        return "mikrowisp"
+    return "0"
+
+
+def version(vid: int) -> dict | None:
+    tabla()
+    return fila("SELECT * FROM iw_plantillas WHERE id=:i", i=vid) if vid else None
+
+
+def versiones(clave: str) -> list:
+    tabla()
+    return filas("SELECT id, nombre, actualizado FROM iw_plantillas WHERE clave=:c ORDER BY id", c=clave)
+
+
 def fuente_original(nombre: str) -> str:
     from .main import plantillas
     return plantillas.env.loader.get_source(plantillas.env, nombre)[0]
-
-
-def fuente_editada(nombre: str) -> str:
-    try:
-        x = fila("SELECT valor FROM iw_ajustes WHERE clave=:c", c="tpl:" + nombre)
-    except Exception:  # noqa: BLE001
-        return ""
-    return (x or {}).get("valor") or ""
 
 
 _ENV = None
@@ -121,12 +153,18 @@ def _env():
     return _ENV
 
 
-def render_plantilla(nombre: str, ctx: dict, fuente: str | None = None) -> str:
-    src = fuente if fuente is not None else fuente_editada(nombre)
-    if src:
-        return _env().from_string(src).render(**ctx)
+def render_formato(clave: str, ctx: dict, fuente: str | None = None, vid: int | None = None) -> str:
+    """Renderiza con la fuente dada, la versión vid, o la versión en uso del formato."""
+    if fuente is None:
+        if vid is None:
+            a = activa(clave)
+            vid = int(a) if a.isdigit() else 0
+        v = version(vid)
+        fuente = v["html"] if v else ""
+    if fuente:
+        return _env().from_string(fuente).render(**ctx)
     from .main import plantillas
-    return plantillas.get_template(nombre).render(**ctx)
+    return plantillas.get_template(ARCHIVOS[clave]).render(**ctx)
 
 
 def ctx_recibo(fid: int) -> dict:
@@ -136,14 +174,14 @@ def ctx_recibo(fid: int) -> dict:
 
 
 def recibo(request: Request, fid: int) -> HTMLResponse:
-    return HTMLResponse(render_plantilla("recibo_moderno.html", {**ctx_recibo(fid), "request": request}))
+    return HTMLResponse(render_formato("recibo", {**ctx_recibo(fid), "request": request}))
 
 
 def correo_html(fid: int, tipo: str = "factura") -> tuple[str, str]:
     """(asunto, html) del correo moderno. tipo: factura (recibo disponible) | pago (confirmación)."""
     ctx = contexto(fid)
     ctx["tipo"] = tipo
-    html = render_plantilla("correo_recibo.html", ctx)
+    html = render_formato("correo-pago" if tipo == "pago" else "correo-factura", ctx)
     asunto = (f"Confirmamos tu pago – Recibo N° {int(ctx['f']['id']):08d}" if tipo == "pago"
               else f"Tu recibo de {ctx['mes'].capitalize()} {ctx['anio']} está disponible")
     return asunto, html

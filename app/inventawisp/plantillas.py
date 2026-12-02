@@ -184,15 +184,14 @@ def _imprimir(tipo: str, fid: int):
 
 
 def _moderno_activo() -> bool:
-    from .diseno import ajustes as _aj
-    return (_aj().get("diseno_documentos") or "moderno") != "mikrowisp"
+    from .diseno import activa
+    return activa("recibo") != "mikrowisp"
 
 
 def _moderno(request) -> bool:
     if request.query_params.get("plantilla") == "mikrowisp":
         return False
-    from .diseno import ajustes as _aj
-    return (_aj().get("diseno_documentos") or "moderno") != "mikrowisp"
+    return _moderno_activo()
 
 
 @r.get("/facturas/{fid:int}/pdf")
@@ -250,8 +249,8 @@ def _cat(tipo: str) -> str:
 
 @r.get("/ajustes/plantillas-formatos")
 def lista(request: Request):
-    from .diseno import ajustes as _aj
-    moderno = (_aj().get("diseno_documentos") or "moderno") != "mikrowisp"
+    from . import diseno
+    moderno = _moderno_activo()
     todas = filas("SELECT id, tipoaviso, asuntofactura FROM formatos ORDER BY id")
     por_tipo = {}
     for x in todas:
@@ -266,13 +265,22 @@ def lista(request: Request):
                            "borrable": True} for x in regs]
             elif regs:
                 cards.append({"id": regs[0]["id"], "titulo": et, "tipo": tipo, "borrable": False})
-        modernas = [{"id": c, "titulo": m["titulo"], "tipo": "moderna", "moderna": True,
-                     "vista": f"/ajustes/plantillas-modernas/{c}/vista", "editor": f"/ajustes/plantillas-modernas/{c}"}
-                    for c, m in MODERNAS.items() if m["tab"] == k]
-        if modernas and moderno:
+        modernas = []
+        for clave, m in MODERNAS.items():
+            if m["tab"] != k:
+                continue
+            act = diseno.activa(clave)
+            for v in [{"id": 0, "nombre": "Original"}] + diseno.versiones(clave):
+                base = f"/ajustes/plantillas-modernas/{clave}/{v['id']}"
+                modernas.append({"id": f"{clave}-{v['id']}", "titulo": f"{m['titulo']} <small>{_html.escape(v['nombre'])}</small>",
+                                 "tipo": "moderna", "moderna": True, "vista": base + "/vista", "editor": base, "accion": base,
+                                 "en_uso": act == str(v["id"]), "borrable": v["id"] != 0})
+            modernas.append({"nuevo": True, "titulo": m["titulo"], "accion": f"/ajustes/plantillas-modernas/{clave}/0"})
+        if k == "doc":
             for c in cards:
                 if c["tipo"] in ("factura", "recibo"):
-                    c["titulo"] += " <small>(MikroWISP · inactiva)</small>"
+                    c.update({"en_uso": not moderno, "accion": "/ajustes/plantillas-modernas/recibo/mikrowisp", "mikrowisp": True})
+                    c["titulo"] += " <small>Formato MikroWISP</small>"
         tabs.append({"k": k, "icono": ic, "titulo": titulo, "cards": modernas + cards})
     return _pagina(request, "plantillas.html", tabs=tabs, activa=request.query_params.get("tab", "doc"), moderno=moderno)
 
@@ -303,7 +311,7 @@ def vista(pid: int):
     if p["tipoaviso"] in ("factura", "recibo") and _moderno_activo():
         out = ('<div style="background:#fff4d6;border:1px solid #f0c36d;color:#7a5600;font:13px Arial;padding:8px 12px">'
                'Formato heredado de MikroWISP (inactivo). Los recibos se imprimen y envían con el <b>diseño moderno</b>: '
-               'edítalo en la tarjeta «RECIBO MODERNO».</div>') + out
+               'elige o crea el formato en uso en Ajustes edítalo en la tarjeta «RECIBO MODERNO».gt; Editor plantillas.</div>') + out
     return HTMLResponse(out)
 
 
@@ -434,11 +442,11 @@ table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ccc;padding
 <table><tr><th>ID</th><th>Fecha &amp; Hora</th><th>Cliente</th><th># Factura</th><th># Transacción</th><th>Tipo</th><th>Operador</th><th>Cobrado</th></tr>{filas_}</table></body></html>""")
 
 
-# ---------------------------------------------------------------- diseños modernos editables
+# ---------------------------------------------------------------- formatos modernos editables (varias versiones + "en uso")
 MODERNAS = {
-    "recibo": {"titulo": "RECIBO MODERNO <small>(en uso)</small>", "archivo": "recibo_moderno.html", "tab": "doc", "tipo": ""},
-    "correo-factura": {"titulo": "RECIBO DISPONIBLE <small>(correo moderno)</small>", "archivo": "correo_recibo.html", "tab": "correo", "tipo": "factura"},
-    "correo-pago": {"titulo": "CONFIRMACIÓN PAGO <small>(correo moderno)</small>", "archivo": "correo_recibo.html", "tab": "correo", "tipo": "pago"},
+    "recibo": {"titulo": "RECIBO", "tab": "doc", "tipo": ""},
+    "correo-factura": {"titulo": "RECIBO DISPONIBLE", "tab": "correo", "tipo": "factura"},
+    "correo-pago": {"titulo": "CONFIRMACIÓN PAGO", "tab": "correo", "tipo": "pago"},
 }
 VARS_MODERNAS = ["f.id", "f.nombre", "f.cedula", "f.correo", "f.direccion_principal", "f.estado", "mes", "anio", "emitido", "venc", "corte",
                  "ini", "fin", "items", "plan", "total", "sub", "igv", "deuda", "pagos", "a_pagar", "pagado", "nombre_corto", "hist",
@@ -453,20 +461,34 @@ def _muestra_moderna(clave: str) -> int:
     return int(m["id"]) if m else 0
 
 
-def _render_moderna(request, clave: str, fuente: str | None = None) -> str:
+def _render_moderna(request, clave: str, vid: int = 0, fuente: str | None = None) -> str:
     from . import diseno
-    m = MODERNAS[clave]
     fid = int(request.query_params.get("fid") or 0) or _muestra_moderna(clave)
     ctx = diseno.ctx_recibo(fid)
-    ctx.update({"tipo": m["tipo"], "request": request})
-    return diseno.render_plantilla(m["archivo"], ctx, fuente)
+    ctx.update({"tipo": MODERNAS[clave]["tipo"], "request": request})
+    return diseno.render_formato(clave, ctx, fuente, vid)
 
 
-@r.get("/ajustes/plantillas-modernas/{clave}/vista")
-def moderna_vista(request: Request, clave: str):
+def _ir_mod(request, clave, vid, clave_msg, msg):
+    q = "modal=1&" if request.query_params.get("modal") == "1" else ""
+    return RedirectResponse(f"/ajustes/plantillas-modernas/{clave}/{vid}?{q}{clave_msg}=" + quote(msg), status_code=303)
+
+
+def _ir_lista(clave, msg, clave_msg="ok"):
+    return RedirectResponse(f"/ajustes/plantillas-formatos?tab={MODERNAS[clave]['tab']}&{clave_msg}=" + quote(msg), status_code=303)
+
+
+def _usar(clave: str, valor: str):
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:c, :v) ON DUPLICATE KEY UPDATE valor=:v"),
+                  {"c": "tpl_activa:" + clave, "v": valor})
+
+
+@r.get("/ajustes/plantillas-modernas/{clave}/{vid:int}/vista")
+def moderna_vista(request: Request, clave: str, vid: int):
     if clave not in MODERNAS:
         return HTMLResponse("No existe", status_code=404)
-    return HTMLResponse(_render_moderna(request, clave))
+    return HTMLResponse(_render_moderna(request, clave, vid))
 
 
 @r.post("/ajustes/plantillas-modernas/{clave}/probar")
@@ -475,56 +497,85 @@ async def moderna_probar(request: Request, clave: str):
         return HTMLResponse("No existe", status_code=404)
     form = await request.form()
     try:
-        return HTMLResponse(_render_moderna(request, clave, form.get("html") or ""))
+        return HTMLResponse(_render_moderna(request, clave, 0, form.get("html") or ""))
     except Exception as e:  # noqa: BLE001  error de sintaxis Jinja: se muestra al editar
         return HTMLResponse(f'<pre style="color:#b00;font:13px Menlo,monospace;padding:14px;white-space:pre-wrap">'
                             f'Error en la plantilla:\n{_html.escape(str(e))}</pre>')
 
 
-@r.get("/ajustes/plantillas-modernas/{clave}")
-def moderna_editar(request: Request, clave: str):
+@r.get("/ajustes/plantillas-modernas/{clave}/{vid:int}")
+def moderna_editar(request: Request, clave: str, vid: int):
     from . import diseno
     if clave not in MODERNAS:
         return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
     m = MODERNAS[clave]
-    editada = diseno.fuente_editada(m["archivo"])
-    otras = [MODERNAS[c]["titulo"] for c in MODERNAS if c != clave and MODERNAS[c]["archivo"] == m["archivo"]]
-    return _pagina(request, "plantilla_moderna.html", clave=clave, m=m, fuente=editada or diseno.fuente_original(m["archivo"]),
-                   editada=bool(editada), otras=otras, variables=VARS_MODERNAS, moderno=_moderno_activo(),
-                   asunto=diseno.correo_html(_muestra_moderna(clave), m["tipo"])[0] if m["tab"] == "correo" else "")
+    v = diseno.version(vid) if vid else None
+    if vid and not v:
+        return _ir_lista(clave, "Ese formato ya no existe", "error")
+    fuente = v["html"] if v else diseno.fuente_original(diseno.ARCHIVOS[clave])
+    return _pagina(request, "plantilla_moderna.html", clave=clave, vid=vid, m=m, fuente=fuente,
+                   nombre_f=v["nombre"] if v else "Original", en_uso=diseno.activa(clave) == str(vid),
+                   variables=VARS_MODERNAS, asunto=diseno.correo_html(_muestra_moderna(clave), m["tipo"])[0] if m["tab"] == "correo" else "")
 
 
-@r.post("/ajustes/plantillas-modernas/{clave}")
-async def moderna_guardar(request: Request, clave: str):
+@r.post("/ajustes/plantillas-modernas/{clave}/{vid:int}")
+async def moderna_guardar(request: Request, clave: str, vid: int):
+    """Guardar cambios (solo versiones propias) o crear un formato nuevo (accion=nuevo)."""
     from . import diseno
     if clave not in MODERNAS:
         return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
     form = await request.form()
-    q = "modal=1&" if request.query_params.get("modal") == "1" else ""
-    archivo = MODERNAS[clave]["archivo"]
-    if form.get("restaurar"):
-        with engine.begin() as c:
-            c.execute(text("DELETE FROM iw_ajustes WHERE clave=:c"), {"c": "tpl:" + archivo})
-        return RedirectResponse(f"/ajustes/plantillas-modernas/{clave}?{q}ok=" + quote("Diseño original restaurado"), status_code=303)
-    fuente = (form.get("html") or "").replace("\r\n", "\n")
+    nuevo = form.get("accion") == "nuevo" or vid == 0
+    base = diseno.version(vid) if vid else None
+    fuente = form.get("html")
+    if fuente is None:  # crear copia desde la lista: toma el HTML de la versión de origen
+        fuente = base["html"] if base else diseno.fuente_original(diseno.ARCHIVOS[clave])
+    fuente = fuente.replace("\r\n", "\n")
+    nombre = (form.get("nombre") or "").strip()[:120]
+    if not nombre or (nuevo and nombre == (base or {}).get("nombre", "Original")):
+        nombre = f"Copia de {(base or {}).get('nombre', 'Original')}"
     try:
-        _render_moderna(request, clave, fuente)
+        _render_moderna(request, clave, 0, fuente)
     except Exception as e:  # noqa: BLE001
-        return RedirectResponse(f"/ajustes/plantillas-modernas/{clave}?{q}error=" + quote(f"No se guardó: {e}"[:300]), status_code=303)
+        return _ir_mod(request, clave, vid, "error", f"No se guardó: {e}"[:300])
+    diseno.tabla()
     with engine.begin() as c:
-        if fuente.strip() == diseno.fuente_original(archivo).strip():
-            c.execute(text("DELETE FROM iw_ajustes WHERE clave=:c"), {"c": "tpl:" + archivo})
+        if nuevo:
+            vid = c.execute(text("INSERT INTO iw_plantillas (clave, nombre, html) VALUES (:c, :n, :h)"),
+                            {"c": clave, "n": nombre, "h": fuente}).lastrowid
+            msg = "Formato nuevo creado. Márcalo «En uso» para que el sistema lo use."
         else:
-            c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:c, :v) ON DUPLICATE KEY UPDATE valor=:v"),
-                      {"c": "tpl:" + archivo, "v": fuente})
-    return RedirectResponse(f"/ajustes/plantillas-modernas/{clave}?{q}ok=" + quote("Plantilla guardada"), status_code=303)
+            c.execute(text("UPDATE iw_plantillas SET nombre=:n, html=:h WHERE id=:i AND clave=:c"),
+                      {"n": nombre, "h": fuente, "i": vid, "c": clave})
+            msg = "Plantilla guardada"
+    if form.get("usar"):
+        _usar(clave, str(vid))
+        msg = "Guardado y marcado en uso"
+    return _ir_mod(request, clave, vid, "ok", msg)
 
 
-@r.post("/ajustes/plantillas-diseno")
-async def moderna_diseno(request: Request):
-    form = await request.form()
-    v = "mikrowisp" if form.get("diseno") == "mikrowisp" else "moderno"
+@r.post("/ajustes/plantillas-modernas/{clave}/{vid}/usar")
+def moderna_usar(request: Request, clave: str, vid: str):
+    from . import diseno
+    if clave not in MODERNAS or not (vid.isdigit() or (vid == "mikrowisp" and clave == "recibo")):
+        return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
+    if vid.isdigit() and int(vid) and not diseno.version(int(vid)):
+        return _ir_lista(clave, "Ese formato ya no existe", "error")
+    _usar(clave, vid)
+    if request.query_params.get("editor") == "1":
+        return _ir_mod(request, clave, vid, "ok", "Marcado en uso")
+    return _ir_lista(clave, f"{MODERNAS[clave]['titulo'].capitalize()}: formato en uso actualizado")
+
+
+@r.post("/ajustes/plantillas-modernas/{clave}/{vid:int}/eliminar")
+def moderna_eliminar(clave: str, vid: int):
+    from . import diseno
+    if clave not in MODERNAS or not vid:
+        return RedirectResponse("/ajustes/plantillas-formatos", status_code=303)
+    diseno.tabla()
     with engine.begin() as c:
-        c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('diseno_documentos', :v) ON DUPLICATE KEY UPDATE valor=:v"), {"v": v})
-    return RedirectResponse("/ajustes/plantillas-formatos?tab=" + (form.get("tab") or "doc") + "&ok=" +
-                            quote("Diseño de recibos y correos: " + ("MikroWISP" if v == "mikrowisp" else "moderno")), status_code=303)
+        c.execute(text("DELETE FROM iw_plantillas WHERE id=:i AND clave=:c"), {"i": vid, "c": clave})
+    if diseno.activa(clave) == str(vid):
+        _usar(clave, "0")
+        return _ir_lista(clave, "Formato eliminado; vuelve a usarse el Original")
+    return _ir_lista(clave, "Formato eliminado")
