@@ -219,3 +219,7 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
 @media(min-width:440px){body.en-modal .form-h:not(.g4){grid-template-columns:minmax(110px,34%) 1fr!important;gap:10px 14px}
  body.en-modal .form-h>label{text-align:right!important;font-weight:400!important;margin-top:0!important}}
 body.en-modal .form-h{max-width:none!important}body.en-modal .modal-pie{margin:20px -14px -14px;padding:12px 14px}body.en-modal .panel-cuerpo>form>.modal-pie{margin:22px -29px -29px;padding:12px 20px}
+
+/* formulario apilado en 2 columnas (ventanas tipo «Nuevo Registro» de MikroWISP) */
+.form-v2{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;max-width:none!important}.form-v2 .fv2-c>label{display:block;margin-bottom:6px;text-align:left}
+.form-v2 .fv2-c .f{width:100%}.form-v2 .fv2-c.ancho{grid-column:1/-1}@media(max-width:520px){.form-v2{grid-template-columns:1fr}}

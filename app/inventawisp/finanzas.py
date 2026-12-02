@@ -94,14 +94,15 @@ def _campos_gasto():
     return [("", [Campo("tipo", "Tipo", "select", [("ingreso", "Ingreso"), ("egreso", "Egreso")]),
                             Campo("idnodo", "Router", "select", pops), Campo("fecha", "Fecha", "fecha", requerido=True),
                             Campo("monto", "Monto", "numero", requerido=True), Campo("proveedor", "Proveedor", "select", provs),
-                            Campo("recurrente", "Recurrente", "select", rec), Campo("referencia", "Referencia"),
+                            Campo("recurrente", "Recurrente", "select", rec), Campo("referencia", "Referencia", ayuda=""),
                             Campo("adjunto", "Archivo(s) Adjunto(s)", "archivo"),
                             Campo("descripcion", "Detalles", "area", placeholder="Ingrese mas detalles")])]
 
 
 @r.get("/finanzas/ingresos-egresos")
-def gastos(request: Request, tipo: str = "", operador: int = 0, router: int = 0):
-    conds, p = ["1=1"], {}
+def gastos(request: Request, tipo: str = "", operador: int = 0, router: int = 0, desde: str = "", hasta: str = ""):
+    d_, h_ = _rango_mes(desde, hasta)
+    conds, p = ["g.fecha BETWEEN :d AND :h"], {"d": d_, "h": h_}
     if tipo:
         conds.append("g.tipo=:t"); p["t"] = tipo
     if operador:
@@ -115,7 +116,17 @@ def gastos(request: Request, tipo: str = "", operador: int = 0, router: int = 0)
     for x in lista:
         x["tipo_color"] = "#00acac" if x["tipo"] == "ingreso" else "#ff5b57"
         x["tipo"] = (x["tipo"] or "").upper()
-    filtros = ('<label>Tipo <select class="f" name="tipo"><option value="">Cualquiera</option>' +
+    tj = fila("SELECT COALESCE(SUM(CASE WHEN tipo='ingreso' AND fecha=CURDATE() THEN monto END),0) ih, "
+              "COALESCE(SUM(CASE WHEN tipo='ingreso' AND fecha BETWEEN :d AND :h THEN monto END),0) i_, "
+              "COALESCE(SUM(CASE WHEN tipo<>'ingreso' AND fecha=CURDATE() THEN monto END),0) eh, "
+              "COALESCE(SUM(CASE WHEN tipo<>'ingreso' AND fecha BETWEEN :d AND :h THEN monto END),0) e_ FROM gastos", d=d_, h=h_)
+    sol = lambda v: f"S/. {Decimal(v or 0):,.2f}"  # noqa: E731
+    tarjetas = [{"titulo": "Total ingresos hoy", "valor": sol(tj["ih"]), "clase": "bg-teal", "icono": "fa-solid fa-globe"},
+                {"titulo": "Total ingresos", "valor": sol(tj["i_"]), "clase": "bg-teal", "icono": "fa-solid fa-globe"},
+                {"titulo": "Total egresos hoy", "valor": sol(tj["eh"]), "clase": "bg-azul", "icono": "fa-solid fa-dollar-sign"},
+                {"titulo": "Total egresos", "valor": sol(tj["e_"]), "clase": "bg-azul", "icono": "fa-solid fa-dollar-sign"}]
+    filtros = (f'<input type="hidden" name="desde" value="{d_}"><input type="hidden" name="hasta" value="{h_}">'
+               '<label>Tipo <select class="f" name="tipo"><option value="">Cualquiera</option>' +
                "".join(f'<option value="{v}" {"selected" if v == tipo else ""}>{t}</option>' for v, t in [("ingreso", "Ingresos"), ("egreso", "Egresos")]) +
                "</select></label>" +
                '<label>Operador <select class="f" name="operador"><option value="0">Cualquiera</option>' +
@@ -124,7 +135,10 @@ def gastos(request: Request, tipo: str = "", operador: int = 0, router: int = 0)
                '<label>Router <select class="f" name="router"><option value="0">Cualquiera</option>' +
                "".join(f'<option value="{x["id"]}" {"selected" if int(x["id"]) == router else ""}>{x["nodo"]}</option>'
                        for x in filas("SELECT id, nodo FROM server ORDER BY id")) + "</select></label>")
-    return _pagina(request, "lista.html", titulo="Ingresos & Egresos", pk="id", filas=lista, filtros=filtros,
+    barra = ('<button type="button" class="btn" title="Filtros" onclick="document.getElementById(\'filtros-panel\').hidden^=1">'
+             '<i class="fa-solid fa-filter"></i></button>' + _barra_rango(d_, h_))
+    return _pagina(request, "lista.html", titulo="Ingresos & Egresos", pk="id", filas=lista, filtros=filtros, tarjetas=tarjetas,
+                   barra=barra, filtros_ocultos=not (tipo or operador or router), modal_tam="md",
                    columnas=[("id", "ID", ""), ("referencia", "Referencia", "link"), ("fecha", "Fecha", "fecha"),
                              ("monto", "Monto", "soles"), ("tipo", "Tipo", "lbl"), ("proveedor", "Proveedor", ""),
                              ("operador", "Operador", ""), ("router", "Router", ""), ("descripcion", "Descripción", "")],
@@ -138,8 +152,8 @@ def gasto_form(request: Request, gid: int = 0):
     v = fila("SELECT * FROM gastos WHERE id=:i", i=gid) if gid else {"fecha": date.today().isoformat(), "tipo": "egreso"}
     if v and not isinstance(v.get("fecha"), str) and v.get("fecha"):
         v["fecha"] = v["fecha"].isoformat()
-    return _pagina(request, "form.html", titulo="Movimiento", grupos=_campos_gasto(), valores=v,
-                   volver="/finanzas/ingresos-egresos")
+    return _pagina(request, "form.html", titulo="Editar Registro" if gid else "Nuevo Registro", grupos=_campos_gasto(), valores=v,
+                   volver="/finanzas/ingresos-egresos", dos_col=True, ancho=["referencia"], boton="Guardar")
 
 
 @r.post("/finanzas/ingresos-egresos/nuevo")
