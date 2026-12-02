@@ -255,12 +255,15 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
             if not serv["pppuser"]:
                 serv["pppuser"] = f"{cid:010d}"
             crud.guardar("tblavisouser", "id", 0, crud.completar("tblavisouser", {**cobro, "cliente": cid}))
-            crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {**serv, "idcliente": cid}))
+            nsid = crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {**serv, "idcliente": cid}))
             if desde_instalacion:
                 with engine.begin() as c:
                     c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i"),
                               {"c": cid, "i": desde_instalacion})
-        crud.log(cid, _op(request), f"Nuevo cliente registrado ({nombre})" + (" desde Instalaciones" if desde_instalacion else ""))
+        from . import provision
+        mk_txt = provision.seguro(provision.alta, int(nsid))
+        crud.log(cid, _op(request), f"Nuevo cliente registrado ({nombre})" + (" desde Instalaciones" if desde_instalacion else "")
+                 + f" - usuario {serv.get('pppuser')}, IP {serv.get('ip') or '-'}" + (f" | {mk_txt}" if mk_txt else ""))
         if f.get("prorrateo") and int(cobro.get("diafactura") or 0) > 0:
             pf = factura_prorrateada(cid)
             if pf:

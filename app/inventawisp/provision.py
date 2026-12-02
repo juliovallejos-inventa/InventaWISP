@@ -50,6 +50,7 @@ def _registro(sid: int):
 
 
 def alta(sid: int) -> str:
+    _tabla()
     s = _servicio(sid)
     if not s or not habilitado(s["nodo"]):
         return ""
