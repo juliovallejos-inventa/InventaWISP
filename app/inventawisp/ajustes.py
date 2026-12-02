@@ -109,6 +109,8 @@ PAGINAS = {
             Campo("login_saludo", "Saludo", placeholder="BIENVENIDO A"),
             Campo("login_titulo", "Título", placeholder="INVENTA", ayuda="Título grande del panel azul del login"),
             Campo("login_texto", "Texto", "area", placeholder="InventaWISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar."),
+            Campo("login_etiquetas", "Etiquetas (slogans)", "tags", placeholder="Clientes, Red, Facturación",
+                  ayuda="Las etiquetas redondas bajo el texto del panel azul. Separa cada una con coma"),
             Campo("login_subtitulo", "Texto bajo el logo", placeholder="Ingresa con tu usuario del sistema para gestionar clientes, red y facturación.")]),
         ("Logo (.png)", [Campo("logo_principal", "Subir Logo principal", "archivo", placeholder="image/png,image/jpeg",
                                 ayuda="Se muestra arriba a la izquierda del sistema"),

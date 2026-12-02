@@ -119,6 +119,7 @@ def _textos_login() -> dict:
         v = {}
     return {"saludo": v.get("login_saludo") or "BIENVENIDO A", "titulo": v.get("login_titulo") or "INVENTA",
             "texto": v.get("login_texto") or "InventaWISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar.",
+            "etiquetas": [e.strip() for e in (v.get("login_etiquetas") or "Clientes,Red,Facturación").split(",") if e.strip()][:6],
             "subtitulo": v.get("login_subtitulo") or "Ingresa con tu usuario del sistema para gestionar clientes, red y facturación."}
 
 

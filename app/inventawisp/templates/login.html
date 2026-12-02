@@ -80,7 +80,7 @@ body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;d
    <div class="ico"><i class="fa-solid fa-cloud"></i><span class="mini w" title="WiFi"><i class="fa-solid fa-wifi"></i></span><span class="mini c" title="Cable / fibra"><i class="fa-solid fa-ethernet"></i></span></div>
    <h2>{{ tl.titulo }}</h2>
    <p>{{ tl.texto }}</p>
-   <div class="chips"><span><i class="fa-solid fa-users"></i> Clientes</span><span><i class="fa-solid fa-network-wired"></i> Red</span><span><i class="fa-solid fa-file-invoice-dollar"></i> Facturación</span></div>
+   {% set ics = {'clientes':'fa-users','red':'fa-network-wired','facturación':'fa-file-invoice-dollar','facturacion':'fa-file-invoice-dollar','fibra':'fa-ethernet','wifi':'fa-wifi','internet':'fa-globe','soporte':'fa-headset','pagos':'fa-money-bill-wave'} %}<div class="chips">{% for e in tl.etiquetas %}<span><i class="fa-solid {{ ics.get(e|lower, 'fa-circle-check') }}"></i> {{ e }}</span>{% endfor %}</div>
   </div>
  </div>
 </div>
