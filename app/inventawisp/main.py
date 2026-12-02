@@ -1,4 +1,5 @@
 """InventaWISP: aplicación web."""
+import re
 from datetime import date
 from pathlib import Path
 
@@ -35,8 +36,9 @@ PUBLICAS = ("/login", "/static", "/salud")
 @app.on_event("startup")
 def _inicio() -> None:
     seguridad.preparar_tablas()
-    from . import bcp
+    from . import bcp, sunat
     bcp.preparar_tablas()
+    sunat.preparar_tablas()
 
 
 @app.middleware("http")
@@ -335,3 +337,60 @@ def bcp_aplicar(request: Request, lid: int):
     msg = (f"Aplicado: {r['pagados']} pagos por {soles(r['monto'])}, {r['ya_pagadas']} ya estaban pagadas, "
            f"{r['observados']} observados")
     return RedirectResponse(f"/bcp/lote/{lid}?ok=" + quote(msg), status_code=303)
+
+
+# ---------------- SUNAT ----------------
+import json as _json  # noqa: E402
+
+from . import sunat as _sunat  # noqa: E402
+
+
+@app.get("/sunat", response_class=HTMLResponse)
+def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int = 0, estado: str = "",
+                 pagina_n: int = 1, ok: str = ""):
+    hoy = date.today()
+    desde = desde or hoy.replace(day=1).isoformat()
+    hasta = hasta or hoy.isoformat()
+    cond, p = ["fe.fecha BETWEEN :d AND :h"], {"d": desde, "h": hasta}
+    if tipo:
+        cond.append("fe.tipodoc=:t")
+        p["t"] = tipo
+    if estado == "aceptado":
+        cond.append("fe.aceptada_por_sunat=1")
+    elif estado == "rechazado":
+        cond.append("fe.aceptada_por_sunat<>1")
+    where = " AND ".join(cond)
+    tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(fe.total),0) monto, COALESCE(SUM(fe.iva),0) igv, "
+               f"SUM(fe.aceptada_por_sunat<>1) rech FROM factura_electronica_peru fe WHERE {where}", **p)
+    por_pag = 50
+    lista = filas(f"SELECT fe.id, fe.fecha, fe.tipodoc, fe.idfactura, fe.ruc, fe.razon, fe.iva, fe.total, "
+                  f"fe.aceptada_por_sunat, fe.sunat_description, fe.data FROM factura_electronica_peru fe "
+                  f"WHERE {where} ORDER BY fe.id DESC LIMIT :lim OFFSET :off",
+                  lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
+    for x in lista:
+        m = re.search(r's:5:"serie";s:\d+:"([^"]+)";s:6:"numero";i:(\d+)', x.pop("data") or "")
+        x["numero"] = f"{m.group(1)}-{m.group(2)}" if m else ""
+    pend = valor("SELECT COUNT(*) FROM facturas f JOIN tblavisouser a ON a.cliente=f.idcliente "
+                 "WHERE f.estado='pagado' AND f.pago >= :d AND a.invoice_electronic=1 AND f.id NOT IN "
+                 "(SELECT idfactura FROM factura_electronica_peru)", d=desde)
+    return pagina(request, "sunat.html", lista=lista, tot=tot, desde=desde, hasta=hasta, tipo=tipo,
+                  estado=estado, pend=pend, aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok,
+                  pagina_n=max(pagina_n, 1), paginas=(tot["n"] + por_pag - 1) // por_pag)
+
+
+@app.post("/sunat/ajustes")
+async def sunat_ajustes(request: Request):
+    _sunat.guardar_ajustes(dict(await request.form()))
+    return RedirectResponse("/sunat?ok=" + quote("Ajustes SUNAT guardados (envío en simulación)"), status_code=303)
+
+
+@app.get("/sunat/vista/{fid}", response_class=HTMLResponse)
+def sunat_vista(request: Request, fid: int):
+    try:
+        p = _sunat.armar(fid)
+    except ValueError as e:
+        return pagina(request, "error.html", mensaje=str(e))
+    real = fila("SELECT send_data FROM factura_electronica_peru WHERE idfactura=:i ORDER BY id DESC LIMIT 1", i=fid)
+    return pagina(request, "sunat_vista.html", fid=fid, nuevo=_json.dumps(p, ensure_ascii=False, indent=2),
+                  real=_json.dumps(_json.loads(real["send_data"]), ensure_ascii=False, indent=2)
+                  if real and (real["send_data"] or "").startswith("{") else "")

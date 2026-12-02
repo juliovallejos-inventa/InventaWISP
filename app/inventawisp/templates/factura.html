@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Factura {{ f.id }}{% endblock %}{% block cuerpo %}
-<h1>Factura {{ '%08d'|format(f.id) }} <span class="chip {{ f.estado|replace(' ','') }}">{{ f.estado }}</span></h1>
+<h1>Factura {{ '%08d'|format(f.id) }} <span class="chip {{ f.estado|replace(' ','') }}">{{ f.estado }}</span> <a href="/sunat/vista/{{ f.id }}" style="font-size:14px;margin-left:10px">Comprobante SUNAT</a></h1>
 <div class="cols"><div><dl><dt>Cliente</dt><dd><a href="/clientes/{{ f.idcliente }}">{{ f.nombre }}</a></dd><dt>DNI/RUC</dt><dd>{{ f.cedula }}</dd><dt>Nº legal</dt><dd>{{ f.legal or '' }}</dd>
 <dt>Emitido</dt><dd>{{ f.emitido|fecha }}</dd><dt>Vence</dt><dd>{{ f.vencimiento|fecha }}</dd><dt>Pagado</dt><dd>{{ f.pago|fecha }} {{ f.forma }}</dd></dl></div>
 <div><dl><dt>Subtotal</dt><dd>{{ f.sub_total|soles }}</dd><dt>IGV</dt><dd>{{ f.iva_igv|soles }}</dd><dt>Total</dt><dd><b>{{ f.total|soles }}</b></dd><dt>Cobrado</dt><dd>{{ f.cobrado|soles }}</dd>
