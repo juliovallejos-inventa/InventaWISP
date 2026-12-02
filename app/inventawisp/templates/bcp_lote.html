@@ -1,13 +1,13 @@
-{% extends "base.html" %}{% block titulo %}Lote BCP {{ lote.id }}{% endblock %}{% block cuerpo %}
-<h1>Lote BCP {{ lote.id }} <span style="color:#6b7588;font-weight:400">{{ lote.archivo }} · {{ lote.formato }}</span></h1>
-{% if ok %}<div class="aviso" style="background:#e3f4ea;border-color:#a9dcbd;color:#1b6b3c">{{ ok }}</div>{% endif %}
-{% if lote.errores %}<div class="aviso" style="background:#fde8e6;border-color:#f1b5ae;color:#8e2a1f">Advertencias del archivo:<br>{{ lote.errores|replace('\n','<br>')|safe }}</div>{% endif %}
+{% extends "base.html" %}{% block titulo %}Lote BCP {{ lote.id }}{% endblock %}{% block cuerpo %}<div class="panel"><div class="panel-cab azul">Lote BCP {{ lote.id }} · {{ lote.archivo }} · {{ lote.formato }}</div><div class="panel-cuerpo">
+
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}
+{% if lote.errores %}<div class="aviso err">Advertencias del archivo:<br>{{ lote.errores|replace('\n','<br>')|safe }}</div>{% endif %}
 {% set et = {'listo':'Listo para pagar','ya_pagada':'Ya pagada','observado':'Observado','pagado':'Pagado','duplicado':'Duplicado'} %}
-<div class="tarjetas"><div class="tarjeta"><div class="t">Registros</div><div class="v">{{ lote.registros }}</div><div class="s">{{ lote.total|soles }}</div></div>
-{% for k,n in cuenta.items() %}<div class="tarjeta"><div class="t">{{ et.get(k,k) }}</div><div class="v">{{ n }}</div></div>{% endfor %}</div>
-{% if lote.estado == 'validado' and cuenta.get('listo') %}<form method="post" action="/bcp/lote/{{ lote.id }}/aplicar" style="margin:14px 0"><button onclick="return confirm('¿Registrar {{ cuenta.get('listo') }} pagos?')">Aplicar {{ cuenta.get('listo') }} pagos</button></form>{% endif %}
-<table><tr><th>Fila</th><th>Fecha pago</th><th>Operación</th><th>Origen</th><th>Código</th><th>Factura</th><th>Cliente</th><th class="num">Pagó</th><th class="num">Factura</th><th>Resultado</th></tr>
+<div class="widgets"><div class="widget bg-azul"><div class="t">Registros</div><div class="v">{{ lote.registros }}</div><div class="s">{{ lote.total|soles }}</div></div>
+{% for k,n in cuenta.items() %}<div class="widget bg-azul"><div class="t">{{ et.get(k,k) }}</div><div class="v">{{ n }}</div></div>{% endfor %}</div>
+{% if lote.estado == 'validado' and cuenta.get('listo') %}<form method="post" action="/bcp/lote/{{ lote.id }}/aplicar" style="margin:14px 0"><button class="btn prim" onclick="return confirm('¿Registrar {{ cuenta.get('listo') }} pagos?')">Aplicar {{ cuenta.get('listo') }} pagos</button></form>{% endif %}
+<table class="t"><tr><th>Fila</th><th>Fecha pago</th><th>Operación</th><th>Origen</th><th>Código</th><th>Factura</th><th>Cliente</th><th class="num">Pagó</th><th class="num">Factura</th><th>Resultado</th></tr>
 {% for it in items %}<tr><td>{{ it.fila }}</td><td>{{ it.pagado }}</td><td>{{ it.operacion }}</td><td>{{ it.origen }}</td><td>{{ it.codigo_cliente }}</td><td><a href="/facturas/{{ it.factura_id }}">{{ it.factura_id }}</a></td>
 <td>{% if it.factura %}<a href="/clientes/{{ it.factura.idcliente }}">{{ it.factura.nombre }}</a>{% endif %}</td><td class="num">{{ it.monto|soles }}</td><td class="num">{{ it.factura.total|soles if it.factura else '' }}</td>
-<td><span class="chip {{ 'pagado' if it.resultado in ('listo','pagado') else ('anulado' if it.resultado=='ya_pagada' else 'nopagado') }}">{{ et.get(it.resultado, it.resultado) }}</span> <small>{{ it.motivo or it.detalle or '' }}</small></td></tr>{% endfor %}</table>
-{% endblock %}
+<td><span class="lbl {{ 'pagado' if it.resultado in ('listo','pagado') else ('anulado' if it.resultado=='ya_pagada' else 'Nopagado') }}">{{ et.get(it.resultado, it.resultado) }}</span> <small>{{ it.motivo or it.detalle or '' }}</small></td></tr>{% endfor %}</table>
+</div></div>{% endblock %}

@@ -1,7 +1,8 @@
-{% extends "base.html" %}{% block titulo %}Clientes{% endblock %}{% block cuerpo %}
-<h1>Clientes <span style="color:#6b7588;font-weight:400">({{ total }})</span></h1>
-<form class="filtros"><input name="q" value="{{ q }}" placeholder="Nombre, DNI/RUC, ID o usuario PPPoE" size="34">
-<select name="estado"><option value="">Todos</option>{% for e in ['ACTIVO','SUSPENDIDO','RETIRADO'] %}<option {{ 'selected' if e==estado }}>{{ e }}</option>{% endfor %}</select><button>Buscar</button></form>
-<table><tr><th>ID</th><th>Cliente</th><th>DNI/RUC</th><th>Plan</th><th>POP</th><th>Estado</th><th class="num">Deuda</th></tr>
-{% for c in lista %}<tr><td>{{ c.id }}</td><td><a href="/clientes/{{ c.id }}">{{ c.nombre }}</a></td><td>{{ c.cedula }}</td><td>{{ c.planes or '' }}</td><td>{{ c.pops or '' }}</td><td><span class="chip {{ c.estado }}">{{ c.estado }}</span></td><td class="num">{{ c.deuda|soles if c.deuda else '' }}</td></tr>{% endfor %}</table>
-{% include "_paginas.html" %}{% endblock %}
+{% extends "base.html" %}{% block titulo %}Usuarios{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Lista Usuarios<span class="der"><a href="/clientes" style="color:#fff" title="Recargar"><i class="fa-solid fa-rotate"></i></a></span></div><div class="panel-cuerpo">
+<form class="herr"><a class="btn" href="/clientes?estado={{ estado }}" title="Resetear filtro"><i class="fa-solid fa-filter-circle-xmark"></i></a>
+<select class="f" name="estado" onchange="this.form.submit()"><option value="">TODOS</option>{% for v,t in [('ACTIVO','Usuarios ACTIVOS'),('SUSPENDIDO','Usuarios SUSPENDIDOS'),('RETIRADO','Usuarios RETIRADOS')] %}<option value="{{ v }}" {{ 'selected' if v==estado }}>{{ t }}</option>{% endfor %}</select>
+<input class="f" name="q" value="{{ q }}" placeholder="Buscar..." style="flex:1;min-width:260px"><button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button></form>
+<div style="overflow-x:auto"><table class="t"><tr><th>Nombre</th><th>IP</th><th>Fecha suspendido</th><th class="num">Deuda actual</th><th>Movil</th><th>Router</th><th>Instalado</th><th>Cedula</th><th>User PPP/Hotspot</th><th class="num">Total cobrar</th><th>Zona</th><th class="c">Estado</th><th></th></tr>
+{% for c in lista %}<tr><td><a href="/clientes/{{ c.id }}">{{ c.nombre }}</a></td><td>{{ c.ip or '' }}</td><td>{{ c.fecha_suspendido|fecha }}</td><td class="num">{{ c.deuda|soles if c.deuda else '' }}</td><td>{{ c.movil }}</td><td>{{ c.pops or '' }}</td><td>{{ c.instalado|fecha }}</td><td>{{ c.cedula }}</td><td>{{ c.pppuser or '' }}</td><td class="num">{{ c.total_cobrar|soles if c.total_cobrar is not none else '' }}</td><td>{{ c.zona or '' }}</td><td class="c"><span class="lbl {{ c.estado }}">{{ c.estado }}</span></td><td class="acc"><a href="/clientes/{{ c.id }}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a></td></tr>{% endfor %}</table></div>
+{% include "_paginas.html" %}</div></div>{% endblock %}

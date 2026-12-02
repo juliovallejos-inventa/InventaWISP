@@ -1,9 +1,14 @@
 {% extends "base.html" %}{% block titulo %}Factura {{ f.id }}{% endblock %}{% block cuerpo %}
-<h1>Factura {{ '%08d'|format(f.id) }} <span class="chip {{ f.estado|replace(' ','') }}">{{ f.estado }}</span> <a href="/sunat/vista/{{ f.id }}" style="font-size:14px;margin-left:10px">Comprobante SUNAT</a></h1>
-<div class="cols"><div><dl><dt>Cliente</dt><dd><a href="/clientes/{{ f.idcliente }}">{{ f.nombre }}</a></dd><dt>DNI/RUC</dt><dd>{{ f.cedula }}</dd><dt>Nº legal</dt><dd>{{ f.legal or '' }}</dd>
-<dt>Emitido</dt><dd>{{ f.emitido|fecha }}</dd><dt>Vence</dt><dd>{{ f.vencimiento|fecha }}</dd><dt>Pagado</dt><dd>{{ f.pago|fecha }} {{ f.forma }}</dd></dl></div>
-<div><dl><dt>Subtotal</dt><dd>{{ f.sub_total|soles }}</dd><dt>IGV</dt><dd>{{ f.iva_igv|soles }}</dd><dt>Total</dt><dd><b>{{ f.total|soles }}</b></dd><dt>Cobrado</dt><dd>{{ f.cobrado|soles }}</dd>
-{% if sunat %}<dt>SUNAT</dt><dd>{{ 'Factura' if sunat.tipodoc|int == 1 else 'Boleta' }} · {{ 'Aceptada' if sunat.aceptada_por_sunat|int == 1 else 'No aceptada' }}<br><small>{{ sunat.sunat_description }}</small></dd>{% endif %}</dl></div></div>
-<h2>Detalle</h2><table><tr><th>Descripción</th><th class="num">Monto</th></tr>{% for i in items %}<tr><td>{{ i.descripcion }}</td><td class="num">{{ i.cantidad|soles }}</td></tr>{% endfor %}</table>
-<h2>Pagos</h2><table><tr><th>Fecha</th><th>Forma</th><th>Operación</th><th class="num">Monto</th></tr>{% for p in pagos %}<tr><td>{{ p.fecha_pago }}</td><td>{{ p.forma_pago }}</td><td>{{ p.transaccion }}</td><td class="num">{{ p.cobrado|soles }}</td></tr>{% else %}<tr><td colspan="4">Sin pagos</td></tr>{% endfor %}</table>
+<div class="migas"><a href="/">Inicio</a> / <a href="/facturas">Facturas</a> / Factura {{ f.id|int }}</div>
+<h1 class="pagina">Factura Nº {{ '%08d'|format(f.id|int) }} <span class="lbl {{ f.estado|replace(' ','') }}">{{ f.estado|upper }}</span></h1>
+<div class="cols"><div class="panel"><div class="panel-cab">Datos</div><div class="panel-cuerpo"><div class="form-h">
+<label>Cliente</label><div class="val"><a href="/clientes/{{ f.idcliente }}">{{ f.nombre }}</a></div><label>Nº Identificación</label><div class="val">{{ f.cedula }}</div>
+<label>Nº Legal</label><div class="val">{{ f.legal|int or '' }}</div><label>Emitido</label><div class="val">{{ f.emitido|fecha }}</div><label>Vencimiento</label><div class="val">{{ f.vencimiento|fecha }}</div>
+<label>Pagado</label><div class="val">{{ f.pago|fecha }} {{ f.forma }}</div></div></div></div>
+<div class="panel"><div class="panel-cab">Totales</div><div class="panel-cuerpo"><div class="form-h">
+<label>Sub total</label><div class="val">{{ f.sub_total|soles }}</div><label>IGV</label><div class="val">{{ f.iva_igv|soles }}</div><label>Total</label><div class="val"><b>{{ f.total|soles }}</b></div><label>Cobrado</label><div class="val">{{ f.cobrado|soles }}</div>
+{% if sunat %}<label>SUNAT</label><div class="val">{{ 'Factura' if sunat.tipodoc|int == 1 else 'Boleta' }} · {{ 'Aceptada' if sunat.aceptada_por_sunat|int == 1 else 'No aceptada' }} <a href="/sunat/vista/{{ f.id }}">ver</a></div>{% else %}<label>SUNAT</label><div><a href="/sunat/vista/{{ f.id }}">Ver comprobante</a></div>{% endif %}</div>
+{% if f.estado == 'No pagado' %}<p style="text-align:right;margin:14px 0 0"><a class="btn prim" href="/pagos/nuevo?cliente={{ f.idcliente }}"><i class="fa-solid fa-check"></i> Registrar pago</a></p>{% endif %}</div></div></div>
+<div class="panel"><div class="panel-cab">Detalle</div><table class="t"><tr><th>Descripción</th><th class="num">Monto</th></tr>{% for i in items %}<tr><td>{{ i.descripcion }}</td><td class="num">{{ i.cantidad|soles }}</td></tr>{% endfor %}</table></div>
+<div class="panel"><div class="panel-cab">Transacciones</div><table class="t"><tr><th>Fecha</th><th>Forma</th><th>Operación</th><th class="num">Monto</th></tr>{% for p in pagos %}<tr><td>{{ p.fecha_pago }}</td><td>{{ p.forma_pago }}</td><td>{{ p.transaccion }}</td><td class="num">{{ p.cobrado|soles }}</td></tr>{% else %}<tr><td colspan="4">Sin pagos</td></tr>{% endfor %}</table></div>
 {% endblock %}

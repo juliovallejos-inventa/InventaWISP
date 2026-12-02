@@ -1,22 +1,17 @@
 {% extends "base.html" %}{% block titulo %}Registrar pago{% endblock %}{% block cuerpo %}
-<h1>Registrar pago</h1>
-{% if ok %}<div class="aviso" style="background:#e3f4ea;border-color:#a9dcbd;color:#1b6b3c">{{ ok }}</div>{% endif %}
-{% if error %}<div class="aviso" style="background:#fde8e6;border-color:#f1b5ae;color:#8e2a1f">{{ error }}</div>{% endif %}
-{% if not c %}
-<form class="filtros"><input name="q" value="{{ q }}" placeholder="Nombre, DNI/RUC, ID de cliente o Nº de factura" size="44" autofocus><button>Buscar</button></form>
-{% if encontrados %}<table><tr><th>ID</th><th>Cliente</th><th>DNI/RUC</th><th>Estado</th><th class="num">Facturas pendientes</th><th></th></tr>
-{% for x in encontrados %}<tr><td>{{ x.id }}</td><td>{{ x.nombre }}</td><td>{{ x.cedula }}</td><td><span class="chip {{ x.estado }}">{{ x.estado }}</span></td><td class="num">{{ x.pend }}</td><td><a href="/pagos/nuevo?cliente={{ x.id }}">Elegir</a></td></tr>{% endfor %}</table>
+<div class="panel"><div class="panel-cab azul">Registrar pago</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if not c %}<form class="herr"><label>Buscar Cliente</label><input class="f" name="q" value="{{ q }}" placeholder="Nombre, DNI/RUC, ID de cliente o Nº de factura" style="width:420px" autofocus><button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button></form>
+{% if encontrados %}<table class="t"><tr><th>ID</th><th>Cliente</th><th>Cedula</th><th class="c">Estado</th><th class="c">Facturas pendientes</th><th></th></tr>
+{% for x in encontrados %}<tr><td>{{ x.id|int }}</td><td>{{ x.nombre }}</td><td>{{ x.cedula }}</td><td class="c"><span class="lbl {{ x.estado }}">{{ x.estado }}</span></td><td class="c">{{ x.pend }}</td><td><a class="btn" href="/pagos/nuevo?cliente={{ x.id }}">Seleccionar</a></td></tr>{% endfor %}</table>
 {% elif q %}<p>Sin resultados.</p>{% endif %}
-{% else %}
-<p><a href="/clientes/{{ c.id }}"><b>{{ c.nombre }}</b></a> · {{ c.cedula }} · <span class="chip {{ c.estado }}">{{ c.estado }}</span> · <a href="/pagos/nuevo">cambiar cliente</a></p>
-{% if pend %}
-<form method="post" action="/pagos/nuevo" id="fp"><input type="hidden" name="cliente" value="{{ c.id }}">
-<table><tr><th></th><th>Nº</th><th>Emitido</th><th>Vence</th><th class="num">Total</th></tr>
-{% for f in pend %}<tr><td><input type="checkbox" name="factura" value="{{ f.id }}" data-m="{{ f.total }}" {{ 'checked' if loop.first }}></td><td><a href="/facturas/{{ f.id }}">{{ '%08d'|format(f.id) }}</a></td><td>{{ f.emitido|fecha }}</td><td>{{ f.vencimiento|fecha }}</td><td class="num">{{ f.total|soles }}</td></tr>{% endfor %}
+{% else %}<p style="font-size:13px"><a href="/clientes/{{ c.id }}"><b>{{ c.nombre }}</b></a> · {{ c.cedula }} · <span class="lbl {{ c.estado }}">{{ c.estado }}</span> · <a href="/pagos/nuevo">cambiar cliente</a></p>
+{% if pend %}<form method="post" action="/pagos/nuevo" id="fp"><input type="hidden" name="cliente" value="{{ c.id }}">
+<table class="t"><tr><th></th><th>Nº Factura</th><th>Emitido</th><th>Vencimiento</th><th class="num">Total</th></tr>
+{% for f in pend %}<tr><td><input type="checkbox" name="factura" value="{{ f.id }}" data-m="{{ f.total }}" {{ 'checked' if loop.first }}></td><td><a href="/facturas/{{ f.id }}">{{ '%08d'|format(f.id|int) }}</a></td><td>{{ f.emitido|fecha }}</td><td>{{ f.vencimiento|fecha }}</td><td class="num">{{ f.total|soles }}</td></tr>{% endfor %}
 <tr><th colspan="4" class="num">Total a cobrar</th><th class="num" id="tt"></th></tr></table>
-<div class="filtros" style="margin-top:12px"><label>Forma <select name="forma">{% for x in formas %}<option>{{ x }}</option>{% endfor %}</select></label>
-<label>Nº operación <input name="operacion" size="16"></label><label>Fecha <input type="datetime-local" name="fecha" value="{{ ahora }}" required></label>
-<button onclick="return confirm('¿Registrar el pago de '+document.getElementById('tt').innerText+'?')">Registrar pago</button></div></form>
-<script>const f=document.getElementById('fp');function t(){let s=0;f.querySelectorAll('input[name=factura]:checked').forEach(x=>s+=parseFloat(x.dataset.m));document.getElementById('tt').innerText='S/ '+s.toFixed(2)}f.addEventListener('change',t);t()</script>
-{% else %}<p>Este cliente no tiene facturas pendientes.</p>{% endif %}
-{% endif %}{% endblock %}
+<div class="herr" style="margin-top:14px"><label>Forma de pago <select class="f" name="forma">{% for x in formas %}<option>{{ x }}</option>{% endfor %}</select></label>
+<label>Nº Transacción <input class="f" name="operacion"></label><label>Fecha <input class="f" type="datetime-local" name="fecha" value="{{ ahora }}" required></label>
+<button class="btn verde" onclick="return confirm('¿Registrar el pago de '+document.getElementById('tt').innerText+'?')"><i class="fa-solid fa-check"></i> Registrar pago</button></div></form>
+<script>const f=document.getElementById('fp');function t(){let s=0;f.querySelectorAll('input[name=factura]:checked').forEach(x=>s+=parseFloat(x.dataset.m));document.getElementById('tt').innerText='S/. '+s.toFixed(2)}f.addEventListener('change',t);t()</script>
+{% else %}<p>Este cliente no tiene facturas pendientes.</p>{% endif %}{% endif %}</div></div>{% endblock %}

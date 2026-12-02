@@ -1,5 +1,5 @@
-{% extends "base.html" %}{% block titulo %}Comprobante {{ fid }}{% endblock %}{% block cuerpo %}
-<h1>Comprobante de la factura <a href="/facturas/{{ fid }}">{{ '%08d'|format(fid) }}</a></h1>
-<div class="cols"><div><h2>Armado por InventaWISP (no enviado)</h2><pre style="background:#fff;border:1px solid var(--borde);padding:12px;overflow:auto;font-size:12px">{{ nuevo }}</pre></div>
-<div><h2>Enviado por MikroWISP</h2>{% if real %}<pre style="background:#fff;border:1px solid var(--borde);padding:12px;overflow:auto;font-size:12px">{{ real }}</pre>{% else %}<p>MikroWISP no emitió comprobante para esta factura.</p>{% endif %}</div></div>
-{% endblock %}
+{% extends "base.html" %}{% block titulo %}Comprobante {{ fid }}{% endblock %}{% block cuerpo %}<div class="panel"><div class="panel-cab azul">Comprobante SUNAT de la factura {{ fid }}</div><div class="panel-cuerpo">
+
+<div class="cols"><div><h3 class="subt">Armado por InventaWISP (no enviado)</h3><pre class="json">{{ nuevo }}</pre></div>
+<div><h3 class="subt">Enviado por MikroWISP</h3>{% if real %}<pre class="json">{{ real }}</pre>{% else %}<p>MikroWISP no emitió comprobante para esta factura.</p>{% endif %}</div></div>
+</div></div>{% endblock %}

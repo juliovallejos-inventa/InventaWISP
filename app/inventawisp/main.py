@@ -1,6 +1,6 @@
 """InventaWISP: aplicación web."""
 import re
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
@@ -18,7 +18,7 @@ plantillas = Jinja2Templates(directory=BASE / "templates")
 
 
 def soles(v) -> str:
-    return "S/ {:,.2f}".format(float(v or 0))
+    return "S/. {:,.2f}".format(float(v or 0))
 
 
 def fecha(v) -> str:
@@ -50,7 +50,8 @@ async def _sesion(request: Request, call_next):
 
 
 def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
-    return plantillas.TemplateResponse(request, nombre, {"op": request.state.op, **ctx})
+    from .menu import marcar
+    return plantillas.TemplateResponse(request, nombre, {"op": request.state.op, "menu": marcar(request.url.path), **ctx})
 
 
 @app.get("/salud")
@@ -85,31 +86,48 @@ def salir():
 def inicio(request: Request):
     hoy = date.today()
     mes = hoy.replace(day=1)
+    mes_ant = (mes - timedelta(days=1)).replace(day=1)
     estados = {r["estado"]: r["n"] for r in filas("SELECT estado, COUNT(*) n FROM usuarios GROUP BY estado")}
-    resumen = {
-        "estados": estados,
-        "no_pagadas": fila("SELECT COUNT(*) n, COALESCE(SUM(total),0) monto FROM facturas WHERE estado='No pagado'"),
+    tickets = {r["estado"]: r["n"] for r in filas("SELECT estado, COUNT(*) n FROM soporte GROUP BY estado")}
+    routers = {r["estado"]: r["n"] for r in filas("SELECT estado, COUNT(*) n FROM server GROUP BY estado")}
+
+    def resumen_mes(desde, hasta):
+        return {
+            "pagos": fila("SELECT COUNT(*) n, COALESCE(SUM(cobrado),0) m FROM operaciones WHERE fecha_pago>=:d AND fecha_pago<:h", d=desde, h=hasta),
+            "pagadas": fila("SELECT COUNT(*) n, COALESCE(SUM(total),0) m FROM facturas WHERE estado='pagado' AND vencimiento>=:d AND vencimiento<:h", d=desde, h=hasta),
+            "sin_pagar": fila("SELECT COUNT(*) n, COALESCE(SUM(total),0) m FROM facturas WHERE estado='No pagado' AND vencimiento>=:d AND vencimiento<:h", d=desde, h=hasta),
+        }
+    sig = (mes + timedelta(days=32)).replace(day=1)
+    r = {
+        "estados": estados, "tickets": tickets, "routers": routers,
+        "registrados": sum(v for k, v in estados.items() if k != "RETIRADO"),
+        "servicios_activos": valor("SELECT COUNT(*) FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE u.estado='ACTIVO'"),
+        "no_pagadas": valor("SELECT COUNT(*) FROM facturas WHERE estado='No pagado'"),
         "vencidas": valor("SELECT COUNT(*) FROM facturas WHERE estado='No pagado' AND vencimiento < CURDATE()"),
         "cobrado_hoy": valor("SELECT COALESCE(SUM(cobrado),0) FROM operaciones WHERE DATE(fecha_pago)=CURDATE()"),
-        "cobrado_mes": fila("SELECT COUNT(*) n, COALESCE(SUM(cobrado),0) monto FROM operaciones WHERE fecha_pago >= :m", m=mes),
+        "cobrado_mes": valor("SELECT COALESCE(SUM(cobrado),0) FROM operaciones WHERE fecha_pago >= :m", m=mes),
+        "actual": resumen_mes(mes, sig), "anterior": resumen_mes(mes_ant, mes),
     }
+    ultimos = filas(
+        "SELECT o.fecha_pago, o.cobrado, o.forma_pago, u.id, u.nombre, l.username operador FROM operaciones o "
+        "JOIN usuarios u ON u.id=o.idcliente LEFT JOIN login l ON l.id=o.operador ORDER BY o.id DESC LIMIT 10")
+    ahora = datetime.now()
+    for x in ultimos:
+        d = ahora - x["fecha_pago"]
+        x["hace"] = (f"Hace {d.days} día{'s' if d.days > 1 else ''}" if d.days else
+                     f"Hace {d.seconds // 3600} Horas" if d.seconds >= 3600 else f"Hace {d.seconds // 60} min")
     por_pop = filas(
         "SELECT sv.nodo, COUNT(*) total, SUM(u.estado='ACTIVO') activos, SUM(u.estado='SUSPENDIDO') suspendidos "
         "FROM usuarios u JOIN tblservicios s ON s.idcliente=u.id JOIN server sv ON sv.id=s.nodo "
-        "WHERE u.estado<>'RETIRADO' GROUP BY sv.nodo ORDER BY total DESC"
-    )
-    ultimos = filas(
-        "SELECT o.fecha_pago, o.cobrado, o.forma_pago, u.id, u.nombre FROM operaciones o "
-        "JOIN usuarios u ON u.id=o.idcliente ORDER BY o.id DESC LIMIT 10"
-    )
-    return pagina(request, "inicio.html", r=resumen, por_pop=por_pop, ultimos=ultimos)
+        "WHERE u.estado<>'RETIRADO' GROUP BY sv.nodo ORDER BY total DESC")
+    return pagina(request, "inicio.html", r=r, ultimos=ultimos, por_pop=por_pop)
 
 
 @app.get("/clientes", response_class=HTMLResponse)
-def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1):
+def clientes(request: Request, q: str = "", estado: str = "ACTIVO", pagina_n: int = 1):
     cond, p = ["1=1"], {}
     if q:
-        cond.append("(u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR s.pppuser LIKE :q)")
+        cond.append("(u.nombre LIKE :q OR u.cedula LIKE :q OR u.id = :qi OR s.pppuser LIKE :q OR s.ip LIKE :q)")
         p.update(q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
     if estado:
         cond.append("u.estado = :e")
@@ -118,15 +136,16 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1)
     total = valor(f"SELECT COUNT(DISTINCT u.id) FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id WHERE {where}", **p)
     por_pag = 50
     lista = filas(
-        f"SELECT u.id, u.nombre, u.cedula, u.estado, u.movil, "
-        f" GROUP_CONCAT(DISTINCT pf.plan SEPARATOR ', ') planes, GROUP_CONCAT(DISTINCT sv.nodo) pops, "
+        f"SELECT u.id, u.nombre, u.cedula, u.estado, u.movil, a.fecha_suspendido, z.zona, u.Vendedor, "
+        f" GROUP_CONCAT(DISTINCT s.ip SEPARATOR ', ') ip, GROUP_CONCAT(DISTINCT s.pppuser SEPARATOR ', ') pppuser, "
+        f" GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR ', ') pops, MIN(s.instalado) instalado, SUM(s.costo) total_cobrar, "
         f" (SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda "
-        f"FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id "
-        f"LEFT JOIN perfiles pf ON pf.id=s.idperfil LEFT JOIN server sv ON sv.id=s.nodo "
+        f"FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
+        f"LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona "
         f"WHERE {where} GROUP BY u.id ORDER BY u.nombre LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p,
     )
-    return pagina(request, "clientes.html", lista=lista, total=total, q=q, estado=estado,
+    return pagina(request, "clientes.html", lista=lista, total=total, total_filas=total, q=q, estado=estado,
                   pagina_n=max(pagina_n, 1), paginas=(total + por_pag - 1) // por_pag)
 
 
@@ -147,37 +166,56 @@ def cliente(request: Request, cid: int):
         "SELECT fecha_pago, nfactura, cobrado, forma_pago, transaccion FROM operaciones "
         "WHERE idcliente=:i ORDER BY id DESC LIMIT 24", i=cid)
     deuda = valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:i AND estado='No pagado'", i=cid)
+    saldo = valor("SELECT COALESCE(SUM(monto),0) FROM saldos WHERE iduser=:i AND estado='no cobrado'", i=cid)
+    zona = valor("SELECT z.zona FROM zonas z JOIN tblavisouser a ON a.zona=z.id WHERE a.cliente=:i", i=cid)
+    prox = None
+    if cobro:
+        hoy = date.today()
+        dia = max(1, min(int(cobro["diapago"] or 1), 28))
+        pago = hoy.replace(day=dia) if hoy.day < dia else (hoy.replace(day=1) + timedelta(days=32)).replace(day=dia)
+        prox = {"pago": pago, "factura": pago - timedelta(days=int(cobro["diafactura"] or 0)),
+                "corte": pago + timedelta(days=int(cobro["corteautomatico"] or 0))}
+    tab = request.query_params.get("tab", "resumen")
     return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, facturas=facturas,
-                  pagos=pagos, deuda=deuda)
+                  pagos=pagos, deuda=deuda, saldo=saldo, zona=zona, prox=prox, tab=tab)
 
 
 @app.get("/facturas", response_class=HTMLResponse)
-def facturas(request: Request, estado: str = "No pagado", pop: int = 0, desde: str = "", hasta: str = "",
-             pagina_n: int = 1):
-    cond, p = ["1=1"], {}
-    if estado:
-        cond.append("f.estado = :e")
-        p["e"] = estado
+def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "vencimiento", desde: str = "",
+             hasta: str = "", q: str = "", pagina_n: int = 1):
+    hoy = date.today()
+    campo = "emitido" if campo == "emitido" else "vencimiento"
+    desde = desde or hoy.replace(day=1).isoformat()
+    hasta = hasta or ((hoy.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
+    cond, p = [f"f.{campo} BETWEEN :d AND :h"], {"d": desde, "h": hasta}
     if pop:
         cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=f.idcliente AND s.nodo=:pop)")
         p["pop"] = pop
-    if desde:
-        cond.append("f.emitido >= :d")
-        p["d"] = desde
-    if hasta:
-        cond.append("f.emitido <= :h")
-        p["h"] = hasta
-    where = " AND ".join(cond)
-    tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(f.total),0) monto FROM facturas f WHERE {where}", **p)
+    if q:
+        cond.append("(u.nombre LIKE :q OR f.id = :qi OR f.legal = :qi OR u.cedula LIKE :q)")
+        p.update(q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
+    base = " AND ".join(cond)
+    resumen = filas(
+        f"SELECT CASE WHEN f.estado='pagado' THEN 'Pagadas' WHEN f.estado='No pagado' AND f.vencimiento < CURDATE() "
+        f"THEN 'Vencidas' WHEN f.estado='No pagado' THEN 'No pagadas' ELSE 'Anuladas' END grupo, COUNT(*) n, "
+        f"SUM(f.iva_igv) imp, SUM(f.total) total, SUM(f.cobrado) cobrado FROM facturas f "
+        f"JOIN usuarios u ON u.id=f.idcliente WHERE {base} GROUP BY grupo", **p)
+    where = base
+    if estado:
+        where += " AND f.estado = :e"
+        p["e"] = estado
+    tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(f.total),0) monto FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE {where}", **p)
     por_pag = 50
     lista = filas(
-        f"SELECT f.id, f.legal, f.emitido, f.vencimiento, f.pago, f.total, f.estado, f.forma, u.id uid, u.nombre "
+        f"SELECT f.id, f.legal, f.tipo, f.emitido, f.vencimiento, f.pago, f.total, f.estado, f.forma, u.id uid, u.nombre "
         f"FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE {where} "
         f"ORDER BY f.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
-    pops = filas("SELECT id, nodo FROM server ORDER BY nodo")
-    return pagina(request, "facturas.html", lista=lista, tot=tot, estado=estado, pop=pop, pops=pops,
-                  desde=desde, hasta=hasta, pagina_n=max(pagina_n, 1),
+    pops = filas("SELECT id, nodo FROM server ORDER BY id")
+    orden = {"Pagadas": 0, "No pagadas": 1, "Vencidas": 2, "Anuladas": 3}
+    return pagina(request, "facturas.html", lista=lista, tot=tot, total_filas=tot["n"], estado=estado, pop=pop,
+                  pops=pops, campo=campo, desde=desde, hasta=hasta, q=q, pagina_n=max(pagina_n, 1),
+                  resumen=sorted(resumen, key=lambda x: orden.get(x["grupo"], 9)),
                   paginas=(tot["n"] + por_pag - 1) // por_pag)
 
 
@@ -195,7 +233,6 @@ def factura(request: Request, fid: int):
 
 
 # ---------------- Pagos ----------------
-from datetime import datetime  # noqa: E402
 from urllib.parse import quote  # noqa: E402
 
 from . import pagos as _pagos  # noqa: E402
@@ -264,7 +301,7 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
     formas = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
     operadores = filas("SELECT id, username FROM login ORDER BY username")
     pops = filas("SELECT id, nodo FROM server ORDER BY nodo")
-    return pagina(request, "transacciones.html", lista=lista, tot=tot, por_forma=por_forma, desde=desde,
+    return pagina(request, "transacciones.html", lista=lista, tot=tot, total_filas=tot["n"], por_forma=por_forma, desde=desde,
                   hasta=hasta, forma=forma, operador=operador, pop=pop, formas=formas, operadores=operadores,
                   pops=pops, pagina_n=max(pagina_n, 1), paginas=(tot["n"] + por_pag - 1) // por_pag)
 
@@ -373,7 +410,7 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
     pend = valor("SELECT COUNT(*) FROM facturas f JOIN tblavisouser a ON a.cliente=f.idcliente "
                  "WHERE f.estado='pagado' AND f.pago >= :d AND a.invoice_electronic=1 AND f.id NOT IN "
                  "(SELECT idfactura FROM factura_electronica_peru)", d=desde)
-    return pagina(request, "sunat.html", lista=lista, tot=tot, desde=desde, hasta=hasta, tipo=tipo,
+    return pagina(request, "sunat.html", lista=lista, tot=tot, total_filas=tot["n"], desde=desde, hasta=hasta, tipo=tipo,
                   estado=estado, pend=pend, aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok,
                   pagina_n=max(pagina_n, 1), paginas=(tot["n"] + por_pag - 1) // por_pag)
 
@@ -397,7 +434,6 @@ def sunat_vista(request: Request, fid: int):
 
 
 # ---------------- Ciclo de facturación (simulación) ----------------
-from datetime import timedelta  # noqa: E402
 
 from . import ciclo as _ciclo  # noqa: E402
 
@@ -425,3 +461,12 @@ def ciclo_vista(request: Request, fecha: str = "", comparar: str = ""):
     return pagina(request, "ciclo.html", fecha=f.isoformat(), nuevas=nuevas, corte=corte, comparar=comparar,
                   comp=comp, total_nuevas=sum(x["total"] for x in nuevas),
                   deuda_corte=sum(x["deuda"] for x in corte))
+
+
+@app.get("/planes", response_class=HTMLResponse)
+def planes(request: Request):
+    lista = filas(
+        "SELECT p.id, p.plan, p.velocidad, p.costo, SUM(u.estado='ACTIVO') activos, SUM(u.estado='SUSPENDIDO') suspendidos "
+        "FROM perfiles p LEFT JOIN tblservicios s ON s.idperfil=p.id LEFT JOIN usuarios u ON u.id=s.idcliente "
+        "GROUP BY p.id ORDER BY p.id")
+    return pagina(request, "planes.html", lista=lista)

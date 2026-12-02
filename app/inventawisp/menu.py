@@ -1,0 +1,34 @@
+"""Menú lateral: mismas secciones y nombres que el panel actual de MikroWISP.
+Las rutas en None aún no existen en InventaWISP y se muestran atenuadas."""
+MENU = [
+    ("Inicio", "fa-solid fa-house", "/", None),
+    ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", None), ("SMARTOLT", None), ("Redes IPv4", None),
+        ("Monitoreo", None), ("Cajas Nap", None), ("Tráfico", None)]),
+    ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", None), ("Personalizado", None)]),
+    ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", None), ("Anuncios", None),
+        ("Instalaciones", None), ("Contratos", None), ("Correos", None)]),
+    ("Tareas", "fa-regular fa-calendar-days", None, None),
+    ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
+        ("Registrar pagos Masivos", None), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", None),
+        ("Reportes de pago (Portal cliente)", None), ("Facturación Electrónica", "/sunat"), ("Estadísticas", None)]),
+    ("Almacén", "fa-solid fa-cubes", None, [("Tipos de Productos", None), ("Proveedores", None), ("Productos", None)]),
+    ("Tickets", "fa-regular fa-life-ring", None, [("Esperando respuesta", None), ("Contestados", None), ("Cerrados", None)]),
+    ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", None), ("Mensajes recibidos", None)]),
+    ("Módulos", "fa-solid fa-puzzle-piece", None, [("Recaudación BCP", "/bcp"),
+        ("Ciclo de facturación (simulación)", "/ciclo")]),
+    ("Ajustes", "fa-solid fa-gears", None, None),
+]
+
+
+def marcar(ruta: str):
+    """Devuelve el menú con el ítem activo según la ruta actual."""
+    out = []
+    for nombre, icono, url, subs in MENU:
+        if subs:
+            items = [(n, u, bool(u) and (ruta == u or ruta.startswith(u + "/") or (u != "/" and ruta.startswith(u))))
+                     for n, u in subs]
+            out.append({"nombre": nombre, "icono": icono, "subs": items, "activo": any(a for _, _, a in items)})
+        else:
+            out.append({"nombre": nombre, "icono": icono, "url": url, "subs": None,
+                        "activo": url is not None and (ruta == url)})
+    return out

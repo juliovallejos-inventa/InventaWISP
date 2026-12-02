@@ -1,16 +1,16 @@
-{% extends "base.html" %}{% block titulo %}SUNAT{% endblock %}{% block cuerpo %}
-<h1>Facturación electrónica SUNAT</h1>
-{% if ok %}<div class="aviso" style="background:#e3f4ea;border-color:#a9dcbd;color:#1b6b3c">{{ ok }}</div>{% endif %}
+{% extends "base.html" %}{% block titulo %}SUNAT{% endblock %}{% block cuerpo %}<div class="panel"><div class="panel-cab azul">Facturación Electrónica SUNAT</div><div class="panel-cuerpo">
+
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}
 <div class="aviso">Envío en <b>simulación</b>: InventaWISP arma el comprobante pero no lo manda a SUNAT. Los comprobantes de la lista son los que emitió MikroWISP.</div>
-<form class="filtros"><label>Desde <input type="date" name="desde" value="{{ desde }}"></label><label>hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
-<select name="tipo"><option value="0">Boletas y facturas</option><option value="2" {{ 'selected' if tipo==2 }}>Boletas</option><option value="1" {{ 'selected' if tipo==1 }}>Facturas</option></select>
-<select name="estado"><option value="">Todo estado</option><option value="aceptado" {{ 'selected' if estado=='aceptado' }}>Aceptados</option><option value="rechazado" {{ 'selected' if estado=='rechazado' }}>No aceptados</option></select><button>Filtrar</button></form>
-<div class="tarjetas"><div class="tarjeta"><div class="t">Comprobantes</div><div class="v">{{ tot.n }}</div><div class="s">{{ tot.monto|soles }} · IGV {{ tot.igv|soles }}</div></div>
-<div class="tarjeta"><div class="t">No aceptados</div><div class="v">{{ tot.rech|int }}</div></div>
-<div class="tarjeta"><div class="t">Pagadas sin comprobante</div><div class="v">{{ pend }}</div><div class="s">clientes con factura electrónica activa</div></div></div>
-<h2>Comprobantes</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Número</th><th>Factura</th><th>Documento</th><th>Razón social</th><th class="num">IGV</th><th class="num">Total</th><th>SUNAT</th></tr>
+<form class="herr"><label>Desde <input class="f" type="date" name="desde" value="{{ desde }}"></label><label>hasta <input class="f" type="date" name="hasta" value="{{ hasta }}"></label>
+<select class="f" name="tipo"><option value="0">Boletas y facturas</option><option value="2" {{ 'selected' if tipo==2 }}>Boletas</option><option value="1" {{ 'selected' if tipo==1 }}>Facturas</option></select>
+<select class="f" name="estado"><option value="">Todo estado</option><option value="aceptado" {{ 'selected' if estado=='aceptado' }}>Aceptados</option><option value="rechazado" {{ 'selected' if estado=='rechazado' }}>No aceptados</option></select><button class="btn prim" class="btn prim">Filtrar</button></form>
+<div class="widgets"><div class="widget bg-azul"><div class="t">Comprobantes</div><div class="v">{{ tot.n }}</div><div class="s">{{ tot.monto|soles }} · IGV {{ tot.igv|soles }}</div></div>
+<div class="widget bg-azul"><div class="t">No aceptados</div><div class="v">{{ tot.rech|int }}</div></div>
+<div class="widget bg-azul"><div class="t">Pagadas sin comprobante</div><div class="v">{{ pend }}</div><div class="s">clientes con factura electrónica activa</div></div></div>
+<h3 class="subt">Comprobantes</h3><table class="t"><tr><th>Fecha</th><th>Tipo</th><th>Número</th><th>Factura</th><th>Documento</th><th>Razón social</th><th class="num">IGV</th><th class="num">Total</th><th>SUNAT</th></tr>
 {% for x in lista %}<tr><td>{{ x.fecha|fecha }}</td><td>{{ 'Factura' if x.tipodoc|int==1 else ('Boleta' if x.tipodoc|int==2 else 'Nota') }}</td><td>{{ x.numero }}</td><td><a href="/sunat/vista/{{ x.idfactura }}">{{ x.idfactura }}</a></td><td>{{ x.ruc }}</td><td>{{ x.razon }}</td><td class="num">{{ x.iva|soles }}</td><td class="num">{{ x.total|soles }}</td>
-<td><span class="chip {{ 'pagado' if x.aceptada_por_sunat|int==1 else 'nopagado' }}">{{ 'Aceptado' if x.aceptada_por_sunat|int==1 else 'No aceptado' }}</span></td></tr>{% endfor %}</table>
+<td><span class="lbl {{ 'pagado' if x.aceptada_por_sunat|int==1 else 'Nopagado' }}">{{ 'Aceptado' if x.aceptada_por_sunat|int==1 else 'No aceptado' }}</span></td></tr>{% endfor %}</table>
 {% include "_paginas.html" %}
-<h2>Ajustes</h2><form method="post" action="/sunat/ajustes"><dl>{% for k,(et,_) in etiquetas.items() %}<dt>{{ et }}</dt><dd>{% if k=='sunat_envio' %}<b>simulacion</b> <small>(se activa cuando validemos juntos)</small><input type="hidden" name="{{ k }}" value="simulacion">{% else %}<input name="{{ k }}" value="{{ aj[k] }}" size="50">{% endif %}</dd>{% endfor %}</dl><p><button>Guardar</button></p></form>
-{% endblock %}
+<h3 class="subt">Ajustes</h3><form method="post" action="/sunat/ajustes"><dl>{% for k,(et,_) in etiquetas.items() %}<dt>{{ et }}</dt><dd>{% if k=='sunat_envio' %}<b>simulacion</b> <small>(se activa cuando validemos juntos)</small><input class="f" type="hidden" name="{{ k }}" value="simulacion">{% else %}<input class="f" name="{{ k }}" value="{{ aj[k] }}" size="50">{% endif %}</dd>{% endfor %}</dl><p><button class="btn prim" class="btn prim">Guardar</button></p></form>
+</div></div>{% endblock %}

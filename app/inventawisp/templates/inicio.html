@@ -1,14 +1,23 @@
 {% extends "base.html" %}{% block cuerpo %}
-<div class="aviso">Copia de prueba de la base de MikroWISP. Los datos no se sincronizan aún y nada de lo que ves aquí cambia el sistema real.</div>
-<h1>Inicio</h1>
-<div class="tarjetas">
-<div class="tarjeta"><div class="t">Clientes activos</div><div class="v">{{ r.estados.get('ACTIVO',0) }}</div><div class="s">{{ r.estados.get('SUSPENDIDO',0) }} suspendidos · {{ r.estados.get('RETIRADO',0) }} retirados</div></div>
-<div class="tarjeta"><div class="t">Facturas sin pagar</div><div class="v">{{ r.no_pagadas.n }}</div><div class="s">{{ r.no_pagadas.monto|soles }} · {{ r.vencidas }} vencidas</div></div>
-<div class="tarjeta"><div class="t">Cobrado hoy</div><div class="v">{{ r.cobrado_hoy|soles }}</div></div>
-<div class="tarjeta"><div class="t">Cobrado este mes</div><div class="v">{{ r.cobrado_mes.monto|soles }}</div><div class="s">{{ r.cobrado_mes.n }} pagos</div></div>
+<h1 class="pagina">Bienvenido <small>{{ op.nombre }}</small></h1>
+<div class="widgets">
+<div class="widget bg-teal"><i class="fondo fa-solid fa-users"></i><div class="t">Clientes activos</div><div class="v">{{ r.estados.get('ACTIVO',0) }}</div><div class="barra"><span></span></div><div class="d">Total Registrados <b>{{ r.registrados }}</b></div><a class="ver" href="/clientes">Ver clientes <i class="fa-solid fa-arrow-right"></i></a></div>
+<div class="widget bg-azul"><i class="fondo fa-solid fa-tags"></i><div class="t">Transacciones hoy</div><div class="v">{{ r.cobrado_hoy|soles }}</div><div class="barra"><span></span></div><div class="d">Cobrado este mes <b>{{ r.cobrado_mes|soles }}</b></div><a class="ver" href="/transacciones">Ver transacciones <i class="fa-solid fa-arrow-right"></i></a></div>
+<div class="widget bg-indigo"><i class="fondo fa-regular fa-file-lines"></i><div class="t">Facturas no pagadas</div><div class="v">{{ r.no_pagadas }}</div><div class="barra"><span></span></div><div class="d">Total vencidas <b>{{ r.vencidas }}</b></div><a class="ver" href="/facturas">Ver Facturas <i class="fa-solid fa-arrow-right"></i></a></div>
+<div class="widget bg-oscuro"><i class="fondo fa-regular fa-comment"></i><div class="t">Ticket soporte</div><div class="v">{{ r.tickets.get('abierto',0) }}</div><div class="barra"><span></span></div><div class="d">Total Abiertos <b>{{ r.tickets.get('abierto',0) + r.tickets.get('respondido',0) }}</b></div></div>
 </div>
-<div class="cols"><div><h2>Clientes por POP</h2><table><tr><th>POP</th><th class="num">Activos</th><th class="num">Suspendidos</th><th class="num">Total</th></tr>
-{% for x in por_pop %}<tr><td>{{ x.nodo }}</td><td class="num">{{ x.activos|int }}</td><td class="num">{{ x.suspendidos|int }}</td><td class="num">{{ x.total }}</td></tr>{% endfor %}</table></div>
-<div><h2>Últimos pagos</h2><table><tr><th>Cliente</th><th>Forma</th><th>Fecha</th><th class="num">Monto</th></tr>
-{% for x in ultimos %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.nombre }}</a></td><td>{{ x.forma_pago }}</td><td>{{ x.fecha_pago|fecha }}</td><td class="num">{{ x.cobrado|soles }}</td></tr>{% endfor %}</table></div></div>
+<div class="cols3"><div class="panel"><div class="panel-cab">Últimos pagos registrados</div><div class="panel-cuerpo sin"><table class="t"><tr><th>Cliente</th><th>Cobrado</th><th>Operador</th><th>Tiempo</th></tr>
+{% for x in ultimos %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.nombre }}</a></td><td>{{ x.cobrado|soles }}</td><td>{{ x.operador or '' }}</td><td>{{ x.hace }}</td></tr>{% endfor %}</table>
+<div style="text-align:center;padding:10px"><a href="/transacciones">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div>
+<div><div class="panel"><div class="panel-cab">Resumen del sistema</div><ul class="lista">
+<li>1. Routers Activos <span class="badge b-teal">{{ r.routers.get('CONECTADO',0) }}</span></li>
+<li>2. Routers desconectados <span class="badge b-rojo">{{ r.routers.values()|sum - r.routers.get('CONECTADO',0) }}</span></li>
+<li>3. Clientes Activos <span class="badge b-verde">{{ r.estados.get('ACTIVO',0) }}</span></li>
+<li>4. Clientes suspendidos <span class="badge b-rosa">{{ r.estados.get('SUSPENDIDO',0) }}</span></li>
+<li>5. Servicios Activos <span class="badge b-azul">{{ r.servicios_activos }}</span></li></ul></div>
+<div class="panel"><div class="panel-cab">Clientes por router</div><table class="t"><tr><th>Router</th><th class="num">Activos</th><th class="num">Susp.</th></tr>
+{% for x in por_pop %}<tr><td>{{ x.nodo }}</td><td class="num">{{ x.activos|int }}</td><td class="num">{{ x.suspendidos|int }}</td></tr>{% endfor %}</table></div></div></div>
+<div class="panel"><div class="panel-cab">Resumen Facturación</div><div class="panel-cuerpo"><div class="cols">
+{% for titulo, m in [('Mes actual', r.actual), ('El mes pasado', r.anterior)] %}<div><b>{{ titulo }}</b><ul class="lista">
+<li>Pagos <span>{{ m.pagos.n }} ({{ m.pagos.m|soles }})</span></li><li>Facturas pagadas <span>{{ m.pagadas.n }} ({{ m.pagadas.m|soles }})</span></li><li>Facturas sin Pagar <span>{{ m.sin_pagar.n }} ({{ m.sin_pagar.m|soles }})</span></li></ul></div>{% endfor %}</div></div></div>
 {% endblock %}

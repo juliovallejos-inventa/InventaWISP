@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block cuerpo %}<form class="login" method="post" action="/login">
-<h1>InventaWISP</h1>{% if error %}<div class="error">{{ error }}</div>{% endif %}
-<input name="usuario" placeholder="Usuario" autofocus required><input name="clave" type="password" placeholder="Contraseña" required>
-<button>Ingresar</button><div class="s" style="color:#6b7588;font-size:12px;text-align:center">Mismo usuario y clave que en MikroWISP</div></form>{% endblock %}
+{% extends "base.html" %}{% block titulo %}Ingresar{% endblock %}{% block fuera %}<div class="login-fondo"><form class="login" method="post" action="/login">
+<img src="/static/logo.png" alt="Inventa">{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<input class="f" name="usuario" placeholder="Usuario" autofocus required><input class="f" name="clave" type="password" placeholder="Contraseña" required>
+<button class="btn prim" style="justify-content:center">Ingresar</button><div style="color:#707478;font-size:11px;text-align:center">Mismo usuario y clave que en MikroWISP</div></form></div>{% endblock %}

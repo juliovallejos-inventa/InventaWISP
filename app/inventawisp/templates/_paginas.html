@@ -1,4 +1,6 @@
-{% if paginas > 1 %}<div class="pag">{% set qs = request.query_params %}
-{% if pagina_n > 1 %}<a href="?{% for k,v in qs.items() if k!='pagina_n' %}{{k}}={{v|urlencode}}&{% endfor %}pagina_n={{ pagina_n-1 }}">« Anterior</a>{% endif %}
-<span>Página {{ pagina_n }} de {{ paginas }}</span>
-{% if pagina_n < paginas %}<a href="?{% for k,v in qs.items() if k!='pagina_n' %}{{k}}={{v|urlencode}}&{% endfor %}pagina_n={{ pagina_n+1 }}">Siguiente »</a>{% endif %}</div>{% endif %}
+{% set qs = request.query_params %}{% macro enl(n) %}?{% for k,v in qs.items() if k!='pagina_n' %}{{k}}={{v|urlencode}}&{% endfor %}pagina_n={{ n }}{% endmacro %}
+<div class="pag"><span>Mostrando {{ (pagina_n-1)*50+1 if total_filas else 0 }} al {{ [pagina_n*50, total_filas]|min }} de un total de {{ '{:,}'.format(total_filas) }}</span>
+{% if paginas > 1 %}<div class="nums">{% if pagina_n > 1 %}<a href="{{ enl(pagina_n-1) }}"><i class="fa-solid fa-arrow-left"></i></a>{% endif %}
+{% for n in range([1,pagina_n-2]|max, [paginas,pagina_n+2]|min + 1) %}{% if n == pagina_n %}<span class="act">{{ n }}</span>{% else %}<a href="{{ enl(n) }}">{{ n }}</a>{% endif %}{% endfor %}
+{% if pagina_n+2 < paginas %}<span>…</span><a href="{{ enl(paginas) }}">{{ paginas }}</a>{% endif %}
+{% if pagina_n < paginas %}<a href="{{ enl(pagina_n+1) }}"><i class="fa-solid fa-arrow-right"></i></a>{% endif %}</div>{% endif %}</div>

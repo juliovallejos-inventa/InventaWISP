@@ -1,13 +1,13 @@
-{% extends "base.html" %}{% block titulo %}Ciclo de facturación{% endblock %}{% block cuerpo %}
-<h1>Ciclo de facturación y corte <span style="color:#6b7588;font-weight:400">(simulación)</span></h1>
+{% extends "base.html" %}{% block titulo %}Ciclo de facturación{% endblock %}{% block cuerpo %}<div class="panel"><div class="panel-cab azul">Ciclo de facturación y corte (simulación)</div><div class="panel-cuerpo">
+
 <div class="aviso">Muestra lo que harían las tareas automáticas en una fecha. No crea facturas ni corta a nadie: MikroWISP sigue a cargo hasta que validemos.</div>
-<form class="filtros"><label>Fecha <input type="date" name="fecha" value="{{ fecha }}"></label><label>Comparar con lo que MikroWISP hizo el <input type="date" name="comparar" value="{{ comparar }}"></label><button>Simular</button></form>
-{% if comp %}<div class="tarjetas" style="margin-bottom:14px"><div class="tarjeta"><div class="t">Comparación {{ comparar }}</div><div class="v">{{ comp.iguales }} / {{ comp.reales }}</div><div class="s">facturas idénticas (cliente y monto)</div></div>
-<div class="tarjeta"><div class="t">Monto distinto</div><div class="v">{{ comp.monto_distinto|length }}</div></div><div class="tarjeta"><div class="t">Solo simulación</div><div class="v">{{ comp.solo_simulacion|length }}</div><div class="s">p. ej. facturados antes a mano</div></div><div class="tarjeta"><div class="t">Solo MikroWISP</div><div class="v">{{ comp.solo_real|length }}</div><div class="s">p. ej. cambiaron de estado después</div></div></div>{% endif %}
-<div class="tarjetas"><div class="tarjeta"><div class="t">Facturas a crear el {{ fecha }}</div><div class="v">{{ nuevas|length }}</div><div class="s">{{ total_nuevas|soles }}</div></div>
-<div class="tarjeta"><div class="t">Clientes a cortar el {{ fecha }}</div><div class="v">{{ corte|length }}</div><div class="s">deuda {{ deuda_corte|soles }}</div></div></div>
-<div class="cols"><div><h2>Facturas que se crearían</h2><table><tr><th>Cliente</th><th>Vence</th><th>Detalle</th><th class="num">Total</th></tr>
+<form class="herr"><label>Fecha <input class="f" type="date" name="fecha" value="{{ fecha }}"></label><label>Comparar con lo que MikroWISP hizo el <input class="f" type="date" name="comparar" value="{{ comparar }}"></label><button class="btn prim" class="btn prim">Simular</button></form>
+{% if comp %}<div class="widgets" style="margin-bottom:14px"><div class="widget bg-azul"><div class="t">Comparación {{ comparar }}</div><div class="v">{{ comp.iguales }} / {{ comp.reales }}</div><div class="s">facturas idénticas (cliente y monto)</div></div>
+<div class="widget bg-azul"><div class="t">Monto distinto</div><div class="v">{{ comp.monto_distinto|length }}</div></div><div class="widget bg-azul"><div class="t">Solo simulación</div><div class="v">{{ comp.solo_simulacion|length }}</div><div class="s">p. ej. facturados antes a mano</div></div><div class="widget bg-azul"><div class="t">Solo MikroWISP</div><div class="v">{{ comp.solo_real|length }}</div><div class="s">p. ej. cambiaron de estado después</div></div></div>{% endif %}
+<div class="widgets"><div class="widget bg-azul"><div class="t">Facturas a crear el {{ fecha }}</div><div class="v">{{ nuevas|length }}</div><div class="s">{{ total_nuevas|soles }}</div></div>
+<div class="widget bg-azul"><div class="t">Clientes a cortar el {{ fecha }}</div><div class="v">{{ corte|length }}</div><div class="s">deuda {{ deuda_corte|soles }}</div></div></div>
+<div class="cols"><div><h3 class="subt">Facturas que se crearían</h3><table class="t"><tr><th>Cliente</th><th>Vence</th><th>Detalle</th><th class="num">Total</th></tr>
 {% for x in nuevas[:300] %}<tr><td><a href="/clientes/{{ x.cliente }}">{{ x.nombre }}</a></td><td>{{ x.vence|fecha }}</td><td><small>{{ x["items"]|join(', ') }}</small></td><td class="num">{{ x.total|soles }}</td></tr>{% endfor %}</table>{% if nuevas|length > 300 %}<p>… y {{ nuevas|length - 300 }} más</p>{% endif %}</div>
-<div><h2>Clientes que se cortarían</h2><table><tr><th>Cliente</th><th>Vencida desde</th><th class="num">Facturas</th><th class="num">Deuda</th></tr>
+<div><h3 class="subt">Clientes que se cortarían</h3><table class="t"><tr><th>Cliente</th><th>Vencida desde</th><th class="num">Facturas</th><th class="num">Deuda</th></tr>
 {% for x in corte[:300] %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.nombre }}</a></td><td>{{ x.desde|fecha }}</td><td class="num">{{ x.n }}</td><td class="num">{{ x.deuda|soles }}</td></tr>{% endfor %}</table>{% if corte|length > 300 %}<p>… y {{ corte|length - 300 }} más</p>{% endif %}</div></div>
-{% endblock %}
+</div></div>{% endblock %}
