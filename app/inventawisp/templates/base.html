@@ -47,7 +47,7 @@ if(localStorage.getItem('iw_menu_min'))document.body.classList.add('menu-min');
   bc.onclick=()=>{p.classList.toggle('colapsado');bc.querySelector('i').className=p.classList.contains('colapsado')?'fa-solid fa-plus':'fa-solid fa-minus'};
   br.onclick=async()=>{p.classList.add('cargando');br.querySelector('i').classList.add('fa-spin');
    try{const r=await fetch(location.href,{credentials:'same-origin'});const d=new DOMParser().parseFromString(await r.text(),'text/html');
-    const nuevos=[...d.querySelectorAll('#cont .panel')].filter(x=>x.querySelector(':scope>.panel-cab'));const n=nuevos[i];
+    const nuevos=[...d.querySelectorAll('#cont .panel')].filter(x=>x.querySelector(':scope>.panel-cab'));const n=p.dataset.p?d.querySelector('#cont .panel[data-p="'+p.dataset.p+'"]'):nuevos[i];
     if(n){[...p.children].forEach(c=>{if(!c.classList.contains('panel-cab'))c.remove()});[...n.children].forEach(c=>{if(!c.classList.contains('panel-cab'))p.appendChild(c)})}
    }finally{p.classList.remove('cargando');br.querySelector('i').classList.remove('fa-spin')}};
  });

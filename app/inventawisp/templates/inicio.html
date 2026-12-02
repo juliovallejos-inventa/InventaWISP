@@ -20,24 +20,30 @@
 <li>5. Servicios Activos <span class="badge b-azul">{{ r.servicios_activos }}</span></li>
 <li>6. Monitoreo Activos <span class="badge b-verde">{{ r.emisores.values()|sum - r.emisores.get('caido',0) - r.emisores.get('CAIDO',0) }}</span></li>
 <li>7. Monitoreo Caídos <span class="badge b-indigo">{{ r.emisores.get('caido',0) + r.emisores.get('CAIDO',0) }}</span></li></ul></div></div>
-<div class="cols"><div class="panel"><div class="panel-cab">Últimos pagos registrados</div><div class="panel-cuerpo sin"><table class="t no-dt"><tr><th>Cliente</th><th>Cobrado</th><th>Operador</th><th>Tiempo</th></tr>
+<div class="cols ini-zona" id="zona1"><div data-p="pagos" class="panel"><div class="panel-cab">Últimos pagos registrados</div><div class="panel-cuerpo sin"><table class="t no-dt"><tr><th>Cliente</th><th>Cobrado</th><th>Operador</th><th>Tiempo</th></tr>
 {% for x in ultimos %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.nombre }}</a></td><td>{{ x.cobrado|soles }}</td><td>{{ x.operador or '' }}</td><td>{{ x.hace }}</td></tr>{% endfor %}</table>
 <div style="text-align:center;padding:10px"><a href="/transacciones">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div>
-<div class="panel"><div class="panel-cab">Últimos conectados</div><div class="panel-cuerpo sin"><table class="t no-dt">{% for x in conectados %}<tr><td>{% if x.id %}<a href="/clientes/{{ x.id }}">{{ x.nombre }}</a>{% else %}{{ x.username }}{% endif %}</td><td>{{ x.ip }}</td><td>{{ x.acctstarttime }}</td></tr>{% endfor %}</table>
+<div data-p="conectados" class="panel"><div class="panel-cab">Últimos conectados</div><div class="panel-cuerpo sin"><table class="t no-dt">{% for x in conectados %}<tr><td>{% if x.id %}<a href="/clientes/{{ x.id }}">{{ x.nombre }}</a>{% else %}{{ x.username }}{% endif %}</td><td>{{ x.ip }}</td><td>{{ x.acctstarttime }}</td></tr>{% endfor %}</table>
 <div style="text-align:center;padding:10px"><a href="/red/trafico">Ver todos <i class="fa-solid fa-arrow-right"></i></a></div></div></div></div>
-<div class="cols"><div class="panel ini-srv"><div class="panel-cab">DATOS DEL SERVIDOR</div><ul>
+<div class="cols ini-zona" id="zona2"><div data-p="servidor" class="panel ini-srv"><div class="panel-cab">DATOS DEL SERVIDOR</div><ul>
 <li><i class="ic" style="background:#8753de"><i class="fa-solid fa-microchip"></i></i>CPU Cores <span>{{ servidor.cores }}</span></li>
 <li><i class="ic" style="background:#348fe2"><i class="fa-solid fa-server"></i></i>Carga promedio (1,5,15 min) <span>{{ servidor.carga }}</span></li>
 <li><i class="ic" style="background:#49b6d6"><i class="fa-solid fa-chart-column"></i></i>Uso de CPU <span class="srv-barra"><b class="us" style="width:{{ [servidor.cpu,100]|min }}%;min-width:38px">{{ servidor.cpu }}%</b></span></li>
 <li><i class="ic" style="background:#ff5b57"><i class="fa-solid fa-memory"></i></i>Mem.: {{ servidor.mem_total|round|int }} GB (Libre {{ servidor.mem_libre|round(2) }}%) <span class="srv-barra"><b class="us" style="width:{{ 100 - servidor.mem_libre }}%">{{ 'Usado' if servidor.mem_libre < 80 }}</b><b class="li" style="width:{{ servidor.mem_libre }}%">Libre</b></span></li>
 <li><i class="ic" style="background:#fb5597"><i class="fa-solid fa-hard-drive"></i></i>Disco: {{ servidor.disco_total|round|int }} GB (Libre {{ servidor.disco_libre|round(2) }}%) <span class="srv-barra"><b class="us" style="width:{{ 100 - servidor.disco_libre }}%">{{ 'Usado' if servidor.disco_libre < 80 }}</b><b class="li" style="width:{{ servidor.disco_libre }}%">Libre</b></span></li>
 <li><i class="ic" style="background:#e83e8c"><i class="fa-brands fa-instagram"></i></i>Ultima copia de seguridad <span>{{ servidor.copia }}</span></li></ul></div>
-<div class="panel"><div class="panel-cab">Resumen Facturación</div><div class="panel-cuerpo ini-fac">
+<div data-p="facturacion" class="panel"><div class="panel-cab">Resumen Facturación</div><div class="panel-cuerpo ini-fac">
 {% for titulo, m, c in [('Mes actual', r.actual, '#348fe2'), ('El mes pasado', r.anterior, '#49b6d6')] %}<div class="cab" style="background:{{ c }}">{{ titulo }}</div><ul class="lista">
 <li>Pagos <span>{{ m.pagos.n }} <b>({{ m.pagos.m|soles }})</b></span></li><li>Facturas pagadas <span>{{ m.pagadas.n }} <b>({{ m.pagadas.m|soles }})</b></span></li><li>Facturas sin Pagar <span>{{ m.sin_pagar.n }} <b>({{ m.sin_pagar.m|soles }})</b></span></li></ul>{% endfor %}</div></div></div>
-<div class="panel"><div class="panel-cab">Emisores</div><div class="panel-cuerpo"><table class="t" data-dt="1"><tr><th>Nombre</th><th>Equipo</th><th>IP</th><th>Estado</th></tr>
-{% for e in emisores %}<tr><td>{{ e.nombre }}</td><td>{{ e.equipo }}</td><td>{{ e.ip }}</td><td>{{ e.estado }}</td></tr>{% endfor %}</table></div></div>
-<style>.ini2{display:grid;grid-template-columns:2.6fr 1fr;gap:16px;align-items:start}.ini-traf{display:grid;grid-template-columns:1.6fr 1fr;background:#2d353c;color:#fff;border-radius:4px;overflow:hidden}
+<div class="ini-zona" id="zona3"><div data-p="emisores" class="panel"><div class="panel-cab">Emisores</div><div class="panel-cuerpo"><table class="t" data-dt="1"><tr><th>Nombre</th><th>Equipo</th><th>IP</th><th>Estado</th></tr>
+{% for e in emisores %}<tr><td>{{ e.nombre }}</td><td>{{ e.equipo }}</td><td>{{ e.ip }}</td><td>{{ e.estado }}</td></tr>{% endfor %}</table></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<script>(()=>{const K='iw_inicio_orden_{{ op.id }}',zs=[...document.querySelectorAll('.ini-zona')];
+try{const o=JSON.parse(localStorage.getItem(K)||'{}');for(const z of zs)(o[z.id]||[]).forEach(id=>{const p=document.querySelector('.panel[data-p="'+id+'"]');if(p)z.appendChild(p)})}catch(e){}
+const guardar=()=>{const o={};zs.forEach(z=>o[z.id]=[...z.querySelectorAll(':scope>.panel[data-p]')].map(p=>p.dataset.p));localStorage.setItem(K,JSON.stringify(o))};
+zs.forEach(z=>Sortable.create(z,{group:'inicio',handle:'.panel-cab',filter:'.der,.der *',preventOnFilter:false,draggable:'.panel',animation:180,ghostClass:'ini-fantasma',onEnd:guardar}))})()</script>
+<style>.ini-zona{min-height:40px}.ini-zona>.panel>.panel-cab{cursor:move}.ini-zona>.panel>.panel-cab .der,.ini-zona>.panel>.panel-cab .der *{cursor:pointer}.ini-fantasma{opacity:.35;outline:2px dashed #348fe2}
+.ini2{display:grid;grid-template-columns:2.6fr 1fr;gap:16px;align-items:start}.ini-traf{display:grid;grid-template-columns:1.6fr 1fr;background:#2d353c;color:#fff;border-radius:4px;overflow:hidden}
 .it-g{padding:16px}.it-g h3{margin:0;font-size:18px;font-weight:400}.it-g small,.it-d small{color:#aab;display:block}.it-d{background:#242a30;padding:16px}
 .ini-srv{background:#2d353c;color:#fff}.ini-srv>ul{list-style:none;margin:0;padding:12px 18px}.ini-srv li{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:12.5px}
 .ini-srv li>span{margin-left:auto;color:#ddd}.ini-srv .ic{width:28px;height:28px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
