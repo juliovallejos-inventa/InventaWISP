@@ -159,14 +159,59 @@ def voz(request: Request):
 
 @r.get("/planes/otros")
 def otros(request: Request):
-    lista = filas("SELECT id, producto, costo, impuesto, 0 activos, 0 suspendidos, 0 retirados FROM productos "
-                  "WHERE tipo='otro' ORDER BY id")
+    lista = filas("SELECT p.id, p.producto, p.costo, p.impuesto, "
+                  " (SELECT COUNT(*) FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.tiposervicio='otro' AND s.idperfil=p.id AND u.estado='ACTIVO') activos, "
+                  " (SELECT COUNT(*) FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.tiposervicio='otro' AND s.idperfil=p.id AND u.estado='SUSPENDIDO') suspendidos, "
+                  " 0 retirados FROM productos p WHERE p.tipo='otro' ORDER BY p.id")
     return _pagina(request, "lista.html", titulo="Servicios Personalizados", pk="id", filas=lista, pestanas=PESTANAS,
                    pestana="otros",
                    columnas=[("producto", "Nombre", "link"), ("costo", "Precio", "soles"), ("impuesto", "Impuesto %", "num"),
                              ("activos", "Activos", "num"), ("suspendidos", "Suspendidos", "num"), ("retirados", "Retirados", "num")],
                    url_nuevo="/planes/otros/nuevo", url_editar="/planes/otros/{id}", url_eliminar="/planes/otros/{id}/eliminar",
+                   acciones=[{"url": "/planes/otros/{id}/masivo", "titulo": "Agregar servicio de forma masiva", "icono": "fa-solid fa-users", "modal": "md"}],
                    nota="Son cargos que se agregan a una factura (instalación, mora, penalidad…).")
+
+
+@r.get("/planes/otros/{pid:int}/masivo")
+def otros_masivo(request: Request, pid: int):
+    pr = fila("SELECT id, producto, costo FROM productos WHERE id=:i", i=pid)
+    pops = [("0", "Todos")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    zonas = [("0", "Todas")] + [(str(x["id"]), x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY zona")]
+    g = [(f"Agregar '{pr['producto'] if pr else ''}' de forma masiva", [
+        Campo("nodo", "Router", "select", pops), Campo("zona", "Ubicación", "select", zonas),
+        Campo("estado", "Clientes", "select", [("ACTIVO", "Activos"), ("SUSPENDIDO", "Suspendidos"), ("", "Activos y suspendidos")]),
+        Campo("costo", "Costo", "numero")])]
+    return _pagina(request, "form.html", titulo="Agregar servicio de forma masiva", grupos=g,
+                   valores={"costo": pr["costo"] if pr else "", "estado": "ACTIVO"}, volver="/planes/otros", boton="Agregar",
+                   nota="Se agregará este servicio personalizado a cada cliente que cumpla el filtro (solo en la copia de la base).")
+
+
+@r.post("/planes/otros/{pid:int}/masivo")
+async def otros_masivo_guardar(request: Request, pid: int):
+    from sqlalchemy import text as _t
+    from .db import engine
+    f = await request.form()
+    pr = fila("SELECT id, producto, costo FROM productos WHERE id=:i", i=pid)
+    if not pr:
+        return _ir("/planes/otros", error="Servicio no encontrado")
+    cond, p = ["u.estado<>'RETIRADO'"], {}
+    if f.get("estado"):
+        cond.append("u.estado=:e"); p["e"] = f.get("estado")
+    if int(f.get("nodo") or 0):
+        cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.nodo=:n)"); p["n"] = int(f.get("nodo"))
+    if int(f.get("zona") or 0):
+        cond.append("a.zona=:z"); p["z"] = int(f.get("zona"))
+    ids = [x["id"] for x in filas(f"SELECT u.id FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE {' AND '.join(cond)}", **p)]
+    costo = f.get("costo") or pr["costo"]
+    with engine.begin() as c:
+        for cid in ids:
+            c.execute(_t("INSERT INTO tblservicios (idcliente, idperfil, nodo, descripcion, costo, tiposervicio, status_user, instalado, ip, pppuser, "
+                         "ppppass, mac, ipap, antena, emisor, user_ubnt, pass_ubnt, redipv4, coordenadas, direccion, snmp_comunidad, firewall_state, "
+                         "smartolt, limitado, ppp_routes, ppp_localaddress, idnap, portnap, onu_sn, onu_ssid_wifi, onu_password_wifi, personalizados, "
+                         "smartolt_catv, ipv6, ipv6_duid, trapemn_id, trapemn_data, tipoipv4) VALUES (:c, :p, 0, :d, :co, 'otro', 'OFFLINE', CURDATE(), '', '', "
+                         "'', '', '', 0, 0, '', '', 0, '', '', '', '', '', 0, '', '', 0, 0, '', '', '', '', 0, '', '', 0, '', 0)"),
+                      {"c": cid, "p": pid, "d": pr["producto"], "co": costo})
+    return _ir("/planes/otros", ok=f"Servicio '{pr['producto']}' agregado a {len(ids)} clientes")
 
 
 def _crud_simple(slug, tabla, grupos, titulo, extra=None):

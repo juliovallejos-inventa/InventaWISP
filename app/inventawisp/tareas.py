@@ -22,7 +22,7 @@ def _pagina(request, nombre, **ctx):
 
 
 @r.get("/tareas")
-def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0):
+def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vista: str = ""):
     cond, p = ["1=1"], {}
     if fecha:
         cond.append("DATE(t.fecha_inicio)=:f"); p["f"] = fecha
@@ -37,17 +37,32 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0):
         e = str(x["estado"])
         x["estado"], x["estado_color"] = dict(ESTADOS).get(e, e), COLORES.get(e)
         x["duracion"] = f"{int(x['horas'] or 0)}h {int(x['minutos'] or 0)}m"
-    filtros = (f'<a class="btn {"prim" if not mias else ""}" href="/tareas?fecha={fecha}">Todas las tareas</a>'
+    filtros = (f'<a class="btn verde" href="/tareas/nueva" data-modal="md"><i class="fa-solid fa-plus"></i> Agregar Tarea</a>'
+               f'<span class="grupo"><a class="btn {"prim" if vista == "crono" else ""}" href="/tareas?vista=crono&fecha={fecha}">Cronología</a>'
+               f'<a class="btn {"prim" if vista != "crono" else ""}" href="/tareas?fecha={fecha}">Tareas</a></span>'
+               f'<a class="btn {"prim" if not mias else ""}" href="/tareas?fecha={fecha}">Todas las tareas</a>'
                f'<a class="btn {"prim" if mias else ""}" href="/tareas?fecha={fecha}&mias=1">Mis Tareas</a>'
                f'<input type="hidden" name="mias" value="{mias}"><input class="f" type="date" name="fecha" value="{fecha}">'
                '<select class="f" name="estado"><option value="">Estado</option>' +
                "".join(f'<option value="{v}" {"selected" if v == estado else ""}>{t}</option>' for v, t in ESTADOS) + "</select>"
                '<a class="btn" href="/tareas">Limpiar filtros</a>')
+    if vista == "crono":
+        import html as _h
+        dias = {}
+        for x in filas_:
+            dias.setdefault(str(x["fecha_inicio"])[:10], []).append(x)
+        crono = "".join(f'<h3 class="subt">{d}</h3>' + "".join(
+            f'<div class="crono-i"><span class="crono-h">{str(x["fecha_inicio"])[11:16]}</span><span class="lbl" style="background:{x["estado_color"]}">'
+            f'{x["estado"]}</span> <a href="/tareas/{int(x["id"])}" data-modal="md">{_h.escape(x["titulo"] or "")}</a> '
+            f'<small>{_h.escape(x["operador"] or "")} · {x["duracion"]}{" · " + _h.escape(x["cliente"]) if x["cliente"] else ""}</small></div>'
+            for x in sorted(v, key=lambda y: str(y["fecha_inicio"]))) for d, v in sorted(dias.items(), reverse=True)) or "<p>No hay tareas.</p>"
+        crono += '<style>.crono-i{padding:8px 10px;border-left:3px solid #2f6fd6;margin:0 0 6px 6px;background:#f7f9fb}.crono-h{font-weight:700;margin-right:8px}</style>'
+        return _pagina(request, "lista.html", titulo="Tareas · Cronología", pk="id", filas=[], columnas=[], filtros=filtros, pie=crono)
     return _pagina(request, "lista.html", titulo="Tareas", pk="id", filas=filas_, filtros=filtros,
                    columnas=[("titulo", "Título", "link"), ("estado", "Estado", "lbl"), ("fecha_inicio", "Fecha", ""),
                              ("duracion", "Duración", ""), ("operador", "Operador", ""), ("departamento", "Departamento", ""),
                              ("cliente", "Cliente", "")],
-                   url_nuevo="/tareas/nueva", url_editar="/tareas/{id}", url_eliminar="/tareas/{id}/eliminar")
+                   url_editar="/tareas/{id}", url_eliminar="/tareas/{id}/eliminar")
 
 
 def _grupos():

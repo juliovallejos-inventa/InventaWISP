@@ -550,22 +550,84 @@ def correo_reenviar(request: Request, mid: int):
 
 
 @r.get("/contratos")
-def contratos(request: Request):
+def contratos(request: Request, tab: str = "resumen"):
+    pest = [("resumen", "/contratos", "RESUMEN"), ("contratos", "/contratos?tab=contratos", "CONTRATOS")]
     lista = filas("SELECT c.id, u.nombre cliente, c.fin, c.id numero, c.numero_externo, c.titulo, c.fecha, c.inicio, "
                   "c.meses, c.firmado, c.estado FROM contratos c LEFT JOIN usuarios u ON u.id=c.idcliente ORDER BY c.id DESC")
-    return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=lista,
-                   columnas=[("id", "#", ""), ("cliente", "Cliente", ""), ("fin", "Finaliza", ""), ("numero_externo", "Nº Externo", ""),
-                             ("titulo", "Título", ""), ("fecha", "Creado", ""), ("inicio", "Inicio", ""),
-                             ("meses", "Duración", ""), ("firmado", "Firmado", ""), ("estado", "Estado", "")],
-                   nota="Hoy MikroWISP no tiene contratos registrados.")
+    if tab == "contratos":
+        return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=lista, pestanas=pest, pestana="contratos",
+                       columnas=[("id", "Nº", ""), ("numero_externo", "Nº Externo", ""), ("cliente", "Cliente", ""), ("titulo", "Título", ""),
+                                 ("fecha", "Creado", ""), ("inicio", "Inicio", ""), ("fin", "Finaliza", ""),
+                                 ("meses", "Duración", ""), ("firmado", "Firmado", ""), ("estado", "Estado", "")])
+    cuenta = {k: sum(1 for x in lista if str(x["estado"] or "").lower().startswith(k)) for k in ("espera", "activo", "anulado", "finalizado")}
+    cajas = "".join(f'<div class="ccaja" style="background:{c}"><b>{t}</b><span>{cuenta[k]}</span><small>{s_}</small></div>' for k, t, s_, c in [
+        ("espera", "EN ESPERA", "Esperando firma del cliente", "#e69a28"), ("activo", "ACTIVOS", "Contratos Firmados", "#43a047"),
+        ("anulado", "ANULADOS", "Contratos anulados", "#e05545"), ("finalizado", "FINALIZADOS", "Contratos finalizados", "#2f6fd6")])
+    hoy = date.today()
+    prox = [x for x in lista if x["fin"] and str(x["fin"])[:4] != "0000" and hoy <= (x["fin"] if hasattr(x["fin"], "year") else hoy) <= hoy.replace(year=hoy.year + 1)][:10]
+    total = len(lista)
+    activos = cuenta["activo"]
+    nota = (f'<div class="ccajas">{cajas}</div><div class="cols" style="margin-top:14px"><div class="panel" style="border:1px solid var(--borde)">'
+            f'<div class="panel-cab">Total Contratos Firmados</div><div class="panel-cuerpo" style="font-size:14px">{activos}<br>'
+            f'<small>Activos: {round(activos * 100 / total) if total else 0}% · En espera: {round(cuenta["espera"] * 100 / total) if total else 0}%</small></div></div>'
+            f'<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab">Próximos a finalizar</div><div class="panel-cuerpo">'
+            + ("".join(f'<div>{x["cliente"]} — {x["fin"]}</div>' for x in prox) or "Ningún contrato próximo a finalizar") + '</div></div></div>'
+            '<style>.ccajas{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.ccaja{color:#fff;padding:14px 16px;border-radius:4px}'
+            '.ccaja b{display:block;font-size:12px}.ccaja span{display:block;font-size:28px;font-weight:300}.ccaja small{opacity:.85}</style>')
+    return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=[], columnas=[], pestanas=pest, pestana="resumen", nota=nota)
+
+
+def _tabla_anuncios():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_anuncios (id INT AUTO_INCREMENT PRIMARY KEY, cliente INT NOT NULL DEFAULT 0, "
+                       "router INT NOT NULL DEFAULT 0, plantilla INT NOT NULL DEFAULT 0, tipo VARCHAR(10) NOT NULL DEFAULT 'cliente', "
+                       "fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"))
 
 
 @r.get("/anuncios")
 def anuncios(request: Request):
-    lista = filas("SELECT id, imagen, url, orden, time FROM banner ORDER BY orden")
-    return _pagina(request, "lista.html", titulo="Anuncios en pantalla", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("imagen", "Imagen", ""), ("url", "Enlace", ""), ("orden", "Orden", ""), ("time", "Fecha", "")],
-                   nota="Los avisos en pantalla al navegador del cliente requieren la conexión con los MikroTik.")
+    _tabla_anuncios()
+    lista = filas("SELECT a.id, u.nombre cliente, a.fecha, sv.nodo router, a.tipo, f.asuntofactura plantilla FROM iw_anuncios a "
+                  "LEFT JOIN usuarios u ON u.id=a.cliente LEFT JOIN server sv ON sv.id=a.router LEFT JOIN formatos f ON f.id=a.plantilla "
+                  "ORDER BY a.id DESC")
+    for x in lista:
+        x["tipo"] = "MASIVO" if x["tipo"] == "masivo" else "CLIENTE"
+    return _pagina(request, "lista.html", titulo="Anuncios", pk="id", filas=lista,
+                   columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("router", "Router", ""),
+                             ("tipo", "Tipo", ""), ("plantilla", "Plantilla", "")],
+                   url_nuevo="/anuncios/nuevo", modal_tam="lg", url_eliminar="/anuncios/{id}/eliminar",
+                   nota="El anuncio se mostrará en el navegador del cliente cuando se active la conexión con los MikroTik "
+                        "(hoy queda registrado).")
+
+
+@r.get("/anuncios/nuevo")
+def anuncio_nuevo(request: Request):
+    pls = [(str(x["id"]), x["asuntofactura"]) for x in filas("SELECT id, asuntofactura FROM formatos WHERE tipoaviso='publicidad' ORDER BY id")]
+    rts = [("", "Ninguno (por cliente)")] + [(f"server_{x['id']}", x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    g = [("Nuevo Anuncio", [Campo("plantilla", "Plantilla", "select", pls, ayuda="Créalas en Ajustes > Editor plantillas > Avisos/Correos (tipo Anuncio)"),
+                            Campo("grupo", "Grupo masivo", "select", rts, ayuda="Envía el anuncio a todos los clientes de un router"),
+                            Campo("cliente", "Cliente (ID)", "numero", ayuda="O a un solo cliente")])]
+    return _pagina(request, "form.html", titulo="Nuevo Anuncio", grupos=g, valores={}, volver="/anuncios")
+
+
+@r.post("/anuncios/nuevo")
+async def anuncio_guardar(request: Request):
+    _tabla_anuncios()
+    f = await request.form()
+    grupo, cliente = f.get("grupo") or "", int(f.get("cliente") or 0)
+    if not grupo and not cliente:
+        return _ir("/anuncios/nuevo", error="Elige un Grupo masivo o un Cliente")
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_anuncios (cliente, router, plantilla, tipo) VALUES (:c, :r, :p, :t)"),
+                  {"c": cliente, "r": int(grupo.split("_")[1]) if grupo else 0, "p": int(f.get("plantilla") or 0), "t": "masivo" if grupo else "cliente"})
+    return _ir("/anuncios", ok="Anuncio registrado")
+
+
+@r.post("/anuncios/{aid:int}/eliminar")
+def anuncio_eliminar(aid: int):
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_anuncios WHERE id=:i"), {"i": aid})
+    return _ir("/anuncios", ok="Anuncio eliminado")
 
 
 # ---------------------------------------------------------------- guardado desde la ficha (pestañas)

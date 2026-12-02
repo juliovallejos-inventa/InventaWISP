@@ -444,7 +444,7 @@ for _ruta, _tabla, _campos, _tit in [("monitoreo", "emisores", CAMPOS_EMISOR, "e
 # ---------------------------------------------------------------- Tráfico y SmartOLT
 @r.get("/red/trafico")
 def trafico(request: Request, pop: int = 0, zona: int = 0, plan: int = 0, tab: str = "resumen", ano: int = 0):
-    pest = [("resumen", "/red/trafico", "Resumen"), ("mensual", "/red/trafico?tab=mensual", "Resumen Tráfico")]
+    pest = [("resumen", "/red/trafico", "LISTA TRAFICO"), ("mensual", "/red/trafico?tab=mensual", "GRAFICOS")]
     cond, p = [], {}
     if pop:
         cond.append("s.nodo=:pop"); p["pop"] = pop
@@ -477,7 +477,17 @@ def trafico(request: Request, pop: int = 0, zona: int = 0, plan: int = 0, tab: s
         meses = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
         for x in lista:
             x["mes"] = meses[int(x["mes"])]
-        return _pagina(request, "lista.html", titulo="Resumen Tráfico", pk="mes", filas=lista, filtros=filtros, pestanas=pest, pestana="mensual",
+        mx = max([float(x["bajada"] or 0) for x in lista] + [1])
+        barras = "".join(
+            f'<g><rect x="{40 + i * 62}" y="{200 - float(x["bajada"] or 0) / mx * 170:.0f}" width="22" height="{float(x["bajada"] or 0) / mx * 170:.0f}" fill="#2f6fd6"><title>Descarga {x["bajada"]} GB</title></rect>'
+            f'<rect x="{64 + i * 62}" y="{200 - float(x["subida"] or 0) / mx * 170:.0f}" width="22" height="{float(x["subida"] or 0) / mx * 170:.0f}" fill="#43a047"><title>Subida {x["subida"]} GB</title></rect>'
+            f'<text x="{63 + i * 62}" y="216" font-size="10" text-anchor="middle" fill="#555">{x["mes"][:3]}</text></g>' for i, x in enumerate(lista))
+        grafico = (f'<div style="margin:6px 0 14px"><svg viewBox="0 0 {max(80 + len(lista) * 62, 400)} 225" style="width:100%;max-width:900px;height:240px">'
+                   f'<line x1="34" y1="200" x2="{60 + len(lista) * 62}" y2="200" stroke="#ccc"/>{barras}'
+                   f'<text x="34" y="20" font-size="10" fill="#555">GB (máx {mx:,.0f})</text></svg>'
+                   '<span style="font-size:11px"><b style="color:#2f6fd6">■</b> Descarga <b style="color:#43a047">■</b> Subida</span></div>')
+        return _pagina(request, "lista.html", titulo="Gráficos de tráfico", pk="mes", filas=lista, filtros=filtros, pestanas=pest, pestana="mensual",
+                       nota=grafico,
                        columnas=[("mes", "Mes", ""), ("clientes", "Clientes", "num"), ("sesiones", "Sesiones", "num"),
                                  ("bajada", "Descarga GB", "num"), ("subida", "Subida GB", "num")])
     servs = {x["pppuser"]: x for x in filas(
