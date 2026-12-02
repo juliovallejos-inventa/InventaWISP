@@ -105,7 +105,7 @@ table.t.nw td,table.t.nw th{white-space:nowrap}
 /* select con buscador */
 .sbusca{position:relative}.sb-cab{width:100%;height:34px;border:1px solid var(--borde);border-radius:4px;padding-left:10px;display:flex;align-items:center;cursor:pointer;position:relative;padding-right:26px;background:#fff}
 .sb-cab:after{content:"";position:absolute;right:10px;top:50%;border:5px solid transparent;border-top-color:#333;margin-top:-2px}
-.sb-dd{display:none;position:absolute;z-index:50;left:0;right:0;top:100%;background:#fff;border:1px solid #5b9bd5;border-top:0;box-shadow:0 6px 18px rgba(0,0,0,.12);padding:6px}
+.sb-dd{display:none;position:absolute;z-index:200;left:0;right:0;top:100%;background:#fff;border:1px solid #5b9bd5;border-top:0;box-shadow:0 6px 18px rgba(0,0,0,.12);padding:6px}
 .sbusca.abierto .sb-dd{display:block}.sb-dd input{width:100%;margin-bottom:6px}.sb-ul{max-height:260px;overflow:auto}
 .sb-ul div{padding:7px 8px;cursor:pointer;color:#555}.sb-ul div:hover{background:#f0f2f5;color:#222}.sb-ul div.sel{background:#2f6fd6;color:#fff}
 .tagbox .tag-cl{background:#e9edf2;color:#333}.tagbox .tag-cl b{color:#888}
