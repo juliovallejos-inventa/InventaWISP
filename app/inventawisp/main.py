@@ -467,7 +467,7 @@ COLS_TRANS = {"id": ("o.id", "o.id"), "cliente": ("u.nombre", "u.nombre"), "fact
 
 @app.get("/facturas", response_class=HTMLResponse)
 def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "vencimiento", desde: str = "",
-             hasta: str = "", q: str = "", pagina_n: int = 1, n: int = 15):
+             hasta: str = "", q: str = "", pagina_n: int = 1, n: int = 15, exportar: str = ""):
     hoy = date.today()
     campo = "emitido" if campo == "emitido" else "vencimiento"
     desde = desde or hoy.replace(day=1).isoformat()
@@ -493,6 +493,24 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
     if cc:
         where += " AND " + " AND ".join(cc)
         p.update(cp)
+    if exportar == "json":  # todas las facturas filtradas, con las columnas del export de MikroWISP
+        def _f(v):
+            return v.strftime("%d/%m/%Y") if hasattr(v, "strftime") else "00/00/0000"
+        def _s(v):
+            return f"S/. {float(v or 0):,.2f}"
+        hoy_s = date.today()
+        filas_x = []
+        for x in filas(f"SELECT f.id, f.legal, f.tipo, u.nombre, u.id uid, f.emitido, f.vencimiento, f.pago, f.total, f.iva_igv, f.sub_total, "
+                       f"f.cobrado, f.saldo, f.forma, f.estado, u.direccion_principal, u.cedula, u.movil, u.correo FROM facturas f "
+                       f"JOIN usuarios u ON u.id=f.idcliente WHERE {where} ORDER BY f.id DESC LIMIT 50000", **p):
+            venc = x["estado"] == "No pagado" and hasattr(x["vencimiento"], "year") and x["vencimiento"] < hoy_s
+            filas_x.append([int(x["id"]), int(x["legal"] or 0), "SERVICIOS" if int(x["tipo"] or 0) == 2 else "LIBRE", x["nombre"], x["uid"],
+                            _f(x["emitido"]), _f(x["vencimiento"]), _f(x["pago"]), _s(x["total"]), _s(x["iva_igv"]), _s(x["sub_total"]),
+                            _s(x["cobrado"]), "", "", x["direccion_principal"] or "", _s(x["saldo"]), x["forma"] or "", x["cedula"] or "",
+                            x["movil"] or "", x["correo"] or "", "VENCIDO" if venc else (x["estado"] or "").upper()])
+        return JSONResponse({"titulo": "Lista de Facturas", "columnas": ["Nº Factura", "Nº legal", "Tipo", "Cliente", "ID Cliente", "F. Emitido",
+                             "F. Vencimiento", "F. Pagado", "Total", "Impuesto", "SubTotal", "Cobrado", "Cobro Digital", "Referencia conekta",
+                             "Dirección", "Saldo", "Forma de pago", "Nº Identificación", "Teléfono", "Correo Cliente", "Estado"], "filas": filas_x})
     tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(f.total),0) monto FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE {where}", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
     lista = filas(
@@ -901,6 +919,8 @@ from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
 from . import api as _api  # noqa: E402
 app.include_router(_api.r)
+from . import exportar as _exportar  # noqa: E402
+app.include_router(_exportar.r)
 from . import diseno as _diseno, portal as _portal  # noqa: E402
 app.include_router(_diseno.r)
 app.include_router(_portal.r)

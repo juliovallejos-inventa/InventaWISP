@@ -245,3 +245,5 @@ body.tm-menu-degradado #lat li.activo>a,body.tm-menu-degradado #lat li.activo>sp
 @media(max-width:900px){#tm-btn{top:auto;bottom:80px}}
 /* pie de las ventanas siempre visible abajo (como el modal-footer de MikroWISP) */
 body.en-modal .modal-pie{position:sticky;bottom:0;z-index:20}
+.iw-exp{display:none;position:absolute;z-index:300;background:#fff;border:1px solid #d5d9de;border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:6px 0;min-width:170px}
+.iw-exp a{display:block;padding:6px 14px;color:#333;font-size:13px}.iw-exp a:hover{background:#f2f4f7;text-decoration:none}.iw-exp a i{width:16px}
