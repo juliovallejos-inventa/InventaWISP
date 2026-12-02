@@ -99,8 +99,15 @@ def _campos_gasto():
 
 
 @r.get("/finanzas/ingresos-egresos")
-def gastos(request: Request, tipo: str = ""):
-    cond, p = ("g.tipo=:t", {"t": tipo}) if tipo else ("1=1", {})
+def gastos(request: Request, tipo: str = "", operador: int = 0, router: int = 0):
+    conds, p = ["1=1"], {}
+    if tipo:
+        conds.append("g.tipo=:t"); p["t"] = tipo
+    if operador:
+        conds.append("g.idadmin=:o"); p["o"] = operador
+    if router:
+        conds.append("g.idnodo=:r"); p["r"] = router
+    cond = " AND ".join(conds)
     lista = filas(f"SELECT g.id, g.referencia, g.fecha, g.monto, g.tipo, pv.proveedor, l.username operador, sv.nodo router, "
                   f"g.descripcion FROM gastos g LEFT JOIN proveedores pv ON pv.id=g.proveedor LEFT JOIN login l ON l.id=g.idadmin "
                   f"LEFT JOIN server sv ON sv.id=g.idnodo WHERE {cond} ORDER BY g.fecha DESC, g.id DESC LIMIT 500", **p)
@@ -109,7 +116,13 @@ def gastos(request: Request, tipo: str = ""):
         x["tipo"] = (x["tipo"] or "").upper()
     filtros = ('<label>Tipo <select class="f" name="tipo"><option value="">Cualquiera</option>' +
                "".join(f'<option value="{v}" {"selected" if v == tipo else ""}>{t}</option>' for v, t in [("ingreso", "Ingresos"), ("egreso", "Egresos")]) +
-               "</select></label>")
+               "</select></label>" +
+               '<label>Operador <select class="f" name="operador"><option value="0">Cualquiera</option>' +
+               "".join(f'<option value="{x["id"]}" {"selected" if int(x["id"]) == operador else ""}>{x["username"]}</option>'
+                       for x in filas("SELECT id, username FROM login ORDER BY username")) + "</select></label>" +
+               '<label>Router <select class="f" name="router"><option value="0">Cualquiera</option>' +
+               "".join(f'<option value="{x["id"]}" {"selected" if int(x["id"]) == router else ""}>{x["nodo"]}</option>'
+                       for x in filas("SELECT id, nodo FROM server ORDER BY id")) + "</select></label>")
     return _pagina(request, "lista.html", titulo="Ingresos & Egresos", pk="id", filas=lista, filtros=filtros,
                    columnas=[("id", "ID", ""), ("referencia", "Referencia", "link"), ("fecha", "Fecha", "fecha"),
                              ("monto", "Monto", "soles"), ("tipo", "Tipo", "lbl"), ("proveedor", "Proveedor", ""),
@@ -151,13 +164,14 @@ def gasto_eliminar(gid: int):
 # ---------------------------------------------------------------- Reportes de pago (portal cliente)
 @r.get("/finanzas/reportes-pago")
 def reportes(request: Request):
-    lista = filas("SELECT r.id, u.nombre cliente, r.asunto, r.total, r.fecha, r.transaccion, r.fecha2 enviado, r.estado "
-                  "FROM reporte r LEFT JOIN usuarios u ON u.id=r.idcliente ORDER BY r.id DESC LIMIT 300")
+    lista = filas("SELECT r.id, u.nombre cliente, r.asunto, r.total, r.fecha, r.transaccion, r.fecha2 enviado, r.estado, "
+                  "r.tipo, r.lugar, r.nfactura FROM reporte r LEFT JOIN usuarios u ON u.id=r.idcliente ORDER BY r.id DESC LIMIT 300")
     for x in lista:
         x["estado"] = {0: "PENDIENTE", 1: "APROBADO", 2: "RECHAZADO"}.get(int(x["estado"] or 0), str(x["estado"]))
     return _pagina(request, "lista.html", titulo="Reportes de pago", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("asunto", "Asunto", ""), ("total", "Monto", "soles"),
                              ("fecha", "Fecha pago", "fecha"), ("transaccion", "# Operación", ""), ("enviado", "Enviado", ""),
+                             ("tipo", "Tipo pago", ""), ("lugar", "Dscp. pago", ""), ("nfactura", "# Factura", ""),
                              ("estado", "Estado", "lbl")],
                    nota="Aquí llegarán los pagos que los clientes reporten desde el portal (hoy no hay ninguno).")
 

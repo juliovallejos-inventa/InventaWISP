@@ -521,11 +521,14 @@ def promesa_eliminar(pid: int):
 
 @app.get("/transacciones", response_class=HTMLResponse)
 def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str = "", operador: int = 0,
-                  pop: int = 0, zona: int = 0, pagina_n: int = 1, n: int = 15):
+                  pop: int = 0, zona: int = 0, pagina_n: int = 1, n: int = 15, hdesde: str = "00:00", hhasta: str = "23:59"):
     hoy = date.today()
     desde = desde or hoy.replace(day=1).isoformat()
     hasta = hasta or hoy.isoformat()
     cond, p = ["o.fecha_pago >= :d", "o.fecha_pago < DATE_ADD(:h, INTERVAL 1 DAY)"], {"d": desde, "h": hasta}
+    if (hdesde or "00:00") > "00:00" or (hhasta or "23:59") < "23:59":
+        cond.append("TIME(o.fecha_pago) BETWEEN :hd AND :hh")
+        p.update(hd=(hdesde or "00:00") + ":00", hh=(hhasta or "23:59") + ":59")
     if forma:
         cond.append("o.forma_pago = :fo")
         p["fo"] = forma
@@ -550,16 +553,16 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
                       f"GROUP BY o.forma_pago ORDER BY monto DESC", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
     lista = filas(
-        f"SELECT o.id, o.fecha_pago, o.nfactura, f.legal, o.transaccion, o.forma_pago, o.cobrado, "
-        f" u.id uid, u.nombre, l.username operador FROM operaciones o "
+        f"SELECT o.id, o.fecha_pago, o.nfactura, f.legal, f.tipo ftipo, o.transaccion, o.forma_pago, o.cobrado, o.comision, o.meses, "
+        f" o.descripcion, o.descripcion_pago, u.id uid, u.nombre, u.cedula, COALESCE(NULLIF(l.nombre,''), l.username) operador FROM operaciones o "
         f"JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura "
         f"LEFT JOIN login l ON l.id=o.operador WHERE {where} ORDER BY {orden_sql}, o.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     formas = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
-    operadores = filas("SELECT id, username FROM login ORDER BY username")
+    operadores = filas("SELECT id, COALESCE(NULLIF(nombre,''), username) username FROM login ORDER BY 2")
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
     zonas = filas("SELECT id, zona FROM zonas ORDER BY zona")
-    return pagina(request, "transacciones.html", zonas=zonas, zona=zona, lista=lista, tot=tot, total_filas=tot["n"], por_forma=por_forma, desde=desde,
+    return pagina(request, "transacciones.html", zonas=zonas, zona=zona, hdesde=hdesde, hhasta=hhasta, lista=lista, tot=tot, total_filas=tot["n"], por_forma=por_forma, desde=desde,
                   hasta=hasta, forma=forma, operador=operador, pop=pop, formas=formas, operadores=operadores,
                   pops=pops, pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag, dt=dt)
 
@@ -645,8 +648,12 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
                  pagina_n: int = 1, ok: str = "", n: int = 15):
     hoy = date.today()
     desde = desde or hoy.replace(day=1).isoformat()
-    hasta = hasta or hoy.isoformat()
+    hasta = hasta or ((hoy.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
     cond, p = ["fe.fecha BETWEEN :d AND :h"], {"d": desde, "h": hasta}
+    qq = (request.query_params.get("q") or "").strip()
+    if qq:
+        cond.append("(fe.razon LIKE :q OR fe.ruc LIKE :q OR fe.idfactura=:qi OR fe.data LIKE :q)")
+        p.update(q=f"%{qq}%", qi=int(qq) if qq.isdigit() else -1)
     if tipo:
         cond.append("fe.tipodoc=:t")
         p["t"] = tipo
@@ -658,17 +665,23 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
     tot = fila(f"SELECT COUNT(*) n, COALESCE(SUM(fe.total),0) monto, COALESCE(SUM(fe.iva),0) igv, "
                f"SUM(fe.aceptada_por_sunat<>1) rech FROM factura_electronica_peru fe WHERE {where}", **p)
     por_pag = n if n in (15, 25, 50, 100) else 15
-    lista = filas(f"SELECT fe.id, fe.fecha, fe.tipodoc, fe.idfactura, fe.ruc, fe.razon, fe.iva, fe.total, "
-                  f"fe.aceptada_por_sunat, fe.sunat_description, fe.data FROM factura_electronica_peru fe "
-                  f"WHERE {where} ORDER BY fe.id DESC LIMIT :lim OFFSET :off",
+    lista = filas(f"SELECT fe.id, fe.fecha, fe.tipodoc, fe.idfactura, fe.ruc, fe.razon, fe.iva, fe.total, fe.neto, "
+                  f"fe.aceptada_por_sunat, fe.sunat_description, fe.sunat_note, fe.sunat_responsecode, fe.sunat_soap_error, fe.data, "
+                  f"f.estado estado_pago FROM factura_electronica_peru fe LEFT JOIN facturas f ON f.id=fe.idfactura "
+                  f"WHERE {where} ORDER BY fe.razon DESC, fe.id DESC LIMIT :lim OFFSET :off",
                   lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     for x in lista:
-        m = re.search(r's:5:"serie";s:\d+:"([^"]+)";s:6:"numero";i:(\d+)', x.pop("data") or "")
+        dat = x.pop("data") or ""
+        m = re.search(r's:5:"serie";s:\d+:"([^"]+)";s:6:"numero";i:(\d+)', dat)
         x["numero"] = f"{m.group(1)}-{m.group(2)}" if m else ""
+        m = re.search(r's:14:"enlace_del_pdf";s:\d+:"([^"]+)"', dat) or re.search(r's:6:"enlace";s:\d+:"([^"]+)"', dat)
+        x["pdf"] = (m.group(1) + ("" if m.group(1).endswith(".pdf") else ".pdf")) if m else ""
+        x["est"] = "ACEPTADO" if int(x["aceptada_por_sunat"] or 0) == 1 else ("RECHAZADO" if (x["sunat_soap_error"] or "").strip() or
+                                                                             (x["sunat_responsecode"] or "") not in ("", "0", "None") else "PENDIENTE")
     pend = valor("SELECT COUNT(*) FROM facturas f JOIN tblavisouser a ON a.cliente=f.idcliente "
                  "WHERE f.estado='pagado' AND f.pago >= :d AND a.invoice_electronic=1 AND f.id NOT IN "
                  "(SELECT idfactura FROM factura_electronica_peru)", d=desde)
-    return pagina(request, "sunat.html", lista=lista, tot=tot, total_filas=tot["n"], desde=desde, hasta=hasta, tipo=tipo,
+    return pagina(request, "sunat.html", lista=lista, tot=tot, total_filas=tot["n"], desde=desde, hasta=hasta, tipo=tipo, q=qq,
                   estado=estado, pend=pend, aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok,
                   pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag)
 
