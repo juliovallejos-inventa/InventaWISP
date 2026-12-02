@@ -635,6 +635,24 @@ def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", err
                   imprimir=imprimir if imprimir.startswith("/facturas/") else "", **ctx)
 
 
+@app.get("/facturas/{fid:int}/pagar", response_class=HTMLResponse)
+def factura_pagar(request: Request, fid: int):
+    """Agregar pago a una factura (ventana chica como «Agregar pago» de MikroWISP)."""
+    from .crud import Campo
+    f = fila("SELECT id, idcliente, total, estado FROM facturas WHERE id=:i", i=fid)
+    if not f or f["estado"] != "No pagado":
+        return pagina(request, "form.html", titulo="Agregar pago", grupos=[], valores=None)
+    fs = _pagos.formas()
+    g = [("", [Campo("forma", "Forma de pago", "select", [("", "Seleccionar...")] + [(x["nombre"], x["nombre"]) for x in fs], requerido=True),
+               Campo("detalle", "Detalle forma pago", "select", [("", "Ninguno")] + [(d, d) for x in fs for d in x["detalles"]]),
+               Campo("operacion", "Nº transacción"),
+               Campo("monto", "Monto", "lectura", prefijo="S/."), Campo("comision", "Comisión", "numero", prefijo="S/."),
+               Campo("notas", "Notas", "area")])]
+    return pagina(request, "form.html", titulo="Agregar pago", grupos=g, apilado=True, sin_cerrar=True, boton_borde=True, boton="Registrar pago",
+                  valores={"monto": f"{float(f['total'] or 0):.2f}", "comision": "0"}, accion="/pagos/nuevo",
+                  ocultos={"cliente": int(f["idcliente"]), "factura": fid, "tipopago": "1", "fecha": datetime.now().strftime("%Y-%m-%dT%H:%M")})
+
+
 @app.post("/pagos/nuevo")
 async def pago_guardar(request: Request):
     form = await request.form()

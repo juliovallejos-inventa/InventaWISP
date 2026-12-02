@@ -954,6 +954,37 @@ def plantilla_cliente(pid: int, cid: int):
     return JSONResponse({"html": render(p["html"] or "", ctx), "asunto": render(p["asuntofactura"] or "", ctx)})
 
 
+@r.get("/clientes/{cid:int}/sms/nuevo")
+def sms_form(request: Request, cid: int):
+    """Nuevo sms (ventana chica como MikroWISP)."""
+    g = [("", [Campo("mensaje", "Mensaje a enviar", "area", requerido=True)])]
+    js = ("const t=document.querySelector('[name=mensaje]');t.maxLength=160;t.style.height='120px';const c=document.createElement('div');"
+          "c.style.cssText='text-align:center;font-size:12px;margin-top:4px';c.innerHTML='Caracteres <b>0/160</b>';t.after(c);"
+          "t.addEventListener('input',()=>c.querySelector('b').textContent=t.value.length+'/160')")
+    return _pagina(request, "form.html", titulo="Nuevo sms", grupos=g, valores={}, apilado=True, sin_cerrar=True, boton_borde=True,
+                   boton="Enviar SMS", accion=f"/clientes/{cid}/sms", extra_js=js)
+
+
+@r.get("/clientes/{cid:int}/correo/nuevo")
+def correo_cliente_form(request: Request, cid: int, plantilla: str = ""):
+    """Nuevo correo al cliente (ventana grande como MikroWISP): De, Para, Asunto, Plantilla y editor."""
+    u = fila("SELECT correo FROM usuarios WHERE id=:i", i=cid) or {}
+    conf = {x["setting"]: x["value"] for x in filas("SELECT setting, value FROM tblconfiguration WHERE setting IN ('correo_factura','correo_soporte','correo_sistema')")}
+    de = [(conf.get(k) or "", f"{n} ({conf.get(k) or ''})") for k, n in (("correo_factura", "Facturación"), ("correo_soporte", "Soporte"), ("correo_sistema", "Sistema")) if conf.get(k)]
+    para = [(e.strip(), e.strip()) for e in (u.get("correo") or "").split(",") if "@" in e] or [("", "no hay correo")]
+    pls = filas("SELECT id, tipoaviso, asuntofactura FROM formatos WHERE tipoaviso IN ('email','newuser','factura','pago','avisopago','corte') ORDER BY id")
+    sel = next((str(p["id"]) for p in pls if plantilla and p["tipoaviso"] == plantilla), "")
+    g = [("", [Campo("remitente", "De", "select", de or [("", "no hay correo")], requerido=True),
+               Campo("destino", "Para", "select", para, requerido=True), Campo("asunto", "Asunto", requerido=True),
+               Campo("plantilla", "Plantilla", "select", [("", "Seleccionar plantilla")] + [(str(p["id"]), p["asuntofactura"] or p["tipoaviso"]) for p in pls]),
+               Campo("cuerpo", "", "editor", ayuda="300")])]
+    js = (f"const ps=document.querySelector('[name=plantilla]');async function cargar(){{if(!ps.value)return;const j=await (await fetch('/plantillas/'+ps.value+'/cliente/{cid}')).json();"
+          "const t=document.querySelector('[name=cuerpo]');if(t._ed)t._ed.value=j.html;else t.value=j.html;document.querySelector('[name=asunto]').value=j.asunto}"
+          "ps.addEventListener('change',cargar);if(ps.value)setTimeout(cargar,300)")
+    return _pagina(request, "form.html", titulo="Nuevo correo", grupos=g, valores={"plantilla": sel}, sin_cerrar=True, boton_borde=True,
+                   boton="Enviar correo", accion=f"/clientes/{cid}/correo", extra_js=js)
+
+
 @r.post("/clientes/{cid:int}/sms")
 async def nuevo_sms(request: Request, cid: int):
     form = await request.form()
@@ -969,8 +1000,8 @@ async def nuevo_sms(request: Request, cid: int):
 @r.post("/clientes/{cid:int}/correo")
 async def nuevo_correo(request: Request, cid: int):
     form = await request.form()
-    destino = valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or ""
-    remitente = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
+    destino = form.get("destino") or (valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or "").split(",")[0].strip()
+    remitente = form.get("remitente") or valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
     with engine.begin() as c:
         c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
                        "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', 0)"),

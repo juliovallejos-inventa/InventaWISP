@@ -498,11 +498,14 @@ def pago_editar(request: Request, oid: int):
     if not o:
         return _ir("/transacciones", error="Pago no encontrado")
     fs = pagos.formas()
-    grupos = [("Editar pago", [Campo("forma_pago", "Forma de pago", "select", [(x["nombre"], x["nombre"]) for x in fs]),
+    grupos = [("", [Campo("forma_pago", "Forma de pago", "select", [(x["nombre"], x["nombre"]) for x in fs], requerido=True),
                                Campo("descripcion_pago", "Detalle forma pago", "select", [("", "")] + [(d, d) for x in fs for d in x["detalles"]]),
-                               Campo("fecha_pago", "Fecha & Hora", ayuda="AAAA-MM-DD HH:MM:SS"), Campo("transaccion", "Nº transacción"),
-                               Campo("cobrado", "Monto", "numero"), Campo("comision", "Comisión", "numero"), Campo("descripcion", "Notas", "area")])]
-    return _pagina(request, "form.html", titulo=f"Editar pago #{int(oid)}", grupos=grupos, valores=o, volver=f"/facturas/{int(o['nfactura'])}")
+                               Campo("fecha_pago", "Fecha & Hora"), Campo("transaccion", "Nº transacción"),
+                               Campo("cobrado", "Monto", "numero", requerido=True, prefijo="S/."), Campo("comision", "Comisión", "numero", prefijo="S/."),
+                               Campo("descripcion", "Notas", "area")])]
+    return _pagina(request, "form.html", titulo="Editar Transacción", grupos=grupos, valores=o, volver=f"/facturas/{int(o['nfactura'])}",
+                   apilado=True, sin_cerrar=True, boton_borde=True, boton="Guardar cambios", nota_plana=True,
+                   nota=f'<h5 style="font-size:14px;margin:0 0 4px;font-weight:600">Pago de la factura Nº {int(o["nfactura"]):08d}</h5>')
 
 
 @r.post("/transacciones/{oid:int}/editar")
