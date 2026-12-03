@@ -151,7 +151,15 @@ async def aaa(request: Request, sid: int):
     try:
         api = mikrotik.conectar(sid)
         try:
-            _cmd(api, ["/ppp/aaa/set", f"=use-radius={si('use-radius')}", f"=accounting={si('accounting')}", f"=interim-update={interim}"])
+            pal = ["/ppp/aaa/set", f"=use-radius={si('use-radius')}", f"=accounting={si('accounting')}", f"=interim-update={interim}"]
+            extra = [f"=use-circuit-id-in-nas-port-id={si('use-circuit-id-in-nas-port-id')}",
+                     f"=enable-ipv6-accounting={si('enable-ipv6-accounting')}"]
+            try:
+                _cmd(api, pal + extra)
+            except RuntimeError as e:  # RouterOS antiguo sin esas opciones
+                if "unknown parameter" not in str(e):
+                    raise
+                _cmd(api, pal)
             _cmd(api, ["/radius/incoming/set", f"=accept={si('incoming')}", f"=port={f.get('incoming-port') or '3799'}"])
         finally:
             api.cerrar()

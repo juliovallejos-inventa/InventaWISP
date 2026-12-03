@@ -45,6 +45,8 @@
 <div class="rr-f">
 <label>Use RADIUS (PPP)</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="use-radius" {{ 'checked' if d.aaa['use-radius'] == 'true' }}> <span style="color:#707478">el router consulta a RADIUS los usuarios que no tenga como secret local</span></label>
 <label>Accounting</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="accounting" {{ 'checked' if d.aaa.accounting == 'true' }}> <span style="color:#707478">envía las sesiones (radacct)</span></label>
+<label>Use Circuit ID in NAS Port ID</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="use-circuit-id-in-nas-port-id" {{ 'checked' if d.aaa['use-circuit-id-in-nas-port-id'] == 'true' }}></label>
+<label>Enable IPv6 Accounting</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="enable-ipv6-accounting" {{ 'checked' if d.aaa['enable-ipv6-accounting'] == 'true' }}></label>
 <label>Interim Update</label><input class="f" name="interim-update" value="{{ d.aaa['interim-update'] or '5m' }}" style="max-width:140px">
 <label>Incoming (CoA)</label><label style="text-align:left;font-weight:400"><input type="checkbox" name="incoming" {{ 'checked' if d.incoming.accept == 'true' }}> <span style="color:#707478">acepta cortes/desconexiones enviados por RADIUS</span></label>
 <label>Puerto Incoming</label><input class="f" name="incoming-port" value="{{ d.incoming.port or '3799' }}" style="max-width:140px">
