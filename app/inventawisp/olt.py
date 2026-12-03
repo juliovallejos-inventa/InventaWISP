@@ -49,11 +49,8 @@ def datos(forzar: bool = False) -> dict:
     if not forzar and _CACHE.get("t", 0) > time.time() - 60:
         return _CACHE["d"]
     olts, onus = _get("/api/v1/olts"), _get("/api/v1/onus")
-    clientes = {(x["sn"] or "").strip().upper(): x for x in filas(
-        "SELECT s.onu_sn sn, s.idcliente, u.nombre, u.estado FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.onu_sn<>''")}
+    _vinculos(onus)
     for o in onus:
-        c = clientes.get((o.get("sn") or "").strip().upper())
-        o["cliente"], o["idcliente"], o["estado_cli"] = (c["nombre"], int(c["idcliente"]), c["estado"]) if c else ("", 0, "")
         try:
             o["dbm"] = float(str(o.get("senal") or "").replace("dBm", "").strip())
         except ValueError:
@@ -64,6 +61,81 @@ def datos(forzar: bool = False) -> dict:
     d = {"olts": olts, "onus": onus, "t": time.strftime("%H:%M:%S")}
     _CACHE.update(t=time.time(), d=d)
     return d
+
+
+def _tabla():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_onu_vinculo (sn VARCHAR(40) PRIMARY KEY, servicio_id INT NOT NULL, idcliente INT NOT NULL, "
+                       "metodo VARCHAR(12) NOT NULL DEFAULT 'manual', creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
+
+
+def _vinculos(onus: list):
+    """Cruza cada ONU con un servicio de InventaWISP. Orden: vínculo guardado (manual) › serie ONU del servicio ›
+    usuario PPPoE (si la API lo trae) › nombre de la ONU = usuario PPPoE sin @… › nombre = DNI/RUC del cliente.
+    Solo se acepta cuando el resultado es único."""
+    import re
+    _tabla()
+    servs = filas("SELECT s.id, s.idcliente, s.pppuser, s.onu_sn, u.cedula, u.nombre, u.estado FROM tblservicios s "
+                  "JOIN usuarios u ON u.id=s.idcliente WHERE u.estado<>'RETIRADO'")
+    por_id = {int(x["id"]): x for x in servs}
+    guardados = {x["sn"].upper(): x for x in filas("SELECT sn, servicio_id, metodo FROM iw_onu_vinculo")}
+    por_sn = {(x["onu_sn"] or "").strip().upper(): x for x in servs if (x["onu_sn"] or "").strip()}
+    por_ppp, por_pref, por_ced = {}, {}, {}
+    for x in servs:
+        u = (x["pppuser"] or "").strip().lower()
+        if u:
+            por_ppp.setdefault(u, []).append(x)
+            por_pref.setdefault(u.split("@")[0], []).append(x)
+        c = re.sub(r"\D", "", x["cedula"] or "")
+        if c:
+            por_ced.setdefault(c, []).append(x)
+    for o in onus:
+        sn = (o.get("sn") or "").strip().upper()
+        n = (o.get("nombre") or "").strip().lower()
+        x, m = None, ""
+        if sn in guardados and int(guardados[sn]["servicio_id"]) in por_id:
+            x, m = por_id[int(guardados[sn]["servicio_id"])], "manual"
+        elif sn in por_sn:
+            x, m = por_sn[sn], "serie"
+        elif (o.get("pppoe") or "").strip().lower() in por_ppp and len(por_ppp[(o.get("pppoe") or "").strip().lower()]) == 1:
+            x, m = por_ppp[(o["pppoe"]).strip().lower()][0], "pppoe"
+        elif n and n in por_pref and len(por_pref[n]) == 1:
+            x, m = por_pref[n][0], "pppoe"
+        elif re.sub(r"\D", "", n) and len(por_ced.get(re.sub(r"\D", "", n), [])) == 1:
+            x, m = por_ced[re.sub(r"\D", "", n)][0], "dni"
+        o["cliente"], o["idcliente"], o["servicio_id"], o["metodo"] = (x["nombre"], int(x["idcliente"]), int(x["id"]), m) if x else ("", 0, 0, "")
+        o["estado_cli"] = x["estado"] if x else ""
+
+
+@r.post("/red/smartolt/vincular")
+async def vincular(request: Request):
+    """Registrar en InventaWISP: asocia una ONU (serie) a un servicio de un cliente (como «Registrar en Mikrowisp»)."""
+    fm = await request.form()
+    sn = (fm.get("sn") or "").strip().upper()
+    sid = int(fm.get("servicio_id") or 0)
+    x = filas("SELECT id, idcliente FROM tblservicios WHERE id=:i", i=sid)
+    if not sn or not x:
+        return RedirectResponse("/red/smartolt?error=" + quote("Elige el cliente y el servicio"), status_code=303)
+    _tabla()
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_onu_vinculo (sn, servicio_id, idcliente, metodo) VALUES (:s, :i, :c, 'manual')"),
+                  {"s": sn, "i": sid, "c": x[0]["idcliente"]})
+    from . import crud
+    crud.log(int(x[0]["idcliente"]), int(request.state.op["id"]), f"ONU {sn} asociada al servicio {sid}")
+    _CACHE.clear()
+    return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"ONU {sn} registrada en InventaWISP"), status_code=303)
+
+
+@r.get("/red/smartolt/servicios.json")
+def servicios_json(q: str = ""):
+    from fastapi.responses import JSONResponse
+    q = (q or "").strip()
+    if len(q) < 2:
+        return JSONResponse([])
+    lst = filas("SELECT s.id, s.idcliente, s.pppuser, u.nombre, u.cedula, p.plan FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
+                "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE u.estado<>'RETIRADO' AND (u.nombre LIKE :l OR u.cedula LIKE :l OR s.pppuser LIKE :l "
+                "OR u.id=:i) ORDER BY u.nombre LIMIT 20", l=f"%{q}%", i=int(q) if q.isdigit() else -1)
+    return JSONResponse([{"id": int(x["id"]), "txt": f"{x['nombre']} · {x['cedula'] or ''} · {x['pppuser'] or ''} · {x['plan'] or ''}"} for x in lst])
 
 
 @r.get("/red/smartolt")
@@ -80,7 +152,8 @@ def pagina_olt(request: Request, q: str = "", f: str = "", olt: int = 0, act: in
                         "pwrfail": sum(1 for o in on if o["grupo"] == "pwrfail"), "los": sum(1 for o in on if o["grupo"] == "los"),
                         "warning": sum(1 for o in on if o["dbm"] is not None and CRITICO < o["dbm"] <= ALERTA),
                         "critico": sum(1 for o in on if o["dbm"] is not None and o["dbm"] <= CRITICO),
-                        "sin_cliente": sum(1 for o in on if not o["idcliente"])}
+                        "sin_cliente": sum(1 for o in on if not o["idcliente"]),
+                        "por_metodo": {m_: sum(1 for o in on if o["metodo"] == m_) for m_ in ("manual", "serie", "pppoe", "dni")}}
             lst = on
             if olt:
                 lst = [o for o in lst if int(o.get("olt_id") or 0) == olt]

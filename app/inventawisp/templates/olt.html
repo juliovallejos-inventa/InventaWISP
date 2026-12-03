@@ -17,7 +17,7 @@
 </div></div>
 {% else %}
 <div class="ow">
-<a href="?f=" class="bg-azul"><div class="t">ONU autorizadas</div><div class="v">{{ k.total }}</div><div class="b"></div><div class="d"><span>Sin cliente en InventaWISP: {{ k.sin_cliente }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
+<a href="?f=" class="bg-azul"><div class="t">ONU autorizadas</div><div class="v">{{ k.total }}</div><div class="b"></div><div class="d"><span>Sin cliente en InventaWISP: {{ k.sin_cliente }}{% if k.por_metodo %} · por PPPoE {{ k.por_metodo.pppoe }} · por DNI {{ k.por_metodo.dni }} · manual {{ k.por_metodo.manual }}{% endif %}</span></div><i class="fondo fa-solid fa-globe"></i></a>
 <a href="?f=online" class="bg-teal"><div class="t">Online</div><div class="v">{{ k.online }}</div><div class="b"></div><div class="d"><span>Total autorizadas: {{ k.total }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
 <a href="?f=offline" class="bg-oscuro"><div class="t">Total offline</div><div class="v">{{ k.offline }}</div><div class="b"></div><div class="d"><span>PwrFail: {{ k.pwrfail }} · LoS: {{ k.los }}</span><span>N/A: {{ k.offline - k.pwrfail - k.los }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
 <a href="?f=baja" style="background:#f59c1a"><div class="t">Señal baja</div><div class="v">{{ k.warning + k.critico }}</div><div class="b"></div><div class="d"><span>Warning: {{ k.warning }}</span><span>Critical: {{ k.critico }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
@@ -26,9 +26,9 @@
 <form class="herr"><select class="f" name="olt" onchange="this.form.submit()"><option value="0">Todas las OLT</option>{% for o in olts %}<option value="{{ o.id }}" {{ 'selected' if o.id == olt_sel }}>{{ o.nombre }} ({{ o.onus }})</option>{% endfor %}</select>
 <select class="f" name="f" onchange="this.form.submit()">{% for k_, t_ in [('', 'Todas'), ('online', 'Online'), ('offline', 'Offline'), ('baja', 'Señal baja'), ('sin_cliente', 'Sin cliente en InventaWISP')] %}<option value="{{ k_ }}" {{ 'selected' if f == k_ }}>{{ t_ }}</option>{% endfor %}</select>
 <input class="f" name="q" value="{{ q }}" placeholder="Serie, cliente o nombre" style="min-width:220px"><button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i></button></form>
-<table class="t" data-dt="1"><tr><th>Cliente</th><th>ID cliente</th><th>SN</th><th>OLT</th><th class="c">Estado</th><th>Puerto</th><th>ONU</th><th>Tipo</th><th>VLAN</th><th class="num">Señal RX</th></tr>
+<table class="t" data-dt="1"><tr><th>Cliente</th><th>ID cliente</th><th>Vínculo</th><th>SN</th><th>OLT</th><th class="c">Estado</th><th>Puerto</th><th>ONU</th><th>Tipo</th><th>VLAN</th><th class="num">Señal RX</th></tr>
 {% for o in onus %}<tr><td>{% if o.idcliente %}<a href="/clientes/{{ o.idcliente }}">{{ o.cliente }}</a>{% else %}<span style="color:#8a96a3;font-size:11px">ONU no registrada en InventaWISP</span>{% if o.nombre %}<br><small>{{ o.nombre }}</small>{% endif %}{% endif %}</td>
-<td>{{ o.idcliente or '-' }}</td><td class="sg">{{ o.sn }}</td><td>{{ o.olt }}</td>
+<td>{{ o.idcliente or '-' }}</td><td>{% if o.metodo %}<span class="lbl" style="background:{{ {'manual':'#7b5cd6','serie':'#2e7d32','pppoe':'#1e88e5','dni':'#e69a28'}[o.metodo] }}" title="{{ {'manual':'Registrado a mano','serie':'Serie ONU del servicio','pppoe':'Nombre ONU = usuario PPPoE','dni':'Nombre ONU = DNI/RUC del cliente'}[o.metodo] }}">{{ o.metodo|upper }}</span>{% endif %} <button type="button" class="btn" style="padding:1px 6px;font-size:11px" onclick="olReg('{{ o.sn }}','{{ o.nombre|e }}')" title="Registrar en InventaWISP">{% if o.idcliente %}<i class="fa-solid fa-pen"></i>{% else %}<i class="fa-solid fa-link"></i> Registrar{% endif %}</button></td><td class="sg">{{ o.sn }}</td><td>{{ o.olt }}</td>
 <td class="c"><span class="lbl" style="background:{{ {'online':'#00acac','pwrfail':'#ff5b57','los':'#e69a28'}.get(o.grupo, '#5d6d82') }}">{{ {'online':'ONLINE','pwrfail':'POWER FAIL','los':'LOS'}.get(o.grupo, (o.estado or 'OFFLINE')|upper) }}</span></td>
 <td>{{ o.puerto }}</td><td>{{ o.onu_id }}</td><td>{{ o.tipo or '' }}</td><td>{{ o.vlan or '' }}</td>
 <td class="num sg" style="color:{{ '#e05545' if o.dbm is not none and o.dbm <= critico else ('#e69a28' if o.dbm is not none and o.dbm <= alerta else '#2e7d32') }}">{{ ('%.2f dBm'|format(o.dbm)) if o.dbm is not none else '-' }}</td></tr>{% endfor %}</table>
@@ -40,3 +40,22 @@
 <label></label><div><button class="btn"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form></details>
 {% endif %}
 {% endblock %}
+
+<div id="olm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center">
+<form method="post" action="/red/smartolt/vincular" style="background:#fff;border-radius:6px;padding:18px;width:min(520px,94vw)">
+<h3 style="margin:0 0 10px">Registrar ONU en InventaWISP</h3>
+<input type="hidden" name="sn" id="olsn"><input type="hidden" name="servicio_id" id="olsid">
+<div style="margin-bottom:8px">ONU: <b id="olsnt"></b> <small id="olnom" style="color:#8a96a3"></small></div>
+<input class="f" id="olq" placeholder="Buscar cliente: nombre, DNI, usuario PPPoE o ID" style="width:100%" oninput="olBus(this.value)" autocomplete="off">
+<div id="olres" style="max-height:240px;overflow:auto;margin-top:6px;font-size:12px"></div>
+<div style="text-align:right;margin-top:12px"><button type="button" class="btn" onclick="document.getElementById('olm').style.display='none'">Cancelar</button> <button class="btn prim" id="olok" disabled>Guardar</button></div>
+</form></div>
+<script>
+function olReg(sn,nom){document.getElementById('olsn').value=sn;document.getElementById('olsnt').textContent=sn;document.getElementById('olnom').textContent=nom;
+document.getElementById('olq').value=nom;document.getElementById('olsid').value='';document.getElementById('olok').disabled=true;
+document.getElementById('olm').style.display='flex';olBus(nom);}
+let olT;function olBus(q){clearTimeout(olT);olT=setTimeout(async()=>{const r=await fetch('/red/smartolt/servicios.json?q='+encodeURIComponent(q));const l=await r.json();
+const d=document.getElementById('olres');d.innerHTML='';l.forEach(x=>{const a=document.createElement('div');a.textContent=x.txt;a.style.cssText='padding:6px;border-bottom:1px solid #eee;cursor:pointer';
+a.onclick=()=>{document.getElementById('olsid').value=x.id;document.getElementById('olok').disabled=false;[...d.children].forEach(c=>c.style.background='');a.style.background='#e3f0fd';};d.appendChild(a);});
+if(!l.length)d.innerHTML='<div style="padding:6px;color:#8a96a3">Sin resultados</div>';},250);}
+</script>
