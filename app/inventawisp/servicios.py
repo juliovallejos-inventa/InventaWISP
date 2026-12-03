@@ -137,7 +137,11 @@ def internet_form(request: Request, pid: int = 0):
     nota = f"Este plan lo usan {usos} servicios. Cambiar el precio aquí no cambia el costo ya asignado a cada servicio." if usos else ""
     routers = [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
     sel = [x for x in str(v.get("id_mikrotik") or "0").split(",") if x and x != "0"]
-    return _pagina(request, "plan_internet.html", v=v, routers=routers, sel_routers=sel, prioridad=PRIORIDAD, nota=nota)
+    from . import promociones
+    promo = promociones.del_plan(pid)
+    return _pagina(request, "plan_internet.html", v=v, routers=routers, sel_routers=sel, prioridad=PRIORIDAD, nota=nota,
+                   promo=promo, tipos=promociones.TIPOS,
+                   promo_usos=valor("SELECT COUNT(*) FROM iw_servicio_promo WHERE promo_id=:p", p=promo["id"]) if promo else 0)
 
 
 @r.post("/planes/nuevo")
@@ -155,6 +159,8 @@ async def internet_guardar(request: Request, pid: int = 0):
         d["velocidad"] = f"{sub}K/{baj}K"
         nuevo_precio, nueva_desc = d.pop("new_price", "") == "on", d.pop("new_dsc", "") == "on"
         es_promo = form.get("es_promo") == "1" and not pid
+        for k in ("promo_tipo", "promo_valor", "promo_meses", "promo_permanencia", "promo_hasta", "promo_activo", "es_promo_edit"):
+            d.pop(k, None)
         promo = {}
         if es_promo:
             for k in ("promo_tipo", "promo_valor", "promo_meses", "promo_permanencia", "promo_hasta"):
@@ -170,6 +176,17 @@ async def internet_guardar(request: Request, pid: int = 0):
         if es_promo:
             crud.guardar("iw_promociones", "id", 0, {"nombre": d["plan"], "idperfil": pid, "es_plan": 1, "activo": 1,
                                                     "descripcion": d.get("descripcion", ""), **promo})
+        elif form.get("es_promo_edit") == "1":
+            from . import promociones
+            pr = promociones.del_plan(pid)
+            if pr:
+                if int(form.get("promo_meses") or 0) < 1:
+                    raise ValueError("Los meses de promoción deben ser 1 o más")
+                crud.guardar("iw_promociones", "id", pr["id"], {
+                    "nombre": d["plan"], "tipo": form.get("promo_tipo") or "precio", "valor": form.get("promo_valor") or "0",
+                    "meses": int(form.get("promo_meses") or 1), "permanencia": int(form.get("promo_permanencia") or 0),
+                    "vigente_hasta": form.get("promo_hasta") or None, "activo": 1 if form.get("promo_activo") else 0,
+                    "descripcion": d.get("descripcion", "")})
         from sqlalchemy import text as _t
         from .db import engine as _e
         with _e.begin() as c:
@@ -179,7 +196,7 @@ async def internet_guardar(request: Request, pid: int = 0):
                 c.execute(_t("UPDATE tblservicios SET descripcion=:d WHERE idperfil=:i"), {"d": d.get("descripcion", ""), "i": pid})
     except Exception as e:  # noqa: BLE001
         return _ir(f"/planes/{pid or 'nuevo'}", error=str(e))
-    return _ir("/planes" + ("?vista=promo" if form.get("es_promo") == "1" else ""), ok="Plan guardado")
+    return _ir("/planes" + ("?vista=promo" if form.get("es_promo") == "1" or form.get("es_promo_edit") == "1" else ""), ok="Plan guardado")
 
 
 @r.post("/planes/{pid:int}/eliminar")

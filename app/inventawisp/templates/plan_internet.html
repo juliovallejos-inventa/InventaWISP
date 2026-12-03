@@ -3,7 +3,7 @@
 <h1 class="tit-plan" style="font-size:24px;font-weight:400;margin:0 0 14px">{{ v.plan or 'Nuevo plan de internet' }}</h1>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <form method="post" id="fplan">
-<div class="ptabs"><a data-t="gen" class="on"><i class="fa-solid fa-gauge-high"></i> Configuración General</a><a data-t="vel"><i class="fa-solid fa-database"></i> Velocidad</a><a data-t="red"><i class="fa-solid fa-arrow-down"></i> Reducir Velocidad</a></div>
+<div class="ptabs"><a data-t="gen" class="on"><i class="fa-solid fa-gauge-high"></i> Configuración General</a><a data-t="vel"><i class="fa-solid fa-database"></i> Velocidad</a><a data-t="red"><i class="fa-solid fa-arrow-down"></i> Reducir Velocidad</a>{% if promo %}<a data-t="promo"><i class="fa-solid fa-tags"></i> Promoción</a>{% endif %}</div>
 <div class="ptab-c">
 <section data-t="gen" class="on"><div class="form-h" style="grid-template-columns:200px 1fr;max-width:1100px;margin:auto">
 <label>Nombre Plan</label><div><input class="f" name="plan" value="{{ v.plan or '' }}" required style="width:100%"></div>
@@ -35,7 +35,16 @@
 <section data-t="red"><div class="aviso-r">Se aplica esta nueva Velocidad si el cliente tiene activo "Bajar" velocidad en vez de suspender su servicio.</div>
 <div class="form-h g4"><label>Descarga</label><div>{{ ig('limit_down', v.limit_down, '', 'Kbps', 'number') }}<small class="nota-n">Dejar en 0 (cero) para deshabilitar.</small></div>
 <label>Subida</label><div>{{ ig('limit_up', v.limit_up, '', 'Kbps', 'number') }}<small class="nota-n">Dejar en 0 (cero) para deshabilitar.</small></div></div></section>
-<div class="pie-c"><a class="btn" href="/planes">Cancelar</a> <button class="btn prim">Guardar Cambios</button></div>
+{% if promo %}<section data-t="promo"><input type="hidden" name="es_promo_edit" value="1"><div class="form-h" style="grid-template-columns:200px 1fr;max-width:900px;margin:auto">
+<label>Precio promocional</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select class="f" name="promo_tipo" style="max-width:240px">{% for k, t in tipos %}<option value="{{ k }}" {{ 'selected' if promo.tipo == k }}>{{ t }}</option>{% endfor %}</select>
+<input class="f" name="promo_valor" type="number" step="any" min="0" value="{{ promo.valor }}" style="max-width:140px"></div>
+<label>Meses de promoción</label><div><input class="f" name="promo_meses" type="number" min="1" value="{{ promo.meses }}" style="max-width:140px"><small class="nota-n">* Los primeros meses con el precio promocional; después se cobra el Precio Plan</small></div>
+<label>Contrato (permanencia)</label><div>{{ ig('promo_permanencia', promo.permanencia, '', 'meses', 'number') }}<small class="nota-n">* 0 = sin permanencia</small></div>
+<label>Se puede vender hasta</label><div><input class="f" name="promo_hasta" type="date" value="{{ promo.vigente_hasta or '' }}" style="max-width:200px"><small class="nota-n">* Vacío = sin fecha límite</small></div>
+<label>Promoción activa</label><div><label class="sw az"><input type="checkbox" name="promo_activo" {{ 'checked' if promo.activo }}><span></span></label><small class="nota-n">* Inactiva: los servicios nuevos con este plan ya no la reciben</small></div>
+<label></label><div class="aviso" style="margin:0">Hoy {{ promo_usos }} servicio(s) tienen esta promoción. Los cambios aplican a los servicios que se asignen desde ahora; los que ya la tienen conservan sus condiciones.</div>
+</div></section>{% endif %}
+<div class="pie-c"><a class="btn" href="/planes{{ '?vista=promo' if promo }}">Cancelar</a> <button class="btn prim">Guardar Cambios</button></div>
 </div></form>
 <script>
 document.querySelectorAll('.ptabs a').forEach(a=>a.onclick=()=>{document.querySelectorAll('.ptabs a,.ptab-c>section').forEach(x=>x.classList.toggle('on',x.dataset.t==a.dataset.t))});

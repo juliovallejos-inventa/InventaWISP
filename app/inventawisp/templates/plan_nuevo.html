@@ -2,19 +2,15 @@
 <div class="panel"><div class="panel-cab azul">{{ 'Nuevo plan promocional' if promo else 'Nuevo Perfil' }}</div><div class="panel-cuerpo pn">
 {% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <form method="post" action="/planes/nuevo{{ '?modal=1' if request.query_params.get('modal') == '1' }}"><input type="hidden" name="reuso" value="1">{% if promo %}<input type="hidden" name="es_promo" value="1">{% endif %}<input type="hidden" name="id_mikrotik" value="0">
+{% if promo %}<div class="ptabs" style="margin-bottom:14px"><a data-t="plan" class="on"><i class="fa-solid fa-gauge-high"></i> Plan</a><a data-t="promo"><i class="fa-solid fa-tags"></i> Promoción</a></div>{% endif %}
+<div class="pn-sec on" data-t="plan">
 <div class="pn-a">
 <label>Nombre Plan</label><div><input class="f" name="plan" required placeholder="Plan Premium 4Mbps"></div>
 <label>Descripción</label><div><input class="f" name="descripcion" placeholder="Internet banda ancha  4Mbps/2Mbps"><small class="nota-n">* Texto para la Facturación</small></div>
 <label>{{ 'Precio normal' if promo else 'Precio Plan' }}</label><div><div class="ig" style="max-width:260px"><span class="ig-ad">S/.</span><input class="f" name="costo" type="number" step="any" placeholder="100" required></div></div>
 <label>Impuesto (%)</label><div><div class="ig" style="max-width:260px"><input class="f" name="impuesto" type="number" step="any" value="{{ v.impuesto }}"><span class="ig-ad"><i class="fa-solid fa-percent"></i></span></div></div>
 <label>No crear reglas <i class="fa-regular fa-circle-question tip" title="Activado: el sistema no crea colas ni reglas en el MikroTik para los clientes con este plan"></i></label><div><label class="sw az"><input type="checkbox" name="api"><span></span></label></div>
-</div>{% if promo %}<hr class="pn-hr"><div class="pn-a pn-promo">
-<label>Precio promocional</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select class="f" name="promo_tipo" style="max-width:220px">{% for k, t in tipos %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select>
-<input class="f" name="promo_valor" type="number" step="any" min="0" required placeholder="Ej. 50" style="max-width:140px"></div>
-<label>Meses de promoción</label><div><input class="f" name="promo_meses" type="number" min="1" value="3" required style="max-width:140px"><small class="nota-n">* Los primeros meses con el precio promocional; después se cobra el precio normal</small></div>
-<label>Contrato (permanencia)</label><div><div class="ig" style="max-width:200px"><input class="f" name="promo_permanencia" type="number" min="0" value="12"><span class="ig-ad">meses</span></div><small class="nota-n">* 0 = sin permanencia</small></div>
-<label>Se puede vender hasta</label><div><input class="f" name="promo_hasta" type="date" style="max-width:200px"><small class="nota-n">* Vacío = sin fecha límite</small></div>
-</div>{% endif %}<hr class="pn-hr">
+</div><hr class="pn-hr">
 <div class="pn-b">
 <label>Descarga Kbps <button type="button" class="pn-mas" onclick="mas('descarga')">+</button></label><div><div class="ig"><input class="f" name="descarga" id="descarga" value="0" required><span class="ig-ad">Kbps</span></div></div>
 <label>Subida Kbps <button type="button" class="pn-mas" onclick="mas('subida')">+</button></label><div><div class="ig"><input class="f" name="subida" id="subida" value="0" required><span class="ig-ad">Kbps</span></div></div>
@@ -25,13 +21,22 @@
 <label>Prioridad</label><div><select class="f" name="prioridad">{% for a,b in prioridad %}<option value="{{ a }}" {{ 'selected' if a == '8' }}>{{ b }}</option>{% endfor %}</select></div>
 <label>Addresslist</label><div><input class="f" name="lista" placeholder="habilitados"><small class="nota-n">*Opcional Lista personalizada ejm: habilitados</small></div>
 </div>
+</div>{% if promo %}<div class="pn-sec" data-t="promo"><div class="pn-a pn-promo">
+<label>Precio promocional</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select class="f" name="promo_tipo" style="max-width:220px">{% for k, t in tipos %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select>
+<input class="f" name="promo_valor" type="number" step="any" min="0" placeholder="Ej. 50" style="max-width:140px"></div>
+<label>Meses de promoción</label><div><input class="f" name="promo_meses" type="number" min="1" value="3" required style="max-width:140px"><small class="nota-n">* Los primeros meses con el precio promocional; después se cobra el precio normal</small></div>
+<label>Contrato (permanencia)</label><div><div class="ig" style="max-width:200px"><input class="f" name="promo_permanencia" type="number" min="0" value="12"><span class="ig-ad">meses</span></div><small class="nota-n">* 0 = sin permanencia</small></div>
+<label>Se puede vender hasta</label><div><input class="f" name="promo_hasta" type="date" style="max-width:200px"><small class="nota-n">* Vacío = sin fecha límite</small></div>
+</div></div>{% endif %}
 <div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar?parent.iwModalCerrar():history.back()">Cerrar</button> <button class="btn prim">{{ 'Crear plan promocional' if promo else 'Registrar' }}</button></div>
 </form></div></div>
 <style>.pn-a{display:grid;grid-template-columns:160px minmax(0,560px);gap:10px 14px;align-items:center}.pn-a>label,.pn-b>label{text-align:right}.pn-a .f{width:100%}
-.pn-promo{background:#f3f7ff;border-radius:6px;padding:12px 10px}.pn-hr{border:0;border-top:1px solid #e3e6ea;margin:18px 0}.pn-b{display:grid;grid-template-columns:130px 1fr 130px 1fr;gap:12px 14px;align-items:start}.pn-b>label{padding-top:7px}
+.pn-sec{display:none}.pn-sec.on{display:block}.pn-promo{background:#f3f7ff;border-radius:6px;padding:12px 10px}.pn-hr{border:0;border-top:1px solid #e3e6ea;margin:18px 0}.pn-b{display:grid;grid-template-columns:130px 1fr 130px 1fr;gap:12px 14px;align-items:start}.pn-b>label{padding-top:7px}
 .pn-b .f{width:100%}.pn-n{display:block;color:#00acac;font-size:10px;margin-top:2px}.pn-mas{border:1px solid #ccd0d4;background:#fff;border-radius:3px;cursor:pointer;width:20px;height:20px;line-height:1;margin-left:4px}
 @media(max-width:700px){.pn-a,.pn-b{grid-template-columns:1fr}.pn-a>label,.pn-b>label{text-align:left}}</style>
 <script>
+document.querySelectorAll('.ptabs a').forEach(a=>a.onclick=()=>{document.querySelectorAll('.ptabs a,.pn-sec').forEach(x=>x.classList.toggle('on',x.dataset.t==a.dataset.t))});
+{% if promo %}document.querySelector('form').addEventListener('submit',e=>{const v=document.querySelector('[name=promo_valor]');if(!v.value){e.preventDefault();document.querySelector('.ptabs a[data-t=promo]').click();v.focus();iwAviso('error','Completa el precio promocional')}});{% endif %}
 function mas(id){const i=document.getElementById(id);const v=+i.value||0;i.value=v<1024?1024:v*2;calc()}
 function calc(){const d=+document.getElementById('descarga').value||0,u=+document.getElementById('subida').value||0;
  const k=x=>x>=1024?Math.round(x/1024)+'M':x+'k';const p=id=>(+document.getElementById(id).value||0)/100;
