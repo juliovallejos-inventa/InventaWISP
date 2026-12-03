@@ -356,7 +356,13 @@ def servicio_form(request: Request, cid: int, sid: int = 0):
     if not sid:
         v.update({"pppuser": f"{cli.get('cedula') or cid}@ftth", "ppppass": cli.get("cedula") or _azar(6), "costo": "",
                   "direccion": cli.get("direccion_principal") or "", "antena": 0, "snmp_comunidad": "public"})
-    return _pagina(request, "servicio.html", v=v, sid=sid, cid=cid,
+    from . import promociones
+    promo = promociones.de_servicios([sid]).get(sid) if sid else None
+    promos = promociones.activas(int(v.get("idperfil") or 0))
+    for p_ in promos:
+        p_["cond"] = promociones.texto_condicion(p_)
+    return _pagina(request, "servicio.html", v=v, sid=sid, cid=cid, promo=promo, promos=promos,
+                   promo_txt=promociones.texto_condicion(promo) if promo else "", promo_est=promociones.estado(promo) if promo else {},
                    pops=filas("SELECT id, nodo FROM server ORDER BY id"),
                    planes=filas("SELECT id, plan, costo, descripcion, id_mikrotik FROM perfiles WHERE is_disabled=0 OR id=:p ORDER BY plan",
                                 p=v.get("idperfil") or 0),
@@ -369,7 +375,8 @@ def servicio_form(request: Request, cid: int, sid: int = 0):
 @r.post("/clientes/{cid}/servicios/{sid:int}")
 async def servicio_guardar(request: Request, cid: int, sid: int = 0):
     try:
-        serv = crud.valores_form(_campos_servicio(), await request.form())
+        form = await request.form()
+        serv = crud.valores_form(_campos_servicio(), form)
         if valor("SELECT COUNT(*) FROM tblservicios WHERE pppuser=:u AND id<>:i", u=serv["pppuser"], i=sid):
             raise ValueError("Ese usuario PPP ya existe")
         plan = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=serv["idperfil"])
@@ -393,9 +400,18 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
         else:
             nsid = crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {
                 **serv, "idcliente": cid, "tiposervicio": "internet", "status_user": "OFFLINE"}))
+            sid = int(nsid)
             mk_txt = provision.seguro(provision.alta, int(nsid))
             crud.log(cid, _op(request), f"Nuevo servicio Agregado - Plan {plan['plan']}, IP {serv.get('ip') or '-'}, usuario {serv.get('pppuser')}"
                      + (f" | {mk_txt}" if mk_txt else ""))
+        # promoción del servicio (Servicios › Promociones)
+        from . import promociones
+        pid = form.get("promo_id") or "mantener"
+        if pid == "quitar":
+            promociones.quitar(sid, cid, _op(request))
+        elif pid.isdigit():
+            ini = serv.get("instalado") or date.today().isoformat()
+            promociones.asignar(sid, cid, int(pid), date.fromisoformat(str(ini)[:10]) if str(ini) > "1900" else date.today(), _op(request))
     except Exception as e:  # noqa: BLE001
         return _ir(f"/clientes/{cid}/servicios/{sid or 'nuevo'}", error=str(e))
     return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio guardado")

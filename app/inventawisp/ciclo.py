@@ -99,7 +99,7 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
         "SELECT u.id, u.nombre, u.estado, a.diapago, a.diafactura, a.tipopago, a.mora, a.reconexion, a.corteautomatico FROM usuarios u "
         "JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado IN ('ACTIVO','SUSPENDIDO') AND a.diafactura > 0")
     servicios = defaultdict(list)
-    for s in filas("SELECT s.idcliente, s.costo, s.descripcion, p.plan FROM tblservicios s "
+    for s in filas("SELECT s.id, s.idcliente, s.costo, s.descripcion, p.plan FROM tblservicios s "
                    "LEFT JOIN perfiles p ON p.id=s.idperfil"):
         servicios[int(s["idcliente"])].append(s)
     existentes = set()
@@ -148,6 +148,17 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
                        (Decimal(s["costo"] or 0) * act / dias_mes).quantize(Decimal("0.01"))) for i, s in zip(nombres, sv)]
             if lineas and sum(m for _, m in lineas) != total:  # el redondeo se ajusta en la 1ª línea para que cuadre con el total
                 lineas[0] = (lineas[0][0], lineas[0][1] + total - sum(m for _, m in lineas))
+        # planes promocionales: descuento de los primeros meses (Servicios › Promociones); luego vuelve al precio normal
+        from . import promociones
+        promos = promociones.de_servicios([int(s_["id"]) for s_ in sv])
+        factor = Decimal(act) / Decimal(dias_mes) if 0 < act < dias_mes else Decimal(1)
+        for s_ in sv:
+            sp = promos.get(int(s_["id"]))
+            ld = promociones.linea_descuento(sp, Decimal(s_["costo"] or 0), p_ini, factor) if sp else None
+            if ld:
+                lineas.append(ld)
+                items.append(f"{ld[0]} S/ {ld[1]:.2f}")
+                total += ld[1]
         # días del mes anterior posteriores a su emisión que no se cobraron (estaba cortado al emitir y reconectó después,
         # p. ej. reconexión 29/10 -> 29-31/10): van como 1ª línea de este recibo
         pend, monto_pend = [], Decimal("0")

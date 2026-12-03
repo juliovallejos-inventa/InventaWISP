@@ -50,6 +50,8 @@ _R = [
     (A, r"/planes/nuevo", ["servicios/internet/nuevo"]),
     (P, rf"/planes/{N}/eliminar", ["servicios/internet/eliminar"]),
     (A, rf"/planes/{N}", ["servicios/internet/editar"]),
+    (G, r"/planes/promociones", ["servicios/internet/menu"]),
+    (A, r"/planes/promociones/(nuevo|[0-9]+)(/eliminar)?", ["servicios/internet/editar", "servicios/internet/nuevo"]),
     (G, r"/planes/voz", ["servicios/voz/menu"]),
     (A, r"/planes/voz/nuevo", ["servicios/voz/nuevo"]),
     (P, rf"/planes/voz/{N}/eliminar", ["servicios/voz/eliminar"]),
