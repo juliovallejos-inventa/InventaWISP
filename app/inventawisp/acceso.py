@@ -48,6 +48,7 @@ _R = [
     (P, r"/red/smartolt/(ajustes|vincular)", ["gestion_red/router/editar"]),
     (P, r"/red/smartolt/catalogo/.*", ["gestion_red/router/editar"]),
     (G, r"/red/smartolt/(servicios|clientes)\.json", ["gestion_red/router/menu"]),
+    (G, r"/red/smartolt/ficha/\d+\.json", ["gestion_red/router/menu"]),
     # ---------------- Servicios (planes)
     (G, r"/planes", ["servicios/internet/menu"]),
     (A, r"/planes/nuevo", ["servicios/internet/nuevo"]),

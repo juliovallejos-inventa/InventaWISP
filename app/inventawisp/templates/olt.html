@@ -31,7 +31,7 @@
 <input class="f" name="q" value="{{ q }}" placeholder="Serie, cliente o nombre" style="min-width:220px"><button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i></button></form>
 <table class="t" data-dt="1"><tr><th>Cliente</th><th>ID cliente</th><th class="c">Estado InventaWISP</th><th>Vínculo</th><th>SN</th><th>OLT</th><th class="c">Estado</th><th>Puerto</th><th>ONU</th><th>Tipo</th><th>VLAN</th><th class="num">Señal RX</th><th class="c"></th></tr>
 {% for o in onus %}<tr><td>{% if o.idcliente %}<a href="/clientes/{{ o.idcliente }}">{{ o.cliente }}</a>{% else %}<span style="color:#8a96a3;font-size:11px">ONU no registrada en InventaWISP</span>{% if o.nombre %}<br><small>{{ o.nombre }}</small>{% endif %}{% endif %}</td>
-<td>{{ o.idcliente or '-' }}</td><td class="c">{% if o.estado_cli %}<span class="lbl" style="background:{{ {'ACTIVO':'#00acac','SUSPENDIDO':'#ff5b57','RETIRADO':'#5d6d82'}.get(o.estado_cli, '#8a96a3') }}">{{ o.estado_cli }}</span>{% else %}<span style="color:#8a96a3">-</span>{% endif %}</td><td>{% if o.metodo %}<span class="lbl" style="background:{{ {'manual':'#7b5cd6','serie':'#2e7d32','pppoe':'#1e88e5','dni':'#e69a28'}[o.metodo] }}" title="{{ {'manual':'Registrado a mano','serie':'Serie ONU del servicio','pppoe':'Nombre ONU = usuario PPPoE','dni':'Nombre ONU = DNI/RUC del cliente'}[o.metodo] }}">{{ o.metodo|upper }}</span>{% endif %}</td><td class="sg">{{ o.sn }}</td><td>{{ o.olt }}</td>
+<td>{{ o.idcliente or '-' }}</td><td class="c">{% if o.estado_cli %}<a href="javascript:;" onclick="olFicha({{ o.idcliente }},{{ o.servicio_id or 0 }})" title="Ver datos del cliente" class="lbl" style="cursor:pointer;color:#fff;background:{{ {'ACTIVO':'#00acac','SUSPENDIDO':'#ff5b57','RETIRADO':'#5d6d82'}.get(o.estado_cli, '#8a96a3') }}">{{ o.estado_cli }}</a>{% else %}<span style="color:#8a96a3">-</span>{% endif %}</td><td>{% if o.metodo %}<span class="lbl" style="background:{{ {'manual':'#7b5cd6','serie':'#2e7d32','pppoe':'#1e88e5','dni':'#e69a28'}[o.metodo] }}" title="{{ {'manual':'Registrado a mano','serie':'Serie ONU del servicio','pppoe':'Nombre ONU = usuario PPPoE','dni':'Nombre ONU = DNI/RUC del cliente'}[o.metodo] }}">{{ o.metodo|upper }}</span>{% endif %}</td><td class="sg">{{ o.sn }}</td><td>{{ o.olt }}</td>
 <td class="c"><span class="lbl" style="background:{{ {'online':'#00acac','pwrfail':'#ff5b57','los':'#e69a28'}.get(o.grupo, '#5d6d82') }}">{{ {'online':'ONLINE','pwrfail':'POWER FAIL','los':'LOS'}.get(o.grupo, (o.estado or 'OFFLINE')|upper) }}</span></td>
 <td>{{ o.puerto }}</td><td>{{ o.onu_id }}</td><td>{{ o.tipo or '' }}</td><td>{{ o.vlan or '' }}</td>
 <td class="num sg" style="color:{{ '#e05545' if o.dbm is not none and o.dbm <= critico else ('#e69a28' if o.dbm is not none and o.dbm <= alerta else '#2e7d32') }}">{{ ('%.2f dBm'|format(o.dbm)) if o.dbm is not none else '-' }}</td>
@@ -138,5 +138,19 @@ sv.innerHTML='<option value="">Seleccionar servicio</option>'+l.map(x=>'<option 
 if(sel)sv.value=sel;else if(l.length==1)sv.value=l[0].id;olSel();}
 function olSel(){olE('ol_sid').value=olE('ol_serv').value;olE('ol_ok').disabled=!olE('ol_serv').value;}
 {% if reg %}olReg({{ reg|tojson }});{% endif %}
+</script>
+<div id="olf" class="modal-fondo" style="display:none" onclick="if(event.target===this)this.style.display='none'"><div class="modal-caja" style="width:560px">
+<div class="modal-cab"><span id="olf_t">Cliente</span><a href="javascript:;" onclick="document.getElementById('olf').style.display='none'" style="margin-left:auto;color:#333">✕</a></div>
+<div class="modal-cuerpo" id="olf_b" style="padding:14px 18px">Cargando…</div>
+<div class="modal-pie" style="margin:0"><a class="btn" id="olf_ir" href="#"><i class="fa-solid fa-user"></i> Abrir cliente</a><button type="button" class="btn prim" onclick="document.getElementById('olf').style.display='none'">Cerrar</button></div></div></div>
+<script>
+async function olFicha(cid,sid){const g=i=>document.getElementById(i),b=g('olf_b');b.textContent='Cargando…';g('olf').style.display='flex';g('olf_ir').href='/clientes/'+cid;
+const x=await (await fetch('/red/smartolt/ficha/'+cid+'.json?sid='+sid)).json();if(x.error){b.textContent=x.error;return}
+const col={ACTIVO:'#00acac',SUSPENDIDO:'#ff5b57',RETIRADO:'#5d6d82'}[x.estado]||'#8a96a3',e=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+g('olf_t').innerHTML=e(x.nombre)+' <span class="lbl" style="background:'+col+';margin-left:6px">'+e(x.estado)+'</span>';
+const fila=(k,v,c)=>v?'<div style="color:#707478">'+k+'</div><div'+(c?' style="color:'+c+';font-weight:600"':'')+'>'+e(v)+'</div>':'';
+b.innerHTML='<div style="display:grid;grid-template-columns:150px 1fr;gap:7px 12px;font-size:13px">'+fila('DNI / RUC',x.cedula)+fila('Dirección',x.direccion)+fila('Teléfono',x.telefono)+fila('Correo',x.correo)
++fila('Plan',x.plan)+fila('Usuario PPPoE',x.pppoe)+fila('Fecha de instalación',x.instalado)+(x.instalado?'':fila('Fecha de registro',x.registro))+fila('Fecha de suspensión',x.suspendido,'#ff5b57')+fila('Fecha de retiro',x.retirado,'#5d6d82')
++fila('Día de pago',x.dia_pago)+'<div style="color:#707478">Deuda</div><div style="font-weight:600;color:'+(x.facturas?'#e05545':'#2e7d32')+'">'+e(x.deuda)+(x.facturas?' · '+x.facturas+' factura(s) sin pagar, la más antigua vence '+e(x.vence):' · al día')+'</div></div>';}
 </script>
 {% endblock %}

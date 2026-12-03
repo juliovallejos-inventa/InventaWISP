@@ -285,6 +285,28 @@ async def vincular(request: Request):
     return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"ONU {sn} registrada en InventaWISP"), status_code=303)
 
 
+@r.get("/red/smartolt/ficha/{cid:int}.json")
+def ficha_cliente(cid: int, sid: int = 0):
+    """Ficha rápida del cliente (al pulsar su estado en la lista de ONU)."""
+    from fastapi.responses import JSONResponse
+    u = fila("SELECT u.id, u.nombre, u.cedula, u.estado, u.direccion_principal, u.telefono, u.movil, u.correo, a.fecha_suspendido, "
+             "a.fecha_retirado, a.fecha_registro, a.diapago FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE u.id=:i", i=cid)
+    if not u:
+        return JSONResponse({"error": "Cliente no encontrado"}, status_code=404)
+    s = fila("SELECT s.id, s.instalado, s.pppuser, s.direccion, p.plan, s.costo FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
+             "WHERE s.idcliente=:c ORDER BY (s.id=:s) DESC, s.id LIMIT 1", c=cid, s=sid)
+    d = fila("SELECT COUNT(*) n, COALESCE(SUM(total),0) t, MIN(vencimiento) v FROM facturas WHERE idcliente=:i AND estado='No pagado'", i=cid)
+    f = lambda v: "" if not v or str(v).startswith("0000") else (v.strftime("%d/%m/%Y %H:%M") if hasattr(v, "hour") and (v.hour or v.minute) else  # noqa: E731
+                                                                  (v.strftime("%d/%m/%Y") if hasattr(v, "strftime") else str(v)))
+    return JSONResponse({"id": int(u["id"]), "nombre": u["nombre"], "cedula": u["cedula"] or "", "estado": u["estado"],
+                         "direccion": (s or {}).get("direccion") or u["direccion_principal"] or "",
+                         "telefono": " / ".join(x for x in (u["movil"], u["telefono"]) if x), "correo": u["correo"] or "",
+                         "instalado": f((s or {}).get("instalado")), "registro": f(u["fecha_registro"]),
+                         "suspendido": f(u["fecha_suspendido"]) if u["estado"] != "ACTIVO" else "", "retirado": f(u["fecha_retirado"]),
+                         "plan": (s or {}).get("plan") or "", "pppoe": (s or {}).get("pppuser") or "", "dia_pago": u["diapago"],
+                         "deuda": f"S/ {float(d['t']):,.2f}", "facturas": int(d["n"]), "vence": f(d["v"])})
+
+
 @r.get("/red/smartolt/clientes.json")
 def clientes_json(q: str = ""):
     from fastapi.responses import JSONResponse
