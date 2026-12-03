@@ -21,6 +21,8 @@ AJUSTES = {
     "sunat_token": ("Token API", ""),
     "sunat_serie_boleta": ("Serie boleta", "BPP1"),
     "sunat_serie_factura": ("Serie factura", "FPP1"),
+    "sunat_codigo_producto": ("Código de producto", "81112100"),
+    "sunat_amazonia": ("Ley de la Amazonía Nº 27037", "off"),
     "sunat_envio": ("Envío: simulacion o activo", "simulacion"),
 }
 
@@ -75,6 +77,10 @@ def armar(factura_id: int) -> dict:
     if previo and re.sub(r"\D", "", previo["ruc"] or ""):
         doc, razon = re.sub(r"\D", "", previo["ruc"]), previo["razon"] or razon
     es_factura = len(doc) == 11
+    # Ley de la Amazonía: el servicio va EXONERADO de IGV (tipo_de_igv 8); el precio ya no incluye impuesto
+    amaz = a.get("sunat_amazonia") == "on"
+    tasa = Decimal("0") if amaz else IGV
+    cod = (a.get("sunat_codigo_producto") or "81112100").strip()
     items, gravada, igv_total, total = [], Decimal("0"), Decimal("0"), Decimal("0")
     lineas = [x for x in filas("SELECT id, descripcion, cantidad FROM facturaitems WHERE idfactura=:i ORDER BY id",
                                i=factura_id) if Decimal(x["cantidad"]) > 0]
@@ -85,16 +91,16 @@ def armar(factura_id: int) -> dict:
         precio = Decimal(it["cantidad"])
         desc = min(max(falta, Decimal("0")), precio)
         falta -= desc
-        valor = precio / (1 + IGV)
+        valor = precio / (1 + tasa)
         neto = precio - desc
-        sub = _r2(neto / (1 + IGV))
+        sub = _r2(neto / (1 + tasa))
         igv = _r2(neto - sub)
         items.append({"unidad_de_medida": "ZZ", "codigo": f"F{factura_id}I{it['id']}",
                       "descripcion": (it["descripcion"] or "").strip() or "Servicio de internet", "cantidad": 1,
                       "valor_unitario": float(round(valor, 10)), "precio_unitario": f"{precio:.2f}",
-                      "descuento": float(_r2(desc / (1 + IGV))) if desc else "", "subtotal": float(sub),
-                      "tipo_de_igv": "1", "igv": float(igv), "total": float(neto), "anticipo_regularizacion": "false",
-                      "anticipo_documento_serie": "", "anticipo_documento_numero": "", "codigo_producto_sunat": ""})
+                      "descuento": float(_r2(desc / (1 + tasa))) if desc else "", "subtotal": float(sub),
+                      "tipo_de_igv": "8" if amaz else "1", "igv": float(igv), "total": float(neto), "anticipo_regularizacion": "false",
+                      "anticipo_documento_serie": "", "anticipo_documento_numero": "", "codigo_producto_sunat": cod})
         gravada += sub
         igv_total += igv
         total += neto
@@ -111,7 +117,8 @@ def armar(factura_id: int) -> dict:
         # como MikroWISP: la fecha de emisión es el día en que se envía (no la fecha del pago)
         "fecha_de_emision": date.today().strftime("%d-%m-%Y"),
         "moneda": 1, "porcentaje_de_igv": "18.00",
-        "total_gravada": float(gravada), "total_inafecta": "", "total_exonerada": "", "total_igv": float(igv_total),
+        "total_gravada": "" if amaz else float(gravada), "total_inafecta": "", "total_exonerada": float(gravada) if amaz else "",
+        "total_igv": float(igv_total),
         "total_gratuita": "", "total": float(total), "detraccion": "false",
         "enviar_automaticamente_a_la_sunat": "true",
         # el comprobante NO lo envía Nubefact al cliente: lo envía InventaWISP por su correo, como hoy MikroWISP
