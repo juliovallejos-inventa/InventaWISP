@@ -372,6 +372,8 @@ def cliente_cambio(cid: int) -> list[str]:
             c.execute(text("INSERT INTO radusergroup (username, groupname, priority) VALUES (:u, :g, 1)"),
                       [{"u": n, "g": GRUPO_MOROSO} for n in nombres])
     hechos = []
+    if ajuste("radius_reiniciar_sesiones") != "on":  # pedido de Julio 2026-12-03: no escribir en los routers todavía
+        return hechos
     for ses in filas(f"SELECT a.username, a.nasipaddress, a.acctsessionid, n.idserver FROM radacct a LEFT JOIN nas n ON n.nasname=a.nasipaddress "
                      f"WHERE a.acctstoptime IS NULL AND a.username IN ({lista})", **p):
         if any(h.startswith(ses["username"] + ":") for h in hechos):
