@@ -113,7 +113,9 @@ def armar(factura_id: int) -> dict:
         "moneda": 1, "porcentaje_de_igv": "18.00",
         "total_gravada": float(gravada), "total_inafecta": "", "total_exonerada": "", "total_igv": float(igv_total),
         "total_gratuita": "", "total": float(total), "detraccion": "false",
-        "enviar_automaticamente_a_la_sunat": "true", "enviar_automaticamente_al_cliente": True,
+        "enviar_automaticamente_a_la_sunat": "true",
+        # el comprobante NO lo envía Nubefact al cliente: lo envía InventaWISP por su correo, como hoy MikroWISP
+        "enviar_automaticamente_al_cliente": False,
         "codigo_unico": f"IW{factura_id}",
         "items": items,
     }

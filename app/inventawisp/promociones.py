@@ -171,7 +171,7 @@ def _grupos():
                            Campo("tipo", "Tipo", "select", TIPOS),
                            Campo("valor", "Valor", "numero", requerido=True, ayuda="Precio por mes, % o S/ de descuento según el tipo"),
                            Campo("meses", "Meses de promoción", "numero", requerido=True, ayuda="Ej. 2 o 3 primeros meses"),
-                           Campo("permanencia", "Permanencia mínima", "select", PERMANENCIA, ayuda="Tiempo mínimo de contrato"),
+                           Campo("permanencia", "Contrato (plazo forzoso)", "numero", ayuda="Meses, máximo 6 (OSIPTEL); 0 = sin permanencia"),
                            Campo("vigente_hasta", "Se puede asignar hasta", "fecha", ayuda="Vacío = sin fecha límite"),
                            Campo("descripcion", "Descripción", ayuda="Para el contrato y el vendedor"),
                            Campo("activo", "Activa", "switch")])]
@@ -214,7 +214,7 @@ def _lista_vieja(request: Request):
 def form(request: Request, pid: int = 0):
     from .main import pagina
     tablas()
-    v = fila("SELECT * FROM iw_promociones WHERE id=:i", i=pid) if pid else {"activo": 1, "meses": 3, "permanencia": "12", "tipo": "precio"}
+    v = fila("SELECT * FROM iw_promociones WHERE id=:i", i=pid) if pid else {"activo": 1, "meses": 3, "permanencia": "6", "tipo": "precio"}
     v = dict(v or {})
     v["activo"] = "on" if v.get("activo") else ""
     return pagina(request, "form.html", titulo="Editar promoción" if pid else "Nueva promoción", grupos=_grupos(), valores=v,
