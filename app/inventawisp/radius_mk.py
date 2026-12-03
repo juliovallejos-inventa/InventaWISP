@@ -62,7 +62,7 @@ def _volver(sid, ok="", error=""):
 
 
 @r.get("/ajustes/freeradius/router/{sid:int}")
-def ver(request: Request, sid: int, editar: str = "", nuevo: int = 0):
+def ver(request: Request, sid: int, editar: str = "", nuevo: int = 0, clientes: int = 0):
     from .main import pagina
     sv = fila("SELECT id, nodo, ip FROM server WHERE id=:i", i=sid)
     if not sv:
@@ -73,8 +73,15 @@ def ver(request: Request, sid: int, editar: str = "", nuevo: int = 0):
     except Exception as e:  # noqa: BLE001
         err = f"No se pudo leer el router: {e}"
     actual = next((x for x in datos.get("lista", []) if x.get(".id") == editar), None) if editar else None
+    sec = []
+    if clientes and not err:
+        try:
+            sec = secretos(sid)
+        except Exception as e:  # noqa: BLE001
+            err = f"No se pudieron leer los secrets: {e}"
     from . import radius
-    return pagina(request, "radius_router.html", sv=sv, d=datos, err=err, puede=mikrotik.escritura_autorizada(sid), esp=radius.espejo_resumen(sid),
+    return pagina(request, "radius_router.html", sv=sv, d=datos, err=err, puede=mikrotik.escritura_autorizada(sid), esp=radius.espejo_resumen(sid), clientes=clientes, sec=sec, prog=_progreso(sid),
+                  prot=(datos.get("prot") or {}),
                   actual=actual, nuevo=nuevo, servicios=SERVICIOS, ip_iw=_ip_servidor(request),
                   hay_secreto=bool(os.environ.get("RADIUS_SECRET")), ok=request.query_params.get("ok", ""),
                   error=request.query_params.get("error", ""))
@@ -362,3 +369,127 @@ def reparar_ruta(request: Request, sid: int):
         return RedirectResponse("/ajustes/freeradius?tab=routers&error=" + quote(f"No se pudo reparar: {e}"), status_code=303)
     crud.log(0, int(request.state.op["id"]), f"RADIUS router {sid}: {msg}")
     return RedirectResponse("/ajustes/freeradius?tab=routers&ok=" + quote(msg), status_code=303)
+
+
+# ---------------------------------------------------------------- Pasar clientes a RADIUS (por router)
+def secretos(sid: int) -> list[dict]:
+    """Secrets PPP del router con su estado frente a RADIUS: local / radius / respaldo habilitado / no está en RADIUS."""
+    en_radius = {x["username"] for x in filas("SELECT username FROM radcheck")}
+    api = mikrotik.conectar(sid)
+    try:
+        sec = api.leer("/ppp/secret/print", "=.proplist=.id,name,profile,remote-address,comment,disabled")
+        act = {a["name"]: a for a in api.leer("/ppp/active/print", "=.proplist=name,uptime,radius")}
+    finally:
+        api.cerrar()
+    out = []
+    for s in sec:
+        com = s.get("comment") or ""
+        marcado = MARCA in com
+        if s["name"] not in en_radius:
+            est = "fuera"
+        elif marcado and s.get("disabled") == "true":
+            est = "radius"
+        elif marcado:
+            est = "respaldo"
+        else:
+            est = "local"
+        a = act.get(s["name"]) or {}
+        out.append({"id": s[".id"], "nombre": s["name"], "perfil": s.get("profile", ""), "ip": s.get("remote-address", ""),
+                    "cliente": com.replace(MARCA, "").strip(), "estado": est, "en_linea": bool(a), "por_radius": a.get("radius") == "true"})
+    return out
+
+
+def _progreso(sid: int, d: dict | None = None) -> dict:
+    import json
+    from sqlalchemy import text as _t
+    from .db import engine
+    clave = f"radius_migracion_{sid}"
+    if d is None:
+        try:
+            return json.loads(valor("SELECT valor FROM iw_ajustes WHERE clave=:c", c=clave) or "{}")
+        except ValueError:
+            return {}
+    with engine.begin() as c:
+        c.execute(_t("REPLACE INTO iw_ajustes (clave, valor) VALUES (:c, :v)"), {"c": clave, "v": json.dumps(d, ensure_ascii=False)})
+    return d
+
+
+def _mover(sid: int, nombres: list[str], a_radius: bool, op: int, lote: int = 5, pausa: int = 8):
+    """Trabajo en segundo plano: marca y deshabilita (o habilita y desmarca) los secrets y reinicia de a pocos las
+    sesiones abiertas para que reconecten por RADIUS (o por el secret local)."""
+    import time as _t
+    from datetime import datetime as _dt
+    prog = {"accion": "a RADIUS" if a_radius else "a local", "total": len(nombres), "hechos": 0, "reconectados": 0,
+            "estado": "en curso", "inicio": _dt.now().strftime("%d/%m/%Y %H:%M:%S"), "errores": []}
+    _progreso(sid, prog)
+    try:
+        api = mikrotik.conectar(sid)
+        try:
+            sec = {s["name"]: s for s in api.leer("/ppp/secret/print", "=.proplist=.id,name,comment,disabled")}
+            for n in nombres:
+                s = sec.get(n)
+                if not s:
+                    continue
+                com = (s.get("comment") or "").replace(MARCA, "").strip()
+                try:
+                    if a_radius:
+                        _cmd(api, ["/ppp/secret/set", f"=.id={s['.id']}", f"=comment={(com + ' ' + MARCA).strip()}", "=disabled=yes"])
+                    else:
+                        _cmd(api, ["/ppp/secret/set", f"=.id={s['.id']}", f"=comment={com}", "=disabled=no"])
+                    prog["hechos"] += 1
+                except RuntimeError as e:
+                    prog["errores"].append(f"{n}: {e}")
+            _progreso(sid, prog)
+            # reconexión escalonada de los que están en línea con el modo contrario
+            act = [a for a in api.leer("/ppp/active/print", "=.proplist=.id,name,radius") if a["name"] in set(nombres)
+                   and ((a.get("radius") != "true") if a_radius else (a.get("radius") == "true"))]
+            for i in range(0, len(act), lote):
+                for a in act[i:i + lote]:
+                    try:
+                        _cmd(api, ["/ppp/active/remove", f"=.id={a['.id']}"])
+                        prog["reconectados"] += 1
+                    except RuntimeError:
+                        pass
+                _progreso(sid, prog)
+                if i + lote < len(act):
+                    _t.sleep(pausa)
+        finally:
+            api.cerrar()
+        prog["estado"] = "terminado"
+    except Exception as e:  # noqa: BLE001
+        prog["estado"] = "error"
+        prog["errores"].append(str(e)[:200])
+    prog["fin"] = _dt.now().strftime("%d/%m/%Y %H:%M:%S")
+    _progreso(sid, prog)
+    crud.log(0, op, f"RADIUS router {sid}: {prog['hechos']} secret(s) pasados {prog['accion']}, {prog['reconectados']} reconectados")
+
+
+@r.post("/ajustes/freeradius/router/{sid:int}/mover")
+async def mover(request: Request, sid: int):
+    import threading
+    from . import radius
+    if not mikrotik.escritura_autorizada(sid):
+        return _volver(sid, error="Este router no está autorizado para escritura")
+    f = await request.form()
+    a_radius = f.get("destino") != "local"
+    nombres = [x for x in f.getlist("u") if x]
+    if not nombres:
+        return _volver(sid, error="No seleccionaste clientes")
+    if _progreso(sid).get("estado") == "en curso":
+        return _volver(sid, error="Ya hay un cambio en curso en este router; espera a que termine")
+    if a_radius:
+        if not radius.estado()["activo"]:
+            return _volver(sid, error="Freeradius está apagado: inícialo antes de pasar clientes a RADIUS")
+        api = mikrotik.conectar(sid)
+        try:
+            protegido = estado_proteccion(api)["protegido"]
+        finally:
+            api.cerrar()
+        if not protegido:
+            return _volver(sid, error="Primero protege el router (icono del escudo): sin respaldo, si RADIUS cae esos clientes no podrían reconectar")
+        en_radius = {x["username"] for x in filas("SELECT username FROM radcheck")}
+        nombres = [n for n in nombres if n in en_radius]
+    threading.Thread(target=_mover, args=(sid, nombres, a_radius, int(request.state.op["id"])), daemon=True).start()
+    return RedirectResponse(f"/ajustes/freeradius/router/{sid}?modal=1&clientes=1&ok=" +
+                            quote(f"Pasando {len(nombres)} cliente(s) {'a RADIUS' if a_radius else 'a secret local'}: se reconectan de a 5"),
+                            status_code=303)

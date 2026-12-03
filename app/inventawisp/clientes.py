@@ -327,6 +327,8 @@ async def cambiar_estado(request: Request, cid: int, accion: str):
                 c.execute(text("DELETE FROM instalaciones WHERE userid=:i"), {"i": cid})
     texto = {"SUSPENDIDO": "Servicio Suspendido", "ACTIVO": "Servicio Activado", "RETIRADO": "Cliente Retirado"}[nuevo]
     if nuevo != "RETIRADO":
+        __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
+    if nuevo != "RETIRADO":
         mk_txt = provision.seguro(provision.estado_cliente, cid, nuevo == "SUSPENDIDO")
     crud.log(cid, _op(request), texto + (f" | {mk_txt}" if mk_txt else " (pendiente de aplicar en el MikroTik)"))
     return _ir(f"/clientes/{cid}", ok=f"{texto}. " + (mk_txt if mk_txt else "Aún no se aplica en el MikroTik."))
@@ -931,6 +933,7 @@ async def masivo(request: Request):
             if nuevo == "SUSPENDIDO":
                 c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
         from . import provision
+        __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
         mk_txt = provision.seguro(provision.estado_cliente, cid, nuevo == "SUSPENDIDO")
         crud.log(cid, _op(request), ("Servicio Suspendido" if nuevo == "SUSPENDIDO" else "Servicio Activado") +
                  (f" (masivo) | {mk_txt}" if mk_txt else " (masivo, pendiente de aplicar en el MikroTik)"))

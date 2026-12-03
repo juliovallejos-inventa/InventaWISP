@@ -133,6 +133,7 @@ def aplicar_corte(fecha: date, m: str, por: str = "automático") -> dict:
                         c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
                 if not n:
                     continue
+                __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)  # RADIUS: grupo moroso y corte de la sesión abierta
                 if con_mk:
                     from . import provision
                     mk = provision.seguro(provision.estado_cliente, cid, True) or ""

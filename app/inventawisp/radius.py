@@ -299,3 +299,96 @@ def guardar_permitidos(texto: str) -> list[str]:
             f.write("\n".join(ips) + "\n")
         pedir("firewall")
     return ips
+
+
+# ---------------------------------------------------------------- corte en línea (Disconnect-Request, RFC 5176)
+def desconectar(nas_ip: str, usuario: str, sesion: str = "", puerto: int = 3799) -> dict:
+    """Pide al router que corte la sesión PPP del usuario; al reconectar, RADIUS le da su estado nuevo
+    (moroso o activo). El router debe tener RADIUS › Incoming aceptado (Reparar lo activa)."""
+    import hmac
+    secreto = os.environ.get("RADIUS_SECRET", "").encode()
+    if not secreto or not nas_ip:
+        return {"ok": False, "texto": "sin secreto o sin router"}
+    attrs = _atributo(1, usuario.encode())
+    if sesion:
+        attrs += _atributo(44, sesion.encode())
+    attrs += _atributo(80, b"\x00" * 16)
+    ident = secrets.randbelow(256)
+    cab = struct.pack("!BBH", 40, ident, 20 + len(attrs))
+    cero = cab + b"\x00" * 16 + attrs
+    ma = hmac.new(secreto, cero, hashlib.md5).digest()
+    attrs = attrs[:-16] + ma
+    autent = hashlib.md5(cab + b"\x00" * 16 + attrs + secreto).digest()
+    paquete = cab + autent + attrs
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    try:
+        s.sendto(paquete, (nas_ip.split(":")[0], puerto))
+        data, _ = s.recvfrom(4096)
+        return {"ok": data[0] == 41, "texto": {41: "Disconnect-ACK", 42: "Disconnect-NAK"}.get(data[0], f"código {data[0]}")}
+    except OSError as e:
+        return {"ok": False, "texto": f"el router no respondió ({type(e).__name__})"}
+    finally:
+        s.close()
+
+
+def reiniciar_sesion(idserver, nas_ip: str, usuario: str, sesion: str = "") -> dict:
+    """Corta la sesión PPP abierta para que reconecte con el estado nuevo: por la API del router (si InventaWISP tiene
+    escritura autorizada en ese router) y, si no, con Disconnect-Request de RADIUS."""
+    from . import mikrotik
+    if idserver and mikrotik.escritura_autorizada(int(idserver)):
+        try:
+            api = mikrotik.conectar(int(idserver))
+            try:
+                n = 0
+                for a in api.leer("/ppp/active/print", "=.proplist=.id,name"):
+                    if a.get("name") == usuario:
+                        r_ = api._cmd(["/ppp/active/remove", f"=.id={a['.id']}"], validar=False)
+                        if not any(t == "!trap" for t, _ in r_):
+                            n += 1
+                return {"ok": True, "texto": "sesión reiniciada en el router" if n else "sin sesión en el router"}
+            finally:
+                api.cerrar()
+        except Exception as e:  # noqa: BLE001
+            pass
+    return desconectar(nas_ip, usuario, sesion)
+
+
+def cliente_cambio(cid: int) -> list[str]:
+    """Después de suspender o activar a un cliente: actualiza su grupo «moroso» en RADIUS y corta sus sesiones abiertas
+    por RADIUS para que reconecten con el estado nuevo. Los clientes con secret local no se tocan."""
+    from . import crud
+    u = fila("SELECT estado FROM usuarios WHERE id=:i", i=cid)
+    if not u:
+        return []
+    nombres = [x["pppuser"] for x in filas("SELECT pppuser FROM tblservicios WHERE idcliente=:i AND pppuser<>''", i=cid)]
+    if not nombres:
+        return []
+    p = {f"n{i}": n for i, n in enumerate(nombres)}
+    lista = ",".join(f":n{i}" for i in range(len(nombres)))
+    with engine.begin() as c:
+        c.execute(text(f"DELETE FROM radusergroup WHERE groupname=:g AND username IN ({lista})"), {"g": GRUPO_MOROSO, **p})
+        if u["estado"] == "SUSPENDIDO":
+            c.execute(text("INSERT INTO radusergroup (username, groupname, priority) VALUES (:u, :g, 1)"),
+                      [{"u": n, "g": GRUPO_MOROSO} for n in nombres])
+    hechos = []
+    for ses in filas(f"SELECT a.username, a.nasipaddress, a.acctsessionid, n.idserver FROM radacct a LEFT JOIN nas n ON n.nasname=a.nasipaddress "
+                     f"WHERE a.acctstoptime IS NULL AND a.username IN ({lista})", **p):
+        if any(h.startswith(ses["username"] + ":") for h in hechos):
+            continue  # sesiones viejas sin cierre en radacct: se reinicia una sola vez por usuario
+        r_ = reiniciar_sesion(ses["idserver"], ses["nasipaddress"], ses["username"], ses["acctsessionid"] or "")
+        hechos.append(f"{ses['username']}: {r_['texto']}")
+    if hechos:
+        crud.log(cid, 0, f"RADIUS: sesión reiniciada por cambio a {u['estado']} ({'; '.join(hechos)})")
+    return hechos
+
+
+def cliente_cambio_async(cid: int):
+    import threading
+
+    def _x():
+        try:
+            cliente_cambio(int(cid))
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=_x, daemon=True).start()

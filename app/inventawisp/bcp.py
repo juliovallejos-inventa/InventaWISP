@@ -418,6 +418,7 @@ def _activar_si_corresponde(cid: int, operador_id: int) -> None:
             return
         if not c.execute(text("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cid}).rowcount:
             return
+    __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
     try:
         from . import provision as _prov
         mk = _prov.seguro(_prov.estado_cliente, cid, False)

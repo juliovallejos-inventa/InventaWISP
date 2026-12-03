@@ -80,6 +80,22 @@ def _len(n: int) -> bytes:
     return b"\xf0" + n.to_bytes(4, "big")
 
 
+def _decodificar(b: bytes) -> str:
+    """RouterOS guarda los textos en Windows-1252 (así los muestra Winbox); algunos vienen en UTF-8."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("cp1252", "replace")
+
+
+def _codificar(w: str) -> bytes:
+    """Se escribe en Windows-1252 para que Winbox muestre bien las tildes y la Ñ (si no se puede, UTF-8)."""
+    try:
+        return w.encode("cp1252")
+    except UnicodeEncodeError:
+        return w.encode("utf-8")
+
+
 class Api:
     LECTURA = ("/print",)
 
@@ -118,7 +134,8 @@ class Api:
     def _cmd(self, palabras, validar=True):
         if validar and not (palabras[0].endswith(self.LECTURA)):
             raise PermissionError("InventaWISP está en modo solo lectura: comando no permitido")
-        self.s.sendall(b"".join(_len(len(w.encode())) + w.encode() for w in palabras) + b"\x00")
+        enc = [_codificar(w) for w in palabras]
+        self.s.sendall(b"".join(_len(len(w)) + w for w in enc) + b"\x00")
         resp = []
         while True:
             frase = []
@@ -126,7 +143,7 @@ class Api:
                 n = self._leer_len()
                 if n == 0:
                     break
-                frase.append(self._rx(n).decode("utf-8", "replace"))
+                frase.append(_decodificar(self._rx(n)))
             if not frase:
                 continue
             tipo, attrs = frase[0], {}

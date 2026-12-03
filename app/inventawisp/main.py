@@ -758,6 +758,7 @@ async def pago_guardar(request: Request):
                     cx.execute(_t("INSERT INTO iw_promesas (idfactura, idcliente, fechalimite, descripcion, operador) VALUES (:f, :c, :l, :d, :o)"),
                                {"f": fid, "c": cliente, "l": lim, "d": (form.get("notas") or "").strip(), "o": op})
                 cx.execute(_t("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cliente})
+            __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cliente)
             crud.log(cliente, op, f"Promesa de pago hasta {lim} - Facturas: {', '.join(map(str, ids))} (activación pendiente de aplicar en el MikroTik)")
             return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&ok={quote('Promesa de pago registrada hasta ' + lim.strftime('%d/%m/%Y'))}", status_code=303)
         fecha = datetime.strptime(form.get("fecha") or "", "%Y-%m-%dT%H:%M")
@@ -776,6 +777,7 @@ async def pago_guardar(request: Request):
                 if not pendientes and cx.execute(_t("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cliente}).rowcount:
                     extra = " · Cliente ACTIVADO (pendiente de aplicar en el MikroTik)"
         if extra:
+            __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cliente)
             from . import provision as _prov
             mk_txt = _prov.seguro(_prov.estado_cliente, cliente, False)
             if mk_txt:

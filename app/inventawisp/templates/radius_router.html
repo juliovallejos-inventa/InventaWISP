@@ -9,6 +9,35 @@
 {% if puede %}<span class="lbl" style="background:#43a047">ESCRITURA AUTORIZADA</span>{% else %}<span class="lbl" style="background:#b6c2c9">SOLO LECTURA</span>{% endif %}</div>
 {% if not puede %}<div class="aviso">Puedes ver la configuración. Para agregar, editar o eliminar, autoriza la escritura en este router (Gestión de Red › Routers).</div>{% endif %}
 
+<div class="pestanas" style="margin-bottom:12px"><a href="?modal=1" class="{{ 'act' if not clientes }}">Configuración</a><a href="?modal=1&clientes=1" class="{{ 'act' if clientes }}">Clientes (pasar a RADIUS)</a></div>
+{% if clientes %}
+{% if prog.estado %}<div class="aviso {{ 'ok' if prog.estado == 'terminado' else ('err' if prog.estado == 'error' else '') }}" id="prog">
+<b>{{ prog.estado|capitalize }}:</b> pasando {{ prog.total }} cliente(s) {{ prog.accion }} · {{ prog.hechos }} secret(s) cambiados · {{ prog.reconectados }} reconectado(s) · desde {{ prog.inicio }}{% if prog.fin %} hasta {{ prog.fin }}{% endif %}
+{% for e in prog.errores or [] %}<br><small>{{ e }}</small>{% endfor %}</div>
+{% if prog.estado == 'en curso' %}<script>setTimeout(()=>location.reload(),5000)</script>{% endif %}{% endif %}
+{% set n_loc = sec|selectattr('estado','equalto','local')|list|length %}{% set n_rad = sec|selectattr('estado','equalto','radius')|list|length %}
+{% set n_res = sec|selectattr('estado','equalto','respaldo')|list|length %}{% set n_fue = sec|selectattr('estado','equalto','fuera')|list|length %}
+<div class="rr-h"><div style="display:flex;gap:8px;flex-wrap:wrap">
+<span class="lbl" style="background:#5d6d82">LOCAL · {{ n_loc }}</span><span class="lbl" style="background:#43a047">RADIUS · {{ n_rad }}</span>
+{% if n_res %}<span class="lbl" style="background:#e69a28">RESPALDO ACTIVO · {{ n_res }}</span>{% endif %}<span class="lbl" style="background:#b6c2c9">NO ESTÁ EN RADIUS · {{ n_fue }}</span></div>
+{% if not prot.protegido %}<span class="lbl" style="background:#e05545">ROUTER SIN RESPALDO: protégelo antes de pasar clientes</span>{% endif %}</div>
+<form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/mover" id="fmov"><input type="hidden" name="destino" value="radius">
+<div class="herr"><select class="f" id="fperfil" onchange="rrFiltro()"><option value="">Todos los perfiles</option>{% for p in sec|map(attribute='perfil')|unique|sort %}<option>{{ p }}</option>{% endfor %}</select>
+<select class="f" id="festado" onchange="rrFiltro()"><option value="">Todos los estados</option><option value="local">Local</option><option value="radius">RADIUS</option><option value="fuera">No está en RADIUS</option></select>
+<input class="f" id="fbus" placeholder="Buscar usuario o cliente" oninput="rrFiltro()" style="min-width:200px">
+{% if puede %}<button type="button" class="btn prim" onclick="rrMover('radius')"><i class="fa-solid fa-arrow-right-to-bracket"></i> Pasar seleccionados a RADIUS</button>
+<button type="button" class="btn" onclick="rrMover('local')"><i class="fa-solid fa-rotate-left"></i> Volver a secret local</button>{% endif %}</div>
+<table class="t no-dt" id="tsec"><tr><th class="c"><input type="checkbox" onclick="document.querySelectorAll('#tsec tr:not([hidden]) input[name=u]:not(:disabled)').forEach(c=>c.checked=this.checked)"></th><th>Usuario</th><th>Cliente</th><th>Perfil</th><th>IP</th><th class="c">Estado</th><th class="c">En línea</th></tr>
+{% for x in sec %}<tr data-perfil="{{ x.perfil }}" data-estado="{{ x.estado }}" data-t="{{ (x.nombre ~ ' ' ~ x.cliente)|lower }}"><td class="c"><input type="checkbox" name="u" value="{{ x.nombre }}" {{ 'disabled' if x.estado == 'fuera' }}></td><td>{{ x.nombre }}</td><td>{{ x.cliente }}</td><td>{{ x.perfil }}</td><td>{{ x.ip }}</td>
+<td class="c"><span class="lbl" style="background:{{ {'local':'#5d6d82','radius':'#43a047','respaldo':'#e69a28','fuera':'#b6c2c9'}[x.estado] }}">{{ {'local':'LOCAL','radius':'RADIUS','respaldo':'RESPALDO','fuera':'NO ESTÁ EN RADIUS'}[x.estado] }}</span></td>
+<td class="c">{% if x.en_linea %}<span class="lbl" style="background:{{ '#43a047' if x.por_radius else '#49b6d6' }}">{{ 'SÍ · RADIUS' if x.por_radius else 'SÍ · LOCAL' }}</span>{% else %}—{% endif %}</td></tr>{% endfor %}</table></form>
+<script>function rrFiltro(){const p=document.getElementById('fperfil').value,e=document.getElementById('festado').value,b=document.getElementById('fbus').value.toLowerCase();
+ document.querySelectorAll('#tsec tr[data-perfil]').forEach(r=>{r.hidden=(p&&r.dataset.perfil!==p)||(e&&r.dataset.estado!==e)||(b&&!r.dataset.t.includes(b))})}
+function rrMover(dest){const n=[...document.querySelectorAll('#tsec input[name=u]:checked')].length;if(!n){iwAviso('error','Selecciona al menos un cliente');return}
+ const html=dest==='radius'?'<div style="text-align:left"><p>Se pasarán <b>'+n+'</b> cliente(s) a RADIUS en {{ sv.nodo }}:</p><ul><li>Su secret local se marca con «#iw-radius» y se deshabilita (queda de respaldo: el Netwatch lo habilita si RADIUS cae).</li><li>Los que estén en línea se reconectan de a 5, cada 8 segundos: cortes de pocos segundos, entran por RADIUS con la misma IP y velocidad.</li><li>Los que no están en RADIUS se saltan.</li><li>Se puede volver atrás con «Volver a secret local».</li></ul></div>'
+  :'<div style="text-align:left"><p>Se devolverán <b>'+n+'</b> cliente(s) a su secret local en {{ sv.nodo }}:</p><ul><li>Se habilita su secret y se quita la marca «#iw-radius».</li><li>Los que estén en línea por RADIUS se reconectan de a 5 y entran con su secret local.</li></ul></div>';
+ iwConfirmar({titulo:dest==='radius'?'Pasar a RADIUS':'Volver a secret local',html:html,boton:dest==='radius'?'Pasar a RADIUS':'Volver a local'}).then(v=>{if(v){const f=document.getElementById('fmov');f.destino.value=dest;f.submit()}})}</script>
+{% else %}
 {% if d.lista is defined %}
 {% if actual or nuevo %}
 {% set v = actual or {'service': 'ppp', 'address': ip_iw, 'protocol': 'udp', 'authentication-port': '1812', 'accounting-port': '1813', 'timeout': '300ms', 'src-address': sv.ip.split(':')[0], 'require-message-auth': 'yes-for-request-resp', 'comment': 'InventaWISP'} %}
@@ -60,4 +89,5 @@
 {% if puede %}<div style="text-align:right;margin-top:12px"><button class="btn prim" onclick="return confirm('¿Aplicar estos ajustes PPP / Incoming en {{ sv.nodo }}?')"><i class="fa-regular fa-floppy-disk"></i> Guardar en el router</button></div>{% endif %}
 </form>
 {% endif %}{% endif %}
+{% endif %}
 {% endblock %}

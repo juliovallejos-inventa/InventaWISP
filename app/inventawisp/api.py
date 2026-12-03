@@ -150,6 +150,7 @@ def paid_invoice(d, op):
             not valor("SELECT COUNT(*) FROM facturas WHERE idcliente=:i AND estado='No pagado'", i=cid):
         with engine.begin() as c:
             c.execute(text("UPDATE usuarios SET estado='ACTIVO' WHERE id=:i"), {"i": cid})
+        __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
         crud.log(cid, op, "Servicio Activado por pago vía API (pendiente de aplicar en el MikroTik)")
     crud.log(cid, op, f"Pago registrado vía API ({d['pasarela']}) - Factura ID: {fid}")
     return _ok(mensaje="Pago registrado correctamente.")
@@ -239,6 +240,7 @@ def _estado_cliente(d, op, nuevo, texto):
         c.execute(text("UPDATE usuarios SET estado=:e WHERE id=:i"), {"e": nuevo, "i": cid})
         if nuevo == "SUSPENDIDO":
             c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
+    __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
     crud.log(cid, op, f"{texto} vía API (pendiente de aplicar en el MikroTik)")
     return _ok(mensaje=f"Cliente {'Activado' if nuevo == 'ACTIVO' else 'Suspendido'} correctamente.")
 
