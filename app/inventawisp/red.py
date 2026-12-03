@@ -634,9 +634,6 @@ def trafico(request: Request, pop: int = 0, zona: int = 0, plan: int = 0, tab: s
                         "conexión a los MikroTik o con la migración a RADIUS.")
 
 
-@r.get("/red/smartolt")
-def smartolt():
-    return RedirectResponse("https://10.240.0.21", status_code=303)
 
 
 # ---------------------------------------------------------------- Conexión API (solo lectura)

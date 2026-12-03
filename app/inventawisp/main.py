@@ -1004,6 +1004,8 @@ from . import radius_mk as _radius_mk  # noqa: E402
 app.include_router(_radius_mk.r)
 from . import promociones as _promociones  # noqa: E402
 app.include_router(_promociones.r)
+from . import olt as _olt  # noqa: E402
+app.include_router(_olt.r)
 from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
 from . import api as _api  # noqa: E402

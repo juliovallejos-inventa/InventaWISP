@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block titulo %}InventaOLT{% endblock %}{% block cuerpo %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<style>.ow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}.ow a{color:#fff;text-decoration:none;border-radius:6px;padding:16px;position:relative;overflow:hidden;min-height:112px;display:block}
+.ow .t{font-size:11px;text-transform:uppercase;opacity:.85}.ow .v{font-size:28px;font-weight:300;margin:4px 0 8px}.ow .b{height:2px;background:rgba(255,255,255,.35);margin-bottom:8px}.ow .d{font-size:11.5px;display:flex;justify-content:space-between}
+.ow i.fondo{position:absolute;right:12px;top:12px;font-size:64px;opacity:.15}.sg{font-family:ui-monospace,Menlo,monospace}
+@media(max-width:1000px){.ow{grid-template-columns:1fr 1fr}}</style>
+{% if not hay_key or err_api %}
+<div class="panel"><div class="panel-cab">Conexión con InventaOLT</div><div class="panel-cuerpo">
+{% if err_api %}<div class="aviso err">{{ err_api }}</div>{% endif %}
+<p style="margin-top:0">La lista de ONU sale de <b>InventaOLT</b>. Para conectarla:</p>
+<ol style="line-height:1.7"><li>En InventaOLT entra a <b>Configuración › API</b>, actívala y agrega la IP de este servidor (<b>10.240.0.29</b>) como permitida.</li>
+<li>Crea una API key y pégala aquí (se guarda oculta).</li></ol>
+<form method="post" action="/red/smartolt/ajustes" class="form-h" style="grid-template-columns:150px 1fr;max-width:700px">
+<label>URL de InventaOLT</label><input class="f" name="url" value="{{ url }}" style="width:100%">
+<label>API key</label><input class="f" type="password" name="key" autocomplete="new-password" placeholder="{{ '•••••• (guardada; vacío = no cambiar)' if hay_key else 'Pega aquí la API key' }}" style="width:100%">
+<label></label><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar y conectar</button> <a class="btn" href="{{ url }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir InventaOLT</a></div></form>
+</div></div>
+{% else %}
+<div class="ow">
+<a href="?f=" class="bg-azul"><div class="t">ONU autorizadas</div><div class="v">{{ k.total }}</div><div class="b"></div><div class="d"><span>Sin cliente en InventaWISP: {{ k.sin_cliente }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
+<a href="?f=online" class="bg-teal"><div class="t">Online</div><div class="v">{{ k.online }}</div><div class="b"></div><div class="d"><span>Total autorizadas: {{ k.total }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
+<a href="?f=offline" class="bg-oscuro"><div class="t">Total offline</div><div class="v">{{ k.offline }}</div><div class="b"></div><div class="d"><span>PwrFail: {{ k.pwrfail }} · LoS: {{ k.los }}</span><span>N/A: {{ k.offline - k.pwrfail - k.los }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
+<a href="?f=baja" style="background:#f59c1a"><div class="t">Señal baja</div><div class="v">{{ k.warning + k.critico }}</div><div class="b"></div><div class="d"><span>Warning: {{ k.warning }}</span><span>Critical: {{ k.critico }}</span></div><i class="fondo fa-solid fa-globe"></i></a>
+</div>
+<div class="panel"><div class="panel-cab azul">ONU configuradas <small style="opacity:.8">· lectura {{ hora }}</small><span class="der"><a class="btn" style="height:24px" href="?act=1&f={{ f }}&olt={{ olt_sel }}&q={{ q }}"><i class="fa-solid fa-rotate"></i> Actualizar</a> <a class="btn" style="height:24px" href="{{ url }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> InventaOLT</a></span></div><div class="panel-cuerpo">
+<form class="herr"><select class="f" name="olt" onchange="this.form.submit()"><option value="0">Todas las OLT</option>{% for o in olts %}<option value="{{ o.id }}" {{ 'selected' if o.id == olt_sel }}>{{ o.nombre }} ({{ o.onus }})</option>{% endfor %}</select>
+<select class="f" name="f" onchange="this.form.submit()">{% for k_, t_ in [('', 'Todas'), ('online', 'Online'), ('offline', 'Offline'), ('baja', 'Señal baja'), ('sin_cliente', 'Sin cliente en InventaWISP')] %}<option value="{{ k_ }}" {{ 'selected' if f == k_ }}>{{ t_ }}</option>{% endfor %}</select>
+<input class="f" name="q" value="{{ q }}" placeholder="Serie, cliente o nombre" style="min-width:220px"><button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i></button></form>
+<table class="t" data-dt="1"><tr><th>Cliente</th><th>ID cliente</th><th>SN</th><th>OLT</th><th class="c">Estado</th><th>Puerto</th><th>ONU</th><th>Tipo</th><th>VLAN</th><th class="num">Señal RX</th></tr>
+{% for o in onus %}<tr><td>{% if o.idcliente %}<a href="/clientes/{{ o.idcliente }}">{{ o.cliente }}</a>{% else %}<span style="color:#8a96a3;font-size:11px">ONU no registrada en InventaWISP</span>{% if o.nombre %}<br><small>{{ o.nombre }}</small>{% endif %}{% endif %}</td>
+<td>{{ o.idcliente or '-' }}</td><td class="sg">{{ o.sn }}</td><td>{{ o.olt }}</td>
+<td class="c"><span class="lbl" style="background:{{ {'online':'#00acac','pwrfail':'#ff5b57','los':'#e69a28'}.get(o.grupo, '#5d6d82') }}">{{ {'online':'ONLINE','pwrfail':'POWER FAIL','los':'LOS'}.get(o.grupo, (o.estado or 'OFFLINE')|upper) }}</span></td>
+<td>{{ o.puerto }}</td><td>{{ o.onu_id }}</td><td>{{ o.tipo or '' }}</td><td>{{ o.vlan or '' }}</td>
+<td class="num sg" style="color:{{ '#e05545' if o.dbm is not none and o.dbm <= critico else ('#e69a28' if o.dbm is not none and o.dbm <= alerta else '#2e7d32') }}">{{ ('%.2f dBm'|format(o.dbm)) if o.dbm is not none else '-' }}</td></tr>{% endfor %}</table>
+</div></div>
+<details style="margin-top:6px"><summary style="cursor:pointer;color:#707478;font-size:12px">Conexión con InventaOLT</summary>
+<form method="post" action="/red/smartolt/ajustes" class="form-h" style="grid-template-columns:150px 1fr;max-width:700px;margin-top:8px">
+<label>URL de InventaOLT</label><input class="f" name="url" value="{{ url }}" style="width:100%">
+<label>API key</label><input class="f" type="password" name="key" autocomplete="new-password" placeholder="•••••• (guardada; vacío = no cambiar)" style="width:100%">
+<label></label><div><button class="btn"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form></details>
+{% endif %}
+{% endblock %}
