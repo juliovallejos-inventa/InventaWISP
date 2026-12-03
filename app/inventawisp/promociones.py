@@ -24,15 +24,16 @@ from .db import engine, fila, filas, valor
 
 r = APIRouter()
 TIPOS = [("precio", "Precio especial (S/ por mes)"), ("porcentaje", "Descuento en %"), ("monto", "Descuento fijo (S/)")]
-# OSIPTEL (Condiciones de Uso): el plazo forzoso no puede exceder 6 meses
+# OSIPTEL (Condiciones de Uso) suele limitar el plazo forzoso a 6 meses: 6 es el valor por defecto, pero se puede
+# indicar otro número porque la norma puede variar (decisión de Julio 2026-12-03).
 MAX_PERMANENCIA = 6
 PERMANENCIA = [("0", "Sin permanencia"), ("3", "3 meses"), ("6", "6 meses")]
 
 
 def validar_permanencia(meses) -> int:
-    m = int(meses or 0)
-    if m < 0 or m > MAX_PERMANENCIA:
-        raise ValueError(f"El contrato (plazo forzoso) no puede pasar de {MAX_PERMANENCIA} meses según OSIPTEL")
+    m = int(meses if str(meses or "").strip() != "" else MAX_PERMANENCIA)
+    if m < 0 or m > 60:
+        raise ValueError("El contrato debe estar entre 0 y 60 meses")
     return m
 _LISTO = False
 
@@ -171,7 +172,7 @@ def _grupos():
                            Campo("tipo", "Tipo", "select", TIPOS),
                            Campo("valor", "Valor", "numero", requerido=True, ayuda="Precio por mes, % o S/ de descuento según el tipo"),
                            Campo("meses", "Meses de promoción", "numero", requerido=True, ayuda="Ej. 2 o 3 primeros meses"),
-                           Campo("permanencia", "Contrato (plazo forzoso)", "numero", ayuda="Meses, máximo 6 (OSIPTEL); 0 = sin permanencia"),
+                           Campo("permanencia", "Contrato (plazo forzoso)", "numero", ayuda="Meses; por defecto 6 (OSIPTEL); 0 = sin permanencia"),
                            Campo("vigente_hasta", "Se puede asignar hasta", "fecha", ayuda="Vacío = sin fecha límite"),
                            Campo("descripcion", "Descripción", ayuda="Para el contrato y el vendedor"),
                            Campo("activo", "Activa", "switch")])]
