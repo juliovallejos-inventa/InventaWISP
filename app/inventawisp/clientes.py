@@ -261,8 +261,11 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
                 with engine.begin() as c:
                     c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i"),
                               {"c": cid, "i": desde_instalacion})
-        from . import cargos, provision
+        from . import cargos, promociones, provision
         cargos.guardar(cid, g("monto_mora", "0"), g("monto_reconexion", "0"))
+        _ins = str(serv.get("instalado") or "")
+        promociones.al_guardar_servicio(int(nsid), cid, int(serv.get("idperfil") or 0),
+                                        date.fromisoformat(_ins[:10]) if _ins > "1900" else date.today(), _op(request))
         mk_txt = provision.seguro(provision.alta, int(nsid))
         crud.log(cid, _op(request), f"Nuevo cliente registrado ({nombre})" + (" desde Instalaciones" if desde_instalacion else "")
                  + f" - usuario {serv.get('pppuser')}, IP {serv.get('ip') or '-'}" + (f" | {mk_txt}" if mk_txt else ""))
@@ -1405,7 +1408,7 @@ def factura_prorrateada(cid: int):
     from datetime import timedelta
     from decimal import ROUND_HALF_UP, Decimal
     a = fila("SELECT diapago FROM tblavisouser WHERE cliente=:c", c=cid) or {}
-    servs = filas("SELECT descripcion, costo, instalado FROM tblservicios WHERE idcliente=:c ORDER BY id", c=cid)
+    servs = filas("SELECT id, descripcion, costo, instalado FROM tblservicios WHERE idcliente=:c ORDER BY id", c=cid)
     if not servs:
         return None
     inst = min((s["instalado"] for s in servs if s["instalado"] and str(s["instalado"]) > "1900"), default=date.today())
@@ -1420,6 +1423,14 @@ def factura_prorrateada(cid: int):
         return None
     lineas = [((s["descripcion"] or "Servicio de internet").strip() + f" ({inst:%d/%m} al {venc - timedelta(days=1):%d/%m})",
                (Decimal(s["costo"] or 0) * dias / 30).quantize(Decimal("0.01"), ROUND_HALF_UP)) for s in servs]
+    # plan promocional: los días de instalación van a precio de promoción (día 1 = mes 1 de la promoción)
+    from . import promociones
+    promos = promociones.de_servicios([int(s_["id"]) for s_ in servs])
+    for s_ in servs:
+        sp = promos.get(int(s_["id"]))
+        lp = promociones.linea_prorrateo(sp, Decimal(s_["costo"] or 0), inst, dias) if sp else None
+        if lp:
+            lineas.append(lp)
     total = sum((m for _, m in lineas), Decimal(0))
     sub = (total / Decimal("1.18")).quantize(Decimal("0.01"))
     with engine.begin() as c:

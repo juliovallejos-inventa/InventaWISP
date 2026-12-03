@@ -170,7 +170,8 @@ async def internet_guardar(request: Request, pid: int = 0):
             for k in ("promo_tipo", "promo_valor", "promo_meses", "promo_permanencia", "promo_hasta"):
                 d.pop(k, None)
             promo = {"tipo": form.get("promo_tipo") or "precio", "valor": form.get("promo_valor") or "0",
-                     "meses": int(form.get("promo_meses") or 0), "permanencia": int(form.get("promo_permanencia") or 0),
+                     "meses": int(form.get("promo_meses") or 0),
+                     "permanencia": __import__("inventawisp.promociones", fromlist=["x"]).validar_permanencia(form.get("promo_permanencia")),
                      "vigente_hasta": form.get("promo_hasta") or None}
             if promo["meses"] < 1:
                 raise ValueError("Los meses de promoción deben ser 1 o más")
@@ -188,7 +189,7 @@ async def internet_guardar(request: Request, pid: int = 0):
                     raise ValueError("Los meses de promoción deben ser 1 o más")
                 crud.guardar("iw_promociones", "id", pr["id"], {
                     "nombre": d["plan"], "tipo": form.get("promo_tipo") or "precio", "valor": form.get("promo_valor") or "0",
-                    "meses": int(form.get("promo_meses") or 1), "permanencia": int(form.get("promo_permanencia") or 0),
+                    "meses": int(form.get("promo_meses") or 1), "permanencia": promociones.validar_permanencia(form.get("promo_permanencia")),
                     "vigente_hasta": form.get("promo_hasta") or None, "activo": 1 if form.get("promo_activo") else 0,
                     "descripcion": d.get("descripcion", "")})
         from sqlalchemy import text as _t

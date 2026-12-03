@@ -159,6 +159,10 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
                 lineas.append(ld)
                 items.append(f"{ld[0]} S/ {ld[1]:.2f}")
                 total += ld[1]
+            av = promociones.aviso_fin(sp, Decimal(s_["costo"] or 0), p_ini) if sp else None
+            if av:
+                lineas.append(av)
+                items.append(av[0])
         # días del mes anterior posteriores a su emisión que no se cobraron (estaba cortado al emitir y reconectó después,
         # p. ej. reconexión 29/10 -> 29-31/10): van como 1ª línea de este recibo
         pend, monto_pend = [], Decimal("0")

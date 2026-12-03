@@ -24,7 +24,16 @@ from .db import engine, fila, filas, valor
 
 r = APIRouter()
 TIPOS = [("precio", "Precio especial (S/ por mes)"), ("porcentaje", "Descuento en %"), ("monto", "Descuento fijo (S/)")]
-PERMANENCIA = [("0", "Sin permanencia"), ("3", "3 meses"), ("6", "6 meses"), ("12", "12 meses"), ("18", "18 meses"), ("24", "24 meses")]
+# OSIPTEL (Condiciones de Uso): el plazo forzoso no puede exceder 6 meses
+MAX_PERMANENCIA = 6
+PERMANENCIA = [("0", "Sin permanencia"), ("3", "3 meses"), ("6", "6 meses")]
+
+
+def validar_permanencia(meses) -> int:
+    m = int(meses or 0)
+    if m < 0 or m > MAX_PERMANENCIA:
+        raise ValueError(f"El contrato (plazo forzoso) no puede pasar de {MAX_PERMANENCIA} meses según OSIPTEL")
+    return m
 _LISTO = False
 
 
@@ -90,6 +99,23 @@ def linea_descuento(sp: dict, costo: Decimal, periodo_ini: date, factor: Decimal
     if d <= 0:
         return None
     return (f"Descuento promoción {sp['nombre']} (mes {k} de {sp['meses']})", -d)
+
+
+def linea_prorrateo(sp: dict, costo: Decimal, inicio: date, dias: int):
+    """Prorrateo de instalación a precio de promoción (regla de Julio 2026-12-03, como las empresas grandes):
+    si se instala el día 1 ese recibo es el mes 1; si no, son los días de instalación y el mes 1 es el siguiente."""
+    d = (descuento(sp, costo) * Decimal(dias) / Decimal(30)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    if d <= 0:
+        return None
+    txt = f"(mes 1 de {sp['meses']})" if inicio.day == 1 else f"(días de instalación {inicio:%d/%m})"
+    return (f"Descuento promoción {sp['nombre']} {txt}", -d)
+
+
+def aviso_fin(sp: dict, costo: Decimal, periodo_ini: date):
+    """En el último recibo con promoción: aviso del precio normal (línea en 0)."""
+    if mes_de(sp, periodo_ini) == int(sp["meses"]):
+        return (f"Aviso: termina su promoción; desde el próximo recibo pagará S/ {costo:.2f}", Decimal("0.00"))
+    return None
 
 
 def estado(sp: dict, hoy: date | None = None) -> dict:
@@ -203,6 +229,7 @@ async def guardar(request: Request, pid: int = 0):
         d = crud.valores_form([c for _, cs in _grupos() for c in cs], await request.form())
         d["activo"] = 1 if d.get("activo") == "on" else 0
         d["vigente_hasta"] = d.get("vigente_hasta") or None
+        d["permanencia"] = validar_permanencia(d.get("permanencia"))
         if int(d.get("meses") or 0) < 1:
             raise ValueError("Los meses de promoción deben ser 1 o más")
         if d["tipo"] == "porcentaje" and not (0 < Decimal(str(d["valor"])) <= 100):
