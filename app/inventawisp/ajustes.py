@@ -895,7 +895,7 @@ def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: s
                                 "LEFT JOIN server sv ON sv.id=n.idserver "
                                 "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE a.acctstoptime IS NULL OR (a.acctstarttime >= :d AND "
                                 "a.acctstarttime < DATE_ADD(:h, INTERVAL 1 DAY)) ORDER BY a.radacctid DESC LIMIT 3000", d=d, h=h)
-        ctx["en_linea"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL") or 0
+        ctx["en_linea"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL AND COALESCE(acctupdatetime, acctstarttime) >= NOW() - INTERVAL 15 MINUTE") or 0
         ctx["barra"] = barra
     return _pagina(request, "freeradius.html", **ctx)
 

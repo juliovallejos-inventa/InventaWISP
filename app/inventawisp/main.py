@@ -266,7 +266,9 @@ def inicio(request: Request):
                                                           + float((trafico.get(str(d)) or {}).get("subida", 0) or 0) / 1073741824, 2)} for d in dias]
     bajada = sum(float(x["bajada"] or 0) for x in trafico.values()) / 1073741824
     subida = sum(float(x["subida"] or 0) for x in trafico.values()) / 1073741824
-    r["online"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL AND acctstarttime >= NOW() - INTERVAL 2 DAY")
+    # en línea = sesión RADIUS abierta y con actualización reciente (los routers la refrescan cada pocos minutos);
+    # una sesión sin cierre pero sin actualizar (RADIUS apagado, router reiniciado) no cuenta
+    r["online"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL AND COALESCE(acctupdatetime, acctstarttime) >= NOW() - INTERVAL 15 MINUTE")
     r["emisores"] = {x["estado"]: x["n"] for x in filas("SELECT estado, COUNT(*) n FROM emisores GROUP BY estado")}
     conectados = filas("SELECT ra.username, ra.acctstarttime, ra.framedipaddress ip, u.id, u.nombre FROM radacct ra "
                        "LEFT JOIN tblservicios s ON s.pppuser=ra.username LEFT JOIN usuarios u ON u.id=s.idcliente "
