@@ -46,7 +46,7 @@ _R = [
     (G, r"/red/trafico", ["gestion_red/trafico/lista", "gestion_red/trafico/lista_visitadas"]),
     (G, r"/red/smartolt", ["gestion_red/router/menu", "clientes/servicios/editar-servicio"]),
     (P, r"/red/smartolt/(ajustes|vincular)", ["gestion_red/router/editar"]),
-    (G, r"/red/smartolt/servicios\.json", ["gestion_red/router/menu"]),
+    (G, r"/red/smartolt/(servicios|clientes)\.json", ["gestion_red/router/menu"]),
     # ---------------- Servicios (planes)
     (G, r"/planes", ["servicios/internet/menu"]),
     (A, r"/planes/nuevo", ["servicios/internet/nuevo"]),

@@ -118,6 +118,7 @@ def _tabla():
     with engine.begin() as c:
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_onu_vinculo (sn VARCHAR(40) PRIMARY KEY, servicio_id INT NOT NULL, idcliente INT NOT NULL, "
                        "metodo VARCHAR(12) NOT NULL DEFAULT 'manual', creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
+        c.execute(text("ALTER TABLE iw_onu_vinculo ADD COLUMN IF NOT EXISTS modo VARCHAR(20) NOT NULL DEFAULT 'INTERNET'"))
 
 
 def _vinculos(onus: list):
@@ -129,7 +130,7 @@ def _vinculos(onus: list):
     servs = filas("SELECT s.id, s.idcliente, s.pppuser, s.onu_sn, u.cedula, u.nombre, u.estado FROM tblservicios s "
                   "JOIN usuarios u ON u.id=s.idcliente WHERE u.estado<>'RETIRADO'")
     por_id = {int(x["id"]): x for x in servs}
-    guardados = {x["sn"].upper(): x for x in filas("SELECT sn, servicio_id, metodo FROM iw_onu_vinculo")}
+    guardados = {x["sn"].upper(): x for x in filas("SELECT sn, servicio_id, metodo, modo FROM iw_onu_vinculo")}
     por_sn = {(x["onu_sn"] or "").strip().upper(): x for x in servs if (x["onu_sn"] or "").strip()}
     por_ppp, por_pref, por_ced = {}, {}, {}
     for x in servs:
@@ -156,37 +157,59 @@ def _vinculos(onus: list):
             x, m = por_ced[re.sub(r"\D", "", n)][0], "dni"
         o["cliente"], o["idcliente"], o["servicio_id"], o["metodo"] = (x["nombre"], int(x["idcliente"]), int(x["id"]), m) if x else ("", 0, 0, "")
         o["estado_cli"] = x["estado"] if x else ""
+        o["modo"] = (guardados.get(sn) or {}).get("modo") or "INTERNET"
 
 
 @r.post("/red/smartolt/vincular")
 async def vincular(request: Request):
-    """Registrar en InventaWISP: asocia una ONU (serie) a un servicio de un cliente (como «Registrar en Mikrowisp»)."""
+    """Registrar en InventaWISP («ONU CLIENTE»): asocia la ONU (serie) a un servicio del cliente, o quita el vínculo."""
+    from . import crud
     fm = await request.form()
     sn = (fm.get("sn") or "").strip().upper()
+    _tabla()
+    if fm.get("quitar"):
+        v = filas("SELECT idcliente FROM iw_onu_vinculo WHERE sn=:s", s=sn)
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:s"), {"s": sn})
+            c.execute(text("UPDATE tblservicios SET onu_sn='' WHERE onu_sn=:s"), {"s": sn})
+        if v:
+            crud.log(int(v[0]["idcliente"]), int(request.state.op["id"]), f"ONU {sn} desvinculada")
+        _CACHE.clear()
+        return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"Vínculo de la ONU {sn} quitado"), status_code=303)
     sid = int(fm.get("servicio_id") or 0)
+    modo = "INTERNET + CATV" if fm.get("modo") == "INTERNET + CATV" else "INTERNET"
     x = filas("SELECT id, idcliente FROM tblservicios WHERE id=:i", i=sid)
     if not sn or not x:
         return RedirectResponse("/red/smartolt?error=" + quote("Elige el cliente y el servicio"), status_code=303)
-    _tabla()
     with engine.begin() as c:
-        c.execute(text("REPLACE INTO iw_onu_vinculo (sn, servicio_id, idcliente, metodo) VALUES (:s, :i, :c, 'manual')"),
-                  {"s": sn, "i": sid, "c": x[0]["idcliente"]})
-    from . import crud
-    crud.log(int(x[0]["idcliente"]), int(request.state.op["id"]), f"ONU {sn} asociada al servicio {sid}")
+        c.execute(text("REPLACE INTO iw_onu_vinculo (sn, servicio_id, idcliente, metodo, modo) VALUES (:s, :i, :c, 'manual', :m)"),
+                  {"s": sn, "i": sid, "c": x[0]["idcliente"], "m": modo})
+        c.execute(text("UPDATE tblservicios SET onu_sn='' WHERE onu_sn=:s AND id<>:i"), {"s": sn, "i": sid})
+        c.execute(text("UPDATE tblservicios SET onu_sn=:s WHERE id=:i"), {"s": sn, "i": sid})
+    crud.log(int(x[0]["idcliente"]), int(request.state.op["id"]), f"ONU {sn} asociada al servicio {sid} ({modo})")
     _CACHE.clear()
     return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"ONU {sn} registrada en InventaWISP"), status_code=303)
 
 
-@r.get("/red/smartolt/servicios.json")
-def servicios_json(q: str = ""):
+@r.get("/red/smartolt/clientes.json")
+def clientes_json(q: str = ""):
     from fastapi.responses import JSONResponse
     q = (q or "").strip()
     if len(q) < 2:
         return JSONResponse([])
-    lst = filas("SELECT s.id, s.idcliente, s.pppuser, u.nombre, u.cedula, p.plan FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
-                "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE u.estado<>'RETIRADO' AND (u.nombre LIKE :l OR u.cedula LIKE :l OR s.pppuser LIKE :l "
-                "OR u.id=:i) ORDER BY u.nombre LIMIT 20", l=f"%{q}%", i=int(q) if q.isdigit() else -1)
-    return JSONResponse([{"id": int(x["id"]), "txt": f"{x['nombre']} · {x['cedula'] or ''} · {x['pppuser'] or ''} · {x['plan'] or ''}"} for x in lst])
+    lst = filas("SELECT DISTINCT u.id, u.nombre, u.cedula, u.estado FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id "
+                "WHERE u.estado<>'RETIRADO' AND (u.nombre LIKE :l OR u.cedula LIKE :l OR s.pppuser LIKE :l OR u.id=:i) ORDER BY u.nombre LIMIT 20",
+                l=f"%{q}%", i=int(q) if q.isdigit() else -1)
+    return JSONResponse([{"id": int(x["id"]), "txt": f"{x['nombre']} · {x['cedula'] or ''} · {x['estado']}"} for x in lst])
+
+
+@r.get("/red/smartolt/servicios.json")
+def servicios_json(cliente: int = 0):
+    from fastapi.responses import JSONResponse
+    lst = filas("SELECT s.id, s.pppuser, s.direccion, p.plan FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
+                "WHERE s.idcliente=:c ORDER BY s.id", c=cliente)
+    return JSONResponse([{"id": int(x["id"]), "txt": f"#{x['id']} · {x['plan'] or 'sin plan'} · {x['pppuser'] or ''} · {(x['direccion'] or '')[:40]}"}
+                         for x in lst])
 
 
 @r.get("/red/smartolt")
