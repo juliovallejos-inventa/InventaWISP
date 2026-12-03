@@ -128,7 +128,7 @@ def _vinculos(onus: list):
     import re
     _tabla()
     servs = filas("SELECT s.id, s.idcliente, s.pppuser, s.onu_sn, u.cedula, u.nombre, u.estado FROM tblservicios s "
-                  "JOIN usuarios u ON u.id=s.idcliente WHERE u.estado<>'RETIRADO'")
+                  "JOIN usuarios u ON u.id=s.idcliente")
     por_id = {int(x["id"]): x for x in servs}
     guardados = {x["sn"].upper(): x for x in filas("SELECT sn, servicio_id, metodo, modo FROM iw_onu_vinculo")}
     por_sn = {(x["onu_sn"] or "").strip().upper(): x for x in servs if (x["onu_sn"] or "").strip()}
@@ -141,22 +141,45 @@ def _vinculos(onus: list):
         c = re.sub(r"\D", "", x["cedula"] or "")
         if c:
             por_ced.setdefault(c, []).append(x)
+    # clientes RETIRADOS: MikroWISP borra sus servicios, así que se cruzan por DNI/RUC (nombre o PPPoE de la ONU = documento)
+    ret = {}
+    for x in filas("SELECT id, nombre, cedula FROM usuarios WHERE estado='RETIRADO'"):
+        c = re.sub(r"\D", "", x["cedula"] or "")
+        if len(c) >= 8:
+            ret.setdefault(c, []).append(x)
+
+    def uno(lst):
+        """Un único servicio vigente; si no hay vigentes, un único servicio de cliente RETIRADO (ONU por recuperar)."""
+        lst = lst or []
+        vig = [y for y in lst if y["estado"] != "RETIRADO"]
+        return vig[0] if len(vig) == 1 else (lst[0] if not vig and len(lst) == 1 else None)
+
     for o in onus:
         sn = (o.get("sn") or "").strip().upper()
         n = (o.get("nombre") or "").strip().lower()
+        pp = (o.get("pppoe") or "").strip().lower()
+        ced = re.sub(r"\D", "", n)
         x, m = None, ""
         if sn in guardados and int(guardados[sn]["servicio_id"]) in por_id:
             x, m = por_id[int(guardados[sn]["servicio_id"])], "manual"
         elif sn in por_sn:
             x, m = por_sn[sn], "serie"
-        elif (o.get("pppoe") or "").strip().lower() in por_ppp and len(por_ppp[(o.get("pppoe") or "").strip().lower()]) == 1:
-            x, m = por_ppp[(o["pppoe"]).strip().lower()][0], "pppoe"
-        elif n and n in por_pref and len(por_pref[n]) == 1:
-            x, m = por_pref[n][0], "pppoe"
-        elif re.sub(r"\D", "", n) and len(por_ced.get(re.sub(r"\D", "", n), [])) == 1:
-            x, m = por_ced[re.sub(r"\D", "", n)][0], "dni"
+        elif pp and uno(por_ppp.get(pp)):
+            x, m = uno(por_ppp.get(pp)), "pppoe"
+        elif pp and uno(por_pref.get(pp.split("@")[0])):
+            x, m = uno(por_pref.get(pp.split("@")[0])), "pppoe"
+        elif n and uno(por_pref.get(n)):
+            x, m = uno(por_pref.get(n)), "pppoe"
+        elif ced and uno(por_ced.get(ced)):
+            x, m = uno(por_ced.get(ced)), "dni"
         o["cliente"], o["idcliente"], o["servicio_id"], o["metodo"] = (x["nombre"], int(x["idcliente"]), int(x["id"]), m) if x else ("", 0, 0, "")
         o["estado_cli"] = x["estado"] if x else ""
+        if not x:
+            for k_ in (ced, re.sub(r"\D", "", pp.split("@")[0])):
+                r_ = ret.get(k_) if k_ else None
+                if r_ and len(r_) == 1:
+                    o["cliente"], o["idcliente"], o["metodo"], o["estado_cli"] = r_[0]["nombre"], int(r_[0]["id"]), "dni", "RETIRADO"
+                    break
         o["modo"] = (guardados.get(sn) or {}).get("modo") or "INTERNET"
 
 
@@ -280,6 +303,13 @@ def pagina_olt(request: Request, q: str = "", f: str = "", olt: int = 0, act: in
                 lst = [o for o in lst if o["dbm"] is not None and o["dbm"] <= ALERTA]
             elif f == "sin_cliente":
                 lst = [o for o in lst if not o["idcliente"]]
+            est = request.query_params.get("est", "")
+            if est == "SIN":
+                lst = [o for o in lst if not o["idcliente"]]
+            elif est:
+                lst = [o for o in lst if o.get("estado_cli") == est]
+            ctx["est"] = est
+            ctx["k"]["por_estado"] = {e_: sum(1 for o in on if o.get("estado_cli") == e_) for e_ in ("ACTIVO", "SUSPENDIDO", "RETIRADO")}
             if q:
                 ql = q.lower()
                 lst = [o for o in lst if ql in (o.get("sn") or "").lower() or ql in (o.get("cliente") or "").lower()
