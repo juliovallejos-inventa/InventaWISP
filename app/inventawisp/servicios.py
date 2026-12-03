@@ -74,8 +74,9 @@ def _subtabs(act: str) -> str:
     promociones.tablas()
     n = valor("SELECT COUNT(*) FROM iw_promociones WHERE es_plan=1") or 0
     b = lambda k, u, t: (f'<a href="{u}" class="btn{" prim" if k == act else ""}" style="border-radius:16px">{t}</a>')  # noqa: E731
-    return ('<div style="display:flex;gap:8px;margin-bottom:12px">' + b("imp", "/planes", '<i class="fa-solid fa-box-archive"></i> Planes importados')
-            + b("promo", "/planes?vista=promo", f'<i class="fa-solid fa-tags"></i> Planes promocionales ({n})') + '</div>')
+    return ('<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">' + b("todos", "/planes", '<i class="fa-solid fa-layer-group"></i> Todos')
+            + b("imp", "/planes?vista=importados", '<i class="fa-solid fa-box-archive"></i> Planes importados')
+            + b("promo", "/planes?vista=promo", f'<i class="fa-solid fa-tags"></i> Con promoción ({n})') + '</div>')
 
 
 @r.get("/planes")
@@ -93,7 +94,7 @@ def internet(request: Request, vista: str = ""):
             x["perm"] = f"{x['permanencia']} meses" if int(x["permanencia"] or 0) else "Sin permanencia"
             x["terminos"] = f'<a href="/planes/promociones/{x["promo_id"]}" data-modal="md" title="Editar condiciones de la promoción"><i class="fa-solid fa-tags"></i></a>'
         return _pagina(request, "lista.html", titulo="Planes promocionales", pk="id", filas=lst, pestanas=PESTANAS, pestana="internet",
-                       antes=_subtabs("promo"),
+                       arriba=_subtabs("promo"),
                        columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"), ("costo", "Precio normal", "soles"),
                                  ("cond", "Promoción", ""), ("perm", "Contrato", ""), ("vigente_hasta", "Se vende hasta", "fecha"),
                                  ("servicios", "Servicios", "badge"), ("terminos", "", "html")],
@@ -104,16 +105,19 @@ def internet(request: Request, vista: str = ""):
     lista = filas(
         "SELECT p.id, p.plan, p.velocidad, p.costo, p.is_disabled, SUM(u.estado='ACTIVO') activos, "
         "SUM(u.estado='SUSPENDIDO') suspendidos FROM perfiles p LEFT JOIN tblservicios s ON s.idperfil=p.id "
-        "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1) "
-        "GROUP BY p.id ORDER BY p.id")
+        "LEFT JOIN usuarios u ON u.id=s.idcliente " + ("WHERE p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1) " if vista == "importados" else "")
+        + "GROUP BY p.id ORDER BY p.id")
+    promo_ids = {int(x["idperfil"]) for x in filas("SELECT idperfil FROM iw_promociones WHERE es_plan=1")}
     for x in lista:
         sub, _, baj = (x["velocidad"] or "/").partition("/")
         x["descarga"], x["subida"] = baj.replace("K", ""), sub.replace("K", "")
         x["activos"], x["suspendidos"] = int(x["activos"] or 0), int(x["suspendidos"] or 0)
+        x["plan_extra"] = (' <span class="lbl" style="background:#8753de;font-size:9px"><i class="fa-solid fa-tags"></i> PROMOCIÓN</span>'
+                           if int(x["id"]) in promo_ids else "")
         if int(x["is_disabled"] or 0):  # como MikroWISP: etiqueta naranja junto al nombre
-            x["plan_extra"] = ' <span class="lbl" style="background:#f59c1a;font-size:9px">DESACTIVADO</span>'
+            x["plan_extra"] += ' <span class="lbl" style="background:#f59c1a;font-size:9px">DESACTIVADO</span>'
     return _pagina(request, "lista.html", titulo="Servicios de internet", pk="id", filas=lista, pestanas=PESTANAS,
-                   pestana="internet", antes=_subtabs("imp"),
+                   pestana="internet", arriba=_subtabs("imp" if vista == "importados" else "todos"),
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
                              ("subida", "Subida Kbps", "num"), ("costo", "Precio", "soles"), ("activos", "Activos", "badge"),
                              ("suspendidos", "Suspendidos", "badge2")],
