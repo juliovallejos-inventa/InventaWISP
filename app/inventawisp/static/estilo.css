@@ -296,3 +296,8 @@ body.en-modal .modal-pie .btn.prim{background:#2296f3;border-color:#2296f3;color
 
 /* contenedor de desplazamiento para tablas anchas; las columnas de las grillas pueden encogerse */
 .t-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}.cols>*,.cols3>*,.widgets>*{min-width:0}
+/* pestañas tipo botón (pedido de Julio): se ve claro que son pestañas */
+.ptabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.ptabs a{border:1.5px solid var(--borde);background:#fff;border-radius:8px;padding:8px 16px;color:#5d6d82;font-weight:500;display:inline-flex;align-items:center;gap:6px;transition:.15s}
+.ptabs a:hover{border-color:var(--azul);color:var(--azul);text-decoration:none}
+.ptabs a.on{background:var(--azul);border-color:var(--azul);color:#fff;font-weight:600;box-shadow:0 4px 12px rgba(47,111,214,.25)}
