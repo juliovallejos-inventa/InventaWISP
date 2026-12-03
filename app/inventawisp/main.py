@@ -909,13 +909,26 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
 @app.post("/sunat/ajustes")
 async def sunat_ajustes(request: Request):
     _sunat.guardar_ajustes(dict(await request.form()))
-    return RedirectResponse("/ajustes/facturacion-electronica?ok=" + quote("Ajustes SUNAT guardados (envío en simulación)"), status_code=303)
+    return RedirectResponse("/ajustes/facturacion-electronica?ok=" + quote("Ajustes de facturación electrónica guardados"), status_code=303)
 
 
 @app.get("/ajustes/facturacion-electronica", response_class=HTMLResponse)
-def sunat_ajustes_ver(request: Request, ok: str = ""):
+def sunat_ajustes_ver(request: Request, ok: str = "", error: str = ""):
     """Ajustes > Facturación Electrónica: Ruta/Token Nubefact y series (antes estaban al pie de la lista de comprobantes)."""
-    return pagina(request, "sunat_ajustes.html", aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok)
+    return pagina(request, "sunat_ajustes.html", aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok, error=error)
+
+
+@app.post("/sunat/modo")
+async def sunat_modo(request: Request):
+    fm = await request.form()
+    try:
+        m = _sunat.cambiar_modo(fm.get("modo") or "")
+    except ValueError as e:
+        return RedirectResponse("/ajustes/facturacion-electronica?error=" + quote(str(e)), status_code=303)
+    from . import crud
+    crud.log(0, int(request.state.op["id"]), "Facturación electrónica: envío en " + ("PRODUCCIÓN" if m == "activo" else "SIMULACIÓN"))
+    return RedirectResponse("/ajustes/facturacion-electronica?ok=" + quote("Envío en " + ("PRODUCCIÓN: los comprobantes se envían a SUNAT"
+                            if m == "activo" else "SIMULACIÓN: no se envía nada a SUNAT")), status_code=303)
 
 
 @app.post("/sunat/probar")

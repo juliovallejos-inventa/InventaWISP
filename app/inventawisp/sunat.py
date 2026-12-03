@@ -23,7 +23,7 @@ AJUSTES = {
     "sunat_serie_factura": ("Serie factura", "FPP1"),
     "sunat_codigo_producto": ("Código de producto", "81112100"),
     "sunat_amazonia": ("Ley de la Amazonía Nº 27037", "off"),
-    "sunat_envio": ("Envío: simulacion o activo", "simulacion"),
+    "sunat_envio": ("", "simulacion"),
 }
 
 
@@ -57,7 +57,7 @@ def guardar_ajustes(valores: dict) -> None:
             if k == "sunat_token" and (not v or v.startswith("••")):
                 continue  # no se cambió
             if k == "sunat_envio":
-                v = "simulacion"  # el envío real se habilita solo tras validar con Julio
+                continue  # el modo se cambia solo con los botones Simulación / Producción (cambiar_modo)
             if k in valores:
                 c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:k, :v)"), {"k": k, "v": v})
 
@@ -187,6 +187,18 @@ def siguiente_numero(serie: str) -> int:
             mx = max(mx, int(m.group(1)))
     r = fila("SELECT MAX(numero) m FROM iw_sunat_cola WHERE serie=:s", s=serie)
     return max(mx, int((r or {}).get("m") or 0)) + 1
+
+
+def cambiar_modo(modo: str) -> str:
+    """Simulación: arma y guarda el comprobante sin enviarlo. Producción: lo envía a Nubefact/SUNAT."""
+    a = ajustes(ocultar_token=False)
+    if modo == "activo" and not (a["sunat_ruta"].strip() and a["sunat_token"].strip()):
+        raise ValueError("Para pasar a Producción primero guarda la Ruta y el Token de Nubefact")
+    if modo not in ("simulacion", "activo"):
+        raise ValueError("Modo no válido")
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('sunat_envio', :v)"), {"v": modo})
+    return modo
 
 
 def enviar(factura_id: int) -> dict:
