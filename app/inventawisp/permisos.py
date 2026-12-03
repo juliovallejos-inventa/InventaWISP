@@ -14,6 +14,14 @@ def _g(base, pares):
 
 _CRUD = [("menu", M), ("nuevo", N), ("eliminar", E), ("editar", D)]
 
+# Módulo Carros (Control Vehicular): los mismos permisos del sistema de carros; los usuarios y sus permisos se manejan aquí.
+CARROS = [('General', [('dashboard.view', 'Ver panel principal'), ('kpi.view', 'Ver indicadores KPI'), ('kpi.export', 'Exportar indicadores KPI'), ('help.view', 'Consultar ayuda')]), ('Vehículos', [('vehicles.view', 'Ver vehículos'), ('vehicles.detail', 'Ver detalle de vehículos'), ('vehicles.create', 'Crear vehículos'), ('vehicles.update', 'Editar vehículos'), ('vehicles.delete', 'Eliminar vehículos')]), ('Choferes', [('drivers.view', 'Ver choferes'), ('drivers.create', 'Crear choferes'), ('drivers.update', 'Editar choferes'), ('drivers.status', 'Activar o desactivar choferes'), ('drivers.delete', 'Eliminar choferes')]), ('Documentos', [('documents.view', 'Ver SOAT y revisiones'), ('documents.create', 'Registrar documentos'), ('documents.update', 'Editar documentos'), ('documents.delete', 'Eliminar documentos')]), ('Mantenimiento', [('maintenance.view', 'Ver mantenimientos'), ('maintenance.create', 'Registrar mantenimientos'), ('maintenance.update', 'Editar mantenimientos'), ('maintenance.complete', 'Marcar como realizado'), ('maintenance.delete', 'Eliminar con motivo')]), ('Caja', [('income.view', 'Ver Caja'), ('income.create', 'Registrar ingresos'), ('income.update', 'Editar ingresos'), ('income.void', 'Anular ingresos')]), ('Gastos', [('expenses.view', 'Ver gastos'), ('expenses.create', 'Registrar gastos'), ('expenses.update', 'Editar gastos'), ('expenses.void', 'Anular gastos')]), ('Consultas', [('history.view', 'Ver historial'), ('reports.view', 'Ver reportes'), ('audit.view', 'Ver auditoría')]), ('Cuenta', [('profile.view', 'Ver perfil'), ('profile.update', 'Editar perfil')]), ('Administración', [('data.import', 'Importar datos desde Excel'), ('data.export', 'Exportar datos a Excel'), ('catalogs.manage', 'Gestionar catálogos'), ('settings.manage', 'Gestionar configuración'), ('system.manage', 'Diagnóstico de archivos'), ('backups.manage', 'Respaldar y restaurar'), ('system.update', 'Actualizar el sistema'), ('admin.access', 'Acciones administrativas protegidas')])]
+
+
+def _carros():
+    return [("Carros · " + g, _g(("modulos", "carros"), [(k.replace(".", "_"), t) for k, t in its])) for g, its in CARROS]
+
+
 SECCIONES = [
     ("Gestión de Red", [
         ("Router", _g(("gestion_red", "router"), _CRUD)),
@@ -87,6 +95,7 @@ SECCIONES = [
         ("Pagos BCP · Generar CREP", _g(("modulos", "bcp"), [("crep", "Consultar y generar CREP"), ("ajustes", "Ajustes BCP")])),
         ("API", _g(("modulos", "api"), [("menu", "Ver documentación de la API")])),
     ]),
+    ("Carros", _carros()),
     ("Ajustes", [
         ("Ajustes", _g(("ajustes",), [("menu", M), ("general", "General"), ("gestion", "Gestión de personal"), ("correo", "Servidor de correo"),
                                       ("facturacion", "Facturación"), ("facturaelectronica", "Factura Electrónica"), ("pasarela", "Pasarelas de pago"),

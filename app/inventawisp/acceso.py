@@ -44,6 +44,8 @@ _R = [
     (P, rf"/red/nap/{N}/eliminar", ["gestion_red/nap/eliminar"]),
     (A, rf"/red/nap/{N}", ["gestion_red/nap/editar"]),
     (G, r"/red/trafico", ["gestion_red/trafico/lista", "gestion_red/trafico/lista_visitadas"]),
+    # Módulo Carros (app PHP aparte): el menú se muestra con cualquier permiso de Carros
+    (G, r"/carros/", [f"modulos/carros/{k.replace('.', '_')}" for _, its in __import__("inventawisp.permisos", fromlist=["x"]).CARROS for k, _ in its]),
     (G, r"/red/smartolt", ["gestion_red/router/menu", "clientes/servicios/editar-servicio"]),
     (P, r"/red/smartolt/(ajustes|vincular)", ["gestion_red/router/editar"]),
     (P, r"/red/smartolt/catalogo/.*", ["gestion_red/router/editar"]),

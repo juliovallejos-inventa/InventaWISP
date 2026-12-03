@@ -72,6 +72,17 @@ services:
         condition: service_healthy
     profiles: ["radius"]
 
+  # Módulo Carros (Control Vehicular, PHP + SQLite). Solo se entra por el proxy (/carros/), con la sesión y los
+  # permisos de InventaWISP (deploy/carros/sso.php). Código y datos en ${DATA_DIR}/carros (storage/ = base y archivos).
+  carros:
+    build: ./deploy/carros
+    container_name: inventawisp-carros
+    restart: unless-stopped
+    environment:
+      TZ: America/Lima
+    volumes:
+      - ${DATA_DIR:-/opt/inventawisp/data}/carros:/var/www/html/carros
+
   # Proxy HTTPS (Caddy) con certificado propio, como InventaOLT: https://10.240.0.29
   proxy:
     build: ./deploy/caddy
@@ -82,6 +93,7 @@ services:
       DOMINIO_WEB: ${DOMINIO_WEB:-10.240.0.29}
     depends_on:
       - app
+      - carros
     volumes:
       - ${DATA_DIR:-/opt/inventawisp/data}/caddy/data:/data
       - ${DATA_DIR:-/opt/inventawisp/data}/caddy/config:/config
