@@ -1,0 +1,12 @@
+[Unit]
+Description=InventaWISP: firewall de RADIUS (solo routers permitidos)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash @DIR@/deploy/radius-control.sh firewall
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

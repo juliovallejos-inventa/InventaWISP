@@ -45,7 +45,6 @@ services:
 
   # FreeRADIUS: valida PPPoE/Hotspot con los usuarios que escribe InventaWISP (docs/radius.md).
   # Viene APAGADO: se enciende desde Ajustes › Freeradius › Iniciar (perfil «radius»; las actualizaciones no lo tocan).
-  # Fase 1: sin puertos publicados (solo lo prueba InventaWISP por la red interna). Fase 2: se publican 1812/1813 udp.
   radius:
     image: freeradius/freeradius-server:3.2.7
     container_name: inventawisp-radius
@@ -62,6 +61,10 @@ services:
       - ./deploy/radius/radiusd.conf:/etc/freeradius/radiusd.conf:ro
       - ./deploy/radius/control-socket:/etc/freeradius/sites-enabled/control-socket:ro
       - ${DATA_DIR:-/opt/inventawisp/data}/radius-log:/var/log/freeradius
+    # puertos para los routers; el firewall (deploy/radius-control.sh firewall) solo deja pasar a los permitidos
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
     depends_on:
       db:
         condition: service_healthy

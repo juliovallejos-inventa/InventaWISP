@@ -11,7 +11,7 @@
 
 {% if d.lista is defined %}
 {% if actual or nuevo %}
-{% set v = actual or {'service': 'ppp', 'address': ip_iw, 'protocol': 'udp', 'authentication-port': '1812', 'accounting-port': '1813', 'timeout': '300ms', 'src-address': '0.0.0.0', 'require-message-auth': 'yes-for-request-resp', 'comment': 'InventaWISP'} %}
+{% set v = actual or {'service': 'ppp', 'address': ip_iw, 'protocol': 'udp', 'authentication-port': '1812', 'accounting-port': '1813', 'timeout': '300ms', 'src-address': sv.ip.split(':')[0], 'require-message-auth': 'yes-for-request-resp', 'comment': 'InventaWISP'} %}
 <form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/guardar"><input type="hidden" name="id" value="{{ actual['.id'] if actual else '' }}">
 <div class="rr-h"><h3>{{ 'Editar servidor RADIUS' if actual else 'Nuevo servidor RADIUS' }}</h3></div>
 <div class="rr-f">

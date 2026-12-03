@@ -239,7 +239,7 @@ def estado() -> dict:
         s.close()
 
 
-ACCIONES = ("reiniciar", "detener", "iniciar", "debug")
+ACCIONES = ("reiniciar", "detener", "iniciar", "debug", "firewall")
 
 
 def pedir(accion: str) -> bool:
@@ -273,3 +273,17 @@ def leer_log(nombre: str = "radius.log", lineas: int = 400, filtro: str = "") ->
     if filtro:
         txt = [x for x in txt if filtro.lower() in x.lower()]
     return txt[-lineas:]
+
+
+def guardar_permitidos(texto: str) -> list[str]:
+    """IPs de routers que pueden llegar a RADIUS (1812/1813 udp). Se guarda en iw_ajustes y en el archivo que lee
+    el firewall del servidor; luego se pide aplicar."""
+    import re
+    ips = [x for x in re.split(r"[\s,;]+", texto or "") if re.fullmatch(r"\d+\.\d+\.\d+\.\d+(/\d+)?", x)]
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_permitidos', :v)"), {"v": ",".join(ips)})
+    if os.path.isdir("/actualizaciones"):
+        with open("/actualizaciones/radius_permitidos.txt", "w") as f:
+            f.write("\n".join(ips) + "\n")
+        pedir("firewall")
+    return ips
