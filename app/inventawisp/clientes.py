@@ -358,10 +358,9 @@ def servicio_form(request: Request, cid: int, sid: int = 0):
                   "direccion": cli.get("direccion_principal") or "", "antena": 0, "snmp_comunidad": "public"})
     from . import promociones
     promo = promociones.de_servicios([sid]).get(sid) if sid else None
-    promos = promociones.activas(int(v.get("idperfil") or 0))
-    for p_ in promos:
-        p_["cond"] = promociones.texto_condicion(p_)
-    return _pagina(request, "servicio.html", v=v, sid=sid, cid=cid, promo=promo, promos=promos,
+    planes_promo = {int(x["idperfil"]): promociones.texto_condicion(x) + (f" · contrato {x['permanencia']} meses" if int(x["permanencia"] or 0) else "")
+                    for x in filas("SELECT * FROM iw_promociones WHERE es_plan=1 AND activo=1")}
+    return _pagina(request, "servicio.html", v=v, sid=sid, cid=cid, promo=promo, planes_promo=planes_promo,
                    promo_txt=promociones.texto_condicion(promo) if promo else "", promo_est=promociones.estado(promo) if promo else {},
                    pops=filas("SELECT id, nodo FROM server ORDER BY id"),
                    planes=filas("SELECT id, plan, costo, descripcion, id_mikrotik FROM perfiles WHERE is_disabled=0 OR id=:p ORDER BY plan",
@@ -404,14 +403,11 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
             mk_txt = provision.seguro(provision.alta, int(nsid))
             crud.log(cid, _op(request), f"Nuevo servicio Agregado - Plan {plan['plan']}, IP {serv.get('ip') or '-'}, usuario {serv.get('pppuser')}"
                      + (f" | {mk_txt}" if mk_txt else ""))
-        # promoción del servicio (Servicios › Promociones)
+        # plan promocional: la promoción se asigna sola con el plan (Servicios › Internet › Planes promocionales)
         from . import promociones
-        pid = form.get("promo_id") or "mantener"
-        if pid == "quitar":
-            promociones.quitar(sid, cid, _op(request))
-        elif pid.isdigit():
-            ini = serv.get("instalado") or date.today().isoformat()
-            promociones.asignar(sid, cid, int(pid), date.fromisoformat(str(ini)[:10]) if str(ini) > "1900" else date.today(), _op(request))
+        ini = str(serv.get("instalado") or "")
+        promociones.al_guardar_servicio(int(sid), cid, int(serv["idperfil"]),
+                                        date.fromisoformat(ini[:10]) if ini > "1900" else date.today(), _op(request))
     except Exception as e:  # noqa: BLE001
         return _ir(f"/clientes/{cid}/servicios/{sid or 'nuevo'}", error=str(e))
     return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio guardado")

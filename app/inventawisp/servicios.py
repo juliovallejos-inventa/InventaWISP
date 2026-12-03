@@ -68,12 +68,44 @@ def _grupos_internet():
     ]
 
 
+def _subtabs(act: str) -> str:
+    """Pestañas dentro de Internet: planes importados (de MikroWISP y los de siempre) y planes promocionales (nuevos)."""
+    from . import promociones
+    promociones.tablas()
+    n = valor("SELECT COUNT(*) FROM iw_promociones WHERE es_plan=1") or 0
+    b = lambda k, u, t: (f'<a href="{u}" class="btn{" prim" if k == act else ""}" style="border-radius:16px">{t}</a>')  # noqa: E731
+    return ('<div style="display:flex;gap:8px;margin-bottom:12px">' + b("imp", "/planes", '<i class="fa-solid fa-box-archive"></i> Planes importados')
+            + b("promo", "/planes?vista=promo", f'<i class="fa-solid fa-tags"></i> Planes promocionales ({n})') + '</div>')
+
+
 @r.get("/planes")
-def internet(request: Request):
+def internet(request: Request, vista: str = ""):
+    from . import promociones
+    promociones.tablas()
+    if vista == "promo":
+        lst = filas("SELECT p.id, p.plan, p.velocidad, p.costo, p.is_disabled, pr.id promo_id, pr.tipo, pr.valor, pr.meses, pr.permanencia, "
+                    "pr.vigente_hasta, (SELECT COUNT(*) FROM tblservicios s WHERE s.idperfil=p.id) servicios FROM iw_promociones pr "
+                    "JOIN perfiles p ON p.id=pr.idperfil WHERE pr.es_plan=1 ORDER BY p.id DESC")
+        for x in lst:
+            sub, _, baj = (x["velocidad"] or "/").partition("/")
+            x["descarga"] = baj.replace("K", "")
+            x["cond"] = promociones.texto_condicion(x)
+            x["perm"] = f"{x['permanencia']} meses" if int(x["permanencia"] or 0) else "Sin permanencia"
+            x["terminos"] = f'<a href="/planes/promociones/{x["promo_id"]}" data-modal="md" title="Editar condiciones de la promoción"><i class="fa-solid fa-tags"></i></a>'
+        return _pagina(request, "lista.html", titulo="Planes promocionales", pk="id", filas=lst, pestanas=PESTANAS, pestana="internet",
+                       antes=_subtabs("promo"),
+                       columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"), ("costo", "Precio normal", "soles"),
+                                 ("cond", "Promoción", ""), ("perm", "Contrato", ""), ("vigente_hasta", "Se vende hasta", "fecha"),
+                                 ("servicios", "Servicios", "badge"), ("terminos", "", "html")],
+                       url_nuevo="/planes/nuevo?promo=1", url_editar="/planes/{id}", modal_tam="lg", sin_modal_editar=True,
+                       url_eliminar="/planes/{id}/eliminar",
+                       nota="Planes nuevos con precio especial los primeros meses y contrato mínimo. Al asignar el plan a un servicio, la "
+                            "promoción se aplica sola; al terminar, se cobra el precio normal. Los planes importados no cambian.")
     lista = filas(
         "SELECT p.id, p.plan, p.velocidad, p.costo, p.is_disabled, SUM(u.estado='ACTIVO') activos, "
         "SUM(u.estado='SUSPENDIDO') suspendidos FROM perfiles p LEFT JOIN tblservicios s ON s.idperfil=p.id "
-        "LEFT JOIN usuarios u ON u.id=s.idcliente GROUP BY p.id ORDER BY p.id")
+        "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1) "
+        "GROUP BY p.id ORDER BY p.id")
     for x in lista:
         sub, _, baj = (x["velocidad"] or "/").partition("/")
         x["descarga"], x["subida"] = baj.replace("K", ""), sub.replace("K", "")
@@ -81,7 +113,7 @@ def internet(request: Request):
         if int(x["is_disabled"] or 0):  # como MikroWISP: etiqueta naranja junto al nombre
             x["plan_extra"] = ' <span class="lbl" style="background:#f59c1a;font-size:9px">DESACTIVADO</span>'
     return _pagina(request, "lista.html", titulo="Servicios de internet", pk="id", filas=lista, pestanas=PESTANAS,
-                   pestana="internet",
+                   pestana="internet", antes=_subtabs("imp"),
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
                              ("subida", "Subida Kbps", "num"), ("costo", "Precio", "soles"), ("activos", "Activos", "badge"),
                              ("suspendidos", "Suspendidos", "badge2")],
@@ -98,7 +130,9 @@ def internet_form(request: Request, pid: int = 0):
         sub, _, baj = (v.get("velocidad") or "/").partition("/")
         v["descarga"], v["subida"] = baj.replace("K", ""), sub.replace("K", "")
     if not pid:  # «Nuevo Perfil» de MikroWISP: una sola ventana (las pestañas son para Editar)
-        return _pagina(request, "plan_nuevo.html", v=v, prioridad=PRIORIDAD)
+        from . import promociones
+        return _pagina(request, "plan_nuevo.html", v=v, prioridad=PRIORIDAD, promo=request.query_params.get("promo") == "1",
+                       tipos=promociones.TIPOS)
     usos = valor("SELECT COUNT(*) FROM tblservicios WHERE idperfil=:i", i=pid) if pid else 0
     nota = f"Este plan lo usan {usos} servicios. Cambiar el precio aquí no cambia el costo ya asignado a cada servicio." if usos else ""
     routers = [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
@@ -120,9 +154,22 @@ async def internet_guardar(request: Request, pid: int = 0):
             raise ValueError("Descarga y Subida deben ser números en Kbps (ej. 100000)")
         d["velocidad"] = f"{sub}K/{baj}K"
         nuevo_precio, nueva_desc = d.pop("new_price", "") == "on", d.pop("new_dsc", "") == "on"
+        es_promo = form.get("es_promo") == "1" and not pid
+        promo = {}
+        if es_promo:
+            for k in ("promo_tipo", "promo_valor", "promo_meses", "promo_permanencia", "promo_hasta"):
+                d.pop(k, None)
+            promo = {"tipo": form.get("promo_tipo") or "precio", "valor": form.get("promo_valor") or "0",
+                     "meses": int(form.get("promo_meses") or 0), "permanencia": int(form.get("promo_permanencia") or 0),
+                     "vigente_hasta": form.get("promo_hasta") or None}
+            if promo["meses"] < 1:
+                raise ValueError("Los meses de promoción deben ser 1 o más")
         if not pid:
             d = crud.completar("perfiles", d)
         pid = crud.guardar("perfiles", "id", pid, d)
+        if es_promo:
+            crud.guardar("iw_promociones", "id", 0, {"nombre": d["plan"], "idperfil": pid, "es_plan": 1, "activo": 1,
+                                                    "descripcion": d.get("descripcion", ""), **promo})
         from sqlalchemy import text as _t
         from .db import engine as _e
         with _e.begin() as c:
@@ -132,7 +179,7 @@ async def internet_guardar(request: Request, pid: int = 0):
                 c.execute(_t("UPDATE tblservicios SET descripcion=:d WHERE idperfil=:i"), {"d": d.get("descripcion", ""), "i": pid})
     except Exception as e:  # noqa: BLE001
         return _ir(f"/planes/{pid or 'nuevo'}", error=str(e))
-    return _ir("/planes", ok="Plan guardado")
+    return _ir("/planes" + ("?vista=promo" if form.get("es_promo") == "1" else ""), ok="Plan guardado")
 
 
 @r.post("/planes/{pid:int}/eliminar")
@@ -141,6 +188,10 @@ def internet_eliminar(pid: int):
     if n:
         return _ir("/planes", error=f"No se puede eliminar: {n} servicios usan este plan")
     crud.eliminar("perfiles", "id", pid)
+    from sqlalchemy import text as _t
+    from .db import engine as _e
+    with _e.begin() as c:
+        c.execute(_t("DELETE FROM iw_promociones WHERE idperfil=:i AND es_plan=1"), {"i": pid})
     return _ir("/planes", ok="Plan eliminado")
 
 

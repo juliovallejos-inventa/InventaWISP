@@ -37,6 +37,7 @@ def tablas():
                        "tipo VARCHAR(12) NOT NULL DEFAULT 'precio', valor DECIMAL(10,2) NOT NULL DEFAULT 0, meses INT NOT NULL DEFAULT 1, "
                        "permanencia INT NOT NULL DEFAULT 0, idperfil INT NOT NULL DEFAULT 0, vigente_hasta DATE NULL, "
                        "activo TINYINT NOT NULL DEFAULT 1, descripcion VARCHAR(250) NOT NULL DEFAULT '', creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
+        c.execute(text("ALTER TABLE iw_promociones ADD COLUMN IF NOT EXISTS es_plan TINYINT NOT NULL DEFAULT 0"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_servicio_promo (servicio_id INT PRIMARY KEY, idcliente INT NOT NULL, promo_id INT NOT NULL, "
                        "nombre VARCHAR(100) NOT NULL, tipo VARCHAR(12) NOT NULL, valor DECIMAL(10,2) NOT NULL, meses INT NOT NULL, "
                        "inicio DATE NOT NULL, permanencia INT NOT NULL DEFAULT 0, fin_permanencia DATE NULL, operador INT NOT NULL DEFAULT 0, "
@@ -158,6 +159,10 @@ def _ir(url, ok="", error=""):
 
 @r.get("/planes/promociones")
 def lista(request: Request):
+    return RedirectResponse("/planes?vista=promo", status_code=303)
+
+
+def _lista_vieja(request: Request):
     from .main import pagina
     tablas()
     lst = filas("SELECT p.*, COALESCE(f.plan, 'Todos') plan_txt, (SELECT COUNT(*) FROM iw_servicio_promo s WHERE s.promo_id=p.id) usos "
@@ -205,7 +210,7 @@ async def guardar(request: Request, pid: int = 0):
         crud.guardar("iw_promociones", "id", pid, d)
     except Exception as e:  # noqa: BLE001
         return _ir(f"/planes/promociones/{pid or 'nuevo'}", error=str(e))
-    return _ir("/planes/promociones", ok="Promoción guardada")
+    return _ir("/planes?vista=promo", ok="Promoción guardada")
 
 
 @r.post("/planes/promociones/{pid:int}/eliminar")
@@ -215,3 +220,22 @@ def eliminar(pid: int):
         return _ir("/planes/promociones", error="Tiene servicios asignados: desactívala en vez de eliminarla")
     crud.eliminar("iw_promociones", "id", pid)
     return _ir("/planes/promociones", ok="Promoción eliminada")
+
+
+def del_plan(idperfil: int) -> dict | None:
+    """La promoción de un plan promocional (los planes importados no tienen)."""
+    tablas()
+    return fila("SELECT * FROM iw_promociones WHERE es_plan=1 AND idperfil=:p LIMIT 1", p=int(idperfil or 0))
+
+
+def al_guardar_servicio(sid: int, cid: int, idperfil: int, inicio: date, op: int):
+    """Plan promocional → se asigna su promoción (si el servicio aún no la tiene). Si el servicio pasa a otro plan,
+    se quita la promoción que venía del plan anterior."""
+    tablas()
+    pr = del_plan(idperfil)
+    actual = de_servicios([sid]).get(sid)
+    if pr and not (actual and int(actual["promo_id"]) == int(pr["id"])):
+        asignar(sid, cid, int(pr["id"]), inicio, op)
+    elif not pr and actual and fila("SELECT es_plan FROM iw_promociones WHERE id=:i", i=actual["promo_id"]) and \
+            int(fila("SELECT es_plan FROM iw_promociones WHERE id=:i", i=actual["promo_id"])["es_plan"] or 0):
+        quitar(sid, cid, op)
