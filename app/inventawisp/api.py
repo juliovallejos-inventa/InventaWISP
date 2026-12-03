@@ -316,7 +316,7 @@ def new_sms(d, op):
     if not u:
         return _err("Cliente no encontrado")
     crud.guardar("smsmensajes", "id", 0, crud.completar("smsmensajes", {"user": cid, "enviado": datetime.now(), "ndestino": u["movil"] or "",
-                                                                       "stado": "pendiente", "mensaje": d["mensaje"]}))
+                                                                       "stado": "pendiente", "mensaje": d.get("mensaje") or "Mensaje vía API"}))
     return _ok(mensaje="SMS generado correctamente.")
 
 
@@ -332,41 +332,15 @@ def get_monitoreo(d, op):
     return _ok(equipos=lista)
 
 
-# ---------------------------------------------------------------- ONU (InventaOLT)
-def buscar_servicio_onu(d, op):
-    from . import olt
-    x = olt.candidatos(str(d.get("pppoe") or ""), str(d.get("cedula") or ""), str(d.get("nombre") or ""))
-    return _ok(servicios=[{"idservicio": int(s["servicio_id"]), "idcliente": int(s["idcliente"]), "nombre": s["nombre"], "cedula": s["cedula"],
-                           "estado": s["estado"], "pppuser": s["pppuser"], "plan": s["plan"], "direccion": s["direccion"]} for s in x])
-
-
-def registrar_onu(d, op):
-    from . import olt
-    sid = int(d.get("idservicio") or 0)
-    if not sid:
-        x = olt.candidatos(str(d.get("pppoe") or ""), str(d.get("cedula") or ""), str(d.get("nombre") or ""))
-        if len(x) != 1:
-            return _err("No se encontró un único servicio para esa ONU" + (f" ({len(x)} coinciden: indica idservicio)" if x else ""))
-        sid = int(x[0]["servicio_id"])
-    r_ = olt.registrar(str(d["sn"]), sid, str(d.get("modo") or ""), op, "api")
-    return _ok(mensaje="ONU registrada en InventaWISP.", **r_)
-
-
-def quitar_onu(d, op):
-    from . import olt
-    sn = str(d["sn"]).strip().upper()
-    with engine.begin() as c:
-        n = c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:s"), {"s": sn}).rowcount
-        c.execute(text("UPDATE tblservicios SET onu_sn='' WHERE onu_sn=:s"), {"s": sn})
-    olt._CACHE.clear()
-    return _ok(mensaje="Vínculo quitado." if n else "La ONU no estaba vinculada.")
-
-
 METODOS = {
-    "BuscarServicioOnu": buscar_servicio_onu, "RegistrarOnu": registrar_onu, "QuitarOnu": quitar_onu,
     "GetInvoices": get_invoices, "GetInvoice": get_invoice, "CreateInvoice": create_invoice, "PromesaPago": promesa_pago,
     "PaidInvoice": paid_invoice, "DeleteInvoice": delete_invoice, "DeleteTransaccion": delete_transaccion, "ReportesPago": reportes_pago,
     "NewUser": new_user, "GetClientsDetails": get_clients_details, "UpdateUser": update_user, "ActiveService": active_service,
     "SuspendService": suspend_service, "NewPreRegistro": new_preregistro, "ListInstall": list_install, "NewTicket": new_ticket,
     "CloseTicket": close_ticket, "ListTicket": list_ticket, "NewSMS": new_sms, "GetRouters": get_routers, "GetMonitoreo": get_monitoreo,
 }
+
+# métodos MikroWISP v1.1 restantes (mismos nombres y parámetros)
+from . import api_mw as _mw  # noqa: E402
+
+METODOS.update(_mw.METODOS)
