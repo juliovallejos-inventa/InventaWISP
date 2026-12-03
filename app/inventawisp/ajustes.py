@@ -194,7 +194,13 @@ def _pagina_paneles(slug):
     @r.get(f"/ajustes/{slug}")
     def _ver(request: Request):
         titulo, miga, paneles = PAGINAS[slug]
-        return _pagina(request, "paneles.html", titulo=titulo, miga=miga, paneles=paneles, valores=_valores_pagina(slug), slug=slug)
+        fiscal = None
+        if slug == "facturacion":  # control del Nº fiscal para el día de la migración
+            ult = valor("SELECT MAX(legal) FROM facturas") or 0
+            sig = int(valor("SELECT value FROM tblconfiguration WHERE setting='nfacturalegal'") or 0)
+            fiscal = {"ultimo": int(ult), "siguiente": sig, "ok": sig == int(ult) + 1}
+        return _pagina(request, "paneles.html", titulo=titulo, miga=miga, paneles=paneles, valores=_valores_pagina(slug), slug=slug,
+                       fiscal=fiscal)
 
     @r.post(f"/ajustes/{slug}")
     async def _guardar(request: Request):

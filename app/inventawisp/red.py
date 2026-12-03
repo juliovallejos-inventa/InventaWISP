@@ -655,41 +655,6 @@ async def router_api_guardar(request: Request, rid: int):
     return _msg(f"/red/routers/{rid}?tab=mikrotik", ok="Conexión API guardada")
 
 
-@r.post("/red/routers/{rid:int}/api/script")
-async def router_api_script(request: Request, rid: int):
-    """Genera el script (RouterOS v6 o v7, según la versión del router) que crea el usuario API de InventaWISP.
-    MikroWISP guarda su usuario/clave cifrados, así que no se reutilizan: InventaWISP crea su propio usuario, con
-    clave aleatoria guardada cifrada, permitido solo desde la IP del servidor. Julio pega el script en el terminal."""
-    import secrets as _s
-    import string as _st
-    from . import mikrotik as _mk
-    sv = fila("SELECT id, nodo, ip, version, port_api FROM server WHERE id=:i", i=rid)
-    if not sv:
-        return _msg("/red/routers", error="Router no encontrado")
-    f = await request.form()
-    clave = "".join(_s.choice(_st.ascii_letters + _st.digits) for _ in range(24))
-    try:
-        puerto = int(f.get("api_puerto") or ((sv["ip"] or "").split(":")[1] if ":" in (sv["ip"] or "") else sv["port_api"] or 8728))
-    except ValueError:
-        puerto = 8728
-    host = (request.headers.get("host") or "").split(":")[0]
-    ip_srv = valor("SELECT valor FROM iw_ajustes WHERE clave='radius_ip'") or (host if host.replace(".", "").isdigit() else "")
-    _mk.guardar_credenciales(rid, "inventawisp", clave, puerto, False)
-    v7 = str(sv["version"] or "").strip().startswith("7")
-    pol = "read,write,api,test,sensitive" + (",!rest-api" if v7 else "")
-    script = "\n".join([
-        f"# InventaWISP - usuario API para {sv['nodo']} (RouterOS {'v7' if v7 else 'v6'})",
-        '/user remove [find name="inventawisp"]',
-        '/user group remove [find name="inventawisp"]',
-        f'/user group add name="inventawisp" policy={pol} comment="InventaWISP"',
-        f'/user add name="inventawisp" group="inventawisp" password="{clave}"'
-        + (f' address={ip_srv}/32' if ip_srv else "") + ' comment="InventaWISP"',
-    ])  # no se toca /ip service: el puerto API lo usa también MikroWISP
-    crud.log(0, int(request.state.op["id"]), f"Script de usuario API generado para el router {sv['nodo']} (credenciales guardadas en InventaWISP)")
-    from .main import pagina
-    return pagina(request, "router_script.html", sv=sv, script=script, v7=v7, ip_srv=ip_srv, puerto=puerto)
-
-
 @r.get("/red/routers/{rid:int}/vivo.json")
 def router_vivo(rid: int):
     from fastapi.responses import JSONResponse

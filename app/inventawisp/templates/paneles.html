@@ -2,6 +2,8 @@
 <div class="migas"><a href="/">Inicio</a> / <a href="/ajustes">Ajustes</a> / {{ miga }}</div>
 <h1 class="pagina">{{ titulo }}</h1>
 {% if slug == 'portal' %}<div class="aviso" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><i class="fa-solid fa-eye"></i><span><b>Vista previa del portal:</b> el login de clientes está en <a href="/clientes/login" target="_blank">/clientes/login</a>. Para verlo por dentro como un cliente, abre su ficha › Herramientas (llave) › <b>Portal cliente</b>.</span><a class="btn prim" href="/clientes/login" target="_blank" style="margin-left:auto"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir login del portal</a></div>{% endif %}
+{% if fiscal %}<div class="aviso {{ 'ok' if fiscal.ok else 'err' }}"><i class="fa-solid fa-hashtag"></i> <b>Nº Fiscal:</b> el último usado es <b>{{ fiscal.ultimo }}</b> y el siguiente será <b>{{ fiscal.siguiente }}</b>.
+{% if fiscal.ok %}Correcto (siguiente = último + 1).{% else %}<b>No coincide:</b> el siguiente debería ser {{ fiscal.ultimo + 1 }}. Revísalo antes de registrar pagos.{% endif %}</div>{% endif %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="cols" style="align-items:start{{ ';grid-template-columns:minmax(0,1fr);max-width:1100px' if paneles|length == 1 }}">{% for nombre, campos in paneles %}
 <div class="panel"><div class="panel-cab">{{ nombre }}</div><div class="panel-cuerpo">
