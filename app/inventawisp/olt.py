@@ -55,6 +55,26 @@ def _opcional(ruta: str):
         raise
 
 
+METODOS_API = [("/api/v1/olts", "Lista de OLT"), ("/api/v1/onus", "ONU, estado, señal, VLAN, PPPoE, zona, ODB"),
+               ("/api/v1/vlans", "Pestaña VLANs"), ("/api/v1/zonas", "Pestaña Zonas"), ("/api/v1/perfiles", "Pestaña Profiles"),
+               ("/api/v1/odb", "Pestaña ODB")]
+
+
+def _probar_api() -> list[dict]:
+    """Prueba en vivo cada método de InventaOLT que usa InventaWISP."""
+    out = []
+    for ruta, uso in METODOS_API:
+        t0 = time.time()
+        try:
+            x = _get(ruta)
+            out.append({"ruta": ruta, "uso": uso, "ok": True, "n": len(x) if isinstance(x, list) else None,
+                        "ms": int((time.time() - t0) * 1000), "det": ""})
+        except (ConnectionError, PermissionError) as e:
+            out.append({"ruta": ruta, "uso": uso, "ok": False, "n": None, "ms": int((time.time() - t0) * 1000),
+                        "det": "no existe en InventaOLT" if "404" in str(e) else str(e)})
+    return out
+
+
 TABS = [("onus", "ONUs configurados"), ("vlans", "VLANs"), ("zonas", "Zonas"), ("perfiles", "Profiles"), ("odb", "ODB"), ("api", "API")]
 
 
@@ -102,6 +122,9 @@ def datos(forzar: bool = False) -> dict:
     for o in onus:
         o["senal"] = o.get("senal") if o.get("senal") is not None else o.get("rx")
         o["vlan"] = o.get("vlan") or o.get("vlan_servicio")
+        o["odb"] = o.get("odb") or o.get("splitter") or ""
+        if o["odb"] and o.get("odb_puerto"):
+            o["odb"] = f'{o["odb"]} · puerto {o["odb_puerto"]}'
         try:
             o["dbm"] = float(str(o.get("senal") or "").replace("dBm", "").strip())
         except ValueError:
@@ -331,6 +354,8 @@ def pagina_olt(request: Request, q: str = "", f: str = "", olt: int = 0, act: in
                               "modo": (ya or {}).get("modo") or "INTERNET", "buscar": qp.get("pppoe", ""), "vinculado": bool((ya or {}).get("idcliente"))}
             if tab not in ("onus", "api"):
                 ctx["td"] = _tab(tab, on)
+            if tab == "api":
+                ctx["metodos"] = _probar_api()
         except (ConnectionError, PermissionError) as e:
             ctx["err_api"] = str(e)
     return pagina(request, "olt.html", **ctx)
