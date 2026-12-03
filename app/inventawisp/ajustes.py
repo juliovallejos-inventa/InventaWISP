@@ -854,7 +854,7 @@ def servidor(request: Request):
 
 
 @r.get("/ajustes/freeradius")
-def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: str = "", q: str = ""):
+def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: str = "", q: str = "", chequeos: str = ""):
     """Servidor Freeradius como en MikroWISP: estado y control (reiniciar / detener / modo debug), log del servidor,
     autenticaciones (radpostauth) y sesiones (radacct). Las tablas son las mismas que usaba MikroWISP."""
     from . import radius
@@ -871,7 +871,8 @@ def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: s
         ctx["reglas_proteger"] = radius_mk.reglas_proteger(0, request)
         ctx["reglas_reparar"] = {x["id"]: radius_mk.reglas_reparar(x["id"], request) for x in ctx["routers"]}
     elif tab in ("log", "debug"):
-        ctx["lineas"] = radius.leer_log("debug.log" if tab == "debug" else "radius.log", 500, q)
+        ctx["lineas"] = radius.leer_log("debug.log" if tab == "debug" else "radius.log", 500, q, chequeos=bool(chequeos))
+        ctx["chequeos"] = bool(chequeos)
     elif tab == "auth":
         radius.preparar_tablas()
         ctx["intentos"] = filas("SELECT p.id, p.authdate, p.username, p.reply, p.nasipaddress, s.idcliente, u.nombre, "
@@ -891,6 +892,18 @@ def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: s
         ctx["en_linea"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL") or 0
         ctx["barra"] = barra
     return _pagina(request, "freeradius.html", **ctx)
+
+
+@r.get("/ajustes/freeradius/log.txt")
+def freeradius_log_txt(tab: str = "log", q: str = "", chequeos: str = ""):
+    """Exporta el log completo (con el mismo filtro) como archivo de texto."""
+    from datetime import datetime as _dt
+    from fastapi.responses import Response
+    from . import radius
+    nombre = "debug.log" if tab == "debug" else "radius.log"
+    txt = "\n".join(radius.leer_log(nombre, 0, q, chequeos=bool(chequeos), todo=True)) + "\n"
+    archivo = f"freeradius-{'debug' if tab == 'debug' else 'log'}-{_dt.now():%Y%m%d-%H%M}.txt"
+    return Response(txt, media_type="text/plain; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{archivo}"'})
 
 
 @r.post("/ajustes/freeradius/control")

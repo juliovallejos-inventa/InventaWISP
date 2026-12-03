@@ -72,7 +72,9 @@ function rbConf(b){const f=b.closest('form');iwConfirmar({titulo:f.dataset.titul
 
 {% elif tab in ('log', 'debug') %}
 <form class="herr"><input type="hidden" name="tab" value="{{ tab }}"><input class="f" name="q" value="{{ q }}" placeholder="Filtrar (usuario, IP, Login OK…)" style="min-width:260px"><button class="btn"><i class="fa-solid fa-filter"></i> Filtrar</button>
-<a class="btn" href="?tab={{ tab }}"><i class="fa-solid fa-rotate"></i> Actualizar</a><small style="color:#707478">{{ 'Últimas 500 líneas de radius.log (Login OK / Login incorrect, errores del servidor).' if tab == 'log' else 'Salida del último «Modo debug (60 s)»: cada petición paso a paso.' }}</small></form>
+<label style="display:flex;gap:5px;align-items:center;font-weight:400"><input type="checkbox" name="chequeos" value="1" {{ 'checked' if chequeos }} onchange="this.form.submit()"> Mostrar chequeos de conexión</label>
+<a class="btn" href="?tab={{ tab }}"><i class="fa-solid fa-rotate"></i> Actualizar</a>
+<a class="btn" href="/ajustes/freeradius/log.txt?tab={{ tab }}&q={{ q|urlencode }}{{ '&chequeos=1' if chequeos }}"><i class="fa-solid fa-file-arrow-down"></i> Exportar TXT</a><small style="color:#707478">{{ 'Últimas 500 líneas de radius.log (Login OK / Login incorrect, errores del servidor).' if tab == 'log' else 'Salida del último «Modo debug (60 s)»: cada petición paso a paso.' }}</small></form>
 <div class="fr-log" id="frlog">{% for l in lineas %}<div class="{{ 'ok' if 'Login OK' in l or 'Access-Accept' in l else ('er' if 'incorrect' in l or 'Error' in l or 'Reject' in l else ('wa' if 'Warning' in l else '')) }}">{{ l }}</div>{% else %}{{ 'Aún no hay registros.' if tab == 'log' else 'Pulsa «Modo debug (60 s)», haz la prueba de conexión y vuelve aquí.' }}{% endfor %}</div>
 <script>const fl=document.getElementById('frlog');fl.scrollTop=fl.scrollHeight</script>
 

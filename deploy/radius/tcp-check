@@ -1,11 +1,20 @@
 # InventaWISP: escucha TCP 1812 solo para que los routers comprueben que Freeradius está vivo (Netwatch tcp-conn).
-# La autenticación real sigue por UDP 1812/1813. Un cliente desconocido por TCP solo abre y cierra la conexión.
+# La autenticación real sigue por UDP 1812/1813. Tiene su propia lista de clientes para no llenar el log con
+# «unknown client» cada 20 s (el firewall del servidor ya limita quién llega a este puerto).
+clients chequeo_tcp {
+	client routers {
+		ipaddr = 0.0.0.0/0
+		proto = tcp
+		secret = $ENV{RADIUS_SECRET}
+	}
+}
 listen {
 	type = auth
 	ipaddr = *
 	port = 1812
 	proto = tcp
 	virtual_server = default
+	clients = chequeo_tcp
 	limit {
 		max_connections = 64
 		lifetime = 0

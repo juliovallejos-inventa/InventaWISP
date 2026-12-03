@@ -267,19 +267,24 @@ def ultima_accion() -> dict:
         return {}
 
 
-def leer_log(nombre: str = "radius.log", lineas: int = 400, filtro: str = "") -> list[str]:
+RUIDO = ("adding new socket", "shutting down socket")  # chequeos de vida (Netwatch) y del panel: no son errores
+
+
+def leer_log(nombre: str = "radius.log", lineas: int = 400, filtro: str = "", chequeos: bool = False, todo: bool = False) -> list[str]:
     ruta = f"/radius-log/{'debug.log' if nombre == 'debug.log' else 'radius.log'}"
     try:
         with open(ruta, "rb") as f:
             f.seek(0, 2)
             tam = f.tell()
-            f.seek(max(0, tam - 400_000))
+            f.seek(0 if todo else max(0, tam - 400_000))
             txt = f.read().decode("utf-8", "replace").splitlines()
     except OSError:
         return []
+    if not chequeos:
+        txt = [x for x in txt if not any(r_ in x for r_ in RUIDO)]
     if filtro:
         txt = [x for x in txt if filtro.lower() in x.lower()]
-    return txt[-lineas:]
+    return txt if todo else txt[-lineas:]
 
 
 def guardar_permitidos(texto: str) -> list[str]:
