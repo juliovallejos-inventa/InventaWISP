@@ -45,12 +45,63 @@ def _get(ruta: str):
         raise ConnectionError(f"No se pudo conectar con InventaOLT ({type(e).__name__})") from None
 
 
+def _opcional(ruta: str):
+    """Endpoints nuevos de InventaOLT: si todavía no existen (404) devuelve None en vez de fallar."""
+    try:
+        return _get(ruta)
+    except ConnectionError as e:
+        if "HTTP 404" in str(e):
+            return None
+        raise
+
+
+TABS = [("onus", "ONUs configurados"), ("vlans", "VLANs"), ("zonas", "Zonas"), ("perfiles", "Profiles"), ("odb", "ODB"), ("api", "API")]
+
+
+def _tab(tab: str, onus: list) -> dict:
+    """Datos de las pestañas. Si InventaOLT aún no tiene el endpoint, se arma lo posible con las ONU."""
+    from collections import Counter, defaultdict
+    if tab == "vlans":
+        lst = _opcional("/api/v1/vlans")
+        if lst is None:
+            c = Counter((o.get("olt"), o.get("vlan")) for o in onus if o.get("vlan"))
+            lst = [{"olt": k[0], "vlan": k[1], "descripcion": "", "onus": n} for k, n in sorted(c.items(), key=lambda x: (str(x[0][0]), str(x[0][1])))]
+            return {"filas": lst, "pendiente": True}
+        return {"filas": lst, "pendiente": False}
+    if tab == "zonas":
+        lst = _opcional("/api/v1/zonas")
+        if lst is None:
+            c = Counter(o.get("zona") for o in onus if o.get("zona"))
+            return {"filas": [{"nombre": k, "onus": n, "splitters": ""} for k, n in sorted(c.items())], "pendiente": True}
+        return {"filas": lst, "pendiente": False}
+    if tab == "perfiles":
+        lst = _opcional("/api/v1/perfiles")
+        # uso real: ONU por velocidad y cuántas de esas coinciden con el plan del cliente en InventaWISP
+        planes = {int(x["id"]): x for x in filas("SELECT s.id, p.plan, p.velocidad FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil")}
+        uso = defaultdict(lambda: {"onus": 0, "con_cliente": 0, "planes": Counter()})
+        for o in onus:
+            u = uso[o.get("plan_mbps") or 0]
+            u["onus"] += 1
+            if o.get("servicio_id"):
+                u["con_cliente"] += 1
+                u["planes"][(planes.get(o["servicio_id"]) or {}).get("plan") or "sin plan"] += 1
+        uso_l = [{"mbps": k, "onus": v["onus"], "con_cliente": v["con_cliente"], "planes": v["planes"].most_common(4)}
+                 for k, v in sorted(uso.items(), key=lambda x: -x[0])]
+        return {"filas": lst or [], "uso": uso_l, "pendiente": lst is None}
+    if tab == "odb":
+        lst = _opcional("/api/v1/odb")
+        return {"filas": lst or [], "pendiente": lst is None}
+    return {}
+
+
 def datos(forzar: bool = False) -> dict:
     if not forzar and _CACHE.get("t", 0) > time.time() - 60:
         return _CACHE["d"]
     olts, onus = _get("/api/v1/olts"), _get("/api/v1/onus")
     _vinculos(onus)
     for o in onus:
+        o["senal"] = o.get("senal") if o.get("senal") is not None else o.get("rx")
+        o["vlan"] = o.get("vlan") or o.get("vlan_servicio")
         try:
             o["dbm"] = float(str(o.get("senal") or "").replace("dBm", "").strip())
         except ValueError:
@@ -139,9 +190,10 @@ def servicios_json(q: str = ""):
 
 
 @r.get("/red/smartolt")
-def pagina_olt(request: Request, q: str = "", f: str = "", olt: int = 0, act: int = 0):
+def pagina_olt(request: Request, q: str = "", f: str = "", olt: int = 0, act: int = 0, tab: str = "onus"):
     from .main import pagina
-    ctx = {"q": q, "f": f, "olt_sel": olt, "url": _aj("inventaolt_url", "https://10.240.0.21"), "hay_key": bool(_aj("inventaolt_key")),
+    tab = tab if tab in dict(TABS) else "onus"
+    ctx = {"q": q, "f": f, "olt_sel": olt, "tab": tab, "tabs": TABS, "url": _aj("inventaolt_url", "https://10.240.0.21"), "hay_key": bool(_aj("inventaolt_key")),
            "ok": request.query_params.get("ok", ""), "error": request.query_params.get("error", "")}
     if ctx["hay_key"]:
         try:
@@ -170,6 +222,8 @@ def pagina_olt(request: Request, q: str = "", f: str = "", olt: int = 0, act: in
                 lst = [o for o in lst if ql in (o.get("sn") or "").lower() or ql in (o.get("cliente") or "").lower()
                        or ql in (o.get("nombre") or "").lower()]
             ctx.update(onus=lst, olts=d["olts"], hora=d["t"], alerta=ALERTA, critico=CRITICO)
+            if tab not in ("onus", "api"):
+                ctx["td"] = _tab(tab, on)
         except (ConnectionError, PermissionError) as e:
             ctx["err_api"] = str(e)
     return pagina(request, "olt.html", **ctx)
