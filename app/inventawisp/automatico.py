@@ -86,6 +86,8 @@ def _insertar_factura(x: dict) -> int:
             c.execute(text("INSERT INTO facturaitems (idfactura, descripcion, cantidad, idalmacen, unidades, impuesto, block, impuesto911, "
                            "clave_invoice, tipoitem, montodescuento) VALUES (:f, :d, :m, 0, 1, 18, 1, 0, '81112100', 1, 0)"),
                       {"f": fid, "d": d_[:250], "m": m_})
+        for pid_ in x.get("pendientes") or []:  # días de instalación sumados a esta factura
+            c.execute(text("UPDATE iw_prorrateo_pendiente SET factura_id=:f WHERE id=:i"), {"f": fid, "i": pid_})
         c.execute(text("INSERT INTO logsistema (log, operador, idcliente, tipolog, data_cambios) VALUES (:l, 0, :c, 0, '')"),
                   {"l": f"Factura creada automáticamente Nº {fid} - S/ {total:.2f}".encode("latin-1", "replace").decode("latin-1"),
                    "c": x["cliente"]})

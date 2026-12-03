@@ -111,6 +111,15 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
     elif not ignorar_existentes:
         existentes = {(int(r["idcliente"]), r["vencimiento"]) for r in filas(
             "SELECT idcliente, vencimiento FROM facturas WHERE tipo=2 AND vencimiento > :f", f=fecha)}
+    # días de instalación que quedaron para la siguiente factura (instalados después de la facturación del mes)
+    pend_inst = defaultdict(list)
+    if not historico:
+        try:
+            import json as _json
+            for x in filas("SELECT id, cliente, lineas FROM iw_prorrateo_pendiente WHERE factura_id IS NULL ORDER BY id"):
+                pend_inst[int(x["cliente"])].append((int(x["id"]), [(d_, Decimal(m_)) for d_, m_ in _json.loads(x["lineas"])]))
+        except Exception:  # noqa: BLE001  (la tabla aún no existe)
+            pass
     out = []
     for c in clientes:
         venc = _proximo_pago(fecha, c["diapago"])
@@ -205,8 +214,15 @@ def facturas_a_crear(fecha: date, ignorar_existentes: bool = False, historico: b
                              f"S/ {mts['mora']:.2f}")
                 total += mts["mora"]
                 lineas.append((f"{_textos()['mora']} Nº {int(ant['id']):08d} (venció {ant['vencimiento']:%d/%m/%Y})", mts["mora"]))
+        pend_ids = []
+        for pid_, pl in pend_inst.get(int(c["id"]), []):
+            pend_ids.append(pid_)
+            for d_, m_ in reversed(pl):
+                lineas.insert(0, (d_, m_))
+                items.insert(0, f"{d_} S/ {m_:.2f}")
+                total += m_
         out.append({"cliente": int(c["id"]), "nombre": c["nombre"], "emision": emision, "vence": venc,
-                    "total": total, "items": items, "lineas": lineas, "prorrateo": prorrateo})
+                    "total": total, "items": items, "lineas": lineas, "prorrateo": prorrateo, "pendientes": pend_ids})
     return out
 
 

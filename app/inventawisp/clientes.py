@@ -271,7 +271,9 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
                  + f" - usuario {serv.get('pppuser')}, IP {serv.get('ip') or '-'}" + (f" | {mk_txt}" if mk_txt else ""))
         if f.get("prorrateo") and int(cobro.get("diafactura") or 0) > 0:
             pf = factura_prorrateada(cid)
-            if pf:
+            if pf == "pendiente":
+                crud.log(cid, _op(request), "Instalado después de la facturación del mes: los días de instalación se suman a la siguiente factura")
+            elif pf:
                 crud.log(cid, _op(request), f"Factura prorrateada creada - Nº: {pf}")
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": str(e)}) if f.get("__ajax") else \
@@ -1407,7 +1409,7 @@ def factura_prorrateada(cid: int):
     Verificado contra MikroWISP: 130 de 179 clientes nuevos (set-nov 2026) coinciden al céntimo; el resto no tuvo prorrateo."""
     from datetime import timedelta
     from decimal import ROUND_HALF_UP, Decimal
-    a = fila("SELECT diapago FROM tblavisouser WHERE cliente=:c", c=cid) or {}
+    a = fila("SELECT diapago, diafactura FROM tblavisouser WHERE cliente=:c", c=cid) or {}
     servs = filas("SELECT id, descripcion, costo, instalado FROM tblservicios WHERE idcliente=:c ORDER BY id", c=cid)
     if not servs:
         return None
@@ -1431,6 +1433,18 @@ def factura_prorrateada(cid: int):
         lp = promociones.linea_prorrateo(sp, Decimal(s_["costo"] or 0), inst, dias) if sp else None
         if lp:
             lineas.append(lp)
+    # Opción B (Julio 2026-12-03): si se instala el mismo día o después de que ya se generaron las facturas de ese
+    # vencimiento (venc − días antes), no se crea una factura aparte que vencería en pocos días: los días de instalación
+    # quedan pendientes y se suman a la siguiente factura mensual.
+    diaf = int(a.get("diafactura") or 0)
+    if diaf and inst >= venc - timedelta(days=diaf):
+        import json as _json
+        with engine.begin() as c:
+            c.execute(text("CREATE TABLE IF NOT EXISTS iw_prorrateo_pendiente (id INT AUTO_INCREMENT PRIMARY KEY, cliente INT NOT NULL, "
+                           "instalado DATE NOT NULL, lineas TEXT NOT NULL, factura_id INT NULL, creado DATETIME DEFAULT CURRENT_TIMESTAMP, KEY (cliente))"))
+            c.execute(text("INSERT INTO iw_prorrateo_pendiente (cliente, instalado, lineas) VALUES (:c, :i, :l)"),
+                      {"c": cid, "i": inst, "l": _json.dumps([[d_, str(m_)] for d_, m_ in lineas], ensure_ascii=False)})
+        return "pendiente"
     total = sum((m for _, m in lineas), Decimal(0))
     sub = (total / Decimal("1.18")).quantize(Decimal("0.01"))
     with engine.begin() as c:
