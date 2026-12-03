@@ -77,7 +77,11 @@ def _inicio() -> None:
     from . import bcp, sunat
     bcp.preparar_tablas()
     sunat.preparar_tablas()
-    from . import automatico
+    from . import automatico, radius
+    try:
+        radius.preparar_tablas()
+    except Exception:  # noqa: BLE001
+        pass
     automatico.iniciar()  # reloj de la facturación automática (respeta el modo de Ajustes › Facturación automática)
 
 

@@ -57,15 +57,16 @@
 
 {% elif tab == 'auth' %}
 <div class="dt-barra-extra" hidden>{{ barra|safe }}</div>
-<table class="t" data-dt="1"><tr><th>Fecha</th><th>Usuario</th><th>Cliente</th><th class="c">Respuesta</th></tr>
+<table class="t" data-dt="1"><tr><th>Fecha</th><th>Usuario</th><th>Cliente</th><th>BRAS</th><th class="c">Respuesta</th></tr>
 {% for i in intentos %}<tr><td>{{ i.authdate }}</td><td>{{ i.username }}</td><td>{% if i.idcliente %}<a href="/clientes/{{ i.idcliente }}">{{ i.nombre }}</a>{% endif %}</td>
+<td>{{ i.bras }}{% if i.nasipaddress %} <small style="color:#707478">{{ i.nasipaddress }}</small>{% endif %}</td>
 <td class="c"><span class="lbl" style="background:{{ '#43a047' if i.reply == 'Access-Accept' else '#e05545' }}">{{ i.reply }}</span></td></tr>{% endfor %}</table>
 
 {% elif tab == 'sesiones' %}
 <div class="dt-barra-extra" hidden>{{ barra|safe }}</div>
 <p style="margin-top:0"><span class="badge b-teal">{{ en_linea }}</span> sesiones abiertas ahora (más las del rango de fechas).</p>
-<table class="t nw" data-dt="1"><tr><th>Usuario</th><th>Cliente</th><th>Router</th><th>IP</th><th>MAC</th><th>Inicio</th><th>Fin</th><th class="num">Horas</th><th class="num">Subida MB</th><th class="num">Bajada MB</th><th>Motivo fin</th></tr>
-{% for x in sesiones %}<tr><td>{{ x.username }}</td><td>{% if x.idcliente %}<a href="/clientes/{{ x.idcliente }}">{{ x.nombre }}</a>{% endif %}</td><td>{{ x.nasipaddress }}</td><td>{{ x.framedipaddress }}</td><td>{{ x.callingstationid }}</td>
+<table class="t nw" data-dt="1"><tr><th>Usuario</th><th>Cliente</th><th>BRAS</th><th>IP</th><th>MAC</th><th>Inicio</th><th>Fin</th><th class="num">Horas</th><th class="num">Subida MB</th><th class="num">Bajada MB</th><th>Motivo fin</th></tr>
+{% for x in sesiones %}<tr><td>{{ x.username }}</td><td>{% if x.idcliente %}<a href="/clientes/{{ x.idcliente }}">{{ x.nombre }}</a>{% endif %}</td><td>{{ x.bras or '' }} <small style="color:#707478">{{ x.nasipaddress }}</small></td><td>{{ x.framedipaddress }}</td><td>{{ x.callingstationid }}</td>
 <td>{{ x.acctstarttime }}</td><td>{% if x.acctstoptime %}{{ x.acctstoptime }}{% else %}<span class="lbl" style="background:#43a047">EN LÍNEA</span>{% endif %}</td><td class="num">{{ '%.1f'|format((x.acctsessiontime or 0) / 3600) }}</td>
 <td class="num">{{ x.sube }}</td><td class="num">{{ x.baja }}</td><td>{{ x.acctterminatecause or '' }}</td></tr>{% endfor %}</table>
 {% endif %}

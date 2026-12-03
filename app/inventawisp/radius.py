@@ -91,8 +91,15 @@ def espejo_resumen(sid: int) -> dict:
     return {"activo": sid in routers_prueba(), "n": int(x.get("n") or 0), "ultima": x.get("ult")}
 
 
+def preparar_tablas():
+    """radpostauth de MikroWISP no guarda el router: se agrega la columna (se repite tras cada resincronización)."""
+    with engine.begin() as c:
+        c.execute(text("ALTER TABLE radpostauth ADD COLUMN IF NOT EXISTS nasipaddress VARCHAR(45) NOT NULL DEFAULT ''"))
+
+
 def sincronizar() -> dict:
     """Reescribe las tablas RADIUS desde clientes y servicios. Devuelve conteos."""
+    preparar_tablas()
     us = _usuarios()
     vistos, chk, rep, grp = set(), [], [], []
     for u in us:

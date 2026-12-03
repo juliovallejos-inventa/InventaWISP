@@ -871,14 +871,19 @@ def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: s
     elif tab in ("log", "debug"):
         ctx["lineas"] = radius.leer_log("debug.log" if tab == "debug" else "radius.log", 500, q)
     elif tab == "auth":
-        ctx["intentos"] = filas("SELECT p.id, p.authdate, p.username, p.reply, s.idcliente, u.nombre FROM radpostauth p "
-                                "LEFT JOIN tblservicios s ON s.pppuser=p.username LEFT JOIN usuarios u ON u.id=s.idcliente "
+        radius.preparar_tablas()
+        ctx["intentos"] = filas("SELECT p.id, p.authdate, p.username, p.reply, p.nasipaddress, s.idcliente, u.nombre, "
+                                "COALESCE(sv.nodo, n.shortname, IF(p.nasipaddress LIKE '172.%%' OR p.nasipaddress='127.0.0.1', 'InventaWISP (prueba)', '')) bras "
+                                "FROM radpostauth p LEFT JOIN tblservicios s ON s.pppuser=p.username LEFT JOIN usuarios u ON u.id=s.idcliente "
+                                "LEFT JOIN nas n ON n.nasname=p.nasipaddress LEFT JOIN server sv ON sv.id=n.idserver "
                                 "WHERE p.authdate >= :d AND p.authdate < DATE_ADD(:h, INTERVAL 1 DAY) ORDER BY p.id DESC LIMIT 3000", d=d, h=h)
         ctx["barra"] = barra
     elif tab == "sesiones":
         ctx["sesiones"] = filas("SELECT a.radacctid, a.username, a.nasipaddress, a.framedipaddress, a.callingstationid, a.acctstarttime, "
                                 "a.acctstoptime, a.acctsessiontime, ROUND(a.acctinputoctets/1048576,1) sube, ROUND(a.acctoutputoctets/1048576,1) baja, "
-                                "a.acctterminatecause, u.nombre, s.idcliente FROM radacct a LEFT JOIN tblservicios s ON s.pppuser=a.username "
+                                "a.acctterminatecause, u.nombre, s.idcliente, COALESCE(sv.nodo, n.shortname, '') bras FROM radacct a "
+                                "LEFT JOIN tblservicios s ON s.pppuser=a.username LEFT JOIN nas n ON n.nasname=a.nasipaddress "
+                                "LEFT JOIN server sv ON sv.id=n.idserver "
                                 "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE a.acctstoptime IS NULL OR (a.acctstarttime >= :d AND "
                                 "a.acctstarttime < DATE_ADD(:h, INTERVAL 1 DAY)) ORDER BY a.radacctid DESC LIMIT 3000", d=d, h=h)
         ctx["en_linea"] = valor("SELECT COUNT(*) FROM radacct WHERE acctstoptime IS NULL") or 0
