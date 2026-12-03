@@ -2,7 +2,7 @@
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" type="image/png" href="/static/favicon.png?v=2"><link rel="shortcut icon" href="/static/favicon.ico?v=2"><link rel="apple-touch-icon" href="/static/favicon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-<link rel="stylesheet" href="/static/estilo.css?v=41"><link rel="stylesheet" href="/static/moderno.css?v=2">{% if (tema or {}).estilo == 'moderno' %}<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">{% endif %}</head>{% set tm = tema or {} %}<body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}{{ ' tm-barra-libre' if tm.barra_fija == 0 }}{{ ' tm-barra-oscura' if tm.barra_oscura }}{{ ' tm-menu-libre' if tm.menu_fijo == 0 }}{{ ' tm-menu-grid' if tm.menu_grid }}{{ ' tm-menu-degradado' if tm.menu_degradado }}{{ ' tm-moderno' if tm.estilo == 'moderno' }}" style="--azul:{{ tm.color or '#2f6fd6' }}">
+<link rel="stylesheet" href="/static/estilo.css?v=46"><link rel="stylesheet" href="/static/moderno.css?v=2">{% if (tema or {}).estilo == 'moderno' %}<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">{% endif %}</head>{% set tm = tema or {} %}<body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}{{ ' tm-barra-libre' if tm.barra_fija == 0 }}{{ ' tm-barra-oscura' if tm.barra_oscura }}{{ ' tm-menu-libre' if tm.menu_fijo == 0 }}{{ ' tm-menu-grid' if tm.menu_grid }}{{ ' tm-menu-degradado' if tm.menu_degradado }}{{ ' tm-moderno' if tm.estilo == 'moderno' }}" style="--azul:{{ tm.color or '#2f6fd6' }}">
 {% if op %}
 <div id="cab"><button type="button" id="hamb" aria-label="Menú" onclick="document.body.classList.toggle('menu-on')"><i class="fa-solid fa-bars"></i></button><div class="logo"><a href="/"><img src="/logo/principal" alt="Inventa"></a></div>
 <form class="buscar" action="/clientes" autocomplete="off"><input name="q" id="bq" placeholder="Buscar cliente..."><div id="bq-dd"></div><i class="fa-solid fa-magnifying-glass"></i></form>
@@ -251,17 +251,24 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
    const cont=document.getElementById('cont')||document.body;
    const bordes=()=>document.querySelectorAll('.modal-pie').forEach(p=>{const r=p.parentElement.getBoundingClientRect(),W=document.documentElement.clientWidth;p.style.setProperty('margin-left',(-r.left)+'px','important');p.style.setProperty('margin-right',(-(W-r.right))+'px','important')});bordes();addEventListener('resize',bordes);
    const aj=()=>{const pies=[...document.querySelectorAll('.modal-pie')];pies.forEach(p=>p.style.position='static');/* alto natural, sin el pie fijo */
-   const fin=Math.max(cont.getBoundingClientRect().bottom,...pies.map(e=>e.getBoundingClientRect().bottom))+window.scrollY;pies.forEach(p=>p.style.position='');window.parent.iwModalAlto(Math.ceil(fin))};aj();setTimeout(aj,400);new ResizeObserver(aj).observe(document.body)}
+   const fin=Math.max(cont.getBoundingClientRect().bottom,...pies.map(e=>e.getBoundingClientRect().bottom))+window.scrollY;pies.forEach(p=>p.style.position='');
+   /* no cabe en la pantalla: se ensancha la ventana y el formulario pasa a dos columnas (sin scroll) */
+   const libre=window.parent.iwModalLibre?window.parent.iwModalLibre():1e9;
+   if(fin>libre&&!document.body.classList.contains('dos-col')&&document.querySelector('#cont .form-h,#cont .form-v2')&&window.parent.innerWidth>=900){document.body.classList.add('dos-col');window.parent.iwModalAncho(Math.max(document.documentElement.clientWidth,1000));return}
+   if(fin>libre&&document.body.classList.contains('dos-col')&&!document.body.classList.contains('mini')){document.body.classList.add('mini');return}
+   window.parent.iwModalAlto(Math.ceil(fin))};aj();setTimeout(aj,400);new ResizeObserver(aj).observe(document.body)}
   return}
  let m=null,orig='';
  function abrir(url,tam){orig=new URL(url,location.href).pathname;if(!m){m=document.createElement('div');m.id='iw-modal';m.className='mod';
    m.innerHTML='<div class="mod-c"><div class="mod-h"><span></span><a href="javascript:;" onclick="iwModalCerrar()"><i class="fa-solid fa-xmark"></i></a></div><iframe></iframe></div>';document.body.append(m)}
-  const u=new URL(url,location.href);u.searchParams.set('modal','1');m.querySelector('.mod-c').className='mod-c mod-'+(tam||'md');m.querySelector('.mod-h span').textContent='Cargando…';
+  const u=new URL(url,location.href);u.searchParams.set('modal','1');m.querySelector('.mod-c').className='mod-c mod-'+(tam||'md');m.querySelector('.mod-c').style.width='';m.querySelector('.mod-h span').textContent='Cargando…';
   const fr=m.querySelector('iframe');fr.onload=()=>{try{const s=m.querySelector('.mod-h span');if(s.textContent==='Cargando…')s.textContent=(fr.contentDocument.title||'').replace(/ · InventaWISP$/,'')}catch(e){}};
   fr.src=u.toString();m.classList.add('on')}
  window.iwModalCerrar=()=>{if(m){m.classList.remove('on');m.querySelector('iframe').src='about:blank'}};
  window.iwModalTitulo=t=>{if(m)m.querySelector('.mod-h span').textContent=t};
- window.iwModalAlto=h=>{if(m)m.querySelector('iframe').style.height=Math.min(Math.max(h,120),window.innerHeight*(m.querySelector('.mod-c').classList.contains('mod-full')?0.88:0.84))+'px'};
+ window.iwModalLibre=()=>window.innerHeight-24-(m?m.querySelector('.mod-h').offsetHeight:46);
+ window.iwModalAlto=h=>{if(m)m.querySelector('iframe').style.height=Math.min(Math.max(h,120),iwModalLibre())+'px'};
+ window.iwModalAncho=w=>{if(m)m.querySelector('.mod-c').style.width=Math.min(w,window.innerWidth*0.96)+'px'};
  window.iwModalFin=url=>{const u=new URL(url);if(u.pathname===orig){u.searchParams.set('modal','1');m.querySelector('iframe').src=u.toString();return}iwModalCerrar();const c=new URL(location.href);['ok','error'].forEach(k=>{c.searchParams.delete(k);if(u.searchParams.get(k))c.searchParams.set(k,u.searchParams.get(k))});location=c.toString()};
  document.addEventListener('click',e=>{const a=e.target.closest('a[data-modal]');if(!a||e.ctrlKey||e.metaKey)return;e.preventDefault();abrir(a.href,a.dataset.modal)});
 })();

@@ -301,3 +301,34 @@ body.en-modal .modal-pie .btn.prim{background:#2296f3;border-color:#2296f3;color
 .ptabs a{border:1.5px solid var(--borde);background:#fff;border-radius:8px;padding:8px 16px;color:#5d6d82;font-weight:500;display:inline-flex;align-items:center;gap:6px;transition:.15s}
 .ptabs a:hover{border-color:var(--azul);color:var(--azul);text-decoration:none}
 .ptabs a.on{background:var(--azul);border-color:var(--azul);color:#fff;font-weight:600;box-shadow:0 4px 12px rgba(47,111,214,.25)}
+
+/* Ventanas emergentes compactas, sin scroll en pantallas pequeñas (Julio 03/12/2026) */
+.mod{padding:12px 0!important}
+#iw-modal .mod-c{max-height:calc(100vh - 24px)}
+body.en-modal #cont{padding:10px 14px!important}
+body.en-modal .panel-cuerpo{padding:12px 16px}
+body.en-modal input.f,body.en-modal select.f{height:30px}
+body.en-modal .grupo span.al{height:30px;line-height:30px}
+body.en-modal .form-h,body.en-modal .form-h.g4{gap:6px 12px!important}
+body.en-modal h3.subt{margin:12px 0 6px!important;padding-bottom:4px!important}
+body.en-modal h3.subt:first-child{margin-top:0!important}
+body.en-modal textarea.f{min-height:56px}
+body.en-modal .aviso{margin:6px 0;padding:7px 10px}
+body.en-modal .modal-pie,body.en-modal .panel-cuerpo>form>.modal-pie,body.en-modal .panel-cuerpo>.modal-pie{margin-top:12px!important}
+/* si aun así no cabe, la ventana se ensancha y el formulario pasa a dos columnas */
+body.en-modal.dos-col .form-h:not(.g4):not(.sv-col):not(:is(.f2c,.sv2,.cfg-f) .form-h){grid-template-columns:minmax(100px,22%) 1fr minmax(100px,22%) 1fr!important}
+body.en-modal.dos-col .form-h>.ancho,body.en-modal.dos-col .form-h>textarea,body.en-modal.dos-col .form-h>.col-full{grid-column:2/-1}
+body.en-modal.dos-col .f2c{grid-template-columns:1fr 1fr}
+body.en-modal .form-v2{gap:6px 14px!important;margin-bottom:10px!important}body.en-modal .form-v2 .fv2-c>label{margin-bottom:3px!important}body.en-modal .form-v2.v1 .fv2-c>label{margin:4px 0 3px!important}
+body.en-modal.dos-col .form-v2.v1{grid-template-columns:1fr 1fr}body.en-modal.dos-col .form-v2:not(.v1){grid-template-columns:1fr 1fr 1fr}
+body.en-modal.dos-col .form-v2 .fv2-c.ancho{grid-column:1/-1}
+/* último recurso en pantallas bajas: aún más compacto */
+body.en-modal.mini input.f,body.en-modal.mini select.f{height:27px}body.en-modal.mini .form-h,body.en-modal.mini .form-v2{gap:3px 12px!important}
+body.en-modal.mini h3.subt{margin:6px 0 3px!important}body.en-modal.mini .panel-cuerpo{padding:8px 14px}body.en-modal.mini #cont{padding:6px 12px!important}
+body.en-modal.mini textarea.f{min-height:44px}body.en-modal.mini .modal-pie{margin-top:8px!important;padding-top:8px!important;padding-bottom:8px!important}
+/* ventanas propias (no iframe): centradas y siempre dentro de la pantalla */
+.modal-fondo{align-items:center!important;padding:12px!important;overflow:auto}
+.modal-caja,.modal-caja2{max-height:calc(100vh - 24px);display:flex;flex-direction:column}.modal-caja>form,.modal-caja2>form{display:flex;flex-direction:column;min-height:0}
+body.en-modal.mini .form-h small,body.en-modal.mini .fv2-c small{font-size:10px!important;line-height:1.25;display:block}
+body.en-modal.mini .sv-h{margin:6px 0 2px!important}body.en-modal.mini .sv2{gap:4px 24px!important}
+body.en-modal.mini textarea.f{height:46px!important}

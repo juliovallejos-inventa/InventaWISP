@@ -63,14 +63,14 @@
 <label>API key</label><input class="f" type="password" name="key" autocomplete="new-password" placeholder="•••••• (guardada; vacío = no cambiar)" style="width:100%">
 <label></label><div><button class="btn"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form></details>
 {% endif %}
-<div id="olm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 10px">
-<form method="post" action="/red/smartolt/vincular" style="background:#fff;border-radius:6px;width:min(880px,96vw)">
+<div id="olm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;overflow:auto;padding:12px">
+<form method="post" action="/red/smartolt/vincular" style="background:#fff;border-radius:6px;width:min(880px,96vw);max-height:calc(100vh - 24px);overflow:auto">
 <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #e4e7ea;background:#f2f3f4;border-radius:6px 6px 0 0"><b>ONU CLIENTE</b><a href="#" onclick="olCerrar();return false" style="color:#707478;font-size:18px">&times;</a></div>
 <input type="hidden" name="sn" id="ol_sn"><input type="hidden" name="servicio_id" id="ol_sid">
-<div class="form-h" style="grid-template-columns:200px 1fr;padding:18px 24px;gap:10px 16px;align-items:center">
-<label style="text-align:right">Cliente</label><div style="position:relative"><input class="f" id="ol_cli" placeholder="Seleccionar cliente (nombre, DNI, PPPoE o ID)" style="width:100%" oninput="olBusCli(this.value)" autocomplete="off"><div id="ol_clires" style="position:absolute;left:0;right:0;top:100%;background:#fff;border:1px solid #d5dbe0;max-height:220px;overflow:auto;z-index:2;display:none;font-size:12px"></div></div>
-<label style="text-align:right">Servicio cliente</label><select class="f" id="ol_serv" style="width:100%" onchange="olSel()"><option value="">Seleccionar servicio</option></select>
-<label style="text-align:right">Modo Operación</label><div><select class="f" name="modo" id="ol_modo" style="width:100%"><option>INTERNET</option><option>INTERNET + CATV</option></select><small style="color:#8a96a3">* Necesario para activar/desactivar CATV al suspender/activar el cliente</small></div>
+<div class="form-h ol-f" style="grid-template-columns:120px 1fr 110px 1fr;padding:14px 20px;gap:8px 12px;align-items:center;max-width:none">
+<label style="text-align:right">Cliente</label><div style="position:relative;grid-column:2/-1"><input class="f" id="ol_cli" placeholder="Seleccionar cliente (nombre, DNI, PPPoE o ID)" style="width:100%" oninput="olBusCli(this.value)" autocomplete="off"><div id="ol_clires" style="position:absolute;left:0;right:0;top:100%;background:#fff;border:1px solid #d5dbe0;max-height:220px;overflow:auto;z-index:2;display:none;font-size:12px"></div></div>
+<label style="text-align:right">Servicio cliente</label><select class="f" id="ol_serv" style="width:100%;grid-column:2/-1" onchange="olSel()"><option value="">Seleccionar servicio</option></select>
+<label style="text-align:right">Modo Operación</label><div style="grid-column:2/-1"><select class="f" name="modo" id="ol_modo" style="width:100%"><option>INTERNET</option><option>INTERNET + CATV</option></select><small style="color:#8a96a3">* Necesario para activar/desactivar CATV al suspender/activar el cliente</small></div>
 <label style="text-align:right">OLT</label><input class="f" id="ol_olt" readonly style="width:100%;background:#f2f3f4">
 <label style="text-align:right">Board</label><input class="f" id="ol_board" readonly style="width:100%;background:#f2f3f4">
 <label style="text-align:right">Port</label><input class="f" id="ol_port" readonly style="width:100%;background:#f2f3f4">
@@ -80,7 +80,7 @@
 <label style="text-align:right">Velocidad / Profile</label><input class="f" id="ol_perfil" readonly style="width:100%;background:#f2f3f4">
 <label style="text-align:right">Zone</label><input class="f" id="ol_zona" readonly style="width:100%;background:#f2f3f4">
 <label style="text-align:right">ODB (Splitter)</label><input class="f" id="ol_odb" readonly style="width:100%;background:#f2f3f4">
-<label></label><small style="color:#8a96a3">Los datos de la ONU (tipo, VLAN, perfiles, zona, ODB) se leen de InventaOLT y se cambian allí: <a href="{{ url }}" target="_blank" rel="noopener">abrir InventaOLT</a>.</small>
+<label></label><small style="color:#8a96a3;grid-column:2/-1">Los datos de la ONU (tipo, VLAN, perfiles, zona, ODB) se leen de InventaOLT y se cambian allí: <a href="{{ url }}" target="_blank" rel="noopener">abrir InventaOLT</a>.</small>
 </div>
 <div style="display:flex;justify-content:space-between;padding:12px 18px;border-top:1px solid #e4e7ea;background:#f2f3f4;border-radius:0 0 6px 6px">
 <button type="submit" name="quitar" value="1" id="ol_quitar" class="btn" style="color:#e05545" onclick="return confirm('¿Quitar el vínculo de esta ONU con el cliente?')"><i class="fa-solid fa-link-slash"></i> Quitar vínculo</button>
