@@ -79,25 +79,37 @@ TABS = [("onus", "ONUs configurados"), ("vlans", "VLANs"), ("zonas", "Zonas"), (
 
 
 def _tab(tab: str, onus: list) -> dict:
-    """Datos de las pestañas. Si InventaOLT aún no tiene el endpoint, se arma lo posible con las ONU."""
+    """Pestañas VLANs, Zonas, Profiles y ODB: la lista editable de InventaWISP (olt_cat) + datos de uso desde InventaOLT."""
     from collections import Counter, defaultdict
-    if tab == "vlans":
-        lst = _opcional("/api/v1/vlans")
-        if lst is None:
-            c = Counter((o.get("olt"), o.get("vlan")) for o in onus if o.get("vlan"))
-            lst = [{"olt": k[0], "vlan": k[1], "descripcion": "", "onus": n} for k, n in sorted(c.items(), key=lambda x: (str(x[0][0]), str(x[0][1])))]
-            return {"filas": lst, "pendiente": True}
-        return {"filas": lst, "pendiente": False}
-    if tab == "zonas":
-        lst = _opcional("/api/v1/zonas")
-        if lst is None:
-            c = Counter(o.get("zona") for o in onus if o.get("zona"))
-            return {"filas": [{"nombre": k, "onus": n, "splitters": ""} for k, n in sorted(c.items())], "pendiente": True}
-        return {"filas": lst, "pendiente": False}
+    from . import olt_cat
+    cat = olt_cat.lista(tab)
+    extra = {}
+    try:
+        if tab == "vlans":
+            extra = {(int(x.get("olt_id") or 0), int(x.get("vlan") or 0)): x for x in (_opcional("/api/v1/vlans") or [])}
+        elif tab == "zonas":
+            extra = {str(x.get("nombre") or "").lower(): x for x in (_opcional("/api/v1/zonas") or [])}
+        elif tab == "perfiles":
+            extra = {(str(x.get("nombre") or "").lower(), "UP" if x.get("sentido") == "subida" else "DOWN"): x
+                     for x in (_opcional("/api/v1/perfiles") or [])}
+        elif tab == "odb":
+            extra = {str(x.get("nombre") or "").lower(): x for x in (_opcional("/api/v1/odb") or [])}
+    except (ConnectionError, PermissionError):
+        pass
+    for x in cat:
+        k = ((int(x["olt_id"] or 0), int(x["vlan"] or 0)) if tab == "vlans" else
+             ((x["nombre"].lower(), x["sentido"]) if tab == "perfiles" else x["nombre"].lower()))
+        e = extra.get(k) or {}
+        x["en_olt"] = bool(e)
+        x["onus"] = e.get("onus")
+        x["odbs"] = e.get("odbs")
+        x["mbps"] = e.get("mbps")
+        x["en_uplink"] = e.get("en_uplink")
+        x["salidas"], x["usadas"], x["zona"] = e.get("salidas"), e.get("usadas"), e.get("zona")
+    d = {"cat": cat, "olts": olt_cat._olts() if tab == "vlans" else []}
     if tab == "perfiles":
-        lst = _opcional("/api/v1/perfiles")
-        # uso real: ONU por velocidad y cuántas de esas coinciden con el plan del cliente en InventaWISP
-        planes = {int(x["id"]): x for x in filas("SELECT s.id, p.plan, p.velocidad FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil")}
+        # uso real: ONU por velocidad y planes de esos clientes en InventaWISP
+        planes = {int(x["id"]): x for x in filas("SELECT s.id, p.plan FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil")}
         uso = defaultdict(lambda: {"onus": 0, "con_cliente": 0, "planes": Counter()})
         for o in onus:
             u = uso[o.get("plan_mbps") or 0]
@@ -105,13 +117,9 @@ def _tab(tab: str, onus: list) -> dict:
             if o.get("servicio_id"):
                 u["con_cliente"] += 1
                 u["planes"][(planes.get(o["servicio_id"]) or {}).get("plan") or "sin plan"] += 1
-        uso_l = [{"mbps": k, "onus": v["onus"], "con_cliente": v["con_cliente"], "planes": v["planes"].most_common(4)}
-                 for k, v in sorted(uso.items(), key=lambda x: -x[0])]
-        return {"filas": lst or [], "uso": uso_l, "pendiente": lst is None}
-    if tab == "odb":
-        lst = _opcional("/api/v1/odb")
-        return {"filas": lst or [], "pendiente": lst is None}
-    return {}
+        d["uso"] = [{"mbps": k, "onus": v["onus"], "con_cliente": v["con_cliente"], "planes": v["planes"].most_common(4)}
+                    for k, v in sorted(uso.items(), key=lambda x: -x[0])]
+    return d
 
 
 def datos(forzar: bool = False) -> dict:

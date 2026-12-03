@@ -1019,6 +1019,8 @@ from . import promociones as _promociones  # noqa: E402
 app.include_router(_promociones.r)
 from . import olt as _olt  # noqa: E402
 app.include_router(_olt.r)
+from . import olt_cat as _olt_cat  # noqa: E402
+app.include_router(_olt_cat.r)
 from . import cuenta as _cuenta  # noqa: E402
 app.include_router(_cuenta.r)
 from . import api as _api  # noqa: E402

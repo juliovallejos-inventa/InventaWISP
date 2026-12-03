@@ -48,18 +48,45 @@
 {% for x in metodos %}<tr><td class="sg">GET {{ x.ruta }}</td><td>{{ x.uso }}</td><td class="c">{% if x.ok %}<span class="lbl pagado">disponible</span>{% else %}<span class="lbl" style="background:#e05545" title="{{ x.det }}">error</span><br><small style="color:#e05545">{{ x.det }}</small>{% endif %}</td><td class="num">{{ x.n if x.n is not none else '' }}</td><td class="num">{{ x.ms }} ms</td></tr>{% endfor %}
 </table><p style="font-size:11.5px;color:#8a96a3">Se prueba en vivo cada vez que abres esta pestaña.</p></div>
 {% else %}
+{% set et = {'perfiles':'Profile','vlans':'VLAN','zonas':'Zona','odb':'ODB'}[tab] %}
 <div class="ptab-c" style="display:block">
-{% if td.pendiente %}<div class="aviso">InventaOLT todavía no publica esta lista por la API.{% if tab in ('vlans', 'zonas') %} Mientras tanto se arma con los datos de las ONU.{% elif tab == 'perfiles' %} Mientras tanto se muestra la velocidad que tiene cada ONU y los planes de InventaWISP de esos clientes.{% endif %}</div>{% endif %}
-{% if tab == 'vlans' %}<table class="t" data-dt="1"><tr><th>OLT</th><th>VLAN</th><th>Descripción</th><th class="num">ONU</th><th class="c">En uplink</th></tr>{% for x in td.filas %}<tr><td>{{ x.olt }}</td><td class="sg">{{ x.vlan }}</td><td>{{ x.nombre or x.descripcion or '' }}</td><td class="num">{{ x.onus }}</td><td class="c">{% if x.en_uplink is defined %}{{ '✓' if x.en_uplink else '—' }}{% endif %}</td></tr>{% else %}<tr><td colspan="5" style="color:#8a96a3">Sin datos de VLAN todavía.</td></tr>{% endfor %}</table>
-{% elif tab == 'zonas' %}<table class="t" data-dt="1"><tr><th>Zona</th><th class="num">ONU</th><th class="num">ODB / splitters</th></tr>{% for x in td.filas %}<tr><td>{{ x.nombre }}</td><td class="num">{{ x.onus }}</td><td class="num">{{ x.odbs if x.odbs is defined else x.splitters }}</td></tr>{% else %}<tr><td colspan="3" style="color:#8a96a3">Sin zonas todavía.</td></tr>{% endfor %}</table>
-{% elif tab == 'perfiles' %}
-{% if td.filas %}<h4 style="margin-top:0">Profiles de InventaOLT <small style="font-weight:400;color:#8a96a3">({{ td.filas|selectattr('sentido','equalto','subida')|list|length }} UP · {{ td.filas|rejectattr('sentido','equalto','subida')|list|length }} DOWN)</small></h4>
-<table class="t" data-dt="1"><tr><th>Nombre Profile</th><th class="c">Tipo</th><th class="num">Velocidad</th><th>Servicio</th><th class="c">Defecto</th></tr>{% for x in td.filas|sort(attribute='nombre') %}<tr><td>{{ x.nombre }}</td><td class="c"><span class="lbl" style="background:{{ '#348fe2' if x.sentido == 'subida' else '#00acac' }}">{{ 'UP' if x.sentido == 'subida' else 'DOWN' }}</span></td><td class="num">{{ x.mbps if x.mbps is defined and x.mbps else '%.0f'|format((x.kbps or 0) / 1024) }} Mbps</td><td>{{ (x.tipo or '')|upper }}</td><td class="c">{{ '✓' if x.defecto }}</td></tr>{% endfor %}</table>
-<p style="font-size:11.5px;color:#8a96a3">Los profiles se crean y editan en InventaOLT (como en MikroWISP, el nombre debe ser igual al de la OLT). Por la API se consultan con <span class="sg">SmartOltGetProfiles</span> (tipo_profile UP | DOWN).</p>{% endif %}
-<h4>Velocidad configurada en las ONU</h4>
-<table class="t"><tr><th class="num">Velocidad ONU</th><th class="num">ONU</th><th class="num">Con cliente</th><th>Planes de esos clientes en InventaWISP</th></tr>{% for x in td.uso %}<tr><td class="num"><b>{{ x.mbps or '-' }}{% if x.mbps %} Mbps{% endif %}</b></td><td class="num">{{ x.onus }}</td><td class="num">{{ x.con_cliente }}</td><td>{% for p_, n_ in x.planes %}<span class="lbl" style="background:#5d6d82;margin:1px">{{ p_ }} · {{ n_ }}</span> {% endfor %}</td></tr>{% endfor %}</table>
-{% elif tab == 'odb' %}<table class="t" data-dt="1"><tr><th>ODB</th><th>OLT</th><th>Puerto</th><th>Zona</th><th class="num">Puertos</th><th class="num">Usados</th><th>Dirección</th><th>Ubicación</th></tr>{% for x in td.filas %}<tr><td>{{ x.nombre }}</td><td>{{ x.olt or '' }}</td><td>{{ x.puerto or '' }}</td><td>{{ x.zona or '' }}</td><td class="num">{{ x.salidas }}</td><td class="num">{{ x.usadas }}</td><td>{{ x.direccion or '' }}</td><td>{% if x.latitud %}<a href="https://maps.google.com/?q={{ x.latitud }},{{ x.longitud }}" target="_blank" rel="noopener"><i class="fa-solid fa-location-dot"></i></a>{% endif %}</td></tr>{% else %}<tr><td colspan="8" style="color:#8a96a3">InventaOLT todavía no tiene ODB (cajas / splitters) registradas.</td></tr>{% endfor %}</table>{% endif %}
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+<button type="button" class="btn prim" onclick="catAbrir({})"><i class="fa-solid fa-plus"></i> Nuevo</button>
+<form method="post" action="/red/smartolt/catalogo/{{ tab }}/sincronizar" style="margin:0"><button class="btn" title="Agrega los que existen en InventaOLT y faltan en esta lista (no borra ni cambia nada)"><i class="fa-solid fa-rotate"></i> Sincronizar con InventaOLT</button></form>
+<small style="color:#8a96a3">{{ td.cat|length }} registro(s). Los nombres deben ser iguales a los de la OLT (como en MikroWISP).</small></div>
+<table class="t" data-dt="1"><tr>
+{% if tab == 'perfiles' %}<th>Nombre Profile</th><th class="c">Tipo</th><th class="num">Velocidad</th>
+{% elif tab == 'vlans' %}<th class="num">VLAN</th><th>Descripción</th><th>OLT</th><th class="num">ONU</th><th class="c">En uplink</th>
+{% elif tab == 'zonas' %}<th>Zona</th><th class="num">ONU</th><th class="num">ODB</th>
+{% else %}<th>ODB</th><th>Zona</th><th class="num">Puertos</th><th class="num">Usados</th>{% endif %}
+<th class="c">En InventaOLT</th><th class="c"></th></tr>
+{% for x in td.cat %}<tr>
+{% if tab == 'perfiles' %}<td>{{ x.nombre }}</td><td class="c"><span class="lbl" style="background:{{ '#348fe2' if x.sentido == 'UP' else '#00acac' }}">{{ x.sentido }}</span></td><td class="num">{{ (x.mbps ~ ' Mbps') if x.mbps is not none else '' }}</td>
+{% elif tab == 'vlans' %}<td class="num sg">{{ x.vlan }}</td><td>{{ x.nombre }}</td><td>{{ x.olt }}</td><td class="num">{{ x.onus if x.onus is not none else '' }}</td><td class="c">{% if x.en_uplink is not none %}{{ '✓' if x.en_uplink else '—' }}{% endif %}</td>
+{% elif tab == 'zonas' %}<td>{{ x.nombre }}</td><td class="num">{{ x.onus if x.onus is not none else '' }}</td><td class="num">{{ x.odbs if x.odbs is not none else '' }}</td>
+{% else %}<td>{{ x.nombre }}</td><td>{{ x.zona or '' }}</td><td class="num">{{ x.salidas or '' }}</td><td class="num">{{ x.usadas if x.usadas is not none else '' }}</td>{% endif %}
+<td class="c">{% if x.en_olt %}<span style="color:#2e7d32" title="Existe en InventaOLT">✓</span>{% else %}<span style="color:#e69a28" title="No existe en InventaOLT con ese nombre">✗</span>{% endif %}</td>
+<td class="c" style="white-space:nowrap"><a href="javascript:;" onclick='catAbrir({{ {"id": x.id, "nombre": x.nombre, "sentido": x.sentido, "vlan": x.vlan, "olt_id": x.olt_id}|tojson|forceescape }})' title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>
+<form method="post" action="/red/smartolt/catalogo/{{ tab }}/{{ x.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar {{ et }} {{ (x.nombre or x.vlan)|e }}?')"><button style="border:0;background:none;cursor:pointer" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>
+{% else %}<tr><td colspan="8" style="color:#8a96a3">Sin registros. Usa «Sincronizar con InventaOLT» o «Nuevo».</td></tr>{% endfor %}</table>
+{% if tab == 'perfiles' and td.uso %}<h4>Velocidad configurada en las ONU</h4>
+<table class="t"><tr><th class="num">Velocidad ONU</th><th class="num">ONU</th><th class="num">Con cliente</th><th>Planes de esos clientes en InventaWISP</th></tr>{% for x in td.uso %}<tr><td class="num"><b>{{ x.mbps or '-' }}{% if x.mbps %} Mbps{% endif %}</b></td><td class="num">{{ x.onus }}</td><td class="num">{{ x.con_cliente }}</td><td>{% for p_, n_ in x.planes %}<span class="lbl" style="background:#5d6d82;margin:1px">{{ p_ }} · {{ n_ }}</span> {% endfor %}</td></tr>{% endfor %}</table>{% endif %}
 </div>
+<div id="catm" class="modal-fondo" style="display:none" onclick="if(event.target===this)this.style.display='none'"><div class="modal-caja" style="width:520px">
+<div class="modal-cab"><span id="catt">Nuevo {{ et }}</span><a href="javascript:;" onclick="document.getElementById('catm').style.display='none'" style="margin-left:auto;color:#333">✕</a></div>
+<form method="post" action="/red/smartolt/catalogo/{{ tab }}/guardar"><div class="modal-cuerpo">
+<div class="aviso" style="margin-top:0"><b>ATENCIÓN:</b> indica el nombre tal cual está dado de alta en la OLT / InventaOLT.</div>
+<input type="hidden" name="id" id="cat_id">
+<div class="form-h" style="grid-template-columns:140px 1fr">
+{% if tab == 'vlans' %}<label>VLAN-ID</label><input class="f" type="number" name="vlan" id="cat_vlan" min="1" max="4094" required>
+<label>Descripción</label><input class="f" name="nombre" id="cat_nombre">
+<label>OLT</label><select class="f" name="olt_id" id="cat_olt"><option value="">—</option>{% for o in td.olts %}<option value="{{ o.id }}">{{ o.nombre }}</option>{% endfor %}</select>
+{% else %}<label>{{ 'Nombre del Perfil' if tab == 'perfiles' else ('Nombre de la Zona' if tab == 'zonas' else 'Nombre ODB') }}</label><input class="f" name="nombre" id="cat_nombre" required placeholder="{{ '1G' if tab == 'perfiles' else '' }}">
+{% if tab == 'perfiles' %}<label>Tipo de Perfil</label><select class="f" name="sentido" id="cat_sentido"><option value="UP">SUBIDA</option><option value="DOWN">BAJADA</option></select>{% endif %}{% endif %}
+</div></div><div class="modal-pie" style="margin:0"><button type="button" class="btn" onclick="document.getElementById('catm').style.display='none'">Cerrar</button><button class="btn prim">Registrar</button></div></form></div></div>
+<script>function catAbrir(x){const g=i=>document.getElementById(i);g('cat_id').value=x.id||'';g('catt').textContent=(x.id?'Editar ':'Nuevo ')+'{{ et }}';
+if(g('cat_nombre'))g('cat_nombre').value=x.nombre||'';if(g('cat_sentido'))g('cat_sentido').value=x.sentido||'UP';if(g('cat_vlan'))g('cat_vlan').value=x.vlan||'';if(g('cat_olt'))g('cat_olt').value=x.olt_id||'';
+g('catm').style.display='flex';setTimeout(()=>(g('cat_vlan')||g('cat_nombre')).focus(),50);}</script>
 {% endif %}
 {% if tab != 'api' %}<details style="margin-top:6px"><summary style="cursor:pointer;color:#707478;font-size:12px">Conexión con InventaOLT</summary>
 <form method="post" action="/red/smartolt/ajustes" class="form-h" style="grid-template-columns:150px 1fr;max-width:700px;margin-top:8px">

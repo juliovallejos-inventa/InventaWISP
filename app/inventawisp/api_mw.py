@@ -413,13 +413,13 @@ def smartolt_authorize_onu(d, op):
     return _r(mensaje="Onu autorizado correctamente")
 
 
+def _cat(tipo):
+    from . import olt_cat
+    return olt_cat.lista(tipo)
+
+
 def smartolt_get_vlans(d, op):
-    try:
-        lst = _olt("/api/v1/vlans")
-    except (ConnectionError, PermissionError) as e:
-        return _e(str(e))
-    out = [{"id": i + 1, "descripcion": x.get("nombre") or "", "id_olt": x.get("olt_id"), "olt_nombre": x.get("olt"), "id_vlan": x.get("vlan")}
-           for i, x in enumerate(lst)]
+    out = [{"id": int(x["id"]), "descripcion": x["nombre"], "id_olt": x["olt_id"], "olt_nombre": x["olt"], "id_vlan": x["vlan"]} for x in _cat("vlans")]
     if d.get("id_olt"):
         out = [x for x in out if str(x["id_olt"]) == str(d["id_olt"])]
     if d.get("id_vlan"):
@@ -428,33 +428,21 @@ def smartolt_get_vlans(d, op):
 
 
 def smartolt_get_zonas(d, op):
-    try:
-        lst = _olt("/api/v1/zonas")
-    except (ConnectionError, PermissionError) as e:
-        return _e(str(e))
-    out = [{"id": x.get("id"), "nombre_zona": x.get("nombre")} for x in lst]
+    out = [{"id": int(x["id"]), "nombre_zona": x["nombre"]} for x in _cat("zonas")]
     if d.get("nombre_zona"):
         out = [x for x in out if str(d["nombre_zona"]).lower() in str(x["nombre_zona"]).lower()]
     return _r(mensaje="Consulta realizada correctamente.", zonas=out)
 
 
 def smartolt_get_profiles(d, op):
-    try:
-        lst = _olt("/api/v1/perfiles")
-    except (ConnectionError, PermissionError) as e:
-        return _e(str(e))
-    out = [{"id": x.get("id"), "nombre_profile": x.get("nombre"), "tipo_profile": "UP" if x.get("sentido") == "subida" else "DOWN"} for x in lst]
+    out = [{"id": int(x["id"]), "nombre_profile": x["nombre"], "tipo_profile": x["sentido"]} for x in _cat("perfiles")]
     if d.get("tipo_profile") in ("UP", "DOWN"):
         out = [x for x in out if x["tipo_profile"] == d["tipo_profile"]]
     return _r(mensaje="Consulta realizada correctamente.", profiles=out)
 
 
 def smartolt_get_odb(d, op):
-    try:
-        lst = _olt("/api/v1/odb")
-    except (ConnectionError, PermissionError) as e:
-        return _e(str(e))
-    out = [{"id": x.get("id"), "nombre_odb": x.get("nombre")} for x in lst]
+    out = [{"id": int(x["id"]), "nombre_odb": x["nombre"]} for x in _cat("odb")]
     if d.get("nombre_odb"):
         out = [x for x in out if str(d["nombre_odb"]).lower() in str(x["nombre_odb"]).lower()]
     return _r(mensaje="Consulta realizada correctamente.", odbs=out)
