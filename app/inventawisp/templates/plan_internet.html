@@ -3,7 +3,7 @@
 <h1 class="tit-plan" style="font-size:24px;font-weight:400;margin:0 0 14px">{{ v.plan or 'Nuevo plan de internet' }}</h1>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <form method="post" id="fplan">
-<div class="ptabs"><a data-t="gen" class="on"><i class="fa-solid fa-gauge-high"></i> Configuración General</a><a data-t="vel"><i class="fa-solid fa-database"></i> Velocidad</a><a data-t="red"><i class="fa-solid fa-arrow-down"></i> Reducir Velocidad</a>{% if promo %}<a data-t="promo"><i class="fa-solid fa-tags"></i> Promoción</a>{% endif %}</div>
+<div class="ptabs"><a data-t="gen" class="on"><i class="fa-solid fa-gauge-high"></i> Configuración General</a>{% if promo %}<a data-t="promo"><i class="fa-solid fa-tags"></i> Promoción</a>{% endif %}<a data-t="vel"><i class="fa-solid fa-database"></i> Velocidad</a><a data-t="red"><i class="fa-solid fa-arrow-down"></i> Reducir Velocidad</a></div>
 <div class="ptab-c">
 <section data-t="gen" class="on"><div class="form-h" style="grid-template-columns:200px 1fr;max-width:1100px;margin:auto">
 <label>Nombre Plan</label><div><input class="f" name="plan" value="{{ v.plan or '' }}" required style="width:100%"></div>
