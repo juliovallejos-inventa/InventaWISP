@@ -868,6 +868,8 @@ def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: s
     elif tab == "routers":
         from . import radius_mk
         ctx["routers"] = radius_mk.estado_routers()
+        ctx["reglas_proteger"] = radius_mk.reglas_proteger(0, request)
+        ctx["reglas_reparar"] = {x["id"]: radius_mk.reglas_reparar(x["id"], request) for x in ctx["routers"]}
     elif tab in ("log", "debug"):
         ctx["lineas"] = radius.leer_log("debug.log" if tab == "debug" else "radius.log", 500, q)
     elif tab == "auth":

@@ -27,6 +27,16 @@ Acordado con Julio el 2026-12-02. Vale para cualquier empresa que instale Invent
   y el router tiene la copia de emergencia.
 - En equipos de otras marcas se usa su mecanismo de respaldo, como la autenticación local de reserva o `aaa ... local`.
 
+## Proteger y Reparar (Ajustes › Freeradius › Routers)
+
+- **Proteger RADIUS** (escudo): Netwatch `tcp-conn` a la IP de RADIUS puerto 1812 cada 20 s (FreeRADIUS escucha TCP 1812
+  solo para este chequeo). Caída → habilita secrets con comentario `#iw-radius`; vuelve → los deshabilita. Marca con
+  `#iw-radius` los secrets deshabilitados que existen en RADIUS. Probado en Cayaltí 2026-12-03: caída detectada en ~6 s,
+  reconexión local con la misma IP; al volver, reconexión por RADIUS.
+- **Reparar** (llave): crea/corrige el servidor RADIUS del router, Use RADIUS + accounting (interim 5m), Incoming CoA 3799,
+  renueva el Netwatch si estaba protegido y recopia el modo prueba.
+- Cada icono explica al pasar el mouse lo que hará y pide confirmación con el detalle de las reglas.
+
 ## Sincronización
 
 - Al importar o resincronizar, InventaWISP compara la base, RADIUS y el router, y muestra las diferencias. Solo corrige

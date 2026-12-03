@@ -47,7 +47,11 @@ def leer(sid: int) -> dict:
         except RuntimeError:
             entrante = {}
         ver = ((api.leer("/system/resource/print") or [{}])[0]).get("version", "")
-        return {"lista": lista, "aaa": aaa, "incoming": entrante, "version": ver}
+        try:
+            prot = estado_proteccion(api)
+        except RuntimeError:
+            prot = {}
+        return {"lista": lista, "aaa": aaa, "incoming": entrante, "version": ver, "prot": prot}
     finally:
         api.cerrar()
 
@@ -179,6 +183,7 @@ def estado_routers() -> list[dict]:
         x = {"id": sv["id"], "nodo": sv["nodo"], "ip": (sv["ip"] or "").split(":")[0], "puede": mikrotik.escritura_autorizada(sv["id"])}
         try:
             d = leer(int(sv["id"]))
+            x.update(prot=d.get("prot") or {})
             x.update(n=len(d["lista"]), use_radius=d["aaa"].get("use-radius") == "true", accounting=d["aaa"].get("accounting") == "true",
                      servidores=", ".join(f"{i.get('address', '')} ({i.get('service', '')})" for i in d["lista"]), version=d["version"])
         except Exception as e:  # noqa: BLE001
@@ -207,3 +212,153 @@ def prueba_quitar(request: Request, sid: int):
     radius.quitar_prueba(sid)
     crud.log(0, int(request.state.op["id"]), f"RADIUS modo prueba router {sid}: desactivado")
     return _volver(sid, ok="Modo prueba desactivado: RADIUS vuelve a usar los datos de InventaWISP para este router")
+
+
+# ---------------------------------------------------------------- Proteger (respaldo) y Reparar
+MARCA = "#iw-radius"
+NW_COMENTARIO = "InventaWISP: respaldo RADIUS"
+
+
+def _scripts() -> tuple[str, str]:
+    abajo = (':log warning "InventaWISP: RADIUS no responde, se habilitan los secrets de respaldo"; '
+             f'/ppp secret enable [find where comment~"{MARCA}"]')
+    arriba = (':log info "InventaWISP: RADIUS volvio, se deshabilitan los secrets de respaldo"; '
+              f'/ppp secret disable [find where comment~"{MARCA}"]')
+    return abajo, arriba
+
+
+def reglas_proteger(sid: int, request: Request) -> list[str]:
+    """Texto de lo que hará «Proteger RADIUS» (se muestra antes de aplicar)."""
+    ip = _ip_servidor(request) or "IP del servidor RADIUS"
+    return [f"Crea un Netwatch «{NW_COMENTARIO}» que cada 20 s abre una conexión TCP a {ip}:1812 (Freeradius vivo).",
+            f"Si Freeradius o el enlace caen: habilita los secrets PPP marcados con «{MARCA}» y deja un aviso en el log del router. "
+            "Los clientes que reconecten entran con su secret local y siguen navegando.",
+            "Cuando Freeradius vuelve: deshabilita esos secrets otra vez (las sesiones abiertas no se cortan; al reconectar vuelven a RADIUS).",
+            f"Marca con «{MARCA}» (al final del comentario) los secrets que ya están deshabilitados y existen en RADIUS: son los que "
+            "pasaron a RADIUS. Los secrets activos no se tocan.",
+            "No cambia velocidades, perfiles, IPs ni la lista de morosos."]
+
+
+def reglas_reparar(sid: int, request: Request) -> list[str]:
+    ip = _ip_servidor(request) or "IP del servidor RADIUS"
+    sv = fila("SELECT ip FROM server WHERE id=:i", i=sid) or {}
+    return [f"RADIUS › servidor {ip} para PPP: lo crea o corrige (secreto de InventaWISP, puertos 1812/1813, timeout 300ms, "
+            f"Src. Address {(sv.get('ip') or '').split(':')[0]}, Require Message Auth).",
+            "PPP › Authentication & Accounting: Use RADIUS = sí, Accounting = sí, Interim Update = 5m.",
+            "RADIUS › Incoming: acepta cortes/desconexiones (CoA) en el puerto 3799.",
+            "Si el router está protegido, vuelve a crear el Netwatch de respaldo con sus reglas.",
+            "Si el router está en modo prueba, vuelve a copiar sus usuarios a RADIUS.",
+            "No borra servidores RADIUS de otros, ni secrets, ni colas."]
+
+
+def estado_proteccion(api) -> dict:
+    nw = [x for x in api.leer("/tool/netwatch/print") if x.get("comment") == NW_COMENTARIO]
+    marcados = [x for x in api.leer("/ppp/secret/print", "=.proplist=name,comment,disabled") if MARCA in (x.get("comment") or "")]
+    return {"protegido": bool(nw), "netwatch": nw[0] if nw else {}, "marcados": len(marcados),
+            "marcados_habilitados": sum(1 for x in marcados if x.get("disabled") != "true")}
+
+
+def proteger(sid: int, request: Request) -> str:
+    ip = _ip_servidor(request)
+    if not ip:
+        raise ValueError("Falta la IP del servidor RADIUS (Ajustes › Freeradius › Ajustes)")
+    en_radius = {x["username"] for x in filas("SELECT username FROM radcheck")}
+    abajo, arriba = _scripts()
+    api = mikrotik.conectar(sid)
+    try:
+        n = 0
+        for s in api.leer("/ppp/secret/print", "=.proplist=.id,name,comment,disabled"):
+            com = s.get("comment") or ""
+            if s.get("disabled") == "true" and s.get("name") in en_radius and MARCA not in com:
+                _cmd(api, ["/ppp/secret/set", f"=.id={s['.id']}", f"=comment={(com + ' ' + MARCA).strip()}"])
+                n += 1
+        campos = [f"=host={ip}", "=type=tcp-conn", "=port=1812", "=interval=20s", f"=down-script={abajo}", f"=up-script={arriba}",
+                  f"=comment={NW_COMENTARIO}", "=disabled=no"]
+        nw = [x for x in api.leer("/tool/netwatch/print") if x.get("comment") == NW_COMENTARIO]
+        if nw:
+            _cmd(api, ["/tool/netwatch/set", f"=.id={nw[0]['.id']}"] + campos)
+        else:
+            _cmd(api, ["/tool/netwatch/add"] + campos)
+        st = estado_proteccion(api)
+    finally:
+        api.cerrar()
+    return f"Router protegido: Netwatch activo y {st['marcados']} secret(s) de respaldo ({n} marcados ahora)"
+
+
+def quitar_proteccion(sid: int) -> str:
+    api = mikrotik.conectar(sid)
+    try:
+        for x in api.leer("/tool/netwatch/print"):
+            if x.get("comment") == NW_COMENTARIO:
+                _cmd(api, ["/tool/netwatch/remove", f"=.id={x['.id']}"])
+    finally:
+        api.cerrar()
+    return "Protección quitada: se eliminó el Netwatch (los secrets marcados siguen como están)"
+
+
+def reparar(sid: int, request: Request) -> str:
+    from . import radius
+    ip = _ip_servidor(request)
+    secreto = os.environ.get("RADIUS_SECRET", "")
+    if not ip or not secreto:
+        raise ValueError("Falta la IP del servidor RADIUS o el secreto en el servidor")
+    sv = fila("SELECT ip FROM server WHERE id=:i", i=sid) or {}
+    src = (sv.get("ip") or "").split(":")[0] or "0.0.0.0"
+    hechos = []
+    api = mikrotik.conectar(sid)
+    try:
+        nuestros = [x for x in api.leer("/radius/print") if x.get("address") == ip]
+        base = ["=service=ppp", f"=address={ip}", f"=secret={secreto}", "=authentication-port=1812", "=accounting-port=1813",
+                "=timeout=300ms", f"=src-address={src}", "=disabled=no", "=comment=InventaWISP"]
+        try:
+            if nuestros:
+                _cmd(api, ["/radius/set", f"=.id={nuestros[0]['.id']}"] + base + ["=require-message-auth=yes-for-request-resp"])
+            else:
+                _cmd(api, ["/radius/add"] + base + ["=require-message-auth=yes-for-request-resp"])
+        except RuntimeError as e:
+            if "unknown parameter" not in str(e):
+                raise
+            _cmd(api, (["/radius/set", f"=.id={nuestros[0]['.id']}"] if nuestros else ["/radius/add"]) + base)
+        hechos.append("servidor RADIUS " + ("corregido" if nuestros else "creado"))
+        _cmd(api, ["/ppp/aaa/set", "=use-radius=yes", "=accounting=yes", "=interim-update=5m"])
+        hechos.append("PPP usa RADIUS con accounting")
+        try:
+            _cmd(api, ["/radius/incoming/set", "=accept=yes", "=port=3799"])
+            hechos.append("Incoming (CoA) activo")
+        except RuntimeError:
+            pass
+        protegido = estado_proteccion(api)["protegido"]
+    finally:
+        api.cerrar()
+    if protegido:
+        proteger(sid, request)
+        hechos.append("Netwatch de respaldo renovado")
+    if sid in radius.routers_prueba():
+        radius.importar_router(sid)
+        hechos.append("usuarios del modo prueba copiados de nuevo")
+    return "Reparado: " + ", ".join(hechos)
+
+
+@r.post("/ajustes/freeradius/router/{sid:int}/proteger")
+async def proteger_ruta(request: Request, sid: int):
+    if not mikrotik.escritura_autorizada(sid):
+        return RedirectResponse("/ajustes/freeradius?tab=routers&error=" + quote("Router sin escritura autorizada"), status_code=303)
+    quitar = (await request.form()).get("quitar")
+    try:
+        msg = quitar_proteccion(sid) if quitar else proteger(sid, request)
+    except Exception as e:  # noqa: BLE001
+        return RedirectResponse("/ajustes/freeradius?tab=routers&error=" + quote(f"No se pudo: {e}"), status_code=303)
+    crud.log(0, int(request.state.op["id"]), f"RADIUS router {sid}: {msg}")
+    return RedirectResponse("/ajustes/freeradius?tab=routers&ok=" + quote(msg), status_code=303)
+
+
+@r.post("/ajustes/freeradius/router/{sid:int}/reparar")
+def reparar_ruta(request: Request, sid: int):
+    if not mikrotik.escritura_autorizada(sid):
+        return RedirectResponse("/ajustes/freeradius?tab=routers&error=" + quote("Router sin escritura autorizada"), status_code=303)
+    try:
+        msg = reparar(sid, request)
+    except Exception as e:  # noqa: BLE001
+        return RedirectResponse("/ajustes/freeradius?tab=routers&error=" + quote(f"No se pudo reparar: {e}"), status_code=303)
+    crud.log(0, int(request.state.op["id"]), f"RADIUS router {sid}: {msg}")
+    return RedirectResponse("/ajustes/freeradius?tab=routers&ok=" + quote(msg), status_code=303)

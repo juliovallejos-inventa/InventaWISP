@@ -19,6 +19,8 @@ firewall() {
   iptables -A IW-RADIUS -j DROP
   iptables -C DOCKER-USER -p udp -m multiport --dports 1812,1813 -j IW-RADIUS 2>/dev/null \
     || iptables -I DOCKER-USER -p udp -m multiport --dports 1812,1813 -j IW-RADIUS
+  iptables -C DOCKER-USER -p tcp --dport 1812 -j IW-RADIUS 2>/dev/null \
+    || iptables -I DOCKER-USER -p tcp --dport 1812 -j IW-RADIUS
 }
 [ "${1:-}" = "firewall" ] && { firewall; exit 0; }
 [ -f "$SOL" ] || exit 0

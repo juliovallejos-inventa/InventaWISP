@@ -40,14 +40,35 @@
 {% for n in nas %}<tr><td>{{ n.nasname }}</td><td>{{ n.nodo or n.shortname }}</td></tr>{% else %}<tr><td colspan="2" class="c" style="color:#707478">Sin routers: sincroniza</td></tr>{% endfor %}</table></div></div>
 
 {% elif tab == 'routers' %}
-<p style="margin-top:0">Configuración RADIUS leída en vivo de cada router. <b>Administrar</b> abre una ventana para ver, agregar, editar o eliminar sus servidores RADIUS y activar «Use RADIUS» en PPP.</p>
-<table class="t no-dt"><tr><th>Router</th><th>IP</th><th>RouterOS</th><th>Servidores RADIUS</th><th class="c">PPP usa RADIUS</th><th class="c">Accounting</th><th class="c">Escritura</th><th></th></tr>
+<style>.rb{display:flex;gap:6px}.rb .ib{position:relative;width:32px;height:32px;border-radius:8px;border:1px solid var(--borde);background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#33475b;font-size:14px}
+.rb .ib:hover{border-color:#2f6fd6;color:#2f6fd6}.rb .ib.on{background:#e7f6ec;border-color:#43a047;color:#2e7d32}.rb .ib:disabled{opacity:.4;cursor:not-allowed}
+.rb .ib .tip{display:none;position:fixed;z-index:300;width:320px;background:#0f1b2e;color:#e6edf7;border-radius:8px;padding:10px 12px;font-size:11.5px;line-height:1.45;text-align:left;box-shadow:0 10px 26px rgba(0,0,0,.25);white-space:normal}
+.rb .ib:hover .tip{display:block}.rb .ib .tip b{color:#fff;display:block;margin-bottom:4px;font-size:12px}.rb .ib .tip ul{margin:4px 0 0;padding-left:16px}</style>
+<p style="margin-top:0">Configuración RADIUS leída en vivo de cada router. Pasa el mouse sobre cada icono para ver qué hace; antes de aplicar se pide confirmación con el detalle.</p>
+<table class="t no-dt"><tr><th>Router</th><th>IP</th><th>RouterOS</th><th>Servidores RADIUS</th><th class="c">PPP usa RADIUS</th><th class="c">Respaldo</th><th class="c">Escritura</th><th>Acciones</th></tr>
 {% for x in routers %}<tr><td>{{ x.nodo }}</td><td>{{ x.ip }}</td><td>{{ x.version or '' }}</td>
 <td>{% if x.error %}<span style="color:var(--rojo)">{{ x.error }}</span>{% else %}{{ x.servidores or 'ninguno' }}{% endif %}</td>
 <td class="c">{% if not x.error %}<span class="lbl" style="background:{{ '#43a047' if x.use_radius else '#b6c2c9' }}">{{ 'SÍ' if x.use_radius else 'NO' }}</span>{% endif %}</td>
-<td class="c">{% if not x.error %}<span class="lbl" style="background:{{ '#43a047' if x.accounting else '#b6c2c9' }}">{{ 'SÍ' if x.accounting else 'NO' }}</span>{% endif %}</td>
+<td class="c">{% if not x.error %}{% if x.prot.protegido %}<span class="lbl" style="background:#43a047" title="Netwatch activo">PROTEGIDO · {{ x.prot.marcados }}</span>{% else %}<span class="lbl" style="background:#e69a28">SIN RESPALDO</span>{% endif %}{% endif %}</td>
 <td class="c">{{ 'Autorizada' if x.puede else 'Solo lectura' }}</td>
-<td><a class="btn prim" href="/ajustes/freeradius/router/{{ x.id }}" data-modal="lg" style="height:26px"><i class="fa-solid fa-sliders"></i> Administrar</a></td></tr>{% endfor %}</table>
+<td><div class="rb">
+<a class="ib" href="/ajustes/freeradius/router/{{ x.id }}" data-modal="lg"><i class="fa-solid fa-sliders"></i><span class="tip"><b>Administrar</b>Ver, agregar, editar o eliminar los servidores RADIUS del router, «Use RADIUS» de PPP, Incoming (CoA) y el modo prueba.</span></a>
+{% if not x.error %}
+<form method="post" action="/ajustes/freeradius/router/{{ x.id }}/proteger" class="iw-conf" data-titulo="{{ 'Quitar protección' if x.prot.protegido else 'Proteger RADIUS' }} · {{ x.nodo }}" data-boton="{{ 'Quitar' if x.prot.protegido else 'Proteger' }}">
+{% if x.prot.protegido %}<input type="hidden" name="quitar" value="1">{% endif %}
+<button type="button" class="ib {{ 'on' if x.prot.protegido }}" {{ 'disabled' if not x.puede }} onclick="rbConf(this)"><i class="fa-solid fa-shield-halved"></i>
+<span class="tip">{% if x.prot.protegido %}<b>Protegido · quitar protección</b>El Netwatch de respaldo está activo ({{ x.prot.marcados }} secret(s) de respaldo{% if x.prot.marcados_habilitados %}, {{ x.prot.marcados_habilitados }} habilitado(s) ahora{% endif %}). Pulsa para quitarlo.
+{% else %}<b>Proteger RADIUS (respaldo)</b>Si Freeradius o el enlace caen, el router habilita los secrets locales de respaldo y los clientes siguen navegando:<ul>{% for g in reglas_proteger %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}</span></button>
+<div class="det" hidden>{% if x.prot.protegido %}Se eliminará el Netwatch «InventaWISP: respaldo RADIUS» de {{ x.nodo }}. Si RADIUS cae, los clientes que pasaron a RADIUS no podrán reconectar hasta que vuelva.
+{% else %}<div style="text-align:left"><p>Se aplicarán estas reglas en <b>{{ x.nodo }}</b>:</p><ul>{% for g in reglas_proteger %}<li>{{ g }}</li>{% endfor %}</ul></div>{% endif %}</div></form>
+<form method="post" action="/ajustes/freeradius/router/{{ x.id }}/reparar" class="iw-conf" data-titulo="Reparar RADIUS · {{ x.nodo }}" data-boton="Reparar">
+<button type="button" class="ib" {{ 'disabled' if not x.puede }} onclick="rbConf(this)"><i class="fa-solid fa-screwdriver-wrench"></i>
+<span class="tip"><b>Reparar</b>Deja la configuración RADIUS del router como debe estar:<ul>{% for g in reglas_reparar[x.id] %}<li>{{ g }}</li>{% endfor %}</ul></span></button>
+<div class="det" hidden><div style="text-align:left"><p>Se revisará y corregirá en <b>{{ x.nodo }}</b>:</p><ul>{% for g in reglas_reparar[x.id] %}<li>{{ g }}</li>{% endfor %}</ul></div></div></form>
+{% endif %}</div></td></tr>{% endfor %}</table>
+<script>document.querySelectorAll('.rb .ib').forEach(b=>b.addEventListener('mouseenter',()=>{const t=b.querySelector('.tip');if(!t)return;const r=b.getBoundingClientRect();
+ t.style.display='block';const h=t.offsetHeight,w=t.offsetWidth;t.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px';t.style.top=(r.bottom+8+h>innerHeight?Math.max(8,r.top-h-8):r.bottom+8)+'px';t.style.display=''}));
+function rbConf(b){const f=b.closest('form');iwConfirmar({titulo:f.dataset.titulo,html:f.querySelector('.det').innerHTML,boton:f.dataset.boton}).then(v=>{if(v){b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';f.submit()}})}</script>
 
 {% elif tab in ('log', 'debug') %}
 <form class="herr"><input type="hidden" name="tab" value="{{ tab }}"><input class="f" name="q" value="{{ q }}" placeholder="Filtrar (usuario, IP, Login OK…)" style="min-width:260px"><button class="btn"><i class="fa-solid fa-filter"></i> Filtrar</button>

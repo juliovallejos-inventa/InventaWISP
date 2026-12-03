@@ -60,11 +60,13 @@ services:
       - ./deploy/radius/filter:/etc/freeradius/policy.d/filter:ro
       - ./deploy/radius/radiusd.conf:/etc/freeradius/radiusd.conf:ro
       - ./deploy/radius/control-socket:/etc/freeradius/sites-enabled/control-socket:ro
+      - ./deploy/radius/tcp-check:/etc/freeradius/sites-enabled/tcp-check:ro
       - ${DATA_DIR:-/opt/inventawisp/data}/radius-log:/var/log/freeradius
     # puertos para los routers; el firewall (deploy/radius-control.sh firewall) solo deja pasar a los permitidos
     ports:
       - "1812:1812/udp"
       - "1813:1813/udp"
+      - "1812:1812/tcp"   # solo chequeo de vida (Netwatch de los routers)
     depends_on:
       db:
         condition: service_healthy
