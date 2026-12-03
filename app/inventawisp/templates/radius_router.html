@@ -40,6 +40,12 @@
 {% if puede %}<form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar el servidor RADIUS {{ x.address }} de este router?')"><input type="hidden" name="id" value="{{ x['.id'] }}"><button style="border:0;background:none;cursor:pointer" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="8" class="c" style="color:#707478">Este router no tiene servidores RADIUS.</td></tr>{% endfor %}</table>
 
+<div style="margin-top:18px;border:1.5px dashed #2f6fd6;border-radius:8px;padding:12px 14px">
+<div class="rr-h"><h3>Modo prueba: usuarios de este router en RADIUS</h3>{% if esp.activo %}<span class="lbl" style="background:#43a047">ACTIVO · {{ esp.n }} USUARIOS</span>{% endif %}</div>
+<p style="margin:0 0 10px;color:#5d6d82">Copia los secrets PPP del router (usuario, clave, perfil, IP) y la velocidad de cada perfil, para que RADIUS responda lo mismo que hoy hace el router. Solo lee el router: no cambia nada en él.{% if esp.ultima %} Última copia: {{ esp.ultima }}.{% endif %}</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/prueba"><button class="btn prim"><i class="fa-solid fa-copy"></i> {{ 'Volver a copiar' if esp.activo else 'Copiar usuarios a RADIUS' }}</button></form>
+{% if esp.activo %}<form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/prueba/quitar" onsubmit="return confirm('¿Quitar el modo prueba de este router?')"><button class="btn"><i class="fa-solid fa-xmark"></i> Quitar modo prueba</button></form>{% endif %}</div></div>
+
 <form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/aaa" style="margin-top:18px">
 <div class="rr-h"><h3>PPP › Authentication &amp; Accounting y Incoming</h3></div>
 <div class="rr-f">

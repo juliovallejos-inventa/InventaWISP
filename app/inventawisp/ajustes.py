@@ -926,6 +926,10 @@ async def freeradius_probar(request: Request):
     q = ((await request.form()).get("q") or "").strip()
     s = fila("SELECT s.pppuser, s.ppppass FROM tblservicios s WHERE s.pppuser=:u OR s.idcliente=:i ORDER BY s.id LIMIT 1",
              u=q, i=int(q) if q.isdigit() else -1)
+    if not s or not s["pppuser"]:  # usuarios del modo prueba que no están en la base (copiados del router)
+        e = fila("SELECT username pppuser, password ppppass FROM iw_radius_espejo WHERE username=:u LIMIT 1", u=q) \
+            if valor("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='iw_radius_espejo'") else None
+        s = e or s
     if not s or not s["pppuser"]:
         return _ir("/ajustes/freeradius", error="No encontré ese cliente o usuario PPPoE")
     res = radius.probar(s["pppuser"], s["ppppass"] or "")

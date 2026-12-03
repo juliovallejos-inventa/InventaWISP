@@ -69,7 +69,8 @@ def ver(request: Request, sid: int, editar: str = "", nuevo: int = 0):
     except Exception as e:  # noqa: BLE001
         err = f"No se pudo leer el router: {e}"
     actual = next((x for x in datos.get("lista", []) if x.get(".id") == editar), None) if editar else None
-    return pagina(request, "radius_router.html", sv=sv, d=datos, err=err, puede=mikrotik.escritura_autorizada(sid),
+    from . import radius
+    return pagina(request, "radius_router.html", sv=sv, d=datos, err=err, puede=mikrotik.escritura_autorizada(sid), esp=radius.espejo_resumen(sid),
                   actual=actual, nuevo=nuevo, servicios=SERVICIOS, ip_iw=_ip_servidor(request),
                   hay_secreto=bool(os.environ.get("RADIUS_SECRET")), ok=request.query_params.get("ok", ""),
                   error=request.query_params.get("error", ""))
@@ -185,3 +186,24 @@ def estado_routers() -> list[dict]:
         return x
     with ThreadPoolExecutor(8) as ex:
         return list(ex.map(uno, filas("SELECT id, nodo, ip FROM server ORDER BY id")))
+
+
+@r.post("/ajustes/freeradius/router/{sid:int}/prueba")
+def prueba(request: Request, sid: int):
+    """Modo prueba: copia los usuarios del router a RADIUS (solo lee el router)."""
+    from . import radius
+    try:
+        x = radius.importar_router(sid)
+    except Exception as e:  # noqa: BLE001
+        return _volver(sid, error=f"No se pudo leer el router: {e}")
+    crud.log(0, int(request.state.op["id"]), f"RADIUS modo prueba router {sid}: {x['usuarios']} usuarios copiados")
+    return _volver(sid, ok=f"Modo prueba: {x['usuarios']} usuarios del router copiados a RADIUS con su perfil, velocidad e IP"
+                   + (f" ({x['sin_velocidad']} sin velocidad)" if x["sin_velocidad"] else ""))
+
+
+@r.post("/ajustes/freeradius/router/{sid:int}/prueba/quitar")
+def prueba_quitar(request: Request, sid: int):
+    from . import radius
+    radius.quitar_prueba(sid)
+    crud.log(0, int(request.state.op["id"]), f"RADIUS modo prueba router {sid}: desactivado")
+    return _volver(sid, ok="Modo prueba desactivado: RADIUS vuelve a usar los datos de InventaWISP para este router")

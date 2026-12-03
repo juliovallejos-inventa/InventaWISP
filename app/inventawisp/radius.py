@@ -17,7 +17,7 @@ import struct
 
 from sqlalchemy import text
 
-from .db import engine, filas, valor
+from .db import engine, fila, filas, valor
 
 GRUPO_MOROSO = "iw_moroso"
 
@@ -30,6 +30,65 @@ def _usuarios():
     return filas("SELECT s.id, s.idcliente, s.pppuser, s.ppppass, s.ip, s.nodo, p.velocidad, u.estado FROM tblservicios s "
                  "JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles p ON p.id=s.idperfil "
                  "WHERE s.pppuser<>'' AND u.estado<>'RETIRADO' ORDER BY s.id")
+
+
+# ---------------------------------------------------------------- modo prueba: espejo de un router
+def _tabla_espejo():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_radius_espejo (router INT NOT NULL, username VARCHAR(64) NOT NULL, "
+                       "password VARCHAR(128) NOT NULL DEFAULT '', perfil VARCHAR(64) NOT NULL DEFAULT '', ip VARCHAR(45) NOT NULL DEFAULT '', "
+                       "rate VARCHAR(120) NOT NULL DEFAULT '', actualizado DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (router, username))"))
+
+
+def routers_prueba() -> list[int]:
+    return [int(x) for x in ajuste("radius_prueba_routers").split(",") if x.strip().isdigit()]
+
+
+def importar_router(sid: int) -> dict:
+    """Modo prueba: copia los secrets PPP del router (usuario, clave, perfil, IP) y la velocidad de cada perfil
+    (rate-limit del perfil; si no tiene, la del plan en InventaWISP) para que RADIUS responda EXACTAMENTE lo que hoy
+    hace el router. Solo lee el router; no cambia nada en él."""
+    from . import mikrotik
+    _tabla_espejo()
+    api = mikrotik.conectar(sid)
+    try:
+        sec = api.leer("/ppp/secret/print", "=.proplist=name,password,profile,remote-address,disabled")
+        prof = {p_.get("name"): p_.get("rate-limit", "") for p_ in api.leer("/ppp/profile/print", "=.proplist=name,rate-limit")}
+    finally:
+        api.cerrar()
+    plan = {x["pppuser"]: (x["velocidad"] or "") for x in filas("SELECT s.pppuser, p.velocidad FROM tblservicios s "
+                                                              "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.pppuser<>''")}
+    filas_ = []
+    for x in sec:
+        if x.get("disabled") == "true" or not x.get("name"):
+            continue
+        perfil = x.get("profile", "")
+        filas_.append({"r": sid, "u": x["name"][:64], "p": x.get("password", ""), "f": perfil[:64], "i": x.get("remote-address", "")[:45],
+                       "v": (prof.get(perfil) or plan.get(x["name"]) or "")[:120]})
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_radius_espejo WHERE router=:r"), {"r": sid})
+        if filas_:
+            c.execute(text("INSERT INTO iw_radius_espejo (router, username, password, perfil, ip, rate) VALUES (:r, :u, :p, :f, :i, :v)"), filas_)
+    lista = set(routers_prueba()) | {sid}
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_prueba_routers', :v)"), {"v": ",".join(map(str, sorted(lista)))})
+    x = sincronizar()
+    return {"usuarios": len(filas_), "sin_velocidad": sum(1 for f_ in filas_ if not f_["v"]), **{f"sync_{k}": v for k, v in x.items()}}
+
+
+def quitar_prueba(sid: int):
+    _tabla_espejo()
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_radius_espejo WHERE router=:r"), {"r": sid})
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('radius_prueba_routers', :v)"),
+                  {"v": ",".join(str(x) for x in routers_prueba() if x != sid)})
+    return sincronizar()
+
+
+def espejo_resumen(sid: int) -> dict:
+    _tabla_espejo()
+    x = fila("SELECT COUNT(*) n, MAX(actualizado) ult FROM iw_radius_espejo WHERE router=:r", r=sid) or {}
+    return {"activo": sid in routers_prueba(), "n": int(x.get("n") or 0), "ultima": x.get("ult")}
 
 
 def sincronizar() -> dict:
@@ -49,6 +108,22 @@ def sincronizar() -> dict:
             rep.append({"u": n, "a": "Framed-IP-Address", "o": ":=", "v": ip})
         if u["estado"] == "SUSPENDIDO":
             grp.append({"u": n, "g": GRUPO_MOROSO})
+    # modo prueba: los usuarios de los routers espejados responden lo mismo que hoy configura ese router
+    prueba = routers_prueba()
+    if prueba:
+        _tabla_espejo()
+        esp = filas(f"SELECT username, password, perfil, ip, rate FROM iw_radius_espejo WHERE router IN ({','.join(map(str, prueba))})")
+        nombres = {e["username"] for e in esp}
+        chk = [x for x in chk if x["u"] not in nombres]
+        rep = [x for x in rep if x["u"] not in nombres]
+        for e in esp:
+            chk.append({"u": e["username"], "a": "Cleartext-Password", "o": ":=", "v": e["password"]})
+            if e["perfil"]:
+                rep.append({"u": e["username"], "a": "Mikrotik-Group", "o": ":=", "v": e["perfil"]})
+            if e["rate"]:
+                rep.append({"u": e["username"], "a": "Mikrotik-Rate-Limit", "o": ":=", "v": e["rate"]})
+            if e["ip"] and e["ip"].count(".") == 3:
+                rep.append({"u": e["username"], "a": "Framed-IP-Address", "o": ":=", "v": e["ip"]})
     lista = ajuste("radius_lista_morosos", "morosos")
     secreto = os.environ.get("RADIUS_SECRET", "")
     routers = filas("SELECT id, nodo, ip FROM server WHERE ip<>'' ORDER BY id")
@@ -130,7 +205,7 @@ def probar(usuario: str, clave: str, host: str = "radius", puerto: int = 1812) -
         v = data[i + 2:i + ln]
         if t == 26 and len(v) > 6:  # Vendor-Specific
             vendor, vt = struct.unpack("!I", v[:4])[0], v[4]
-            nombre = {(14988, 8): "Mikrotik-Rate-Limit", (14988, 19): "Mikrotik-Address-List"}.get((vendor, vt), f"Vendor {vendor}/{vt}")
+            nombre = {(14988, 8): "Mikrotik-Rate-Limit", (14988, 19): "Mikrotik-Address-List", (14988, 3): "Mikrotik-Group"}.get((vendor, vt), f"Vendor {vendor}/{vt}")
             resp.append(f"{nombre} = {v[6:].decode(errors='replace')}")
         elif t == 8:
             resp.append(f"Framed-IP-Address = {socket.inet_ntoa(v)}")
