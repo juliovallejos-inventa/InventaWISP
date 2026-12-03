@@ -108,7 +108,8 @@ def armar(factura_id: int) -> dict:
         "cliente_denominacion": razon,
         "cliente_direccion": direccion,
         "cliente_email": (f["correo"] or "").split(",")[0].strip(),
-        "fecha_de_emision": (f["pago"] if f["pago"] and str(f["pago"]) > "1900" else date.today()).strftime("%d-%m-%Y"),
+        # como MikroWISP: la fecha de emisión es el día en que se envía (no la fecha del pago)
+        "fecha_de_emision": date.today().strftime("%d-%m-%Y"),
         "moneda": 1, "porcentaje_de_igv": "18.00",
         "total_gravada": float(gravada), "total_inafecta": "", "total_exonerada": "", "total_igv": float(igv_total),
         "total_gratuita": "", "total": float(total), "detraccion": "false",
