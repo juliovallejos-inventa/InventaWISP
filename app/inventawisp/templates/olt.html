@@ -89,13 +89,13 @@
 <script>
 const olE=id=>document.getElementById(id);
 function olCerrar(){olE('olm').style.display='none';}
-function olReg(a){const o=JSON.parse(a.dataset.o);const pt=(o.puerto||'').split('/');
+function olReg(a){const o=a.dataset?JSON.parse(a.dataset.o):a;const pt=(o.puerto||'').split('/');
 olE('ol_sn').value=o.sn;olE('ol_snv').value=o.sn;olE('ol_olt').value=o.olt||'';olE('ol_board').value=pt.length>2?pt[1]:(pt[0]||'');olE('ol_port').value=pt.length>2?pt[2]:(pt[1]||'');
 olE('ol_tipo').value=o.tipo||'';olE('ol_vlan').value=o.vlan||'';olE('ol_perfil').value=(o.perfil||'')+(o.mbps?(o.perfil?' · ':'')+o.mbps+' Mbps':'');olE('ol_zona').value=o.zona||'';olE('ol_odb').value=o.odb||'';
-olE('ol_modo').value=o.modo||'INTERNET';olE('ol_quitar').style.visibility=o.idcliente?'visible':'hidden';olE('ol_clires').style.display='none';
+olE('ol_modo').value=o.modo||'INTERNET';olE('ol_quitar').style.visibility=(o.vinculado===undefined?o.idcliente:o.vinculado)?'visible':'hidden';olE('ol_clires').style.display='none';
 olE('ol_cli').value=o.idcliente?o.cliente:(o.nombre||'');olE('ol_sid').value='';olE('ol_ok').disabled=true;
 const sv=olE('ol_serv');sv.innerHTML='<option value="">Seleccionar servicio</option>';
-if(o.idcliente){olServ(o.idcliente,o.servicio_id);}else if(o.nombre){olBusCli(o.nombre);}
+if(o.idcliente){olServ(o.idcliente,o.servicio_id);}else if(o.buscar||o.nombre){olE('ol_cli').value=o.buscar||o.nombre;olBusCli(o.buscar||o.nombre);}
 olE('olm').style.display='flex';}
 let olT;function olBusCli(q){clearTimeout(olT);olT=setTimeout(async()=>{const d=olE('ol_clires');if((q||'').trim().length<2){d.style.display='none';return;}
 const l=await (await fetch('/red/smartolt/clientes.json?q='+encodeURIComponent(q))).json();d.innerHTML='';
@@ -106,5 +106,6 @@ async function olServ(cid,sel){const l=await (await fetch('/red/smartolt/servici
 sv.innerHTML='<option value="">Seleccionar servicio</option>'+l.map(x=>'<option value="'+x.id+'">'+x.txt.replace(/</g,'&lt;')+'</option>').join('');
 if(sel)sv.value=sel;else if(l.length==1)sv.value=l[0].id;olSel();}
 function olSel(){olE('ol_sid').value=olE('ol_serv').value;olE('ol_ok').disabled=!olE('ol_serv').value;}
+{% if reg %}olReg({{ reg|tojson }});{% endif %}
 </script>
 {% endblock %}

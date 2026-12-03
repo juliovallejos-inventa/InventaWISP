@@ -16,7 +16,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
-from .db import engine, filas, valor
+from .db import engine, fila, filas, valor
 
 r = APIRouter()
 _CACHE: dict = {}
@@ -160,6 +160,54 @@ def _vinculos(onus: list):
         o["modo"] = (guardados.get(sn) or {}).get("modo") or "INTERNET"
 
 
+def candidatos(pppoe: str = "", cedula: str = "", nombre: str = "") -> list[dict]:
+    """Servicios que corresponden a una ONU recién autorizada: por usuario PPPoE exacto, por PPPoE sin @…, o por DNI/RUC."""
+    import re
+    pppoe, ced = (pppoe or "").strip().lower(), re.sub(r"\D", "", cedula or "")
+    base = ("SELECT s.id servicio_id, s.idcliente, u.nombre, u.cedula, u.estado, s.pppuser, s.direccion, p.plan FROM tblservicios s "
+            "JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles p ON p.id=s.idperfil WHERE u.estado<>'RETIRADO' AND ")
+    if pppoe:
+        x = filas(base + "LOWER(s.pppuser)=:p", p=pppoe) or filas(base + "LOWER(SUBSTRING_INDEX(s.pppuser,'@',1))=:p", p=pppoe.split("@")[0])
+        if x:
+            return x
+    n = (nombre or "").strip().lower()
+    if not ced and re.fullmatch(r"\d{8}|\d{11}", n):
+        ced = n
+    if ced:
+        return filas(base + "u.cedula=:c", c=ced)
+    if n:
+        return filas(base + "LOWER(SUBSTRING_INDEX(s.pppuser,'@',1))=:p", p=n)
+    return []
+
+
+def registrar(sn: str, servicio_id: int, modo: str, op: int, metodo: str = "manual") -> dict:
+    """Vincula la ONU (serie) con el servicio. Usado por la ventana ONU CLIENTE, el enlace desde InventaOLT y la API."""
+    from . import crud
+    sn = (sn or "").strip().upper()
+    x = fila("SELECT id, idcliente FROM tblservicios WHERE id=:i", i=int(servicio_id or 0))
+    if not sn or not x:
+        raise ValueError("Falta la serie de la ONU o el servicio no existe")
+    modo = "INTERNET + CATV" if (modo or "").upper().replace(" ", "") in ("INTERNET+CATV", "CATV") else "INTERNET"
+    _tabla()
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_onu_vinculo (sn, servicio_id, idcliente, metodo, modo) VALUES (:s, :i, :c, :me, :m)"),
+                  {"s": sn, "i": x["id"], "c": x["idcliente"], "me": metodo[:12], "m": modo})
+        c.execute(text("UPDATE tblservicios SET onu_sn='' WHERE onu_sn=:s AND id<>:i"), {"s": sn, "i": x["id"]})
+        c.execute(text("UPDATE tblservicios SET onu_sn=:s WHERE id=:i"), {"s": sn, "i": x["id"]})
+    crud.log(int(x["idcliente"]), op, f"ONU {sn} asociada al servicio {x['id']} ({modo})" + (" vía InventaOLT" if metodo == "api" else ""))
+    _CACHE.clear()
+    return {"sn": sn, "servicio_id": int(x["id"]), "idcliente": int(x["idcliente"]), "modo": modo}
+
+
+@r.get("/red/smartolt/registrar")
+def registrar_enlace(request: Request, sn: str = "", pppoe: str = "", nombre: str = "", olt: str = "", puerto: str = "", tipo: str = "",
+                     onu_id: str = "", plan_mbps: str = ""):
+    """Enlace que abre InventaOLT al terminar de autorizar una ONU: abre SMARTOLT con la ventana ONU CLIENTE ya llena."""
+    from urllib.parse import urlencode
+    return RedirectResponse("/red/smartolt?" + urlencode({"q": sn, "reg": sn, "pppoe": pppoe, "nombre": nombre, "rolt": olt, "rpuerto": puerto,
+                                                          "rtipo": tipo, "rmbps": plan_mbps}), status_code=303)
+
+
 @r.post("/red/smartolt/vincular")
 async def vincular(request: Request):
     """Registrar en InventaWISP («ONU CLIENTE»): asocia la ONU (serie) a un servicio del cliente, o quita el vínculo."""
@@ -176,18 +224,10 @@ async def vincular(request: Request):
             crud.log(int(v[0]["idcliente"]), int(request.state.op["id"]), f"ONU {sn} desvinculada")
         _CACHE.clear()
         return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"Vínculo de la ONU {sn} quitado"), status_code=303)
-    sid = int(fm.get("servicio_id") or 0)
-    modo = "INTERNET + CATV" if fm.get("modo") == "INTERNET + CATV" else "INTERNET"
-    x = filas("SELECT id, idcliente FROM tblservicios WHERE id=:i", i=sid)
-    if not sn or not x:
+    try:
+        registrar(sn, int(fm.get("servicio_id") or 0), fm.get("modo") or "", int(request.state.op["id"]))
+    except ValueError:
         return RedirectResponse("/red/smartolt?error=" + quote("Elige el cliente y el servicio"), status_code=303)
-    with engine.begin() as c:
-        c.execute(text("REPLACE INTO iw_onu_vinculo (sn, servicio_id, idcliente, metodo, modo) VALUES (:s, :i, :c, 'manual', :m)"),
-                  {"s": sn, "i": sid, "c": x[0]["idcliente"], "m": modo})
-        c.execute(text("UPDATE tblservicios SET onu_sn='' WHERE onu_sn=:s AND id<>:i"), {"s": sn, "i": sid})
-        c.execute(text("UPDATE tblservicios SET onu_sn=:s WHERE id=:i"), {"s": sn, "i": sid})
-    crud.log(int(x[0]["idcliente"]), int(request.state.op["id"]), f"ONU {sn} asociada al servicio {sid} ({modo})")
-    _CACHE.clear()
     return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"ONU {sn} registrada en InventaWISP"), status_code=303)
 
 
@@ -245,6 +285,20 @@ def pagina_olt(request: Request, q: str = "", f: str = "", olt: int = 0, act: in
                 lst = [o for o in lst if ql in (o.get("sn") or "").lower() or ql in (o.get("cliente") or "").lower()
                        or ql in (o.get("nombre") or "").lower()]
             ctx.update(onus=lst, olts=d["olts"], hora=d["t"], alerta=ALERTA, critico=CRITICO)
+            if request.query_params.get("reg"):
+                qp = request.query_params
+                sn_ = qp["reg"].strip().upper()
+                ya = next((o for o in on if (o.get("sn") or "").upper() == sn_), None)
+                cand = candidatos(qp.get("pppoe", ""), "", qp.get("nombre", "") or (ya or {}).get("nombre", ""))
+                c0 = cand[0] if len(cand) == 1 else None
+                ctx["reg"] = {"sn": sn_, "nombre": qp.get("nombre") or (ya or {}).get("nombre") or qp.get("pppoe", ""),
+                              "olt": qp.get("rolt") or (ya or {}).get("olt"), "puerto": qp.get("rpuerto") or (ya or {}).get("puerto"),
+                              "tipo": qp.get("rtipo") or (ya or {}).get("tipo"), "mbps": qp.get("rmbps") or (ya or {}).get("plan_mbps"),
+                              "vlan": (ya or {}).get("vlan"), "zona": (ya or {}).get("zona"), "odb": (ya or {}).get("odb"), "perfil": None,
+                              "idcliente": (ya or {}).get("idcliente") or (int(c0["idcliente"]) if c0 else 0),
+                              "cliente": (ya or {}).get("cliente") or (c0["nombre"] if c0 else ""),
+                              "servicio_id": (ya or {}).get("servicio_id") or (int(c0["servicio_id"]) if c0 else 0),
+                              "modo": (ya or {}).get("modo") or "INTERNET", "buscar": qp.get("pppoe", ""), "vinculado": bool((ya or {}).get("idcliente"))}
             if tab not in ("onus", "api"):
                 ctx["td"] = _tab(tab, on)
         except (ConnectionError, PermissionError) as e:

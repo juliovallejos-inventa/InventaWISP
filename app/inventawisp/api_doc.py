@@ -96,6 +96,19 @@ DOC = [
         ("GetMonitoreo", "Equipos de monitoreo (emisores).", [T, ("id", "int", False, "ID del equipo (-1 o vacío = todos)")],
          {"token": "TU_TOKEN"}, {"estado": "exito", "equipos": [{"id": 1, "nombre": "…", "ip": "…", "estado": "…"}]}),
     ]),
+    ("ONU (InventaOLT)", [
+        ("BuscarServicioOnu", "Servicios que corresponden a una ONU: por usuario PPPoE (exacto o sin @…), o por DNI/RUC.",
+         [T, ("pppoe", "string", False, "Usuario PPPoE de la ONU"), ("cedula", "string", False, "DNI o RUC"), ("nombre", "string", False, "Nombre de la ONU")],
+         {"token": "TU_TOKEN", "pppoe": "47001515@ftth"},
+         {"estado": "exito", "servicios": [{"idservicio": 4194, "idcliente": 3807, "nombre": "…", "pppuser": "47001515@ftth", "plan": "600 Mbps - 150 Soles"}]}),
+        ("RegistrarOnu", "Vincula la ONU (serie) con el servicio del cliente. Sin idservicio busca por pppoe/cedula y exige un único resultado.",
+         [T, ("sn", "string", True, "Serie de la ONU"), ("idservicio", "int", False, "ID del servicio"), ("pppoe", "string", False, "Usuario PPPoE"),
+          ("cedula", "string", False, "DNI o RUC"), ("modo", "string", False, "INTERNET o INTERNET + CATV")],
+         {"token": "TU_TOKEN", "sn": "TPLGCFAC9040", "pppoe": "47001515@ftth", "modo": "INTERNET"},
+         {"estado": "exito", "mensaje": "ONU registrada en InventaWISP.", "sn": "TPLGCFAC9040", "servicio_id": 4194, "idcliente": 3807, "modo": "INTERNET"}),
+        ("QuitarOnu", "Quita el vínculo de la ONU con su cliente.", [T, ("sn", "string", True, "Serie de la ONU")],
+         {"token": "TU_TOKEN", "sn": "TPLGCFAC9040"}, {"estado": "exito", "mensaje": "Vínculo quitado."}),
+    ]),
 ]
 
 ERRORES = [("401", "Token no válido o acceso API desactivado", "El token no existe, el operador está desactivado o no tiene «Activar acceso API»."),
