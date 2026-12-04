@@ -55,7 +55,11 @@ def tablas():
                     "interno TINYINT NOT NULL DEFAULT 0",
                     # cuenta de pago
                     "banco VARCHAR(60) NOT NULL DEFAULT ''", "cuenta_tipo VARCHAR(20) NOT NULL DEFAULT ''", "cuenta_numero VARCHAR(30) NOT NULL DEFAULT ''",
-                    "cci VARCHAR(20) NOT NULL DEFAULT ''", "cuenta_titular VARCHAR(180) NOT NULL DEFAULT ''"):
+                    "cci VARCHAR(20) NOT NULL DEFAULT ''", "cuenta_titular VARCHAR(180) NOT NULL DEFAULT ''",
+                    # remuneración (CRM › Pagos al personal)
+                    "area VARCHAR(30) NOT NULL DEFAULT ''", "bruto DECIMAL(10,2) NOT NULL DEFAULT 0", "descuentos_ley TINYINT NOT NULL DEFAULT 1",
+                    "afp_pct DECIMAL(5,2) NOT NULL DEFAULT 13.50", "essalud_pct DECIMAL(5,2) NOT NULL DEFAULT 9.00",
+                    "combo DECIMAL(10,2) NOT NULL DEFAULT 0", "quincena DECIMAL(10,2) NOT NULL DEFAULT 0"):
             c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
             for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
@@ -396,9 +400,20 @@ def _grupo_pago():
         Campo("cuenta_titular", "Titular (si es distinto)", placeholder="Vacío = la misma persona")])
 
 
-def _grupos_personal(titulo="Datos de identidad", con_pago=False):
+def _grupo_rem():
+    areas = [x["area"] for x in filas("SELECT DISTINCT area FROM iw_crm_personal WHERE area<>'' ORDER BY area")]
+    return ("Remuneración", [
+        Campo("area", "Área (agrupa en la hoja de pagos)", placeholder="PeXT, PiNT, Oficina, Ventas…", nota=("En uso: " + ", ".join(areas)) if areas else ""),
+        Campo("bruto", "Sueldo bruto mensual", "numero", prefijo="S/."),
+        Campo("descuentos_ley", "Descuentos de ley", "select", [("1", "Sí: AFP/ONP y EsSalud (planilla)"), ("0", "No (externo / recibo por honorarios)")]),
+        Campo("afp_pct", "AFP/ONP (%)", "numero", sufijo="%"), Campo("essalud_pct", "EsSalud (%)", "numero", sufijo="%", nota="Costo de la empresa; no se descuenta"),
+        Campo("combo", "Combo / bono fijo mensual", "numero", prefijo="S/."),
+        Campo("quincena", "Monto de quincena", "numero", prefijo="S/.", nota="0 = no cobra quincena, todo a fin de mes")])
+
+
+def _grupos_personal(titulo="Datos de identidad", con_pago=False, con_rem=False):
     g = _grupos_base()
-    return g[:3] + ([_grupo_pago()] if con_pago else []) + g[3:]
+    return g[:3] + ([_grupo_pago()] if con_pago else []) + ([_grupo_rem()] if con_rem else []) + g[3:]
 
 
 def _grupos_base():
@@ -504,8 +519,15 @@ def personal_form(request: Request, pid: int = 0):
         entre = ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-car"></i> <b>Vehículos asignados en Carros:</b> ' + ", ".join(
             (f'<a href="/carros/vehiculos/{x["id"]}" target="_top"><b>{_h.escape(x["placa"])}</b></a>' if ver else f'<b>{_h.escape(x["placa"])}</b>')
             + f' {_h.escape(x["marca"])} {_h.escape(x["modelo"])}' for x in vs) + '</div>')
-    abiertos = [0, 2] + ([5 if con_pago else 4] if v.get("es_chofer") == "1" else [])
-    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal(con_pago=con_pago), valores=v, entre_html=entre,
+    con_rem = _puede(request, "planilla/editar")
+    if not pid:
+        v.update({"afp_pct": "13.50", "essalud_pct": "9.00", "descuentos_ley": "1"})
+    else:
+        v["descuentos_ley"] = str(int(v.get("descuentos_ley") or 0))
+    gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem)
+    nombres = [n for n, _ in gr]
+    abiertos = [0, 2] + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
+    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos)
 
 
@@ -515,7 +537,21 @@ async def personal_guardar(request: Request, pid: int = 0):
     form = await request.form()
     try:
         con_pago = _puede(request, "personal/pago")
-        d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago) for c in cs], form)
+        con_rem = _puede(request, "planilla/editar")
+        d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago, con_rem=con_rem) for c in cs], form)
+        if con_rem:
+            from decimal import Decimal, InvalidOperation
+            for k in ("bruto", "afp_pct", "essalud_pct", "combo", "quincena"):
+                try:
+                    d[k] = Decimal(str(d.get(k) or "0").replace(",", "")).quantize(Decimal("0.01"))
+                except InvalidOperation:
+                    raise ValueError("Monto no válido en Remuneración") from None
+                if d[k] < 0:
+                    raise ValueError("Los montos de Remuneración no pueden ser negativos")
+            d["descuentos_ley"] = 1 if str(d.get("descuentos_ley")) == "1" else 0
+            d["area"] = " ".join((d.get("area") or "").split())[:30]
+            if d["afp_pct"] > 100 or d["essalud_pct"] > 100:
+                raise ValueError("Los porcentajes deben estar entre 0 y 100")
         if con_pago:
             sel, otro = d.pop("banco_sel", ""), " ".join((d.pop("banco_otro", "") or "").split())[:60]
             if sel == "__otro" and not otro:

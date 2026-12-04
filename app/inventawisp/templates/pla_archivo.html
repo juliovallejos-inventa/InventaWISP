@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titulo %}Archivo Telecrédito{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Archivo Telecrédito · {{ nombre }}</h1><div class="miga">CRM / Pagos / Archivo del banco</div></div>
+{{ tabs|safe }}
+<div class="panel"><div class="panel-cab azul">Planilla de Haberes (estructura BCP)<span class="der"><a class="btn" style="height:24px" href="{{ base }}?anio={{ per.anio }}&mes={{ per.mes }}#{{ per.tipo }}"><i class="fa-solid fa-arrow-left"></i> Volver a la hoja</a></span></div><div class="panel-cuerpo">
+<form class="herr" style="flex-wrap:wrap;align-items:flex-end"><label>Fecha de proceso<br><input class="f" type="date" name="fecha" value="{{ fecha }}" required></label>
+<label>Referencia de la planilla<br><input class="f" name="referencia" value="{{ referencia }}" maxlength="40" style="width:240px"></label><button class="btn"><i class="fa-solid fa-rotate"></i> Validar</button></form>
+<p style="font-size:12px;color:#707478">Cuenta de cargo: <b class="sg">{{ cargo or 'sin configurar' }}</b> · <a href="{{ base }}/ajustes">cambiar</a></p>
+{% if errores %}<div class="aviso err"><b>Hay que corregir antes de generar el archivo:</b><ul style="margin:6px 0 0">{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% else %}<div class="aviso ok"><i class="fa-solid fa-circle-check"></i> Todo correcto: {{ incl|length }} abono(s) por <b>{{ total|soles }}</b>.
+<a class="btn prim" style="margin-left:10px" href="{{ base }}/periodo/{{ per.id }}/archivo.txt?fecha={{ fecha }}&referencia={{ referencia|urlencode }}"><i class="fa-solid fa-download"></i> Descargar archivo .txt</a></div>
+<p style="font-size:12px;color:#707478">En el Nuevo Telecrédito BCP: Pago de Haberes › Importar archivo › arrastra el .txt › revisa el resumen › firma con tu clave y token.</p>{% endif %}
+<table class="t"><tr><th>Persona</th><th>DNI</th><th class="c">Tipo</th><th>Cuenta de abono</th><th class="num">Monto</th></tr>
+{% for x in incl %}<tr><td>{{ x.nombre }}</td><td class="sg">{{ x.dni }}</td><td class="c">{{ {'A':'Ahorros BCP','C':'Corriente BCP','B':'Interbancaria (CCI)'}[x.cta_tipo] }}</td><td class="sg">{{ x.cta_num }}</td><td class="num">{{ x.a_pagar|soles }}</td></tr>{% endfor %}
+<tr style="font-weight:700"><td colspan="4">Total</td><td class="num">{{ total|soles }}</td></tr></table>
+{% if individuales %}<p style="font-size:12px;color:#707478;margin-top:12px">No van en el archivo porque se pagaron aparte: {% for x in individuales %}{{ x.nombre }} ({{ x.monto|soles }}, {{ x.medio }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</div></div>{% endblock %}

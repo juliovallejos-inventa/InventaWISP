@@ -102,6 +102,9 @@ SECCIONES = [
         ("Personal", _g(("crm", "personal"), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E), ("brevete", "Ver brevetes (PDF)"),
                                               ("exportar", "Exportar a Excel"), ("tipos", "Gestionar tipos de personal"),
                                               ("pago", "Ver y editar cuenta de pago (banco, cuenta, CCI)")])),
+        ("Pagos al personal", _g(("crm", "planilla"), [("menu", M), ("editar", "Remuneración en la ficha, generar y editar quincena / fin de mes"),
+                                                       ("adelantos", "Registrar y anular adelantos"), ("pagos", "Registrar pagos individuales y marcar pagado"),
+                                                       ("archivo", "Generar archivo Telecrédito"), ("ajustes", "Ajustes (cuenta de cargo)")])),
     ]),
     ("Ajustes", [
         ("Ajustes", _g(("ajustes",), [("menu", M), ("general", "General"), ("gestion", "Gestión de personal"), ("correo", "Servidor de correo"),
