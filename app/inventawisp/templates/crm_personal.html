@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block titulo %}Personal{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Personal</h1><div class="miga">CRM / Personal</div></div>
+<div class="widgets">
+<div class="widget bg-azul"><div class="t">Personal registrado</div><div class="v">{{ lista|length }}</div><div style="font-size:11.5px">Activos {{ activos }} · Inactivos {{ inactivos }}</div><i class="fondo fa-solid fa-id-card"></i></div>
+<div class="widget bg-teal"><div class="t">Personal activo</div><div class="v">{{ activos }}</div><i class="fondo fa-solid fa-user-check"></i></div>
+<div class="widget bg-indigo"><div class="t">Por tipo de personal</div><div style="font-size:12px;margin-top:6px;line-height:1.6">{% for t, n in por_tipo %}{{ t }}: <b>{{ n }}</b>{{ ' · ' if not loop.last }}{% else %}Sin datos{% endfor %}</div><i class="fondo fa-solid fa-users-gear"></i></div>
+<div class="widget bg-oscuro"><div class="t">Por modalidad</div><div style="font-size:12px;margin-top:6px;line-height:1.6">{% for t, n in por_mod %}{{ t }}: <b>{{ n }}</b>{{ ' · ' if not loop.last }}{% else %}Sin datos{% endfor %}</div><i class="fondo fa-solid fa-file-signature"></i></div></div>
+<div class="panel"><div class="panel-cab azul">Personal registrado<span class="der">{% if puede('personal/nuevo') %}<a class="btn" style="height:24px" href="{{ base }}/personal/nuevo" data-modal="lg"><i class="fa-solid fa-plus"></i> Crear personal</a>{% endif %}
+{% if puede('personal/exportar') %}<a class="btn" style="height:24px" href="{{ csv }}"><i class="fa-solid fa-file-csv"></i> Exportar Excel</a>{% endif %}</span></div><div class="panel-cuerpo">
+<form class="herr" style="flex-wrap:wrap"><input class="f" name="dni" value="{{ q.get('dni','') }}" placeholder="DNI" style="width:110px"><input class="f" name="nombre" value="{{ q.get('nombre','') }}" placeholder="Nombre">
+<select class="f" name="tipo"><option value="">Todos los tipos</option>{% for t in tipos %}<option value="{{ t.id }}" {{ 'selected' if q.get('tipo') == t.id|string }}>{{ t.nombre }}</option>{% endfor %}</select>
+<select class="f" name="modalidad"><option value="">Todas las modalidades</option>{% for m in modalidades %}<option {{ 'selected' if q.get('modalidad') == m }}>{{ m }}</option>{% endfor %}<option value="__vacia" {{ 'selected' if q.get('modalidad') == '__vacia' }}>Sin modalidad</option></select>
+<select class="f" name="estado"><option value="">Activos e inactivos</option><option value="1" {{ 'selected' if q.get('estado') == '1' }}>Activos</option><option value="0" {{ 'selected' if q.get('estado') == '0' }}>Inactivos</option></select>
+<button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i> Aplicar filtros</button> <a class="btn" href="{{ base }}/personal">Limpiar filtros</a></form>
+<div style="overflow-x:auto"><table class="t" data-dt="1"><tr><th>DNI</th><th>Nombre completo</th><th>Tipo de personal</th><th>Modalidad</th><th>Celular</th><th>Correo</th><th>Ingreso</th><th>Salida</th><th class="c">Brevete</th><th class="num" title="Clientes cuyo campo Vendedor es este DNI">Ventas</th><th class="c">Estado</th><th></th></tr>
+{% for x in lista %}<tr><td class="sg">{{ x.dni }}</td><td>{% if puede('personal/editar') %}<a href="{{ base }}/personal/{{ x.id }}" data-modal="lg"><b>{{ x.nombre }}</b></a>{% else %}<b>{{ x.nombre }}</b>{% endif %}{% if x.direccion %}<br><small style="color:#8a96a3">{{ x.direccion }}</small>{% endif %}</td>
+<td>{{ x.tipo or '' }}</td><td>{{ x.modalidad or 'Sin modalidad' }}</td><td>{{ x.celular }}</td><td>{{ x.correo }}</td><td>{{ x.fecha_ingreso|fecha }}</td><td>{{ x.fecha_salida|fecha }}</td>
+<td class="c">{% if x.brevete_archivo and puede('personal/brevete') %}<a href="{{ base }}/personal/{{ x.id }}/brevete" target="_blank" title="Ver brevete"><i class="fa-regular fa-file-pdf"></i></a>{% elif x.brevete_archivo %}Sí{% else %}<span style="color:#c5ccd3">—</span>{% endif %}</td>
+<td class="num">{{ x.ventas or '' }}</td><td class="c"><span class="lbl" style="background:{{ '#00acac' if x.activo else '#8a96a3' }}">{{ 'Activo' if x.activo else 'Inactivo' }}</span></td>
+<td class="acc" style="white-space:nowrap">{% if puede('personal/editar') %}<a href="{{ base }}/personal/{{ x.id }}" data-modal="lg" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>{% endif %}
+{% if puede('personal/eliminar') %}<a href="{{ base }}/personal/{{ x.id }}/eliminar" data-modal="sm" title="Eliminar"><i class="fa-regular fa-trash-can"></i></a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="12" style="color:#8a96a3">No se encontraron registros con los filtros aplicados.</td></tr>{% endfor %}</table></div>
+</div></div>
+{% if puede('personal/tipos') %}<details style="margin-top:6px"><summary style="cursor:pointer;color:#707478;font-size:12px">Tipos de personal</summary><div class="panel" style="margin-top:8px"><div class="panel-cuerpo">
+<form method="post" action="{{ base }}/personal/tipos/nuevo" class="herr"><input class="f" name="nombre" placeholder="Nuevo tipo de personal" required><button class="btn prim"><i class="fa-solid fa-plus"></i> Agregar</button></form>
+<table class="t" style="max-width:520px"><tr><th>Tipo</th><th class="c">Estado</th><th></th></tr>{% for t in tipos %}<tr><td>{{ t.nombre }}</td><td class="c"><span class="lbl" style="background:{{ '#00acac' if t.activo else '#8a96a3' }}">{{ 'Activo' if t.activo else 'Inactivo' }}</span></td>
+<td class="acc"><form method="post" action="{{ base }}/personal/tipos/{{ t.id }}/estado" style="display:inline"><button class="btn" style="height:22px;font-size:11px">{{ 'Desactivar' if t.activo else 'Activar' }}</button></form></td></tr>{% endfor %}</table></div></div></details>{% endif %}
+{% endblock %}

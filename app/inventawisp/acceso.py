@@ -44,6 +44,18 @@ _R = [
     (P, rf"/red/nap/{N}/eliminar", ["gestion_red/nap/eliminar"]),
     (A, rf"/red/nap/{N}", ["gestion_red/nap/editar"]),
     (G, r"/red/trafico", ["gestion_red/trafico/lista", "gestion_red/trafico/lista_visitadas"]),
+    # ---------------- CRM: KPI clientes, Reportes de ventas y Personal (RRHH)
+    (G, r"/crm/kpi\.csv", ["crm/kpi/exportar"]),
+    (G, r"/crm/kpi", ["crm/kpi/menu"]),
+    (G, r"/crm/ventas\.csv", ["crm/ventas/exportar"]),
+    (G, r"/crm/ventas", ["crm/ventas/menu"]),
+    (G, r"/crm/personal\.csv", ["crm/personal/exportar"]),
+    (A, r"/crm/personal/nuevo", ["crm/personal/nuevo"]),
+    (P, r"/crm/personal/tipos/.*", ["crm/personal/tipos"]),
+    (A, rf"/crm/personal/{N}/eliminar", ["crm/personal/eliminar"]),
+    (G, rf"/crm/personal/{N}/brevete", ["crm/personal/brevete"]),
+    (A, rf"/crm/personal/{N}", ["crm/personal/editar"]),
+    (G, r"/crm/personal", ["crm/personal/menu"]),
     # ---------------- Módulo Carros (control vehicular): permisos de Ajustes › Gestión de personal › Carros
     (G, r"/carros/?", ["modulos/carros/dashboard_view"]),
     (A, r"/carros/vehiculos/nuevo", ["modulos/carros/vehicles_create"]),

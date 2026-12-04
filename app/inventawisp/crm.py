@@ -1,0 +1,483 @@
+"""CRM dentro de InventaWISP: KPI clientes, Reportes de ventas y Personal.
+
+Reemplaza al backoffice PHP (crm.inventa.red). Los KPI y los reportes se calculan en vivo sobre la base de InventaWISP
+(tblservicios.instalado, usuarios.Vendedor = DNI del vendedor). Personal es la lista de RRHH: tabla propia identificada
+por DNI, SIN relación con los operadores del sistema (se separará como RRHH: sueldos, descuentos, etc.).
+Permisos: Ajustes › Gestión de personal › CRM (llaves crm/*).
+"""
+import csv
+import io
+import os
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from urllib.parse import quote, urlencode
+
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from sqlalchemy import text
+
+from . import crud
+from .crud import Campo
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+BASE = "/crm"
+ARCHIVOS = "/archivos/crm"
+MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+MODALIDADES = ["Planilla", "Contrato", "Temporal", "Externo"]
+VEND = "COALESCE(NULLIF(TRIM(u.Vendedor),''),'SIN VENDEDOR')"
+NODO = "COALESCE(NULLIF(TRIM(sr.nodo),''),'SIN NODO')"
+_LISTO = False
+
+
+def tablas():
+    global _LISTO
+    if _LISTO:
+        return
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_crm_personal_tipos (id INT AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(40) NOT NULL, nombre VARCHAR(80) NOT NULL, "
+                       "activo TINYINT NOT NULL DEFAULT 1, creado DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (slug))"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_crm_personal (id INT AUTO_INCREMENT PRIMARY KEY, dni VARCHAR(30) NOT NULL, nombre VARCHAR(180) NOT NULL, "
+                       "fecha_nacimiento DATE NULL, celular VARCHAR(40) NOT NULL DEFAULT '', correo VARCHAR(180) NOT NULL DEFAULT '', telefono VARCHAR(40) NOT NULL DEFAULT '', "
+                       "direccion VARCHAR(255) NOT NULL DEFAULT '', brevete_archivo VARCHAR(255) NOT NULL DEFAULT '', tipo_id INT NOT NULL, modalidad VARCHAR(20) NULL, "
+                       "fecha_ingreso DATE NULL, fecha_salida DATE NULL, talla_polo VARCHAR(20) NOT NULL DEFAULT '', talla_camisa VARCHAR(20) NOT NULL DEFAULT '', "
+                       "talla_pantalon VARCHAR(20) NOT NULL DEFAULT '', talla_zapatos VARCHAR(20) NOT NULL DEFAULT '', activo TINYINT NOT NULL DEFAULT 1, "
+                       "creado DATETIME DEFAULT CURRENT_TIMESTAMP, actualizado DATETIME NULL, UNIQUE KEY u_dni (dni), KEY t (tipo_id), KEY n (nombre))"))
+        if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
+            for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
+                c.execute(text("INSERT INTO iw_crm_personal_tipos (slug, nombre) VALUES (:s, :n)"), {"s": s, "n": n})
+    _LISTO = True
+
+
+# ---------------------------------------------------------------- utilidades
+def _pagina(request, nombre, **ctx):
+    from .main import pagina
+    tablas()
+    return pagina(request, nombre, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""), **ctx)
+
+
+def _ir(url, ok="", error=""):
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(url + ((sep + "ok=" + quote(ok)) if ok else (sep + "error=" + quote(error)) if error else ""), status_code=303)
+
+
+def _op(request) -> int:
+    return int(request.state.op["id"])
+
+
+def _puede(request, permiso: str) -> bool:
+    from . import acceso
+    return acceso.puede_permiso(request.state.op, "crm/" + permiso)
+
+
+def _csv(nombre: str, filas_: list[list]) -> Response:
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    for f in filas_:
+        w.writerow(f)
+    return Response("﻿" + out.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+def _personal_por_dni() -> dict:
+    tablas()
+    return {(x["dni"] or "").strip(): x for x in filas("SELECT p.dni, p.nombre, t.nombre tipo FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id")}
+
+
+def _nombre_vendedor(dni: str, pers: dict) -> tuple[str, str]:
+    """(nombre, tipo de personal) del vendedor según su DNI, igual que el sistema anterior."""
+    if dni == "SIN VENDEDOR":
+        return "Sin vendedor asignado", "Sin vendedor"
+    p = pers.get(dni)
+    return (p["nombre"], p["tipo"] or "Sin tipo de personal") if p else ("No encontrado en Personal", "Sin tipo de personal")
+
+
+def _semanas(anio: int, mes: int) -> list[dict]:
+    """Semanas de lunes a domingo recortadas dentro del mes (la Semana 1 empieza el día 1)."""
+    ini = date(anio, mes, 1)
+    fin = (ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    out, cur, n = [], ini, 1
+    while cur <= fin:
+        f = min(cur + timedelta(days=6 - cur.weekday()), fin)
+        out.append({"n": n, "ini": cur, "fin": f, "label": f"Semana {n} · {cur:%d/%m} al {f:%d/%m}",
+                    "rango": f"Del día {cur.day} ({DIAS[cur.weekday()]}) al {f.day} ({DIAS[f.weekday()]})"})
+        cur, n = f + timedelta(days=1), n + 1
+    return out
+
+
+# ================================================================ REPORTES DE VENTAS
+def _datos_ventas(anio: int, mes: int, semana: int, tipos: list[str]):
+    sems = _semanas(anio, mes)
+    sel = next((s for s in sems if s["n"] == semana), None)
+    d_ = sel["ini"] if sel else date(anio, mes, 1)
+    h_ = sel["fin"] if sel else sems[-1]["fin"]
+    rows = filas(f"SELECT {VEND} vendedor_dni, u.id cliente_id, u.cedula cliente_dni, u.nombre cliente_nombre, p.plan cliente_plan, s.instalado fecha_venta, "
+                 f"COALESCE(s.costo,0) costo, {NODO} nodo FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles p ON p.id=s.idperfil "
+                 f"LEFT JOIN server sr ON sr.id=s.nodo WHERE DATE(s.instalado) BETWEEN :d AND :h ORDER BY {VEND}, s.instalado DESC, u.nombre", d=d_, h=h_)
+    pers = _personal_por_dni()
+    res = {}
+    for x in rows:
+        dni = (x["vendedor_dni"] or "").strip()
+        nom, tipo = _nombre_vendedor(dni, pers)
+        v = res.setdefault(dni, {"dni": dni, "nombre": nom, "tipo": tipo, "ventas": 0, "monto": 0.0, "clientes": []})
+        v["ventas"] += 1
+        v["monto"] += float(x["costo"] or 0)
+        v["clientes"].append(x)
+    todos_tipos = sorted({v["tipo"] for v in res.values()}, key=str.lower)
+    vend = [v for v in res.values() if not tipos or v["tipo"] in tipos]
+    vend.sort(key=lambda v: (-v["ventas"], -v["monto"]))
+    planes, nodos = defaultdict(lambda: [0, 0.0]), defaultdict(lambda: [0, 0.0])
+    for v in vend:
+        for x in v["clientes"]:
+            for dic, k in ((planes, (x["cliente_plan"] or "").strip() or "Sin plan"), (nodos, x["nodo"])):
+                dic[k][0] += 1
+                dic[k][1] += float(x["costo"] or 0)
+    orden = lambda d: sorted(([k, n, m] for k, (n, m) in d.items()), key=lambda t: (-t[1], -t[2]))  # noqa: E731
+    tv, tm = sum(v["ventas"] for v in vend), sum(v["monto"] for v in vend)
+    faltan = [v for v in vend if v["nombre"] == "No encontrado en Personal"]
+    return {"sems": sems, "sel": sel, "d": d_, "h": h_, "vend": vend, "tipos": todos_tipos, "tv": tv, "tm": tm, "ticket": tm / tv if tv else 0,
+            "planes": orden(planes), "nodos": orden(nodos), "faltan": faltan}
+
+
+def _param_ventas(request, anio, mes, semana):
+    hoy = date.today()
+    anio = anio if 2000 <= anio <= 2100 else hoy.year
+    mes = mes if 1 <= mes <= 12 else hoy.month
+    return anio, mes, semana, [t for t in request.query_params.getlist("tipo") if t.strip()]
+
+
+@r.get(BASE + "/ventas")
+def ventas(request: Request, anio: int = 0, mes: int = 0, semana: int = 0):
+    anio, mes, semana, tipos = _param_ventas(request, anio, mes, semana)
+    k = _datos_ventas(anio, mes, semana, tipos)
+    anios = [int(x["y"]) for x in filas("SELECT DISTINCT YEAR(instalado) y FROM tblservicios WHERE instalado IS NOT NULL AND instalado<>'0000-00-00' ORDER BY y DESC")] or [anio]
+    qs = urlencode([("anio", anio), ("mes", mes), ("semana", semana)] + [("tipo", t) for t in tipos])
+    return _pagina(request, "crm_ventas.html", k=k, anio=anio, mes=mes, semana=semana, tipos_sel=tipos, anios=anios, meses=MESES,
+                   exportar=_puede(request, "ventas/exportar"), csv=f"{BASE}/ventas.csv?{qs}", titulo_periodo=f"{MESES[mes]} {anio}")
+
+
+@r.get(BASE + "/ventas.csv")
+def ventas_csv(request: Request, anio: int = 0, mes: int = 0, semana: int = 0):
+    anio, mes, semana, tipos = _param_ventas(request, anio, mes, semana)
+    k = _datos_ventas(anio, mes, semana, tipos)
+    out = [["Reporte de ventas", f"{k['d']:%d/%m/%Y} al {k['h']:%d/%m/%Y}"], ["Ventas", k["tv"]], ["Monto total", f"{k['tm']:.2f}"], [],
+           ["DNI vendedor", "Nombre vendedor", "Tipo de personal", "DNI cliente", "Cliente", "Plan", "Router", "Fecha de venta", "Monto"]]
+    for v in k["vend"]:
+        for x in v["clientes"]:
+            out.append([v["dni"], v["nombre"], v["tipo"], x["cliente_dni"] or "", x["cliente_nombre"] or "", x["cliente_plan"] or "", x["nodo"],
+                        f"{x['fecha_venta']:%d/%m/%Y}" if x["fecha_venta"] else "", f"{float(x['costo'] or 0):.2f}"])
+    return _csv(f"ventas_{k['d']}_{k['h']}.csv", out)
+
+
+# ================================================================ KPI CLIENTES
+E_ACT = "UPPER(COALESCE(u.estado,'')) LIKE '%ACTIVO%'"
+E_SUS = "UPPER(COALESCE(u.estado,'')) LIKE '%SUSP%'"
+E_BAJ = "(UPPER(COALESCE(u.estado,'')) LIKE '%BAJA%' OR UPPER(COALESCE(u.estado,'')) LIKE '%RETIR%' OR UPPER(COALESCE(u.estado,'')) LIKE '%CORT%')"
+
+
+def _linea(rows, claves, w=920, h=300, px=52, pt=34, pb=46):
+    """Puntos SVG de un gráfico de líneas (misma escala para todas las series de `claves`)."""
+    n = len(rows)
+    mx = max([float(x.get(k) or 0) for x in rows for k in claves] or [1]) or 1
+    iw, ih = w - 2 * px, h - pt - pb
+    series = {}
+    for k in claves:
+        pts = []
+        for i, x in enumerate(rows):
+            v = float(x.get(k) or 0)
+            pts.append((round(px + (iw / 2 if n == 1 else iw / (n - 1) * i), 1), round(pt + ih - v / mx * ih, 1), v))
+        series[k] = pts
+    return {"series": series, "max": mx, "w": w, "h": h, "px": px, "pt": pt, "pb": pb,
+            "x": [round(px + (iw / 2 if n == 1 else iw / (n - 1) * i), 1) for i in range(n)]}
+
+
+def _datos_kpi(anio, mes: int):
+    cond, p = ["s.instalado IS NOT NULL", "s.instalado <> '0000-00-00'"], {}
+    if anio != "all":
+        cond.append("YEAR(s.instalado)=:a"); p["a"] = int(anio)
+    if 1 <= mes <= 12:
+        cond.append("MONTH(s.instalado)=:m"); p["m"] = mes
+    w = " AND ".join(cond)
+    base = f"FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente WHERE {w}"
+    tar = fila(f"SELECT COUNT(DISTINCT u.id) clientes, COUNT(s.id) servicios, SUM(CASE WHEN {E_ACT} THEN 1 ELSE 0 END) activos, "
+               f"SUM(CASE WHEN {E_SUS} THEN 1 ELSE 0 END) suspendidos, SUM(CASE WHEN {E_BAJ} THEN 1 ELSE 0 END) bajas, SUM(COALESCE(s.costo,0)) monto {base}", **p) or {}
+    mensual = filas(f"SELECT YEAR(s.instalado) anio, MONTH(s.instalado) mes, COUNT(s.id) instalados, SUM(CASE WHEN {E_SUS} THEN 1 ELSE 0 END) suspendidos, "
+                    f"SUM(CASE WHEN {E_BAJ} THEN 1 ELSE 0 END) dados_baja, SUM(COALESCE(s.costo,0)) costo_mensual {base} "
+                    f"GROUP BY YEAR(s.instalado), MONTH(s.instalado) ORDER BY anio, mes", **p)
+    # retiros reales por mes (fecha de retiro del cliente): MikroWISP borra los servicios del retirado, así que no salen por servicio
+    cr, pr = ["u.estado='RETIRADO'", "a.fecha_retirado IS NOT NULL", "a.fecha_retirado <> '0000-00-00'"], {}
+    if anio != "all":
+        cr.append("YEAR(a.fecha_retirado)=:a"); pr["a"] = int(anio)
+    if 1 <= mes <= 12:
+        cr.append("MONTH(a.fecha_retirado)=:m"); pr["m"] = mes
+    ret = {(int(x["anio"]), int(x["mes"])): int(x["n"]) for x in filas(
+        f"SELECT YEAR(a.fecha_retirado) anio, MONTH(a.fecha_retirado) mes, COUNT(*) n FROM usuarios u JOIN tblavisouser a ON a.cliente=u.id "
+        f"WHERE {' AND '.join(cr)} GROUP BY anio, mes", **pr)}
+    for x in mensual:
+        x["label"] = f"{MESES[int(x['mes'])]} {x['anio']}"
+        x["retirados"] = ret.get((int(x["anio"]), int(x["mes"])), 0)
+        x["neto"] = int(x["instalados"]) - x["retirados"]
+    tot_mes = {(int(x["anio"]), int(x["mes"])): float(x["costo_mensual"] or 0) for x in mensual}
+    sem = filas(f"SELECT anio, mes, inicio_semana, fin_semana, COUNT(id) ventas, SUM(costo) venta_semana FROM (SELECT s.id, COALESCE(s.costo,0) costo, "
+                f"YEAR(s.instalado) anio, MONTH(s.instalado) mes, CASE WHEN DATE_SUB(DATE(s.instalado), INTERVAL WEEKDAY(s.instalado) DAY) < DATE_FORMAT(s.instalado,'%Y-%m-01') "
+                f"THEN DATE_FORMAT(s.instalado,'%Y-%m-01') ELSE DATE_SUB(DATE(s.instalado), INTERVAL WEEKDAY(s.instalado) DAY) END inicio_semana, "
+                f"CASE WHEN DATE_ADD(DATE_SUB(DATE(s.instalado), INTERVAL WEEKDAY(s.instalado) DAY), INTERVAL 6 DAY) > LAST_DAY(s.instalado) THEN LAST_DAY(s.instalado) "
+                f"ELSE DATE_ADD(DATE_SUB(DATE(s.instalado), INTERVAL WEEKDAY(s.instalado) DAY), INTERVAL 6 DAY) END fin_semana {base}) w "
+                f"GROUP BY anio, mes, inicio_semana, fin_semana ORDER BY anio DESC, mes DESC, inicio_semana", **p)
+    semanal = {}
+    for x in sem:
+        k = (int(x["anio"]), int(x["mes"]))
+        g = semanal.setdefault(k, {"titulo": f"{MESES[k[1]]} {k[0]}", "total": tot_mes.get(k, 0), "semanas": []})
+        ini = x["inicio_semana"] if isinstance(x["inicio_semana"], date) else date.fromisoformat(str(x["inicio_semana"])[:10])
+        fin = x["fin_semana"] if isinstance(x["fin_semana"], date) else date.fromisoformat(str(x["fin_semana"])[:10])
+        pct = float(x["venta_semana"] or 0) / g["total"] * 100 if g["total"] else 0
+        g["semanas"].append({"n": len(g["semanas"]) + 1, "rango": f"Del día {ini.day} ({DIAS[ini.weekday()]}) al {fin.day} ({DIAS[fin.weekday()]})",
+                             "ventas": int(x["ventas"]), "monto": float(x["venta_semana"] or 0), "pct": pct})
+    for g in semanal.values():
+        mejor = max(g["semanas"], key=lambda s: s["monto"]) if g["semanas"] else None
+        for s in g["semanas"]:
+            s["tono"] = ("Mejor semana", "#2e7d32") if s is mejor else ("Semana fuerte", "#348fe2") if s["pct"] >= 35 else \
+                ("Semana media", "#f59c1a") if s["pct"] >= 20 else ("Semana baja", "#ff5b57")
+    estados = filas(f"SELECT COALESCE(u.estado,'SIN ESTADO') estado, COUNT(DISTINCT u.id) total FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id "
+                    f"WHERE {w} GROUP BY COALESCE(u.estado,'SIN ESTADO') ORDER BY total DESC LIMIT 20", **p)
+    planes = filas(f"SELECT COALESCE(pf.plan, CONCAT('Perfil ',s.idperfil)) plan, COALESCE(pf.costo,0) precio, COUNT(s.id) total, SUM(COALESCE(s.costo,0)) monto "
+                   f"FROM tblservicios s LEFT JOIN perfiles pf ON pf.id=s.idperfil LEFT JOIN usuarios u ON u.id=s.idcliente WHERE {w} "
+                   f"GROUP BY COALESCE(pf.plan, CONCAT('Perfil ',s.idperfil)), COALESCE(pf.costo,0) ORDER BY total DESC LIMIT 15", **p)
+    vend = filas(f"SELECT {VEND} vendedor, COUNT(DISTINCT u.id) clientes, COUNT(s.id) servicios, SUM(COALESCE(s.costo,0)) monto {base} "
+                 f"GROUP BY {VEND} ORDER BY servicios DESC LIMIT 15", **p)
+    pers = _personal_por_dni()
+    visibles = {v["vendedor"] for v in vend}
+    det = defaultdict(list)
+    for x in filas(f"SELECT {VEND} vendedor, u.id cliente_id, u.cedula cliente_dni, u.nombre cliente_nombre, pf.plan cliente_plan, s.instalado, s.costo "
+                   f"FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles pf ON pf.id=s.idperfil WHERE {w} "
+                   f"ORDER BY {VEND}, s.instalado DESC, u.nombre", **p):
+        if x["vendedor"] in visibles:
+            det[x["vendedor"]].append(x)
+    for v in vend:
+        v["nombre"] = _nombre_vendedor(v["vendedor"], pers)[0]
+        v["detalle"] = det.get(v["vendedor"], [])
+    routers = filas(f"SELECT {NODO} nodo, COUNT(s.id) servicios, SUM(CASE WHEN {E_ACT} THEN 1 ELSE 0 END) activos, SUM(COALESCE(s.costo,0)) monto "
+                    f"FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN server sr ON sr.id=s.nodo WHERE {w} GROUP BY {NODO} ORDER BY servicios DESC", **p)
+    rm = filas(f"SELECT {NODO} nodo, YEAR(s.instalado) anio, MONTH(s.instalado) mes, COUNT(s.id) n FROM tblservicios s LEFT JOIN server sr ON sr.id=s.nodo "
+               f"WHERE {w} GROUP BY {NODO}, YEAR(s.instalado), MONTH(s.instalado) ORDER BY anio, mes", **p)
+    r_meses = sorted({(int(x["anio"]), int(x["mes"])) for x in rm})
+    r_tabla = defaultdict(dict)
+    for x in rm:
+        r_tabla[x["nodo"]][(int(x["anio"]), int(x["mes"]))] = int(x["n"])
+    serv = int(tar.get("servicios") or 0)
+    return {"tar": tar, "arpu": float(tar.get("monto") or 0) / serv if serv else 0, "pct": lambda n: f"{(int(n or 0) / serv * 100 if serv else 0):.1f}",
+            "mensual": mensual, "g_cant": _linea(mensual, ["instalados", "suspendidos", "retirados"]), "g_costo": _linea(mensual, ["costo_mensual"]),
+            "semanal": list(semanal.values()), "estados": estados, "planes": planes, "vend": vend, "routers": routers,
+            "r_meses": [{"k": k, "t": f"{MESES[k[1]][:3]} {str(k[0])[2:]}"} for k in r_meses] if len(r_meses) > 1 else [],
+            "r_tabla": r_tabla, "todos_anios": anio == "all"}
+
+
+def _param_kpi(anio: str, mes: str):
+    anios = [int(x["y"]) for x in filas("SELECT DISTINCT YEAR(instalado) y FROM tblservicios WHERE instalado IS NOT NULL AND instalado<>'0000-00-00' ORDER BY y DESC")] \
+        or [date.today().year]
+    if anio != "all":
+        anio = int(anio) if str(anio).isdigit() and int(anio) in anios else (date.today().year if date.today().year in anios else anios[0])
+    return anio, (int(mes) if str(mes).isdigit() else 0), anios
+
+
+@r.get(BASE + "/kpi")
+def kpi(request: Request, anio: str = "", mes: str = ""):
+    anio, mes, anios = _param_kpi(anio, mes)
+    k = _datos_kpi(anio, mes)
+    periodo = ("Todos los años" if anio == "all" else str(anio)) + (f" · {MESES[mes]}" if 1 <= mes <= 12 else "")
+    return _pagina(request, "crm_kpi.html", k=k, anio=anio, mes=mes, anios=anios, meses=MESES, periodo=periodo, exportar=_puede(request, "kpi/exportar"),
+                   csv=f"{BASE}/kpi.csv?{urlencode({'anio': anio, 'mes': mes or ''})}")
+
+
+@r.get(BASE + "/kpi.csv")
+def kpi_csv(request: Request, anio: str = "", mes: str = ""):
+    anio, mes, _ = _param_kpi(anio, mes)
+    k = _datos_kpi(anio, mes)
+    periodo = ("Todos los años" if anio == "all" else str(anio)) + (f" {MESES[mes]}" if 1 <= mes <= 12 else "")
+    out = [["KPI clientes", periodo], [], ["Año", "Mes", "Instalados", "Suspendidos", "Retirados", "Neto", "Costo mensual"]]
+    out += [[x["anio"], MESES[int(x["mes"])], x["instalados"], x["suspendidos"], x["retirados"], x["neto"], f"{float(x['costo_mensual'] or 0):.2f}"] for x in k["mensual"]]
+    out += [[], ["Periodo", "Vendedor / DNI", "Nombre vendedor", "Cliente DNI", "Cliente nombre", "Plan", "Instalado", "Costo"]]
+    for v in k["vend"]:
+        for x in v["detalle"]:
+            out.append([periodo, v["vendedor"], v["nombre"], x["cliente_dni"] or "", x["cliente_nombre"] or "", x["cliente_plan"] or "",
+                        f"{x['instalado']:%d/%m/%Y}" if x["instalado"] else "", f"{float(x['costo'] or 0):.2f}"])
+    return _csv(f"kpi_clientes_{periodo.replace(' ', '_')}.csv", out)
+
+
+# ================================================================ PERSONAL (RRHH)
+def _tipos(activos=True):
+    tablas()
+    return filas("SELECT id, slug, nombre, activo FROM iw_crm_personal_tipos" + (" WHERE activo=1" if activos else "") + " ORDER BY nombre")
+
+
+def _grupos_personal(titulo="Registrar personal"):
+    return [(titulo, [Campo("dni", "DNI", requerido=True), Campo("nombre", "Nombre completo", requerido=True),
+                                    Campo("fecha_nacimiento", "Fecha de nacimiento", "fecha")]),
+            ("Contacto", [Campo("celular", "Celular"), Campo("telefono", "Teléfono"), Campo("correo", "Correo", "correo"), Campo("direccion", "Dirección")]),
+            ("Datos laborales", [Campo("tipo_id", "Tipo de personal", "select", [(str(t["id"]), t["nombre"]) for t in _tipos()], requerido=True),
+                                 Campo("modalidad", "Modalidad", "select", [("", "Sin modalidad")] + [(m, m) for m in MODALIDADES]),
+                                 Campo("fecha_ingreso", "Fecha ingreso", "fecha"), Campo("fecha_salida", "Fecha salida", "fecha"),
+                                 Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")])]),
+            ("Indumentaria", [Campo("talla_polo", "Talla polo"), Campo("talla_camisa", "Talla camisa"), Campo("talla_pantalon", "Talla pantalón"),
+                              Campo("talla_zapatos", "Talla zapatos")]),
+            ("Brevete", [Campo("brevete", "Brevete PDF", "archivo", placeholder=".pdf", nota="Subir archivo PDF. Máximo 6 MB.")])]
+
+
+def _filtro_personal(request):
+    q = request.query_params
+    cond, p = ["1=1"], {}
+    for k, col in (("dni", "p.dni"), ("nombre", "p.nombre"), ("celular", "p.celular"), ("correo", "p.correo"), ("direccion", "p.direccion")):
+        if q.get(k, "").strip():
+            cond.append(f"{col} LIKE :{k}"); p[k] = f"%{q[k].strip()}%"
+    if q.get("tipo", "").isdigit():
+        cond.append("p.tipo_id=:tipo"); p["tipo"] = int(q["tipo"])
+    if q.get("modalidad") == "__vacia":
+        cond.append("COALESCE(p.modalidad,'')=''")
+    elif q.get("modalidad"):
+        cond.append("p.modalidad=:mod"); p["mod"] = q["modalidad"]
+    if q.get("estado") in ("0", "1"):
+        cond.append("p.activo=:act"); p["act"] = int(q["estado"])
+    return filas(f"SELECT p.*, t.nombre tipo FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id WHERE {' AND '.join(cond)} "
+                 "ORDER BY t.nombre, COALESCE(p.modalidad,''), p.nombre", **p)
+
+
+@r.get(BASE + "/personal")
+def personal(request: Request):
+    lista = _filtro_personal(request)
+    por_tipo, por_mod = defaultdict(int), defaultdict(int)
+    for x in lista:
+        por_tipo[x["tipo"] or "Sin tipo"] += 1
+        por_mod[x["modalidad"] or "Sin modalidad"] += 1
+    ventas = {x["v"]: int(x["n"]) for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' GROUP BY TRIM(Vendedor)")}
+    for x in lista:
+        x["ventas"] = ventas.get((x["dni"] or "").strip(), 0)
+    q = dict(request.query_params)
+    return _pagina(request, "crm_personal.html", lista=lista, activos=sum(1 for x in lista if x["activo"]), inactivos=sum(1 for x in lista if not x["activo"]),
+                   por_tipo=sorted(por_tipo.items(), key=lambda t: -t[1]), por_mod=sorted(por_mod.items(), key=lambda t: -t[1]), tipos=_tipos(False),
+                   modalidades=MODALIDADES, q=q, base=BASE, puede=lambda p: _puede(request, p),
+                   csv=BASE + "/personal.csv" + ("?" + urlencode(q) if q else ""))
+
+
+@r.get(BASE + "/personal.csv")
+def personal_csv(request: Request):
+    f = lambda v: f"{v:%d/%m/%Y}" if v else ""  # noqa: E731
+    out = [["DNI", "Nombre completo", "Fecha de nacimiento", "Celular", "Teléfono", "Correo", "Dirección", "Tipo de personal", "Modalidad", "Fecha ingreso",
+            "Fecha salida", "Talla polo", "Talla camisa", "Talla pantalón", "Talla zapatos", "Brevete", "Estado"]]
+    for x in _filtro_personal(request):
+        out.append([x["dni"], x["nombre"], f(x["fecha_nacimiento"]), x["celular"], x["telefono"], x["correo"], x["direccion"], x["tipo"] or "", x["modalidad"] or "",
+                    f(x["fecha_ingreso"]), f(x["fecha_salida"]), x["talla_polo"], x["talla_camisa"], x["talla_pantalon"], x["talla_zapatos"],
+                    "Sí" if x["brevete_archivo"] else "No", "Activo" if x["activo"] else "Inactivo"])
+    return _csv(f"personal_{date.today()}.csv", out)
+
+
+@r.get(BASE + "/personal/nuevo")
+@r.get(BASE + "/personal/{pid:int}")
+def personal_form(request: Request, pid: int = 0):
+    tablas()
+    v = fila("SELECT * FROM iw_crm_personal WHERE id=:i", i=pid) if pid else {"activo": "1"}
+    if pid and not v:
+        return _ir(BASE + "/personal", error="Personal no encontrado")
+    for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida"):
+        if v.get(k) and not isinstance(v[k], str):
+            v[k] = v[k].isoformat()
+    v["activo"] = str(int(v.get("activo") or 0)) if pid else "1"
+    nota = (f'Brevete actual: <a href="{BASE}/personal/{pid}/brevete" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver PDF</a>'
+            if pid and v.get("brevete_archivo") and _puede(request, "personal/brevete") else "")
+    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal("Editar personal" if pid else "Registrar personal"), valores=v,
+                   volver=BASE + "/personal", dos_col=True, ancho=["nombre", "direccion"], boton="Guardar", nota=nota)
+
+
+@r.post(BASE + "/personal/nuevo")
+@r.post(BASE + "/personal/{pid:int}")
+async def personal_guardar(request: Request, pid: int = 0):
+    form = await request.form()
+    try:
+        d = crud.valores_form([c for _, cs in _grupos_personal() for c in cs], form)
+        d["dni"] = "".join((d.get("dni") or "").split())
+        d["nombre"] = " ".join((d.get("nombre") or "").split()).upper()
+        if not d["dni"] or not d["nombre"]:
+            raise ValueError("DNI y nombre completo son obligatorios")
+        if valor("SELECT COUNT(*) FROM iw_crm_personal WHERE dni=:d AND id<>:i", d=d["dni"], i=pid):
+            raise ValueError(f"El DNI {d['dni']} ya está registrado")
+        d["tipo_id"] = int(d.get("tipo_id") or 0)
+        if not valor("SELECT COUNT(*) FROM iw_crm_personal_tipos WHERE id=:i", i=d["tipo_id"]):
+            raise ValueError("Elige el tipo de personal")
+        d["modalidad"] = d.get("modalidad") if d.get("modalidad") in MODALIDADES else None
+        for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida"):
+            try:
+                d[k] = date.fromisoformat(d[k][:10]) if d.get(k) else None
+            except ValueError:
+                raise ValueError("Fecha no válida") from None
+        d["activo"] = 1 if str(d.get("activo")) == "1" else 0
+        up = form.get("brevete")
+        if up is not None and getattr(up, "filename", ""):
+            datos = up.file.read()
+            if not up.filename.lower().endswith(".pdf") or datos[:4] != b"%PDF":
+                raise ValueError("El brevete debe ser un archivo PDF válido")
+            if len(datos) > 6 * 1024 * 1024:
+                raise ValueError("El PDF no debe superar 6 MB")
+            os.makedirs(ARCHIVOS + "/brevetes", exist_ok=True)
+            nombre = f"{d['dni']}-{datetime.now():%Y%m%d%H%M%S}.pdf"
+            with open(f"{ARCHIVOS}/brevetes/{nombre}", "wb") as fh:
+                fh.write(datos)
+            d["brevete_archivo"] = "brevetes/" + nombre
+        d["actualizado"] = datetime.now()
+        nuevo = not pid
+        pid = crud.guardar("iw_crm_personal", "id", pid, d) if pid else crud.guardar("iw_crm_personal", "id", 0, d)
+        crud.log(0, _op(request), f"CRM Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
+    except ValueError as e:
+        return _ir(f"{BASE}/personal/{pid or 'nuevo'}", error=str(e))
+    return _ir(BASE + "/personal", ok="Personal guardado")
+
+
+@r.get(BASE + "/personal/{pid:int}/brevete")
+def personal_brevete(pid: int):
+    x = fila("SELECT dni, brevete_archivo FROM iw_crm_personal WHERE id=:i", i=pid)
+    base = os.path.realpath(ARCHIVOS)
+    p = os.path.realpath(os.path.join(base, (x or {}).get("brevete_archivo") or "-"))
+    if not x or not p.startswith(base + os.sep) or not os.path.isfile(p):
+        return HTMLResponse("Sin brevete", status_code=404)
+    return FileResponse(p, media_type="application/pdf", filename=f"brevete_{x['dni']}.pdf", content_disposition_type="inline")
+
+
+@r.get(BASE + "/personal/{pid:int}/eliminar")
+def personal_eliminar_form(request: Request, pid: int):
+    x = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i", i=pid) or {}
+    return _pagina(request, "form.html", titulo=f"Eliminar personal · {x.get('nombre', '')}", grupos=[("", [Campo("motivo", "Motivo", "area", requerido=True)])],
+                   valores={}, volver=BASE + "/personal", boton="Eliminar",
+                   nota="Se borra la ficha. Si solo dejó de trabajar, mejor márcalo como Inactivo con su fecha de salida para conservar su historial de ventas.")
+
+
+@r.post(BASE + "/personal/{pid:int}/eliminar")
+async def personal_eliminar(request: Request, pid: int):
+    motivo = ((await request.form()).get("motivo") or "").strip()
+    x = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i", i=pid)
+    if not motivo:
+        return _ir(f"{BASE}/personal/{pid}/eliminar", error="Debe indicar motivo")
+    if x:
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM iw_crm_personal WHERE id=:i"), {"i": pid})
+        crud.log(0, _op(request), f"CRM Personal: eliminado {x['nombre']} (DNI {x['dni']}). Motivo: {motivo}")
+    return _ir(BASE + "/personal", ok="Personal eliminado")
+
+
+@r.post(BASE + "/personal/tipos/nuevo")
+async def tipo_nuevo(request: Request):
+    import re
+    nombre = " ".join(((await request.form()).get("nombre") or "").split())[:80]
+    slug = re.sub(r"[^a-z0-9]+", "-", nombre.lower()).strip("-")[:40]
+    if not nombre or not slug:
+        return _ir(BASE + "/personal", error="Escribe el nombre del tipo")
+    tablas()
+    if valor("SELECT COUNT(*) FROM iw_crm_personal_tipos WHERE slug=:s OR nombre=:n", s=slug, n=nombre):
+        return _ir(BASE + "/personal", error=f"El tipo «{nombre}» ya existe")
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_crm_personal_tipos (slug, nombre) VALUES (:s, :n)"), {"s": slug, "n": nombre})
+    return _ir(BASE + "/personal", ok=f"Tipo «{nombre}» agregado")
+
+
+@r.post(BASE + "/personal/tipos/{tid:int}/estado")
+def tipo_estado(request: Request, tid: int):
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_crm_personal_tipos SET activo=1-activo WHERE id=:i"), {"i": tid})
+    return _ir(BASE + "/personal", ok="Tipo de personal actualizado")

@@ -96,6 +96,12 @@ SECCIONES = [
         ("API", _g(("modulos", "api"), [("menu", "Ver documentación de la API")])),
     ]),
     ("Carros", _carros()),
+    ("CRM", [
+        ("KPI clientes", _g(("crm", "kpi"), [("menu", M), ("exportar", "Exportar a Excel")])),
+        ("Reportes de ventas", _g(("crm", "ventas"), [("menu", M), ("exportar", "Exportar a Excel")])),
+        ("Personal", _g(("crm", "personal"), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E), ("brevete", "Ver brevetes (PDF)"),
+                                              ("exportar", "Exportar a Excel"), ("tipos", "Gestionar tipos de personal")])),
+    ]),
     ("Ajustes", [
         ("Ajustes", _g(("ajustes",), [("menu", M), ("general", "General"), ("gestion", "Gestión de personal"), ("correo", "Servidor de correo"),
                                       ("facturacion", "Facturación"), ("facturaelectronica", "Factura Electrónica"), ("pasarela", "Pasarelas de pago"),
