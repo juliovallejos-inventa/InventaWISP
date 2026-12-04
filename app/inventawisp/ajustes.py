@@ -683,7 +683,8 @@ async def masivos_aplicar(request: Request):
     n = valor(f"SELECT COUNT(*) FROM tblavisouser a JOIN usuarios u ON u.id=a.cliente WHERE {where}", **p)
     if form.get("confirmar") != "1":
         ocultos = "".join(f'<input type="hidden" name="{k}" value="{v}">' for k, v in form.items())
-        resumen = ", ".join(f"{k} → {v}" for k, v in cambios.items())
+        oc = {c.nombre: c for c in _opc_config()}
+        resumen = ", ".join(f"{oc[k].etiqueta if k in oc else k} → {dict(oc[k].opciones).get(v, v) if k in oc else 'Otros impuestos'}" for k, v in cambios.items())
         html = (f'<form method="post">{ocultos}<input type="hidden" name="confirmar" value="1">'
                 f'<p>Se cambiará <b>{resumen}</b> en <b>{n}</b> clientes.</p>'
                 f'<button class="btn prim">Aplicar cambios</button> <a class="btn" href="/ajustes/masivos">Cancelar</a></form>')
@@ -692,6 +693,10 @@ async def masivos_aplicar(request: Request):
     with engine.begin() as c:
         c.execute(text(f"UPDATE tblavisouser a JOIN usuarios u ON u.id=a.cliente SET {sets} WHERE {where}"),
                   {**p, **{f"c_{k}": v for k, v in cambios.items()}})
+    from . import crud
+    oc = {c.nombre: c for c in _opc_config()}
+    crud.log(0, int(request.state.op["id"]), f"Cambios masivos a {n} clientes: " + ", ".join(
+        f"{oc[k].etiqueta if k in oc else k} -> {dict(oc[k].opciones).get(v, v) if k in oc else 'Otros impuestos'}" for k, v in cambios.items()))
     return _ir("/ajustes/masivos", ok=f"Cambios aplicados a {n} clientes")
 
 
