@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block titulo %}Carros{% endblock %}{% block cuerpo %}
+{{ tabs|safe }}
+<div class="widgets">
+<a class="widget bg-azul" href="/carros/vehiculos" style="text-decoration:none"><div class="t">Vehículos</div><div class="v">{{ total }}</div><div class="barra"><span></span></div><div style="font-size:11.5px">Activos {{ est.get('Activo',0) }} · Taller/Mant. {{ est.get('En taller',0) + est.get('En mantenimiento',0) }} · Inactivos {{ est.get('Inactivo',0) }}</div><i class="fondo fa-solid fa-car"></i></a>
+{% if puede('income.view') %}<a class="widget bg-teal" href="/carros/caja" style="text-decoration:none"><div class="t">Ingresos (caja)</div><div class="v">{{ ing|soles }}</div><div class="barra"><span></span></div><div style="font-size:11.5px">Este mes: {{ mes_i|soles }}</div><i class="fondo fa-solid fa-arrow-down"></i></a>{% endif %}
+{% if puede('expenses.view') %}<a class="widget bg-indigo" href="/carros/gastos" style="text-decoration:none"><div class="t">Gastos</div><div class="v">{{ gas|soles }}</div><div class="barra"><span></span></div><div style="font-size:11.5px">Este mes: {{ mes_g|soles }}</div><i class="fondo fa-solid fa-receipt"></i></a>{% endif %}
+{% if puede('income.view') and puede('expenses.view') %}<div class="widget bg-oscuro"><div class="t">Saldo disponible</div><div class="v" style="color:{{ '#7ee2a8' if saldo >= 0 else '#ff8a85' }}">{{ saldo|soles }}</div><div class="barra"><span></span></div><div style="font-size:11.5px">Ingresos activos − gastos activos</div><i class="fondo fa-solid fa-wallet"></i></div>{% endif %}
+</div>
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-triangle-exclamation"></i>&nbsp; Alertas: {{ alertas|length }} pendiente(s) <small style="opacity:.8">· aviso {{ aviso }} días antes</small></div><div class="panel-cuerpo">
+{% if alertas %}<table class="t"><tr><th>Vehículo / chofer</th><th>Tipo</th><th>Vence</th><th class="c">Estado</th><th class="num">Días</th></tr>
+{% for a in alertas %}<tr><td>{% if a.vid %}<a href="/carros/vehiculos/{{ a.vid }}"><b>{{ a.placa }}</b></a>{% else %}<a href="/carros/choferes">{{ a.placa }}</a>{% endif %}</td><td>{{ a.tipo }}</td><td>{{ a.vence|fecha }}</td>
+<td class="c"><span class="lbl" style="background:{{ a.color }}">{{ a.estado }}</span></td><td class="num" style="color:{{ a.color }};font-weight:600">{{ a.dias }}</td></tr>{% endfor %}</table>
+{% else %}<p style="color:#2e7d32;margin:0"><i class="fa-solid fa-circle-check"></i> Todo al día: no hay SOAT, revisiones, mantenimientos ni licencias por vencer.</p>{% endif %}
+</div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px" class="cp-2">
+{% if puede('expenses.view') %}<div class="panel"><div class="panel-cab">Últimos gastos<span class="der"><a class="btn" style="height:24px" href="/carros/gastos">Ver todos</a></span></div><div class="panel-cuerpo">
+<table class="t"><tr><th>Fecha</th><th>Vehículo</th><th>Categoría</th><th class="num">Monto</th></tr>{% for g in ult_g %}<tr><td>{{ g.fecha|fecha }}</td><td>{{ g.placa or 'General' }}</td><td>{{ g.categoria }}<br><small style="color:#8a96a3">{{ g.descripcion }}</small></td><td class="num">{{ g.monto|soles }}</td></tr>{% else %}<tr><td colspan="4" style="color:#8a96a3">Sin gastos</td></tr>{% endfor %}</table></div></div>{% endif %}
+{% if puede('income.view') %}<div class="panel"><div class="panel-cab">Últimos ingresos<span class="der"><a class="btn" style="height:24px" href="/carros/caja">Ver caja</a></span></div><div class="panel-cuerpo">
+<table class="t"><tr><th>Fecha</th><th>Concepto</th><th>Medio</th><th class="num">Monto</th></tr>{% for g in ult_i %}<tr><td>{{ g.fecha|fecha }}</td><td>{{ g.concepto }}</td><td>{{ g.medio }}</td><td class="num">{{ g.monto|soles }}</td></tr>{% else %}<tr><td colspan="4" style="color:#8a96a3">Sin ingresos</td></tr>{% endfor %}</table></div></div>{% endif %}
+</div>
+{% if por_cat and puede('expenses.view') %}<div class="panel"><div class="panel-cab">Gastos del mes por categoría</div><div class="panel-cuerpo">
+{% set mx = por_cat[0].t %}{% for c in por_cat %}<div style="display:flex;align-items:center;gap:10px;margin:5px 0"><div style="width:160px;font-size:12px">{{ c.nombre }}</div><div style="flex:1;background:#eef1f4;border-radius:3px;height:16px"><div style="width:{{ (c.t / mx * 100)|round(1) }}%;background:#348fe2;height:16px;border-radius:3px"></div></div><div style="width:110px;text-align:right;font-size:12px">{{ c.t|soles }}</div></div>{% endfor %}
+</div></div>{% endif %}
+<style>@media(max-width:900px){.cp-2{grid-template-columns:1fr!important}}</style>
+{% endblock %}

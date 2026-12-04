@@ -16,22 +16,6 @@
 		header Content-Disposition "attachment; filename=inventawisp-raiz.crt"
 		file_server
 	}
-	# Módulo Carros (PHP): solo con sesión y permiso de InventaWISP; la identidad va en cabeceras X-Iw-*
-	redir /carros /carros/ 308
-	handle /carros/* {
-		# route: en este orden exacto (primero se borran las X-Iw-* que mande el navegador, luego se agregan las verdaderas)
-		route {
-			request_header -X-Iw-*
-			forward_auth app:8000 {
-				uri /carros/_auth
-				copy_headers X-Iw-Id X-Iw-Usuario X-Iw-Nombre X-Iw-Correo X-Iw-Movil X-Iw-Rol X-Iw-Permisos
-			}
-			reverse_proxy carros:80 {
-				# redirecciones del PHP: relativas, para que sigan en http o https según entró el usuario
-				header_down Location "^(?:https?://[^/]+)?(?:/var/www/html)?" ""
-			}
-		}
-	}
 	handle {
 		reverse_proxy app:8000
 	}

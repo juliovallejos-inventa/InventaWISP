@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% block titulo %}{{ v.placa }} · Carros{% endblock %}{% block cuerpo %}
+{{ tabs|safe }}
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-car"></i>&nbsp; {{ v.placa }} · {{ v.marca }} {{ v.modelo }}{% if v.anio %} ({{ v.anio }}){% endif %}
+&nbsp;<span class="lbl" style="background:{{ color.get(v.estado, '#8a96a3') }}">{{ v.estado }}</span>
+<span class="der">{% if puede('vehicles.update') %}<a class="btn" style="height:24px" href="{{ base }}/vehiculos/{{ v.id }}/editar" data-modal="lg"><i class="fa-regular fa-pen-to-square"></i> Editar</a>
+<a class="btn" style="height:24px" href="javascript:;" onclick="document.getElementById('cv-est').style.display='flex'"><i class="fa-solid fa-arrows-rotate"></i> Cambiar estado</a>{% endif %}
+<a class="btn" style="height:24px" href="{{ base }}/vehiculos"><i class="fa-solid fa-arrow-left"></i> Volver</a></span></div>
+<div class="panel-cuerpo"><div style="display:grid;grid-template-columns:{{ '220px ' if v.foto }}1fr 1fr;gap:20px" class="cv-g">
+{% if v.foto %}<div>{% if v.foto.lower().endswith('.pdf') %}<a class="btn" href="{{ base }}/archivo/{{ v.foto }}" target="_blank"><i class="fa-regular fa-file-pdf"></i> Tarjeta / documento</a>{% else %}<a href="{{ base }}/archivo/{{ v.foto }}" target="_blank"><img src="{{ base }}/archivo/{{ v.foto }}" style="width:100%;border-radius:6px;border:1px solid #e2e7eb"></a>{% endif %}</div>{% endif %}
+<div style="display:grid;grid-template-columns:130px 1fr;gap:6px 10px;font-size:13px;align-content:start">
+<span style="color:#707478">Placa</span><b>{{ v.placa }}</b><span style="color:#707478">Marca / modelo</span><span>{{ v.marca }} {{ v.modelo }}</span>
+<span style="color:#707478">Año</span><span>{{ v.anio or '-' }}</span><span style="color:#707478">Color</span><span>{{ v.color or '-' }}</span>
+<span style="color:#707478">Serie / VIN</span><span>{{ v.serie or '-' }}</span><span style="color:#707478">Tipo</span><span>{{ v.tipo or '-' }}</span>
+<span style="color:#707478">Propiedad</span><span>{{ v.propiedad }}</span></div>
+<div style="display:grid;grid-template-columns:130px 1fr;gap:6px 10px;font-size:13px;align-content:start">
+<span style="color:#707478">Chofer</span><span>{{ v.chofer or 'Sin chofer' }}{% if lic %} <span class="lbl" style="background:{{ lic[1] }}" title="Licencia">Licencia: {{ lic[0] }}</span>{% endif %}</span>
+{% for t, n in [('SOAT','SOAT'),('REVISION','Revisión técnica')] %}<span style="color:#707478">{{ n }}</span><span>{% if vig.get(t) %}{{ vig[t].vence|fecha }} <span class="lbl" style="background:{{ vig[t].col }}">{{ vig[t].est }}</span>{% else %}<span class="lbl" style="background:#8a96a3">Sin registro</span>{% endif %}</span>{% endfor %}
+<span style="color:#707478">Gastos totales</span><b>{{ total|soles }}</b>
+<span style="color:#707478">Registrado</span><span>{{ v.registrado|fecha }}{% if v.registrado_por %} · {{ v.registrado_por }}{% endif %}</span>
+{% if v.observaciones %}<span style="color:#707478">Observaciones</span><span>{{ v.observaciones }}</span>{% endif %}</div>
+</div></div></div>
+
+<div class="ptabs" style="margin-top:4px"><a data-t="docs" class="on"><i class="fa-solid fa-file-shield"></i> SOAT y revisión ({{ docs|length }})</a><a data-t="mant"><i class="fa-solid fa-screwdriver-wrench"></i> Mantenimiento ({{ mants|length }})</a><a data-t="gastos"><i class="fa-solid fa-receipt"></i> Gastos ({{ gastos|length }})</a><a data-t="hist"><i class="fa-solid fa-clock-rotate-left"></i> Historial de estados ({{ hist|length }})</a></div>
+<div class="ptab-c">
+<section data-t="docs" class="on">{% if puede('documents.create') %}<p style="margin-top:0"><a class="btn prim" href="{{ base }}/vehiculos/{{ v.id }}/documento/nuevo?tipo=SOAT" data-modal="lg"><i class="fa-solid fa-plus"></i> Registrar SOAT</a> <a class="btn prim" href="{{ base }}/vehiculos/{{ v.id }}/documento/nuevo?tipo=REVISION" data-modal="lg"><i class="fa-solid fa-plus"></i> Registrar revisión técnica</a></p>{% endif %}
+<table class="t"><tr><th>Documento</th><th>Proveedor</th><th>Nº</th><th>Inicio</th><th>Vence</th><th class="c">Estado</th><th>Resultado</th><th class="num">Importe</th><th></th><th></th></tr>
+{% for d in docs %}<tr><td>{{ 'SOAT' if d.tipo == 'SOAT' else 'Revisión técnica' }}</td><td>{{ d.proveedor }}</td><td>{{ d.numero }}</td><td>{{ d.inicio|fecha }}</td><td>{{ d.vence|fecha }}</td>
+<td class="c"><span class="lbl" style="background:{{ d.col }}">{{ d.est }}</span>{% if d.dias is not none and d.dias >= 0 %} <small>{{ d.dias }} d</small>{% endif %}</td><td>{{ d.resultado }}</td><td class="num">{{ d.monto|soles }}</td><td>{{ archivo(d.archivo)|safe }}</td>
+<td class="acc" style="white-space:nowrap">{% if puede('documents.update') %}<a href="{{ base }}/vehiculos/{{ v.id }}/documento/{{ d.id }}" data-modal="lg" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>{% endif %}
+{% if puede('documents.delete') %}<form method="post" action="{{ base }}/vehiculos/{{ v.id }}/documento/{{ d.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar este documento?{{ ' También se anulará su gasto.' if d.gasto_id }}')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="10" style="color:#8a96a3">Sin documentos registrados.</td></tr>{% endfor %}</table></section>
+<section data-t="mant">{% if puede('maintenance.create') %}<p style="margin-top:0"><a class="btn prim" href="{{ base }}/mantenimiento/nuevo?vehiculo={{ v.id }}" data-modal="md"><i class="fa-solid fa-plus"></i> Nuevo mantenimiento</a></p>{% endif %}
+<table class="t"><tr><th>Tipo</th><th>Título</th><th>Programado</th><th>Realizado</th><th class="num">Km</th><th>Taller</th><th class="c">Estado</th><th></th></tr>
+{% for m in mants %}<tr><td>{{ m.tipo }}</td><td>{{ m.titulo }}{% if m.descripcion %}<br><small style="color:#8a96a3">{{ m.descripcion }}</small>{% endif %}</td><td>{{ m.estimado|fecha }}</td><td>{{ m.realizado|fecha }}</td><td class="num">{{ m.kilometraje or '' }}</td><td>{{ m.taller }}</td>
+<td class="c"><span class="lbl" style="background:{{ color.get(m.estado, '#8a96a3') }}">{{ m.estado }}</span></td>
+<td class="acc" style="white-space:nowrap">{% if m.estado == 'Pendiente' and puede('maintenance.complete') %}<form method="post" action="{{ base }}/mantenimiento/{{ m.id }}/completar" style="display:inline" onsubmit="return confirm('¿Marcar como realizado hoy?')"><button class="ib" title="Marcar como realizado"><i class="fa-solid fa-check"></i></button></form>{% endif %}
+{% if puede('maintenance.update') %}<a href="{{ base }}/mantenimiento/{{ m.id }}" data-modal="md" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" style="color:#8a96a3">Sin mantenimientos.</td></tr>{% endfor %}</table></section>
+<section data-t="gastos">{% if puede('expenses.create') %}<p style="margin-top:0"><a class="btn prim" href="/carros/gastos/nuevo?vehiculo={{ v.id }}" data-modal="md"><i class="fa-solid fa-plus"></i> Nuevo gasto</a> <a class="btn" href="/carros/gastos?vehiculo={{ v.id }}&desde=2000-01-01&hasta=2100-12-31">Ver en Gastos</a></p>{% endif %}
+<table class="t" data-dt="1"><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Comprobante</th><th></th><th class="num">Monto</th><th class="c">Estado</th></tr>
+{% for g in gastos %}<tr style="{{ 'opacity:.55' if g.estado != 'Activo' }}"><td>{{ g.fecha|fecha }}</td><td>{{ g.categoria }}</td><td>{{ g.descripcion }}</td><td>{{ g.medio }}</td><td>{{ g.comprobante }}</td><td>{{ archivo(g.archivo)|safe }}</td><td class="num">{{ g.monto|soles }}</td><td class="c"><span class="lbl" style="background:{{ color.get(g.estado, '#00acac') }}">{{ g.estado }}</span></td></tr>{% endfor %}</table></section>
+<section data-t="hist"><table class="t"><tr><th>Fecha</th><th>Antes</th><th>Después</th><th>Motivo</th><th>Usuario</th></tr>
+{% for h in hist %}<tr><td>{{ h.creado.strftime('%d/%m/%Y %H:%M') if h.creado else '' }}</td><td>{{ h.antes or '-' }}</td><td><span class="lbl" style="background:{{ color.get(h.despues, '#8a96a3') }}">{{ h.despues }}</span></td><td>{{ h.motivo }}{% if h.observaciones %}<br><small style="color:#8a96a3">{{ h.observaciones }}</small>{% endif %}</td><td>{{ h.operador or '' }}</td></tr>{% else %}<tr><td colspan="5" style="color:#8a96a3">Sin cambios de estado.</td></tr>{% endfor %}</table></section>
+</div>
+
+<div id="cv-est" class="modal-fondo" style="display:none" onclick="if(event.target===this)this.style.display='none'"><div class="modal-caja" style="width:480px">
+<div class="modal-cab">Cambiar estado · {{ v.placa }}<a href="javascript:;" onclick="document.getElementById('cv-est').style.display='none'" style="margin-left:auto;color:#333">✕</a></div>
+<form method="post" action="{{ base }}/vehiculos/{{ v.id }}/estado"><div class="modal-cuerpo"><div class="form-h" style="grid-template-columns:120px 1fr">
+<label>Estado actual</label><div><span class="lbl" style="background:{{ color.get(v.estado, '#8a96a3') }}">{{ v.estado }}</span></div>
+<label>Nuevo estado</label><select class="f" name="estado">{% for e in estados if e != v.estado %}<option>{{ e }}</option>{% endfor %}</select>
+<label>Motivo</label><input class="f" name="motivo" required placeholder="Ej.: ingreso a taller por choque">
+<label>Observaciones</label><textarea class="f" name="observaciones" rows="2"></textarea></div></div>
+<div class="modal-pie" style="margin:0"><button type="button" class="btn" onclick="document.getElementById('cv-est').style.display='none'">Cerrar</button><button class="btn prim">Guardar</button></div></form></div></div>
+<script>document.querySelectorAll('.ptabs a[data-t]').forEach(a=>a.onclick=()=>{document.querySelectorAll('.ptabs a[data-t]').forEach(x=>x.classList.toggle('on',x===a));document.querySelectorAll('.ptab-c>section').forEach(s=>s.classList.toggle('on',s.dataset.t===a.dataset.t));});</script>
+<style>@media(max-width:900px){.cv-g{grid-template-columns:1fr!important}}</style>
+{% endblock %}
