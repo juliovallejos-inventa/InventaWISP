@@ -44,6 +44,10 @@ def tablas():
                        "fecha_ingreso DATE NULL, fecha_salida DATE NULL, talla_polo VARCHAR(20) NOT NULL DEFAULT '', talla_camisa VARCHAR(20) NOT NULL DEFAULT '', "
                        "talla_pantalon VARCHAR(20) NOT NULL DEFAULT '', talla_zapatos VARCHAR(20) NOT NULL DEFAULT '', activo TINYINT NOT NULL DEFAULT 1, "
                        "creado DATETIME DEFAULT CURRENT_TIMESTAMP, actualizado DATETIME NULL, UNIQUE KEY u_dni (dni), KEY t (tipo_id), KEY n (nombre))"))
+        # licencia de conducir: los datos del chofer viven aquí; Carros solo los muestra
+        for col in ("es_chofer TINYINT NOT NULL DEFAULT 0", "brevete_numero VARCHAR(40) NOT NULL DEFAULT ''", "brevete_clase VARCHAR(20) NOT NULL DEFAULT ''",
+                    "brevete_emision DATE NULL", "brevete_vence DATE NULL", "brevete_notas TEXT NULL"):
+            c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
             for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
                 c.execute(text("INSERT INTO iw_crm_personal_tipos (slug, nombre) VALUES (:s, :n)"), {"s": s, "n": n})
@@ -305,23 +309,6 @@ def kpi_csv(request: Request, anio: str = "", mes: str = ""):
 
 
 # ================================================================ PERSONAL (RRHH)
-def _choferes_por_dni() -> dict:
-    """Choferes del módulo Carros por DNI (cruce de solo lectura: Personal sigue siendo una lista independiente)."""
-    try:
-        from . import carros_db
-        carros_db.tablas()
-        ch = filas("SELECT id, TRIM(dni) dni, nombre, licencia, clase, licencia_emision, licencia_vence, licencia_archivo, estado FROM iw_car_choferes "
-                   "WHERE COALESCE(dni,'')<>''")
-        veh = defaultdict(list)
-        for v in filas("SELECT id, placa, marca, modelo, chofer_id FROM iw_car_vehiculos WHERE chofer_id IS NOT NULL ORDER BY placa"):
-            veh[int(v["chofer_id"])].append(v)
-        for c in ch:
-            c["vehiculos"] = veh.get(int(c["id"]), [])
-        return {c["dni"]: c for c in ch}
-    except Exception:  # noqa: BLE001  (sin módulo Carros)
-        return {}
-
-
 def _vigencia_licencia(vence):
     if not vence:
         return "Sin fecha", "#8a96a3", None
@@ -334,26 +321,56 @@ def _vigencia_licencia(vence):
     return ("Vencida", "#ff5b57", dias) if dias < 0 else ("Por vencer", "#f59c1a", dias) if dias <= aviso else ("Vigente", "#00acac", dias)
 
 
-def _html_chofer(c: dict, ver_carros: bool) -> str:
-    import html as _h
-    e, col, dias = _vigencia_licencia(c["licencia_vence"])
-    f = lambda v: f"{v:%d/%m/%Y}" if v else "—"  # noqa: E731
-    vs = ", ".join((f'<a href="/carros/vehiculos/{v["id"]}" target="_top"><b>{_h.escape(v["placa"])}</b></a>' if ver_carros else f'<b>{_h.escape(v["placa"])}</b>')
-                   + f' {_h.escape(v["marca"])} {_h.escape(v["modelo"])}' for v in c["vehiculos"]) or "Sin vehículo asignado"
-    arch = (f' · <a href="/carros/archivo/{quote(c["licencia_archivo"])}" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver licencia</a>'
-            if c["licencia_archivo"] and ver_carros else "")
-    edit = f' <a class="btn" style="height:22px;font-size:11px" href="/carros/choferes" target="_top">Abrir en Carros</a>' if ver_carros else ""
-    return ('<details class="fg-ac" open><summary><i class="fa-solid fa-car"></i> Chofer (módulo Carros)'
-            f'<span class="lbl" style="background:{col};margin-left:8px">Licencia: {e}</span><i class="fa-solid fa-chevron-down fg-fl"></i></summary>'
-            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 16px;font-size:13px">'
-            f'<div><small style="color:#707478">Nº de licencia</small><br><b>{_h.escape(c["licencia"] or "—")}</b></div>'
-            f'<div><small style="color:#707478">Clase / categoría</small><br><b>{_h.escape(c["clase"] or "—")}</b></div>'
-            f'<div><small style="color:#707478">Emisión</small><br>{f(c["licencia_emision"])}</div>'
-            f'<div><small style="color:#707478">Vencimiento</small><br><b style="color:{col}">{f(c["licencia_vence"])}</b>'
-            + (f' <small>({dias} días)</small>' if dias is not None else "") + f'{arch}</div>'
-            f'<div style="grid-column:1/-1"><small style="color:#707478">Vehículos asignados</small><br>{vs}{edit}</div>'
-            f'<div style="grid-column:1/-1"><small style="color:#8a96a3">Datos de solo lectura tomados de Carros por el DNI. Estado del chofer: {_h.escape(c["estado"])}.</small></div>'
-            '</div></details>')
+def _vehiculos_de() -> dict:
+    """{id de personal: [vehículos de Carros que tiene asignados]}."""
+    out = defaultdict(list)
+    try:
+        for v in filas("SELECT id, placa, marca, modelo, chofer_id FROM iw_car_vehiculos WHERE chofer_id IS NOT NULL ORDER BY placa"):
+            out[int(v["chofer_id"])].append(v)
+    except Exception:  # noqa: BLE001  (sin módulo Carros)
+        pass
+    return out
+
+
+def migrar_choferes_de_carros() -> dict:
+    """Una sola vez: pasa a Personal la licencia de los choferes que estaban en Carros (cruce por DNI), copia su licencia escaneada y
+    reapunta los vehículos al id de Personal. Los choferes sin ficha en Personal quedan sin asignar (se informa cuáles)."""
+    import shutil
+    tablas()
+    if valor("SELECT valor FROM iw_ajustes WHERE clave='crm_choferes_migrados'") == "1":
+        return {"ya": True}
+    try:
+        chs = filas("SELECT * FROM iw_car_choferes")
+    except Exception:  # noqa: BLE001
+        return {"sin_carros": True}
+    pers = {(x["dni"] or "").strip(): x for x in filas("SELECT id, dni, brevete_archivo FROM iw_crm_personal")}
+    mapa, sin = {}, []
+    with engine.begin() as c:
+        for ch in chs:
+            p = pers.get((ch["dni"] or "").strip()) if ch["dni"] else None
+            if not p:
+                sin.append(ch["nombre"])
+                continue
+            mapa[int(ch["id"])] = int(p["id"])
+            arch = p["brevete_archivo"] or ""
+            if ch["licencia_archivo"]:
+                src = os.path.join("/archivos/carros", ch["licencia_archivo"])
+                if os.path.isfile(src):
+                    os.makedirs(ARCHIVOS + "/brevetes", exist_ok=True)
+                    nombre = f"{p['dni'].strip()}-carros{os.path.splitext(src)[1].lower()}"
+                    shutil.copy2(src, f"{ARCHIVOS}/brevetes/{nombre}")
+                    arch = "brevetes/" + nombre
+            c.execute(text("UPDATE iw_crm_personal SET es_chofer=1, brevete_numero=:n, brevete_clase=:cl, brevete_emision=:e, brevete_vence=:v, brevete_notas=:no, "
+                           "brevete_archivo=:a WHERE id=:i"),
+                      {"n": ch["licencia"] or "", "cl": ch["clase"] or "", "e": ch["licencia_emision"], "v": ch["licencia_vence"], "no": ch["licencia_notas"],
+                       "a": arch, "i": p["id"]})
+        # vehículos: del id de chofer de Carros al id de Personal (en dos pasos para que no se crucen los números)
+        for viejo, nuevo in mapa.items():
+            c.execute(text("UPDATE iw_car_vehiculos SET chofer_id=:n WHERE chofer_id=:v"), {"n": -nuevo, "v": viejo})
+        c.execute(text("UPDATE iw_car_vehiculos SET chofer_id=NULL WHERE chofer_id > 0"))
+        c.execute(text("UPDATE iw_car_vehiculos SET chofer_id=-chofer_id WHERE chofer_id < 0"))
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('crm_choferes_migrados', '1')"))
+    return {"pasados": len(mapa), "sin_ficha": sin}
 
 
 def _tipos(activos=True):
@@ -371,7 +388,12 @@ def _grupos_personal(titulo="Datos de identidad"):
                                  Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")])]),
             ("Indumentaria", [Campo("talla_polo", "Talla polo"), Campo("talla_camisa", "Talla camisa"), Campo("talla_pantalon", "Talla pantalón"),
                               Campo("talla_zapatos", "Talla zapatos")]),
-            ("Brevete", [Campo("brevete", "Brevete PDF", "archivo", placeholder=".pdf", nota="Subir archivo PDF. Máximo 6 MB.")])]
+            ("Brevete / licencia de conducir", [
+                Campo("es_chofer", "¿Es chofer?", "select", [("0", "No"), ("1", "Sí (aparece en Carros › Choferes)")]),
+                Campo("brevete_numero", "Nº de licencia"), Campo("brevete_clase", "Clase / categoría", placeholder="A-I"),
+                Campo("brevete_emision", "Emisión", "fecha"), Campo("brevete_vence", "Vencimiento", "fecha"),
+                Campo("brevete_notas", "Observaciones de la licencia", "area"),
+                Campo("brevete", "Licencia escaneada (PDF o imagen)", "archivo", placeholder=".pdf,image/*", nota="PDF o imagen. Máximo 6 MB.")])]
 
 
 def _filtro_personal(request):
@@ -402,13 +424,12 @@ def personal(request: Request):
     ventas = {x["v"]: int(x["n"]) for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' GROUP BY TRIM(Vendedor)")}
     for x in lista:
         x["ventas"] = ventas.get((x["dni"] or "").strip(), 0)
-    ch = _choferes_por_dni()
+    veh = _vehiculos_de()
     for x in lista:
-        c = ch.get((x["dni"] or "").strip())
         x["chofer"] = None
-        if c:
-            e, col, _ = _vigencia_licencia(c["licencia_vence"])
-            x["chofer"] = {"placas": ", ".join(v["placa"] for v in c["vehiculos"]), "lic": e, "col": col, "vence": c["licencia_vence"]}
+        if x.get("es_chofer"):
+            e, col, _ = _vigencia_licencia(x["brevete_vence"])
+            x["chofer"] = {"placas": ", ".join(v["placa"] for v in veh.get(int(x["id"]), [])), "lic": e, "col": col, "vence": x["brevete_vence"]}
     if request.query_params.get("chofer") == "1":
         lista = [x for x in lista if x["chofer"]]
     q = dict(request.query_params)
@@ -422,10 +443,11 @@ def personal(request: Request):
 def personal_csv(request: Request):
     f = lambda v: f"{v:%d/%m/%Y}" if v else ""  # noqa: E731
     out = [["DNI", "Nombre completo", "Fecha de nacimiento", "Celular", "Teléfono", "Correo", "Dirección", "Tipo de personal", "Modalidad", "Fecha ingreso",
-            "Fecha salida", "Talla polo", "Talla camisa", "Talla pantalón", "Talla zapatos", "Brevete", "Estado"]]
+            "Fecha salida", "Talla polo", "Talla camisa", "Talla pantalón", "Talla zapatos", "Es chofer", "Nº licencia", "Clase", "Vence licencia", "Licencia escaneada", "Estado"]]
     for x in _filtro_personal(request):
         out.append([x["dni"], x["nombre"], f(x["fecha_nacimiento"]), x["celular"], x["telefono"], x["correo"], x["direccion"], x["tipo"] or "", x["modalidad"] or "",
                     f(x["fecha_ingreso"]), f(x["fecha_salida"]), x["talla_polo"], x["talla_camisa"], x["talla_pantalon"], x["talla_zapatos"],
+                    "Sí" if x.get("es_chofer") else "No", x.get("brevete_numero") or "", x.get("brevete_clase") or "", f(x.get("brevete_vence")),
                     "Sí" if x["brevete_archivo"] else "No", "Activo" if x["activo"] else "Inactivo"])
     return _csv(f"personal_{date.today()}.csv", out)
 
@@ -437,17 +459,25 @@ def personal_form(request: Request, pid: int = 0):
     v = fila("SELECT * FROM iw_crm_personal WHERE id=:i", i=pid) if pid else {"activo": "1"}
     if pid and not v:
         return _ir(BASE + "/personal", error="Personal no encontrado")
-    for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida"):
+    for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida", "brevete_emision", "brevete_vence"):
         if v.get(k) and not isinstance(v[k], str):
             v[k] = v[k].isoformat()
     v["activo"] = str(int(v.get("activo") or 0)) if pid else "1"
-    nota = (f'Brevete actual: <a href="{BASE}/personal/{pid}/brevete" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver PDF</a>'
+    v["es_chofer"] = str(int(v.get("es_chofer") or 0))
+    nota = (f'Licencia escaneada actual: <a href="{BASE}/personal/{pid}/brevete" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver</a>'
             if pid and v.get("brevete_archivo") and _puede(request, "personal/brevete") else "")
-    c = _choferes_por_dni().get((v.get("dni") or "").strip()) if pid else None
     from . import acceso
-    entre = _html_chofer(c, acceso.puede_permiso(request.state.op, "modulos/carros/drivers_view")) if c else ""
+    import html as _h
+    entre = ""
+    vs = _vehiculos_de().get(pid, []) if pid else []
+    if vs:
+        ver = acceso.puede_permiso(request.state.op, "modulos/carros/vehicles_detail")
+        entre = ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-car"></i> <b>Vehículos asignados en Carros:</b> ' + ", ".join(
+            (f'<a href="/carros/vehiculos/{x["id"]}" target="_top"><b>{_h.escape(x["placa"])}</b></a>' if ver else f'<b>{_h.escape(x["placa"])}</b>')
+            + f' {_h.escape(x["marca"])} {_h.escape(x["modelo"])}' for x in vs) + '</div>')
+    abiertos = [0, 2] + ([4] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal(), valores=v, entre_html=entre,
-                   volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=[0, 2])
+                   volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos)
 
 
 @r.post(BASE + "/personal/nuevo")
@@ -466,21 +496,25 @@ async def personal_guardar(request: Request, pid: int = 0):
         if not valor("SELECT COUNT(*) FROM iw_crm_personal_tipos WHERE id=:i", i=d["tipo_id"]):
             raise ValueError("Elige el tipo de personal")
         d["modalidad"] = d.get("modalidad") if d.get("modalidad") in MODALIDADES else None
-        for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida"):
+        for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida", "brevete_emision", "brevete_vence"):
             try:
                 d[k] = date.fromisoformat(d[k][:10]) if d.get(k) else None
             except ValueError:
                 raise ValueError("Fecha no válida") from None
         d["activo"] = 1 if str(d.get("activo")) == "1" else 0
+        d["es_chofer"] = 1 if str(d.get("es_chofer")) == "1" else 0
+        if not d["es_chofer"] and pid and _vehiculos_de().get(pid):
+            raise ValueError("Tiene vehículos asignados en Carros: quita la asignación antes de desmarcarlo como chofer")
         up = form.get("brevete")
         if up is not None and getattr(up, "filename", ""):
             datos = up.file.read()
-            if not up.filename.lower().endswith(".pdf") or datos[:4] != b"%PDF":
-                raise ValueError("El brevete debe ser un archivo PDF válido")
+            ext = os.path.splitext(up.filename)[1].lower()
+            if ext not in (".pdf", ".jpg", ".jpeg", ".png", ".webp") or (ext == ".pdf" and datos[:4] != b"%PDF"):
+                raise ValueError("La licencia debe ser un PDF válido o una imagen (JPG, PNG, WEBP)")
             if len(datos) > 6 * 1024 * 1024:
-                raise ValueError("El PDF no debe superar 6 MB")
+                raise ValueError("El archivo no debe superar 6 MB")
             os.makedirs(ARCHIVOS + "/brevetes", exist_ok=True)
-            nombre = f"{d['dni']}-{datetime.now():%Y%m%d%H%M%S}.pdf"
+            nombre = f"{d['dni']}-{datetime.now():%Y%m%d%H%M%S}{ext}"
             with open(f"{ARCHIVOS}/brevetes/{nombre}", "wb") as fh:
                 fh.write(datos)
             d["brevete_archivo"] = "brevetes/" + nombre
@@ -500,7 +534,9 @@ def personal_brevete(pid: int):
     p = os.path.realpath(os.path.join(base, (x or {}).get("brevete_archivo") or "-"))
     if not x or not p.startswith(base + os.sep) or not os.path.isfile(p):
         return HTMLResponse("Sin brevete", status_code=404)
-    return FileResponse(p, media_type="application/pdf", filename=f"brevete_{x['dni']}.pdf", content_disposition_type="inline")
+    ext = os.path.splitext(p)[1].lower()
+    tipo = {".pdf": "application/pdf", ".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
+    return FileResponse(p, media_type=tipo, filename=f"brevete_{x['dni']}{ext}", content_disposition_type="inline")
 
 
 @r.get(BASE + "/personal/{pid:int}/eliminar")
@@ -517,6 +553,8 @@ async def personal_eliminar(request: Request, pid: int):
     x = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i", i=pid)
     if not motivo:
         return _ir(f"{BASE}/personal/{pid}/eliminar", error="Debe indicar motivo")
+    if _vehiculos_de().get(pid):
+        return _ir(f"{BASE}/personal/{pid}/eliminar", error="Tiene vehículos asignados en Carros: quita la asignación primero")
     if x:
         with engine.begin() as c:
             c.execute(text("DELETE FROM iw_crm_personal WHERE id=:i"), {"i": pid})

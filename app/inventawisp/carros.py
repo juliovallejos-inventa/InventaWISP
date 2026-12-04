@@ -179,7 +179,7 @@ def panel(request: Request):
         e, c, dias = _vigencia(x["estimado"])
         alertas.append({"vid": x["vehiculo_id"], "placa": x["placa"], "tipo": "Mantenimiento: " + x["titulo"], "vence": x["estimado"],
                         "estado": e, "color": c, "dias": dias})
-    for x in filas("SELECT id, nombre, licencia_vence FROM iw_car_choferes WHERE estado='Activo' AND licencia_vence IS NOT NULL AND licencia_vence <= :l",
+    for x in filas("SELECT id, nombre, brevete_vence licencia_vence FROM iw_crm_personal WHERE es_chofer=1 AND activo=1 AND brevete_vence IS NOT NULL AND brevete_vence <= :l",
                    l=hoy + timedelta(days=av)):
         e, c, dias = _vigencia(x["licencia_vence"])
         alertas.append({"vid": 0, "placa": x["nombre"], "tipo": "Licencia de conducir", "vence": x["licencia_vence"], "estado": e, "color": c, "dias": dias})
@@ -196,14 +196,15 @@ def panel(request: Request):
 
 # ---------------------------------------------------------------- vehículos
 def _campos_vehiculo(nuevo: bool):
-    chof = _opciones("SELECT id, nombre FROM iw_car_choferes WHERE estado='Activo' ORDER BY nombre", "— Sin chofer —")
+    # los choferes salen de CRM › Personal (los marcados «Es chofer»); aquí solo se eligen
+    chof = _opciones("SELECT id, nombre FROM iw_crm_personal WHERE es_chofer=1 AND activo=1 ORDER BY nombre", "— Sin chofer —")
     tipos = [(t, t) for t in cdb.TIPOS_VEHICULO] + [(x["tipo"], x["tipo"]) for x in filas("SELECT DISTINCT tipo FROM iw_car_vehiculos WHERE tipo<>''")
                                                     if x["tipo"] not in cdb.TIPOS_VEHICULO]
     cs = [Campo("placa", "Placa", requerido=True, placeholder="ABC123", nota="Se guarda en mayúsculas y sin espacios"),
           Campo("marca", "Marca", requerido=True), Campo("modelo", "Modelo", requerido=True), Campo("anio", "Año", "numero"),
           Campo("color", "Color"), Campo("serie", "Nº de serie / VIN"), Campo("tipo", "Tipo de vehículo", "select", [("", "—")] + tipos),
           Campo("propiedad", "Propiedad", "select", [("Propio", "Propio"), ("Alquilado", "Alquilado")]),
-          Campo("chofer_id", "Chofer asignado", "select", chof), Campo("registrado", "Fecha de registro", "fecha")]
+          Campo("chofer_id", "Chofer asignado", "select", chof, nota="Los choferes se registran en CRM › Personal (marca «Es chofer»)"), Campo("registrado", "Fecha de registro", "fecha")]
     if nuevo:
         cs.append(Campo("estado", "Estado", "select", [(e, e) for e in cdb.ESTADOS_VEHICULO]))
     return cs + [Campo("observaciones", "Observaciones", "area"), Campo("foto", "Foto o tarjeta de propiedad", "archivo", placeholder="image/*,.pdf")]
@@ -216,7 +217,7 @@ def vehiculos(request: Request, estado: str = ""):
     lista = filas("SELECT v.*, ch.nombre chofer, (SELECT MAX(vence) FROM iw_car_documentos d WHERE d.vehiculo_id=v.id AND d.tipo='SOAT') soat, "
                   "(SELECT MAX(vence) FROM iw_car_documentos d WHERE d.vehiculo_id=v.id AND d.tipo='REVISION') revision, "
                   "(SELECT COALESCE(SUM(monto),0) FROM iw_car_gastos g WHERE g.vehiculo_id=v.id AND g.estado='Activo') gastado "
-                  f"FROM iw_car_vehiculos v LEFT JOIN iw_car_choferes ch ON ch.id=v.chofer_id {cond} ORDER BY v.placa", **p)
+                  f"FROM iw_car_vehiculos v LEFT JOIN iw_crm_personal ch ON ch.id=v.chofer_id {cond} ORDER BY v.placa", **p)
     for x in lista:
         x["placa_h"] = f'<a href="{BASE}/vehiculos/{x["id"]}"><b>{x["placa"]}</b></a>'
         x["vehiculo"] = f'{x["marca"]} {x["modelo"]}' + (f' ({x["anio"]})' if x["anio"] else "")
@@ -286,7 +287,7 @@ async def vehiculo_guardar(request: Request, vid: int = 0):
 @r.get(BASE + "/vehiculos/{vid:int}")
 def vehiculo_ficha(request: Request, vid: int):
     cdb.tablas()
-    v = fila("SELECT v.*, ch.nombre chofer, ch.licencia_vence, l.nombre registrado_por FROM iw_car_vehiculos v LEFT JOIN iw_car_choferes ch ON ch.id=v.chofer_id "
+    v = fila("SELECT v.*, ch.nombre chofer, ch.brevete_vence licencia_vence, l.nombre registrado_por FROM iw_car_vehiculos v LEFT JOIN iw_crm_personal ch ON ch.id=v.chofer_id "
              "LEFT JOIN login l ON l.id=v.creado_por WHERE v.id=:i", i=vid)
     if not v:
         return _ir(BASE + "/vehiculos", error="Vehículo no encontrado")
@@ -547,88 +548,31 @@ async def mant_eliminar(request: Request, mid: int):
     return _ir(BASE + "/mantenimiento", ok="Mantenimiento eliminado")
 
 
-# ---------------------------------------------------------------- choferes
-def _campos_chofer():
-    return [Campo("nombre", "Nombres y apellidos", requerido=True), Campo("dni", "DNI"), Campo("licencia", "Nº de licencia"),
-            Campo("clase", "Clase / categoría", placeholder="A-I"), Campo("licencia_emision", "Emisión de licencia", "fecha"),
-            Campo("licencia_vence", "Vencimiento de licencia", "fecha"), Campo("licencia_notas", "Observaciones", "area"),
-            Campo("licencia_archivo", "Licencia escaneada (PDF o imagen)", "archivo", placeholder="image/*,.pdf")]
-
-
+# ---------------------------------------------------------------- choferes (solo consulta: los datos están en CRM › Personal)
 @r.get(BASE + "/choferes")
 def choferes(request: Request):
+    from . import acceso, crm
     cdb.tablas()
-    lista = filas("SELECT ch.*, (SELECT GROUP_CONCAT(placa SEPARATOR ', ') FROM iw_car_vehiculos v WHERE v.chofer_id=ch.id) vehiculos FROM iw_car_choferes ch ORDER BY ch.nombre")
+    crm.tablas()
+    lista = filas("SELECT p.id, p.dni, p.nombre, p.celular, p.brevete_numero, p.brevete_clase, p.brevete_vence, p.brevete_archivo, p.activo, t.nombre tipo, "
+                  "(SELECT GROUP_CONCAT(placa ORDER BY placa SEPARATOR ', ') FROM iw_car_vehiculos v WHERE v.chofer_id=p.id) vehiculos "
+                  "FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id WHERE p.es_chofer=1 ORDER BY p.activo DESC, p.nombre")
+    ver_brevete = acceso.puede_permiso(request.state.op, "crm/personal/brevete")
+    editar = acceso.puede_permiso(request.state.op, "crm/personal/editar")
     for x in lista:
-        e, c, dias = _vigencia(x["licencia_vence"])
-        x["lic_h"] = ((f'{x["licencia_vence"]:%d/%m/%Y} ' + _lbl(e, c)) if x["licencia_vence"] else "") + " " + _link_archivo(x["licencia_archivo"])
-        x["estado_h"] = _lbl(x["estado"], COLOR_ESTADO.get(x["estado"], "#8a96a3"))
-    acc = []
-    if _puede(request, "drivers.status"):
-        acc.append({"post": BASE + "/choferes/{id}/estado", "titulo": "Activar / desactivar", "icono": "fa-solid fa-power-off", "confirma": "¿Cambiar el estado del chofer?"})
-    if _puede(request, "drivers.delete"):
-        acc.append({"post": BASE + "/choferes/{id}/eliminar", "titulo": "Eliminar", "icono": "fa-regular fa-trash-can", "confirma": "¿Eliminar este chofer?"})
+        e, c, dias = _vigencia(x["brevete_vence"])
+        x["lic_h"] = ((f'{x["brevete_vence"]:%d/%m/%Y} ' + _lbl(e, c)) if x["brevete_vence"] else _lbl("Sin fecha", "#8a96a3")) + (
+            f' <a href="/crm/personal/{x["id"]}/brevete" target="_blank" title="Ver licencia"><i class="fa-regular fa-file-pdf"></i></a>'
+            if x["brevete_archivo"] and ver_brevete else "")
+        x["estado_h"] = _lbl("Activo" if x["activo"] else "Inactivo", COLOR_ESTADO["Activo" if x["activo"] else "Inactivo"])
+        x["vehiculos"] = x["vehiculos"] or ""
+    nota = ("Los choferes se toman de <b>CRM › Personal</b> (personas marcadas «Es chofer»). Aquí solo se consultan; su licencia y datos se editan "
+            + ('<a href="/crm/personal?chofer=1">en Personal</a>.' if editar else "en Personal."))
+    acc = [{"url": "/crm/personal/{id}", "titulo": "Abrir ficha en Personal", "icono": "fa-regular fa-id-card", "modal": "lg"}] if editar else []
     return _pagina(request, "lista.html", antes=_tabs(request), titulo="Choferes", encabezado="Choferes", miga="Carros / Choferes", pk="id", filas=lista,
-                   columnas=[("nombre", "Nombre", "link" if _puede(request, "drivers.update") else ""), ("dni", "DNI", ""), ("licencia", "Licencia", ""),
-                             ("clase", "Clase", ""), ("lic_h", "Vence licencia", "html"), ("vehiculos", "Vehículos", ""), ("estado_h", "Estado", "html")],
-                   url_nuevo=BASE + "/choferes/nuevo" if _puede(request, "drivers.create") else "",
-                   url_editar=BASE + "/choferes/{id}" if _puede(request, "drivers.update") else "", modal_tam="md", acciones=acc)
-
-
-@r.get(BASE + "/choferes/nuevo")
-@r.get(BASE + "/choferes/{cid:int}")
-def chofer_form(request: Request, cid: int = 0):
-    cdb.tablas()
-    ch = fila("SELECT * FROM iw_car_choferes WHERE id=:i", i=cid) if cid else {}
-    for k in ("licencia_emision", "licencia_vence"):
-        if ch and ch.get(k) and not isinstance(ch[k], str):
-            ch[k] = ch[k].isoformat()
-    return _pagina(request, "form.html", titulo="Editar chofer" if cid else "Nuevo chofer", grupos=[("", _campos_chofer())], valores=ch,
-                   volver=BASE + "/choferes", dos_col=True, ancho=["nombre", "licencia_notas"], boton="Guardar",
-                   nota=("Licencia actual: " + _link_archivo(ch["licencia_archivo"], "ver")) if cid and ch and ch.get("licencia_archivo") else "")
-
-
-@r.post(BASE + "/choferes/nuevo")
-@r.post(BASE + "/choferes/{cid:int}")
-async def chofer_guardar(request: Request, cid: int = 0):
-    form = await request.form()
-    try:
-        d = crud.valores_form(_campos_chofer(), form)
-        d["nombre"] = " ".join((d.get("nombre") or "").split()).upper()
-        if not d["nombre"]:
-            raise ValueError("Indica el nombre")
-        d["dni"] = (d.get("dni") or "").strip() or None
-        if d["dni"] and valor("SELECT COUNT(*) FROM iw_car_choferes WHERE dni=:d AND id<>:i", d=d["dni"], i=cid):
-            raise ValueError("Ese DNI ya está registrado")
-        if valor("SELECT COUNT(*) FROM iw_car_choferes WHERE nombre=:n AND id<>:i", n=d["nombre"], i=cid):
-            raise ValueError("Ese chofer ya está registrado")
-        d["licencia_emision"], d["licencia_vence"] = _fecha(d.get("licencia_emision")), _fecha(d.get("licencia_vence"))
-        a = _subir(form.get("licencia_archivo"), "drivers")
-        if a:
-            d["licencia_archivo"] = a
-        d["actualizado"] = datetime.now()
-        cid = crud.guardar("iw_car_choferes", "id", cid, d) if cid else crud.guardar("iw_car_choferes", "id", 0, d)
-        _audit(_op(request), f"chofer {d['nombre']} guardado")
-    except ValueError as e:
-        return _ir(f"{BASE}/choferes/{cid or 'nuevo'}", error=str(e))
-    return _ir(BASE + "/choferes", ok="Chofer guardado")
-
-
-@r.post(BASE + "/choferes/{cid:int}/estado")
-def chofer_estado(request: Request, cid: int):
-    with engine.begin() as c:
-        c.execute(text("UPDATE iw_car_choferes SET estado=IF(estado='Activo','Inactivo','Activo'), actualizado=NOW() WHERE id=:i"), {"i": cid})
-    return _ir(BASE + "/choferes", ok="Estado del chofer actualizado")
-
-
-@r.post(BASE + "/choferes/{cid:int}/eliminar")
-def chofer_eliminar(request: Request, cid: int):
-    if valor("SELECT COUNT(*) FROM iw_car_vehiculos WHERE chofer_id=:i", i=cid):
-        return _ir(BASE + "/choferes", error="Tiene vehículos asignados: desactívalo o quita la asignación")
-    with engine.begin() as c:
-        c.execute(text("DELETE FROM iw_car_choferes WHERE id=:i"), {"i": cid})
-    _audit(_op(request), f"chofer #{cid} eliminado")
-    return _ir(BASE + "/choferes", ok="Chofer eliminado")
+                   columnas=[("nombre", "Nombre", ""), ("dni", "DNI", ""), ("tipo", "Tipo de personal", ""), ("celular", "Celular", ""),
+                             ("brevete_numero", "Licencia", ""), ("brevete_clase", "Clase", ""), ("lic_h", "Vence licencia", "html"),
+                             ("vehiculos", "Vehículos", ""), ("estado_h", "Estado", "html")], acciones=acc, nota=nota)
 
 
 # ---------------------------------------------------------------- caja (ingresos) y gastos
@@ -913,7 +857,7 @@ def _datos_kpi(mes: str, desde: str, hasta: str):
         ("Taller / mantenimiento", int(v("SELECT COUNT(*) FROM iw_car_vehiculos WHERE estado IN ('En taller','En mantenimiento')")), "fa-screwdriver-wrench"),
         ("SOAT vencidos", int(v(f"SELECT COUNT(*) FROM iw_car_documentos WHERE tipo=:t AND {ult} AND vence < CURDATE()", t="SOAT")), "fa-shield-halved"),
         ("Revisiones vencidas", int(v(f"SELECT COUNT(*) FROM iw_car_documentos WHERE tipo=:t AND {ult} AND vence < CURDATE()", t="REVISION")), "fa-clipboard-check"),
-        ("Brevetes por vencer", int(v("SELECT COUNT(*) FROM iw_car_choferes WHERE licencia_vence BETWEEN CURDATE() AND :l", l=hoy + timedelta(days=av))), "fa-id-card"),
+        ("Brevetes por vencer", int(v("SELECT COUNT(*) FROM iw_crm_personal WHERE es_chofer=1 AND activo=1 AND brevete_vence BETWEEN CURDATE() AND :l", l=hoy + timedelta(days=av))), "fa-id-card"),
         ("Mantenimientos pendientes", int(v("SELECT COUNT(*) FROM iw_car_mantenimientos WHERE eliminado IS NULL AND estado='Pendiente'")), "fa-list-check"),
         ("Mantenimientos vencidos", int(v("SELECT COUNT(*) FROM iw_car_mantenimientos WHERE eliminado IS NULL AND estado='Pendiente' AND estimado < CURDATE()")), "fa-triangle-exclamation"),
         ("Realizados en el periodo", int(v("SELECT COUNT(*) FROM iw_car_mantenimientos WHERE eliminado IS NULL AND estado='Realizado' AND realizado BETWEEN :d AND :h",

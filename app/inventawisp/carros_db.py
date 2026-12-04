@@ -68,6 +68,8 @@ def tablas():
         if not c.execute(text("SELECT COUNT(*) FROM iw_car_medios")).scalar():
             for n in ("Efectivo", "Yape", "Plin", "Transferencia", "Depósito", "Tarjeta", "Otro"):
                 c.execute(text("INSERT IGNORE INTO iw_car_medios (nombre) VALUES (:n)"), {"n": n})
+    from . import crm
+    crm.tablas()  # los choferes y sus licencias están en CRM › Personal
     _LISTO = True
 
 
