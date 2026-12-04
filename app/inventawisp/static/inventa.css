@@ -25,7 +25,8 @@ body.tm-inventa .bg-azul{background:linear-gradient(135deg,#1a79fe,#4f97ff)}
 body.tm-inventa .bg-indigo{background:linear-gradient(135deg,#2b5fc4,#1b4797)}
 body.tm-inventa .btn.prim{background:var(--azul);border-color:var(--azul)}
 body.tm-inventa .btn.prim:hover{background:#0f66e0}
-body.tm-inventa a{color:var(--azul)}body.tm-inventa #lat a{color:inherit}
+/* los enlaces ya usan var(--azul); las tarjetas de colores (widgets) mantienen su texto blanco */
+body.tm-inventa .widget,body.tm-inventa .widget a,body.tm-inventa a.widget{color:#fff}
 body.tm-inventa .t th,body.tm-inventa table.t th{background:var(--celeste)}
 body.tm-inventa .lbl.amarillo,body.tm-inventa .destacado{background:var(--amarillo);color:var(--marino)}
 /* muestra del tema en el panel «Diseño y Colores» */
