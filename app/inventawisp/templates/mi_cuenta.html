@@ -15,6 +15,7 @@
 <div><button class="btn prim">Actualizar datos</button></div></form></div>
 <div class="mc-pane" id="t-config" {% if tab != 'config' %}style="display:none"{% endif %}><form method="post" action="/mi-cuenta/config" class="mc-form">
 <label>Desconectar por inactividad</label><div style="display:flex;align-items:center;gap:8px"><input type="number" min="0" name="timeout" value="{{ v.timeout or 0 }}" style="max-width:140px"> <small>* minutos, 0 = Desactivado</small></div>
+<label>Contraseña</label><div><button type="button" class="btn" onclick="modalClave()"><i class="fa-solid fa-key"></i> Cambiar contraseña</button></div>
 <label>Preferencias Tablas</label><div><button type="button" class="btn" onclick="Object.keys(localStorage).filter(k=>k.startsWith('iw_')).forEach(k=>localStorage.removeItem(k));alert('Preferencias de tablas eliminadas')"><i class="fa-regular fa-trash-can"></i> Eliminar preferencias</button></div>
 <div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form></div>
 <div class="mc-pane" id="t-tema" {% if tab != 'tema' %}style="display:none"{% endif %}>

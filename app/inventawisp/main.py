@@ -127,7 +127,7 @@ def _sin_permiso(request: Request):
 
 ESTILOS = ("clasico", "moderno", "inventa")  # clásico (el de siempre), moderno y los colores de Inventa (brandboard)
 TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0,
-            "estilo": "clasico"}  # estilo: clasico (el de siempre) | moderno (opcional, por usuario)
+            "estilo": "clasico", "modo": "claro", "idioma": "es"}  # estilo: aspecto · modo: claro/oscuro/auto · idioma: es/en
 
 
 def tema_de(op) -> dict:
@@ -142,6 +142,10 @@ def tema_de(op) -> dict:
         if v:
             guardado = json.loads(v)
             t.update({k: x for k, x in guardado.items() if k in TEMA_DEF and k != "estilo"})
+            if t.get("modo") not in ("claro", "oscuro", "auto"):
+                t["modo"] = "claro"
+            if t.get("idioma") not in ("es", "en"):
+                t["idioma"] = "es"
             # el usuario eligió su tema (los guardados antes del tema por defecto solo cuentan si no eran «clásico»)
             if guardado.get("estilo") in ESTILOS and (guardado.get("estilo_propio") or guardado.get("estilo") != "clasico"):
                 t["estilo"] = guardado["estilo"]
@@ -165,13 +169,19 @@ async def tema_guardar(request: Request):
     import json
     import re as _re
     d = await request.json()
-    t = dict(TEMA_DEF)
+    t = {k: v for k, v in tema_de(request.state.op).items() if k in TEMA_DEF}  # se parte de lo guardado: solo cambia lo enviado
     for k in TEMA_DEF:
+        if k not in d:
+            continue
         if k == "color":
             if _re.fullmatch(r"#[0-9a-fA-F]{6}", str(d.get("color", ""))):
                 t["color"] = d["color"]
         elif k == "estilo":
             t["estilo"] = d.get("estilo") if d.get("estilo") in ESTILOS else "clasico"
+        elif k == "modo":
+            t["modo"] = d.get("modo") if d.get("modo") in ("claro", "oscuro", "auto") else "claro"
+        elif k == "idioma":
+            t["idioma"] = d.get("idioma") if d.get("idioma") in ("es", "en") else "es"
         elif k in d:
             t[k] = 1 if d[k] else 0
     t["estilo_propio"] = 1  # desde aquí el usuario manda sobre el tema por defecto

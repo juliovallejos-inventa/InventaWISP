@@ -339,3 +339,15 @@ body.en-modal.mini textarea.f{height:46px!important}
 .fg-ac>summary::-webkit-details-marker{display:none}.fg-ac>summary>i:first-child{color:#348fe2;font-size:11px}.fg-fl{margin-left:auto;font-size:11px;color:#8a96a3;transition:transform .15s}
 .fg-ac[open]>summary{border-bottom:1px solid #e2e7eb;background:#f6f8fb;border-radius:8px 8px 0 0}.fg-ac[open]>summary .fg-fl{transform:rotate(180deg)}.fg-ac>div{padding:12px;margin-bottom:0!important}
 body.en-modal .fg-ac{max-width:none}
+
+/* menú del usuario (cabecera): datos, ajustes, aspecto, tema e idioma */
+.menu-u.mu2{min-width:290px;padding:6px 0;border-radius:14px}
+.mu2 .mu-cab{padding:12px 18px 12px;border-bottom:1px solid var(--borde);margin-bottom:4px}.mu2 .mu-cab b{display:block;font-size:15px;color:inherit}.mu2 .mu-cab small{color:var(--gris);font-size:12.5px}
+.mu2>a{display:flex!important;align-items:center;gap:10px;padding:10px 18px!important;font-size:13.5px}
+.mu2 .mu-sec{padding:10px 18px 6px;font-size:12px;color:var(--gris);border-top:1px solid var(--borde);margin-top:4px}
+.mu2 .mu-sec+.mu-seg{margin-top:0}
+.mu2 .mu-seg{display:flex;margin:0 14px 6px;border:1px solid var(--borde);border-radius:22px;padding:3px;gap:2px}
+.mu2 .mu-seg button{flex:1;border:0;background:transparent;border-radius:18px;height:32px;font:inherit;font-size:13px;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.mu2 .mu-seg button:hover{background:rgba(26,121,254,.08)}
+.mu2 .mu-seg button.on{background:linear-gradient(90deg,#1a79fe,#1b4797);color:#fff;font-weight:600}
+.mu2 .mu-salir{color:#e05545!important;border-top:1px solid var(--borde);margin-top:6px}

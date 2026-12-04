@@ -1,0 +1,41 @@
+/* InventaWISP · Modo oscuro (Tema › Oscuro, o Auto cuando el sistema operativo está en oscuro). Va bajo body.tm-oscuro
+   y funciona con cualquier aspecto (Clásico, Moderno, Inventa). Los colores fuertes (tarjetas, etiquetas, botones primarios) se mantienen. */
+body.tm-oscuro{--fondo:#0e1520;--borde:#263346;--texto:#dbe4f0;--gris:#93a3b8;--sup:#162131;--sup2:#1c2a3d;color-scheme:dark;background:var(--fondo)!important;color:var(--texto)}
+body.tm-oscuro #cont,body.tm-oscuro #contenido{color:var(--texto)}
+body.tm-oscuro #cab{background:#111a27!important;box-shadow:0 1px 0 var(--borde)}
+body.tm-oscuro #cab .usuario,body.tm-oscuro #cab .usuario a,body.tm-oscuro #cab .ci,body.tm-oscuro #cab a{color:#dbe4f0}
+body.tm-oscuro #cab .buscar input{background:var(--sup2)!important;color:var(--texto)}body.tm-oscuro #cab .buscar i{color:#93a3b8}
+body.tm-oscuro .panel,body.tm-oscuro .mc-card,body.tm-oscuro .pla-rc,body.tm-oscuro .pla-wrap,body.tm-oscuro .pla-ab{background:var(--sup)!important;color:var(--texto)}
+body.tm-oscuro .panel-cab{background:var(--sup2)!important;color:var(--texto)!important;border-color:var(--borde)!important}
+body.tm-oscuro h1,body.tm-oscuro h2,body.tm-oscuro h3,body.tm-oscuro h4,body.tm-oscuro .tit-pag2 h1,body.tm-oscuro h1.pagina{color:#eef3fa!important}
+body.tm-oscuro table.t th,body.tm-oscuro .pla-x th,body.tm-oscuro .tz th{background:var(--sup2)!important;color:#c7d3e3!important;border-color:var(--borde)!important}
+body.tm-oscuro table.t td,body.tm-oscuro .pla-x td,body.tm-oscuro .tz td{border-color:var(--borde)!important;color:var(--texto)}
+body.tm-oscuro table.t tr:nth-child(even) td{background:rgba(255,255,255,.02)}body.tm-oscuro table.t tr:hover td{background:rgba(255,255,255,.05)!important}
+body.tm-oscuro table.t tr.dt-filtro th{background:var(--sup)!important}
+body.tm-oscuro input.f,body.tm-oscuro select.f,body.tm-oscuro textarea.f,body.tm-oscuro .pla-in,body.tm-oscuro input:not([type=checkbox]):not([type=radio]):not([type=range]),body.tm-oscuro select,body.tm-oscuro textarea{background:#0f1826!important;color:var(--texto)!important;border-color:#30405a!important}
+body.tm-oscuro .btn:not(.prim):not(.verde):not(.rojo):not(.naranja){background:var(--sup2);color:var(--texto);border-color:#30405a}
+body.tm-oscuro .btn:not(.prim):hover{background:#22334a}
+body.tm-oscuro .dd,body.tm-oscuro .menu-u{background:#152030!important;color:var(--texto);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+body.tm-oscuro .menu-u a{color:var(--texto)}body.tm-oscuro .menu-u a:hover{background:#1d2b40!important}
+body.tm-oscuro .dd-cab{background:var(--sup2);color:var(--texto)}body.tm-oscuro .ni{border-color:var(--borde)}
+body.tm-oscuro .pestanas a{background:var(--sup)!important;color:#a9c2ff!important}body.tm-oscuro .pestanas a.act{background:var(--azul)!important;color:#fff!important}
+body.tm-oscuro .mod>div,body.tm-oscuro .mod .mod-c,body.tm-oscuro #iw-modal .mod-c,body.tm-oscuro .rec-c,body.tm-oscuro .dlg{background:var(--sup)!important;color:var(--texto)}
+body.tm-oscuro #drawer{background:var(--sup);color:var(--texto)}
+body.tm-oscuro .aviso{background:#1c2a3d;color:var(--texto);border-color:var(--borde)}
+body.tm-oscuro .aviso.ok{background:#12301f;color:#9be3b4}body.tm-oscuro .aviso.err{background:#3a1717;color:#ffb3ad}
+body.tm-oscuro .migas,body.tm-oscuro .miga,body.tm-oscuro small{color:var(--gris)}
+body.tm-oscuro hr{border-color:var(--borde)}
+/* bloques con fondo blanco escrito en línea en algunas pantallas */
+body.tm-oscuro [style*="background:#fff"],body.tm-oscuro [style*="background: #fff"],body.tm-oscuro [style*="background:#ffffff"],body.tm-oscuro [style*="background:white"]{background:var(--sup)!important;color:var(--texto)}
+body.tm-oscuro [style*="background:#f3f5f8"],body.tm-oscuro [style*="background:#f6f8fb"],body.tm-oscuro [style*="background:#f2f3f4"]{background:var(--sup2)!important}
+body.tm-oscuro #tm-pan{background:var(--sup);color:var(--texto)}
+body.tm-oscuro .t-scroll{scrollbar-color:#30405a transparent}
+/* tema moderno / Inventa sobre oscuro */
+body.tm-oscuro.tm-moderno #cab{background:rgba(17,26,39,.92)!important}
+body.tm-oscuro.tm-inventa #cab{box-shadow:inset 0 -3px 0 #ffd602}
+body.tm-oscuro.tm-inventa #lat{background:linear-gradient(180deg,#132f63 0%,#0f2550 100%)}
+body.tm-oscuro .pestanas a:not(.act),body.tm-oscuro.tm-moderno .pestanas.inv a:not(.act){background:var(--sup)!important;color:#c7d3e3!important;box-shadow:none!important;border:1px solid var(--borde)}
+body.tm-oscuro .pestanas.inv a.act,body.tm-oscuro .pestanas a.act{background:var(--azul)!important;color:#fff!important}
+body.tm-oscuro .pbtn,body.tm-oscuro.tm-moderno .pbtn{background:#22334a!important;color:#dbe4f0!important}
+body.tm-oscuro #tm-btn{background:#1c2a3d;color:#dbe4f0}
+body.tm-oscuro .grupo span,body.tm-oscuro span.al{background:var(--sup2)!important;color:var(--gris)!important;border-color:#30405a!important}
