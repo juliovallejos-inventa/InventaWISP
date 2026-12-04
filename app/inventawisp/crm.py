@@ -305,6 +305,57 @@ def kpi_csv(request: Request, anio: str = "", mes: str = ""):
 
 
 # ================================================================ PERSONAL (RRHH)
+def _choferes_por_dni() -> dict:
+    """Choferes del módulo Carros por DNI (cruce de solo lectura: Personal sigue siendo una lista independiente)."""
+    try:
+        from . import carros_db
+        carros_db.tablas()
+        ch = filas("SELECT id, TRIM(dni) dni, nombre, licencia, clase, licencia_emision, licencia_vence, licencia_archivo, estado FROM iw_car_choferes "
+                   "WHERE COALESCE(dni,'')<>''")
+        veh = defaultdict(list)
+        for v in filas("SELECT id, placa, marca, modelo, chofer_id FROM iw_car_vehiculos WHERE chofer_id IS NOT NULL ORDER BY placa"):
+            veh[int(v["chofer_id"])].append(v)
+        for c in ch:
+            c["vehiculos"] = veh.get(int(c["id"]), [])
+        return {c["dni"]: c for c in ch}
+    except Exception:  # noqa: BLE001  (sin módulo Carros)
+        return {}
+
+
+def _vigencia_licencia(vence):
+    if not vence:
+        return "Sin fecha", "#8a96a3", None
+    dias = (vence - date.today()).days
+    try:
+        from . import carros
+        aviso = carros._aviso_dias()
+    except Exception:  # noqa: BLE001
+        aviso = 30
+    return ("Vencida", "#ff5b57", dias) if dias < 0 else ("Por vencer", "#f59c1a", dias) if dias <= aviso else ("Vigente", "#00acac", dias)
+
+
+def _html_chofer(c: dict, ver_carros: bool) -> str:
+    import html as _h
+    e, col, dias = _vigencia_licencia(c["licencia_vence"])
+    f = lambda v: f"{v:%d/%m/%Y}" if v else "—"  # noqa: E731
+    vs = ", ".join((f'<a href="/carros/vehiculos/{v["id"]}" target="_top"><b>{_h.escape(v["placa"])}</b></a>' if ver_carros else f'<b>{_h.escape(v["placa"])}</b>')
+                   + f' {_h.escape(v["marca"])} {_h.escape(v["modelo"])}' for v in c["vehiculos"]) or "Sin vehículo asignado"
+    arch = (f' · <a href="/carros/archivo/{quote(c["licencia_archivo"])}" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver licencia</a>'
+            if c["licencia_archivo"] and ver_carros else "")
+    edit = f' <a class="btn" style="height:22px;font-size:11px" href="/carros/choferes" target="_top">Abrir en Carros</a>' if ver_carros else ""
+    return ('<details class="fg-ac" open><summary><i class="fa-solid fa-car"></i> Chofer (módulo Carros)'
+            f'<span class="lbl" style="background:{col};margin-left:8px">Licencia: {e}</span><i class="fa-solid fa-chevron-down fg-fl"></i></summary>'
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 16px;font-size:13px">'
+            f'<div><small style="color:#707478">Nº de licencia</small><br><b>{_h.escape(c["licencia"] or "—")}</b></div>'
+            f'<div><small style="color:#707478">Clase / categoría</small><br><b>{_h.escape(c["clase"] or "—")}</b></div>'
+            f'<div><small style="color:#707478">Emisión</small><br>{f(c["licencia_emision"])}</div>'
+            f'<div><small style="color:#707478">Vencimiento</small><br><b style="color:{col}">{f(c["licencia_vence"])}</b>'
+            + (f' <small>({dias} días)</small>' if dias is not None else "") + f'{arch}</div>'
+            f'<div style="grid-column:1/-1"><small style="color:#707478">Vehículos asignados</small><br>{vs}{edit}</div>'
+            f'<div style="grid-column:1/-1"><small style="color:#8a96a3">Datos de solo lectura tomados de Carros por el DNI. Estado del chofer: {_h.escape(c["estado"])}.</small></div>'
+            '</div></details>')
+
+
 def _tipos(activos=True):
     tablas()
     return filas("SELECT id, slug, nombre, activo FROM iw_crm_personal_tipos" + (" WHERE activo=1" if activos else "") + " ORDER BY nombre")
@@ -351,8 +402,17 @@ def personal(request: Request):
     ventas = {x["v"]: int(x["n"]) for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' GROUP BY TRIM(Vendedor)")}
     for x in lista:
         x["ventas"] = ventas.get((x["dni"] or "").strip(), 0)
+    ch = _choferes_por_dni()
+    for x in lista:
+        c = ch.get((x["dni"] or "").strip())
+        x["chofer"] = None
+        if c:
+            e, col, _ = _vigencia_licencia(c["licencia_vence"])
+            x["chofer"] = {"placas": ", ".join(v["placa"] for v in c["vehiculos"]), "lic": e, "col": col, "vence": c["licencia_vence"]}
+    if request.query_params.get("chofer") == "1":
+        lista = [x for x in lista if x["chofer"]]
     q = dict(request.query_params)
-    return _pagina(request, "crm_personal.html", lista=lista, activos=sum(1 for x in lista if x["activo"]), inactivos=sum(1 for x in lista if not x["activo"]),
+    return _pagina(request, "crm_personal.html", choferes=sum(1 for x in lista if x["chofer"]), lista=lista, activos=sum(1 for x in lista if x["activo"]), inactivos=sum(1 for x in lista if not x["activo"]),
                    por_tipo=sorted(por_tipo.items(), key=lambda t: -t[1]), por_mod=sorted(por_mod.items(), key=lambda t: -t[1]), tipos=_tipos(False),
                    modalidades=MODALIDADES, q=q, base=BASE, puede=lambda p: _puede(request, p),
                    csv=BASE + "/personal.csv" + ("?" + urlencode(q) if q else ""))
@@ -383,7 +443,10 @@ def personal_form(request: Request, pid: int = 0):
     v["activo"] = str(int(v.get("activo") or 0)) if pid else "1"
     nota = (f'Brevete actual: <a href="{BASE}/personal/{pid}/brevete" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver PDF</a>'
             if pid and v.get("brevete_archivo") and _puede(request, "personal/brevete") else "")
-    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal(), valores=v,
+    c = _choferes_por_dni().get((v.get("dni") or "").strip()) if pid else None
+    from . import acceso
+    entre = _html_chofer(c, acceso.puede_permiso(request.state.op, "modulos/carros/drivers_view")) if c else ""
+    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal(), valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=[0, 2])
 
 
