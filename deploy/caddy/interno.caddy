@@ -21,9 +21,21 @@
 	}
 }
 
-# HTTP sigue funcionando por la IP (no se fuerza HTTPS)
+# Solo HTTPS: todo lo que llega por HTTP se redirige a https:// (308 conserva el método en los POST).
+# Excepciones: el certificado raíz (para instalarlo antes de poder entrar por HTTPS) y lo que ya viene
+# por un proxy HTTPS (nginx público con X-Forwarded-Proto: https), para no hacer un bucle.
 http:// {
-	import sitio
+	@cert path /inventawisp-raiz.crt
+	@desde_proxy header X-Forwarded-Proto https
+	handle @cert {
+		import sitio
+	}
+	handle @desde_proxy {
+		import sitio
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
 }
 
 https://{$DOMINIO_WEB} {

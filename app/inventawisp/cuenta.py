@@ -77,7 +77,7 @@ async def mi_cuenta_guardar(request: Request):
                   {**d, "i": _op(request)})
     resp = RedirectResponse("/mi-cuenta?ok=Datos%20actualizados", status_code=303)
     op = dict(request.state.op, nombre=d["nombre"])
-    resp.set_cookie(seguridad.COOKIE, seguridad.crear_cookie(op), httponly=True, samesite="lax", max_age=seguridad.DURACION)
+    resp.set_cookie(seguridad.COOKIE, seguridad.crear_cookie(op), httponly=True, secure=True, samesite="lax", max_age=seguridad.DURACION)
     return resp
 
 

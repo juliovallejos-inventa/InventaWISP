@@ -86,7 +86,7 @@ def login(request: Request, usuario: str = Form(...), clave: str = Form(...), re
         _intentos[ip].append(ahora)
         return _pagina(request, plantilla, o=o, error="Datos de acceso incorrectos")
     resp = RedirectResponse("/portal", status_code=303)
-    resp.set_cookie(COOKIE, _firma.dumps(int(c["id"])), httponly=True, samesite="lax",
+    resp.set_cookie(COOKIE, _firma.dumps(int(c["id"])), httponly=True, secure=True, samesite="lax",
                     max_age=7 * 86400 if recordar else None)
     return resp
 
@@ -107,7 +107,7 @@ def vista_previa(request: Request, cid: int):
         return RedirectResponse("/clientes", status_code=303)
     crud.log(cid, int(op["id"]), "Vista previa del portal del cliente desde el panel")
     resp = RedirectResponse("/portal", status_code=303)
-    resp.set_cookie(COOKIE, _firma.dumps(cid), httponly=True, samesite="lax")
+    resp.set_cookie(COOKIE, _firma.dumps(cid), httponly=True, secure=True, samesite="lax")
     return resp
 
 
