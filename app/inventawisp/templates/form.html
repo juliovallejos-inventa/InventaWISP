@@ -24,7 +24,9 @@
 {% if c.nota %}<small class="nota-n">{{ c.nota }}</small>{% endif %}
 {% if c.ayuda and c.tipo != 'editor' %}<small style="color:#707478">{{ c.ayuda }}</small>{% endif %}</div>{% if dos_col or apilado %}</div>{% endif %}{% endfor %}</div>{% if acordeon and grupo %}</details>{% endif %}{% if loop.first and entre_html %}{{ entre_html|safe }}{% endif %}{% endfor %}
 {% if acordeon %}<script>/* un campo obligatorio dentro de un grupo cerrado: se abre el grupo para poder verlo */
-document.querySelectorAll('.fg-ac :is(input,select,textarea)').forEach(e=>e.addEventListener('invalid',()=>{e.closest('details').open=true}));</script>{% endif %}
+document.querySelectorAll('.fg-ac :is(input,select,textarea)').forEach(e=>e.addEventListener('invalid',()=>{e.closest('details').open=true}));
+/* al abrir o cerrar un grupo dentro de una ventana, la ventana se vuelve a medir */
+document.querySelectorAll('details.fg-ac').forEach(d=>d.addEventListener('toggle',()=>{if(window.iwAjustar){iwAjustar();setTimeout(iwAjustar,150)}}));</script>{% endif %}
 {% if request.query_params.get('modal') == '1' %}<div class="modal-pie{{ ' azul' if pie_azul }}">{% if not sin_cerrar %}<button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button> {% endif %}<button class="btn {{ 'borde-redondo' if boton_borde else 'prim' }}">{{ boton or ('Registrar' if (titulo or '').startswith('Nuev') else 'Guardar cambios') }}</button></div>
 {% else %}<div style="max-width:820px;text-align:center"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> {{ boton or 'Guardar cambios' }}</button> {% if volver %}<a class="btn" href="{{ volver }}">Volver</a>{% endif %}</div>{% endif %}</form>
 {% if extra %}{{ extra|safe }}{% endif %}

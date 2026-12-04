@@ -256,7 +256,7 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
    const libre=window.parent.iwModalLibre?window.parent.iwModalLibre():1e9;
    if(fin>libre&&!document.body.classList.contains('dos-col')&&document.querySelector('#cont .form-h,#cont .form-v2')&&window.parent.innerWidth>=900){document.body.classList.add('dos-col');window.parent.iwModalAncho(Math.max(document.documentElement.clientWidth,1000));return}
    if(fin>libre&&document.body.classList.contains('dos-col')&&!document.body.classList.contains('mini')){document.body.classList.add('mini');return}
-   window.parent.iwModalAlto(Math.ceil(fin))};aj();setTimeout(aj,400);new ResizeObserver(aj).observe(document.body)}
+   window.parent.iwModalAlto(Math.ceil(fin))};aj();setTimeout(aj,400);new ResizeObserver(aj).observe(document.body);window.iwAjustar=aj}
   return}
  let m=null,orig='';
  function abrir(url,tam){orig=new URL(url,location.href).pathname;if(!m){m=document.createElement('div');m.id='iw-modal';m.className='mod';
