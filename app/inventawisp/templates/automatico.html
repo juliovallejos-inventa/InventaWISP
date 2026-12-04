@@ -15,6 +15,8 @@
 <div class="au-m">{% for k, t in modos %}<label><input type="radio" name="modo" value="{{ k }}" {{ 'checked' if modo == k }}><span><b>{{ t.split(' (')[0] }}</b><small>{{ t.split(' (')[1][:-1] if ' (' in t else 'No hace nada' }}</small></span></label>{% endfor %}</div>
 <p style="margin:14px 0 6px"><label class="sw"><input type="checkbox" name="mk" {{ 'checked' if mk }}><span></span></label> &nbsp;<b>Aplicar el corte también en los MikroTik</b></p>
 <small style="color:var(--gris)">Apagado: solo cambia el estado a SUSPENDIDO en el sistema. Encendido: además corta en los routers autorizados. Déjalo apagado mientras MikroWISP siga cortando.</small>
+<p style="margin:14px 0 6px"><label class="sw"><input type="checkbox" name="ambos" {{ 'checked' if ambos }}><span></span></label> &nbsp;<b>Aviso de nueva factura siempre por correo y SMS</b></p>
+<small style="color:var(--gris)">Encendido: a cada cliente le llega la factura por correo (si tiene correo) y por SMS (si tiene celular), aunque su ficha diga solo uno. Apagado: se respeta lo que diga «Aviso nueva factura» en la ficha de cada cliente.</small>
 <div class="au-h">{% for t, (k, n) in tareas.items() %}<span><i class="fa-regular fa-clock"></i> {{ n }}: <b>{{ horas[t] or '—' }}</b></span>{% endfor %}<a href="/ajustes/crontab">Cambiar horas (Crontab)</a></div>
 <div style="text-align:right;margin-top:14px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form></div></div>
 <div class="panel"><div class="panel-cab">Ejecutar ahora</div><div class="panel-cuerpo">

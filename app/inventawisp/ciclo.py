@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from .db import fila, filas
+from .db import fila, filas, valor
 
 
 def _proximo_pago(fecha: date, dia: int) -> date:
@@ -298,10 +298,15 @@ def avisos(fecha: date, historico: bool = False) -> dict:
     nuevas = (filas("SELECT idcliente FROM facturas WHERE tipo=2 AND emitido=:f", f=fecha) if historico
               else [{"idcliente": x["cliente"]} for x in facturas_a_crear(fecha)])
     out = {"nueva_factura": defaultdict(int), "recordatorio": defaultdict(int), "detalle": []}
+    # Ajustes › Facturación automática: «aviso de nueva factura siempre por correo y SMS» (sin importar la ficha del cliente)
+    ambos = (valor("SELECT valor FROM iw_ajustes WHERE clave='aviso_factura_ambos'") or "") == "on"
     for x in nuevas:
         c = clientes.get(int(x["idcliente"]))
         if c:
-            for m in _medios(c["tipoaviso"], c):
+            tipo = c["tipoaviso"]
+            if ambos:
+                tipo = {0: 3, 1: 3, 2: 3, 4: 5, 6: 6}.get(int(tipo or 0), tipo)  # agrega correo y SMS (Telegram se conserva si lo tenía)
+            for m in _medios(tipo, c):
                 out["nueva_factura"][m] += 1
     impagas = filas("SELECT idcliente, vencimiento, total FROM facturas WHERE tipo=2 AND emitido<=:f AND "
                     "(estado='No pagado' OR (estado='pagado' AND pago>=:f)) AND vencimiento BETWEEN :d AND :h",
