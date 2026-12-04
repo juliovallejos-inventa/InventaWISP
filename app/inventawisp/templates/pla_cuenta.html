@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titulo %}Cuenta de {{ p.nombre }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Cuenta de {{ p.nombre }}</h1><div class="miga">CRM / Pagos / Saldos</div></div>
+{{ tabs|safe }}
+<div class="widgets" style="grid-template-columns:repeat(3,1fr)">
+<div class="widget bg-azul"><div class="t">Le corresponde (total)</div><div class="v">{{ tot_c|soles }}</div><i class="fondo fa-solid fa-file-invoice-dollar"></i></div>
+<div class="widget bg-indigo"><div class="t">Se le pagó (total)</div><div class="v">{{ tot_p|soles }}</div><i class="fondo fa-solid fa-money-bill-transfer"></i></div>
+<div class="widget {{ 'bg-teal' if saldo >= 0 else 'bg-oscuro' }}"><div class="t">{{ 'Saldo a favor del trabajador' if saldo > 0 else ('Adelantado, por descontar' if saldo < 0 else 'Al día') }}</div><div class="v">{{ saldo|abs|soles }}</div><i class="fondo fa-solid fa-scale-balanced"></i></div></div>
+<div class="panel"><div class="panel-cab azul">Movimientos<span class="der">{% if puede('adelantos') %}<a class="btn" style="height:24px" href="{{ base }}/adelantos/nuevo?persona={{ p.id }}"><i class="fa-solid fa-hand-holding-dollar"></i> Nuevo adelanto</a>{% endif %}
+{% if puede('pagos') %}<a class="btn" style="height:24px" href="{{ base }}/pago/nuevo?persona={{ p.id }}" data-modal="md"><i class="fa-solid fa-plus"></i> Registrar pago</a>{% endif %}</span></div><div class="panel-cuerpo">
+<table class="t"><tr><th>Periodo / fecha</th><th>Detalle</th><th class="num">Le corresponde</th><th class="num">Pagado</th><th class="num">Saldo</th></tr>
+{% for m in mov %}<tr><td>{% if m.fecha %}{{ m.fecha|fecha }}{% endif %}</td><td>{% if m.tipo == 'corresponde' %}<b>{{ m.detalle }}</b>{% if m.estado %} <small style="color:#8a96a3">({{ m.estado }})</small>{% endif %}{% else %}<i class="fa-solid fa-money-bill-wave" style="color:#348fe2"></i> {{ m.detalle }}{% endif %}</td>
+<td class="num">{{ m.corresponde|soles if m.corresponde else '' }}</td><td class="num">{{ m.pagado|soles if m.pagado else '' }}</td>
+<td class="num"><b style="color:{{ '#2e7d32' if m.saldo > 0 else ('#e05545' if m.saldo < 0 else '#707478') }}">{{ ('+' if m.saldo > 0 else '') ~ '%.2f'|format(m.saldo) }}</b></td></tr>
+{% else %}<tr><td colspan="5" style="color:#8a96a3">Sin movimientos.</td></tr>{% endfor %}</table>
+<p style="font-size:11.5px;color:#707478;margin-bottom:0">Saldo + = se le debe (se le pagó menos de lo que le corresponde). Saldo − = se le adelantó más de lo ganado; se recupera con las cuotas de sus adelantos.</p>
+</div></div>{% endblock %}

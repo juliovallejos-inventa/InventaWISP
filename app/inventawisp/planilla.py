@@ -3,9 +3,12 @@
 Reemplaza la hoja de Excel de Julio:
 - Depósito mensual = bruto − AFP/ONP (si tiene descuentos de ley) + combo. EsSalud es costo de la empresa, no se descuenta.
 - Quincena = monto fijo de la ficha (0 = no cobra quincena). Fin de mes = depósito − quincena.
-- Neto de cada pago = base + bono − descuento − cuotas de adelanto + saldo anterior. Si queda negativo se paga 0 y el
-  negativo pasa al siguiente pago (como el «-1305» de la hoja).
-- Adelantos: se presta un monto y se reparte en cuotas que caen en quincenas o fines de mes elegidos (seguidos o salteados).
+- Cada pago tiene lo que CORRESPONDE (base + bono − descuento) y lo que se PAGA (editable; sugerido = corresponde − cuota de
+  adelanto). Lo pagado de menos queda como saldo a favor del trabajador y lo pagado de más (adelantos) como saldo en contra.
+- Cuenta del trabajador: saldo = Σ lo que le corresponde − Σ todo lo que se le pagó (quincenas, fines de mes, adelantos y
+  pagos sueltos). Así los saldos a favor se cruzan solos con los adelantos y todo cuadra con los pagos.
+- Adelantos: se entrega un monto; si tiene saldo a favor se cruza primero y el resto se descuenta en cuotas que caen en
+  quincenas o fines de mes elegidos (seguidos o salteados).
 - Pagos individuales: se registran a mano (transferencia, efectivo, Yape…) y la línea queda fuera del archivo del banco.
 - Archivo Telecrédito: «Planilla de Haberes» con la estructura BCP (cabecera 113 caracteres, pagos 195), validado.
 Permisos: Ajustes › Gestión de personal › CRM › Pagos al personal (llaves crm/planilla/*).
@@ -45,9 +48,11 @@ def tablas():
                        "base DECIMAL(10,2) NOT NULL DEFAULT 0, bono DECIMAL(10,2) NOT NULL DEFAULT 0, descuento DECIMAL(10,2) NOT NULL DEFAULT 0, "
                        "cuotas DECIMAL(10,2) NOT NULL DEFAULT 0, saldo_ant DECIMAL(10,2) NOT NULL DEFAULT 0, neto DECIMAL(10,2) NOT NULL DEFAULT 0, "
                        "nota VARCHAR(255) NOT NULL DEFAULT '', pago_id INT NULL, UNIQUE KEY u (periodo_id, personal_id), KEY p (personal_id))"))
+        c.execute(text("ALTER TABLE iw_pla_lineas ADD COLUMN IF NOT EXISTS pagar DECIMAL(10,2) NULL"))  # NULL = lo sugerido
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_pla_adelantos (id INT AUTO_INCREMENT PRIMARY KEY, personal_id INT NOT NULL, fecha DATE NOT NULL, "
                        "monto DECIMAL(10,2) NOT NULL, nota VARCHAR(255) NOT NULL DEFAULT '', pago_id INT NULL, estado VARCHAR(10) NOT NULL DEFAULT 'Activo', "
                        "creado DATETIME DEFAULT CURRENT_TIMESTAMP, creado_por INT NOT NULL DEFAULT 0, KEY p (personal_id))"))
+        c.execute(text("ALTER TABLE iw_pla_adelantos ADD COLUMN IF NOT EXISTS cruzado DECIMAL(10,2) NOT NULL DEFAULT 0"))  # parte cubierta con saldo a favor
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_pla_cuotas (id INT AUTO_INCREMENT PRIMARY KEY, adelanto_id INT NOT NULL, anio INT NOT NULL, mes INT NOT NULL, "
                        "tipo CHAR(1) NOT NULL, monto DECIMAL(10,2) NOT NULL, KEY a (adelanto_id), KEY t (anio, mes, tipo))"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_pla_pagos (id INT AUTO_INCREMENT PRIMARY KEY, personal_id INT NOT NULL, fecha DATE NOT NULL, "
@@ -150,14 +155,8 @@ def recalcular(pid_periodo: int, solo_persona: int = 0) -> int:
             cuotas = Decimal(valor("SELECT COALESCE(SUM(cu.monto),0) FROM iw_pla_cuotas cu JOIN iw_pla_adelantos ad ON ad.id=cu.adelanto_id "
                                    "WHERE ad.personal_id=:p AND ad.estado='Activo' AND cu.anio=:a AND cu.mes=:m AND cu.tipo=:t",
                                    p=x["personal_id"], a=a, m=m, t=t) or 0)
-            saldo = D0
-            # saldo negativo del último pago anterior de esta persona (aunque no cobre quincena)
-            ant = valor("SELECT l.neto FROM iw_pla_lineas l JOIN iw_pla_periodos pe ON pe.id=l.periodo_id WHERE l.personal_id=:p "
-                        "AND (pe.anio*100+pe.mes*2+IF(pe.tipo='F',1,0)) < :o ORDER BY pe.anio DESC, pe.mes DESC, pe.tipo DESC LIMIT 1",
-                        p=x["personal_id"], o=orden)
-            if ant is not None and Decimal(ant) < 0:
-                saldo = Decimal(ant)
-            neto = base + Decimal(x["bono"]) - Decimal(x["descuento"]) - cuotas + saldo
+            saldo = D0  # los saldos ya no se arrastran al pago siguiente: quedan en la cuenta del trabajador
+            neto = base + Decimal(x["bono"]) - Decimal(x["descuento"]) - cuotas  # sugerido a pagar
             c.execute(text("UPDATE iw_pla_lineas SET base=:b, cuotas=:c, saldo_ant=:s, neto=:n WHERE id=:i"),
                       {"b": base, "c": cuotas, "s": saldo, "n": neto, "i": x["id"]})
             n += 1
@@ -184,38 +183,198 @@ def _lineas(pid_periodo: int):
                "JOIN iw_crm_personal p ON p.id=l.personal_id LEFT JOIN iw_pla_pagos pg ON pg.id=l.pago_id AND pg.anulado IS NULL "
                "WHERE l.periodo_id=:i ORDER BY p.area='' , p.area, p.nombre", i=pid_periodo)
     for x in xs:
-        x["a_pagar"] = max(Decimal(x["neto"]), D0)
+        x["corresponde"] = Decimal(x["base"]) + Decimal(x["bono"]) - Decimal(x["descuento"])
+        x["sugerido"] = max(Decimal(x["neto"]), D0)
+        x["a_pagar"] = Decimal(x["pagar"]) if x["pagar"] is not None else x["sugerido"]
+        if x["pago_id"]:
+            x["a_pagar"] = Decimal(x["pago_monto"] or 0)
+        x["dif"] = x["sugerido"] - x["a_pagar"]  # > 0: se pagó de menos (queda a favor del trabajador)
         tc, num, prob = _cuenta_abono(x)
         x["cta_tipo"], x["cta_num"], x["cta_prob"] = tc, num, prob
         x["deposito"] = deposito(x)
     return xs
 
 
-# ---------------------------------------------------------------- hoja del mes
+# ---------------------------------------------------------------- cuenta del trabajador (saldos)
+def movimientos(pid: int) -> list[dict]:
+    """Lo que le corresponde (+) y lo que se le pagó (−) en orden; saldo > 0 = a favor del trabajador."""
+    mov = []
+    for x in filas("SELECT l.*, pe.anio, pe.mes, pe.tipo, pe.estado FROM iw_pla_lineas l JOIN iw_pla_periodos pe ON pe.id=l.periodo_id "
+                   "WHERE l.personal_id=:p AND (pe.estado='pagado' OR l.pago_id IS NOT NULL)", p=pid):
+        corr = Decimal(x["base"]) + Decimal(x["bono"]) - Decimal(x["descuento"])
+        mov.append({"orden": _orden(int(x["anio"]), int(x["mes"]), x["tipo"]), "fecha": None, "tipo": "corresponde",
+                    "detalle": _nombre_periodo(int(x["anio"]), int(x["mes"]), x["tipo"]) + (f" · bono {x['bono']}" if Decimal(x["bono"]) else "")
+                    + (f" · {x['nota']}" if x["nota"] else ""), "corresponde": corr, "pagado": D0, "estado": x["estado"]})
+    for g in filas("SELECT pg.*, pe.anio, pe.mes, pe.tipo, ad.cruzado FROM iw_pla_pagos pg LEFT JOIN iw_pla_periodos pe ON pe.id=pg.periodo_id "
+                   "LEFT JOIN iw_pla_adelantos ad ON ad.pago_id=pg.id WHERE pg.personal_id=:p AND pg.anulado IS NULL", p=pid):
+        o = _orden(int(g["anio"]), int(g["mes"]), g["tipo"]) if g["anio"] else _orden(g["fecha"].year, g["fecha"].month, "Q" if g["fecha"].day <= 15 else "F")
+        mov.append({"orden": o, "fecha": g["fecha"], "tipo": "pago", "detalle": f"{g['concepto']} · {g['medio']}" + (f" op. {g['operacion']}" if g["operacion"] else "")
+                    + (f" · {g['nota']}" if g["nota"] else "")
+                    + (f" · S/ {g['cruzado']} cruzado con saldo a favor, S/ {Decimal(g['monto']) - Decimal(g['cruzado'])} en cuotas" if g["cruzado"] and Decimal(g["cruzado"]) else ""),
+                    "corresponde": D0, "pagado": Decimal(g["monto"]), "estado": ""})
+    mov.sort(key=lambda m: (m["orden"], 0 if m["tipo"] == "corresponde" else 1, m["fecha"] or date.min))
+    saldo = D0
+    for m in mov:
+        saldo += m["corresponde"] - m["pagado"]
+        m["saldo"] = saldo
+    return mov
+
+
+def saldos(hasta_orden: int | None = None, proyectar: dict | None = None, periodos: tuple = ()) -> dict:
+    """{personal_id: saldo}. Con hasta_orden solo cuenta lo que corresponde y lo pagado de quincenas/fines de mes hasta ese
+    periodo (los adelantos y pagos sueltos siempre cuentan); `proyectar` resta lo que se va a pagar ({personal_id: monto})."""
+    ORD = "(pe.anio*100+pe.mes*2+IF(pe.tipo='F',1,0))"
+    out = {}
+    # solo cuenta lo ya liquidado (periodo pagado o línea pagada aparte) y, para la hoja, los periodos que se proyectan
+    extra = (" OR pe.id IN (" + ",".join(str(int(i)) for i in periodos) + ")") if periodos else ""
+    c1 = f" AND (pe.estado='pagado' OR l.pago_id IS NOT NULL{extra})" + ("" if hasta_orden is None else f" AND {ORD} <= :o")
+    for x in filas(f"SELECT l.personal_id, SUM(l.base+l.bono-l.descuento) c FROM iw_pla_lineas l JOIN iw_pla_periodos pe ON pe.id=l.periodo_id "
+                   f"WHERE 1=1{c1} GROUP BY l.personal_id", o=hasta_orden):
+        out[int(x["personal_id"])] = Decimal(x["c"] or 0)
+    fin = None
+    if hasta_orden is not None:  # pagos sueltos y adelantos: hasta el último día de ese mes
+        a_, m_ = hasta_orden // 100, (hasta_orden % 100) // 2
+        fin = (date(a_, m_, 28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    c2 = "" if hasta_orden is None else f" AND ((pg.periodo_id IS NULL AND pg.fecha <= :fin) OR {ORD} <= :o)"
+    for x in filas(f"SELECT pg.personal_id, SUM(pg.monto) m FROM iw_pla_pagos pg LEFT JOIN iw_pla_periodos pe ON pe.id=pg.periodo_id "
+                   f"WHERE pg.anulado IS NULL{c2} GROUP BY pg.personal_id", o=hasta_orden, fin=fin):
+        out[int(x["personal_id"])] = out.get(int(x["personal_id"]), D0) - Decimal(x["m"] or 0)
+    for k, v in (proyectar or {}).items():
+        out[k] = out.get(k, D0) - v
+    return out
+
+
+# ---------------------------------------------------------------- hoja del mes (como el Excel: una fila por persona)
 @r.get(BASE)
 def hoja(request: Request, anio: int = 0, mes: int = 0):
     tablas()
     hoy = date.today()
     anio = anio if 2020 <= anio <= 2100 else hoy.year
     mes = mes if 1 <= mes <= 12 else hoy.month
-    pers = []
-    for t in ("Q", "F"):
-        per = _periodo(anio, mes, t)
-        ls = _lineas(per["id"]) if per else []
-        pers.append({"tipo": t, "nombre": TIPOS[t], "per": per, "lineas": ls,
-                     "total": sum((x["a_pagar"] for x in ls if not x["pago_id"]), D0),
-                     "individual": sum((Decimal(x["pago_monto"] or 0) for x in ls if x["pago_id"] and x["pago_medio"] != "Telecrédito"), D0),
-                     "por_tlc": sum((Decimal(x["pago_monto"] or 0) for x in ls if x["pago_id"] and x["pago_medio"] == "Telecrédito"), D0),
-                     "problemas": [x for x in ls if not x["pago_id"] and x["a_pagar"] > 0 and x["cta_prob"]],
-                     "negativos": [x for x in ls if Decimal(x["neto"]) < 0]})
+    pq, pf = _periodo(anio, mes, "Q"), _periodo(anio, mes, "F")
+    lq = {int(x["personal_id"]): x for x in (_lineas(pq["id"]) if pq else [])}
+    lf = {int(x["personal_id"]): x for x in (_lineas(pf["id"]) if pf else [])}
+    ids = list(dict.fromkeys(list(lf) + list(lq)))
+    lista_ids = ",".join(str(int(i)) for i in ids) or "0"
+    pers = {int(p["id"]): p for p in filas("SELECT p.*, t.nombre tipo_nombre FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id "
+                                           f"WHERE p.id IN ({lista_ids})")}
+    # saldo de cada uno al terminar este mes, contando como pagado lo que dice la hoja
+    proy = {}
+    for L in (lq, lf):
+        for k, x in L.items():
+            if not x["pago_id"]:
+                proy[k] = proy.get(k, D0) + x["a_pagar"]
+    sal = saldos(_orden(anio, mes, "F"), proy, tuple(x["id"] for x in (pq, pf) if x))
+    filas_ = []
+    for k in ids:
+        p = pers.get(k)
+        if not p:
+            continue
+        bruto = Decimal(p["bruto"] or 0)
+        afp = (bruto * Decimal(p["afp_pct"] or 0) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if p["descuentos_ley"] else D0
+        ess = (bruto * Decimal(p["essalud_pct"] or 0) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if p["descuentos_ley"] else D0
+        tc, num, prob = _cuenta_abono(p)
+        filas_.append({"p": p, "q": lq.get(k), "f": lf.get(k), "afp": afp, "essalud": ess, "en_cuenta": bruto - afp, "costo": bruto + ess,
+                       "deposito": deposito(p), "saldo": sal.get(k, D0), "cta_prob": prob, "cta_num": num, "cta_tipo": tc})
+    filas_.sort(key=lambda f: ((f["p"]["area"] or "~"), f["p"]["nombre"]))
+    tot = lambda L, campo: sum((x[campo] for x in L.values()), D0)  # noqa: E731
     sin_sueldo = valor("SELECT COUNT(*) FROM iw_crm_personal WHERE interno=0 AND activo=1 AND bruto<=0") or 0
     ant = date(anio, mes, 1) - timedelta(days=1)
     sig = (date(anio, mes, 28) + timedelta(days=4)).replace(day=1)
-    pend = filas("SELECT ad.id, ad.monto, p.nombre, (SELECT COALESCE(SUM(cu.monto),0) FROM iw_pla_cuotas cu WHERE cu.adelanto_id=ad.id AND "
-                 "(cu.anio*100+cu.mes*2+IF(cu.tipo='F',1,0)) > :o) pendiente FROM iw_pla_adelantos ad JOIN iw_crm_personal p ON p.id=ad.personal_id "
-                 "WHERE ad.estado='Activo' HAVING pendiente > 0 ORDER BY p.nombre", o=_orden(anio, mes, "F"))
-    return _pagina(request, "pla_hoja.html", anio=anio, mes=mes, meses=MESES, pers=pers, ant=ant, sig=sig, base=BASE, sin_sueldo=sin_sueldo, pend=pend,
-                   puede=lambda p: _puede(request, p), medios=MEDIOS, hoy=hoy, cuenta_cargo=_ajuste("cuenta_cargo"), tabs=_tabs(request))
+    info = {}
+    for t, per, L in (("Q", pq, lq), ("F", pf, lf)):
+        if per:
+            info[t] = {"per": per, "total": sum((x["a_pagar"] for x in L.values() if not x["pago_id"]), D0),
+                       "aparte": sum((x["a_pagar"] for x in L.values() if x["pago_id"] and x["pago_medio"] != "Telecrédito"), D0),
+                       "banco": sum((x["a_pagar"] for x in L.values() if x["pago_id"] and x["pago_medio"] == "Telecrédito"), D0),
+                       "problemas": [x["nombre"] for x in L.values() if not x["pago_id"] and x["a_pagar"] > 0 and x["cta_prob"]]}
+    return _pagina(request, "pla_hoja.html", anio=anio, mes=mes, meses=MESES, filas=filas_, pq=pq, pf=pf, info=info, ant=ant, sig=sig, base=BASE,
+                   sin_sueldo=sin_sueldo, puede=lambda p: _puede(request, p), medios=MEDIOS, hoy=hoy, tabs=_tabs(request),
+                   tot={"bruto": sum((Decimal(f["p"]["bruto"] or 0) for f in filas_), D0), "costo": sum((f["costo"] for f in filas_), D0),
+                        "deposito": sum((f["deposito"] for f in filas_), D0), "q": tot(lq, "a_pagar"), "f": tot(lf, "a_pagar"),
+                        "a_favor": sum((f["saldo"] for f in filas_ if f["saldo"] > 0), D0), "en_contra": sum((f["saldo"] for f in filas_ if f["saldo"] < 0), D0)})
+
+
+@r.post(BASE + "/mes/generar")
+async def mes_generar(request: Request):
+    f = await request.form()
+    a, m = int(f.get("anio")), int(f.get("mes"))
+    hechos = []
+    for t in ("Q", "F"):
+        if not _periodo(a, m, t):
+            per = _periodo(a, m, t, crear=True, op=_op(request))
+            hechos.append(f"{TIPOS[t].lower()} ({valor('SELECT COUNT(*) FROM iw_pla_lineas WHERE periodo_id=:i', i=per['id'])})")
+    if not hechos:
+        return _ir(f"{BASE}?anio={a}&mes={m}", error="Este mes ya está generado")
+    crud.log(0, _op(request), f"CRM Pagos: generado {MESES[m]} {a}: {', '.join(hechos)}")
+    return _ir(f"{BASE}?anio={a}&mes={m}", ok=f"{MESES[m]} {a} generado: " + ", ".join(hechos))
+
+
+@r.post(BASE + "/mes/guardar")
+async def mes_guardar(request: Request):
+    """Guarda los montos a pagar (quincena y fin de mes), bonos y notas de la hoja."""
+    f = await request.form()
+    a, m = int(f.get("anio")), int(f.get("mes"))
+    url = f"{BASE}?anio={a}&mes={m}"
+    try:
+        with engine.begin() as c:
+            for x in filas("SELECT l.id, pe.tipo FROM iw_pla_lineas l JOIN iw_pla_periodos pe ON pe.id=l.periodo_id WHERE pe.anio=:a AND pe.mes=:m "
+                           "AND pe.estado='abierto' AND l.pago_id IS NULL", a=a, m=m):
+                i = x["id"]
+                if f"pagar_{i}" in f:
+                    v = (f.get(f"pagar_{i}") or "").strip()
+                    pv = _dec(v) if v != "" else None
+                    if pv is not None and pv < 0:
+                        raise ValueError("Los montos a pagar no pueden ser negativos")
+                    c.execute(text("UPDATE iw_pla_lineas SET pagar=:p WHERE id=:i"), {"p": pv, "i": i})
+                if f"bono_{i}" in f:
+                    c.execute(text("UPDATE iw_pla_lineas SET bono=:b, descuento=:d, nota=:n WHERE id=:i"),
+                              {"b": _dec(f.get(f"bono_{i}")), "d": _dec(f.get(f"desc_{i}")), "n": (f.get(f"nota_{i}") or "").strip()[:255], "i": i})
+    except ValueError as e:
+        return _ir(url, error=str(e))
+    for t in ("Q", "F"):
+        per = _periodo(a, m, t)
+        if per:
+            recalcular(per["id"])
+            if per["estado"] == "abierto":  # lo que quedó igual a lo sugerido vuelve a seguir el cálculo (cuotas, bonos)
+                with engine.begin() as c:
+                    c.execute(text("UPDATE iw_pla_lineas SET pagar=NULL WHERE periodo_id=:i AND pago_id IS NULL AND pagar=GREATEST(neto,0)"), {"i": per["id"]})
+    return _ir(url, ok="Cambios guardados")
+
+
+@r.get(BASE + "/cuenta/{pid:int}")
+def cuenta(request: Request, pid: int):
+    tablas()
+    p = fila("SELECT * FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid)
+    if not p:
+        return _ir(BASE + "/saldos", error="Persona no encontrada")
+    mov = movimientos(pid)
+    return _pagina(request, "pla_cuenta.html", p=p, mov=mov, saldo=mov[-1]["saldo"] if mov else D0, base=BASE, tabs=_tabs(request),
+                   tot_c=sum((x["corresponde"] for x in mov), D0), tot_p=sum((x["pagado"] for x in mov), D0), puede=lambda q: _puede(request, q))
+
+
+@r.get(BASE + "/saldos")
+def saldos_lista(request: Request, todos: int = 0):
+    tablas()
+    s = saldos()
+    lista = filas("SELECT id, nombre, dni, area FROM iw_crm_personal WHERE interno=0 ORDER BY nombre")
+    for x in lista:
+        x["saldo"] = s.get(int(x["id"]), D0)
+        x["nombre_h"] = f'<a href="{BASE}/cuenta/{x["id"]}"><b>{x["nombre"]}</b></a>'
+        x["estado_h"] = ('<span class="lbl" style="background:#00acac">A favor del trabajador</span>' if x["saldo"] > 0 else
+                         '<span class="lbl" style="background:#ff5b57">Debe (adelanto)</span>' if x["saldo"] < 0 else '<span class="lbl" style="background:#8a96a3">Al día</span>')
+    if not todos:
+        lista = [x for x in lista if x["saldo"] != 0]
+    filtros = f'<label style="font-size:12px"><input type="checkbox" name="todos" value="1" {"checked" if todos else ""} onchange="this.form.submit()"> Mostrar también los que están al día</label>'
+    return _pagina(request, "lista.html", antes=_tabs(request), titulo="Saldos del personal", encabezado="Pagos al personal", miga="CRM / Pagos / Saldos",
+                   pk="id", filas=lista, filtros=filtros, nota="Saldo = todo lo que le corresponde − todo lo que se le pagó (quincenas, fines de mes, adelantos y pagos sueltos). "
+                   "A favor = se le debe; Debe = se le adelantó más de lo que lleva ganado.",
+                   columnas=[("nombre_h", "Persona", "html"), ("dni", "DNI", ""), ("area", "Área", ""), ("saldo", "Saldo", "soles"), ("estado_h", "", "html")],
+                   acciones=[{"url": BASE + "/cuenta/{id}", "titulo": "Ver cuenta", "icono": "fa-solid fa-book"}],
+                   tarjetas=[{"titulo": "A favor del personal", "valor": f"S/ {sum((x['saldo'] for x in lista if x['saldo'] > 0), D0):,.2f}", "clase": "bg-teal",
+                              "icono": "fa-solid fa-scale-balanced"},
+                             {"titulo": "Adelantado (por descontar)", "valor": f"S/ {-sum((x['saldo'] for x in lista if x['saldo'] < 0), D0):,.2f}", "clase": "bg-indigo",
+                              "icono": "fa-solid fa-hand-holding-dollar"}])
 
 
 @r.post(BASE + "/periodo/generar")
@@ -340,10 +499,12 @@ async def periodo_pagado(request: Request, pid: int):
         return _ir(url, error="Indica la fecha del pago")
     oper = (f.get("operacion") or "").strip()[:40]
     with engine.begin() as c:
-        for x in filas("SELECT id, personal_id, neto FROM iw_pla_lineas WHERE periodo_id=:i AND pago_id IS NULL AND neto > 0", i=pid):
+        for x in _lineas(pid):
+            if x["pago_id"] or x["a_pagar"] <= 0:
+                continue
             pg = c.execute(text("INSERT INTO iw_pla_pagos (personal_id, fecha, monto, concepto, periodo_id, medio, operacion, nota, creado_por) "
                                 "VALUES (:p, :f, :m, :c, :pe, 'Telecrédito', :o, '', :u)"),
-                           {"p": x["personal_id"], "f": fecha, "m": x["neto"], "c": TIPOS[per["tipo"]], "pe": pid, "o": oper, "u": _op(request)}).lastrowid
+                           {"p": x["personal_id"], "f": fecha, "m": x["a_pagar"], "c": TIPOS[per["tipo"]], "pe": pid, "o": oper, "u": _op(request)}).lastrowid
             c.execute(text("UPDATE iw_pla_lineas SET pago_id=:g WHERE id=:i"), {"g": pg, "i": x["id"]})
         c.execute(text("UPDATE iw_pla_periodos SET estado='pagado', fecha_pago=:f, operacion=:o WHERE id=:i"), {"f": fecha, "o": oper, "i": pid})
     crud.log(0, _op(request), f"CRM Pagos: {_nombre_periodo(per['anio'], per['mes'], per['tipo'])} pagado por Telecrédito ({oper})")
@@ -477,7 +638,8 @@ def linea_pagar_form(request: Request, lid: int):
              "JOIN iw_crm_personal p ON p.id=l.personal_id WHERE l.id=:i", i=lid)
     if not x:
         return _ir(BASE)
-    v = {"personal_id": str(x["personal_id"]), "fecha": date.today().isoformat(), "monto": str(max(Decimal(x["neto"]), D0)),
+    lx = next((y for y in _lineas(x["periodo_id"]) if y["id"] == lid), None)
+    v = {"personal_id": str(x["personal_id"]), "fecha": date.today().isoformat(), "monto": str(lx["a_pagar"] if lx else max(Decimal(x["neto"]), D0)),
          "concepto": TIPOS[x["tipo"]], "medio": "Transferencia"}
     return _pagina(request, "form.html", titulo=f"Pago individual · {x['nombre']}", grupos=[("", _campos_pago())], valores=v, volver=BASE, boton="Registrar pago",
                    nota=f"{_nombre_periodo(x['anio'], x['mes'], x['tipo'])}: queda pagado y sale del archivo del banco.", dos_col=True, ancho=["nota"])
@@ -607,7 +769,7 @@ def adelantos(request: Request, estado: str = "Activo"):
     return _pagina(request, "lista.html", antes=_tabs(request), titulo="Adelantos y préstamos", encabezado="Pagos al personal", miga="CRM / Pagos / Adelantos",
                    pk="id", filas=lista, filtros=filtros, acciones=acc,
                    url_nuevo=BASE + "/adelantos/nuevo" if _puede(request, "adelantos") else "", sin_modal_nuevo=True,
-                   columnas=[("fecha", "Fecha", "fecha"), ("nombre", "Persona", ""), ("monto", "Monto", "soles"), ("n_cuotas", "Cuotas", "num"),
+                   columnas=[("fecha", "Fecha", "fecha"), ("nombre", "Persona", ""), ("monto", "Monto", "soles"), ("cruzado", "Cruzado c/ saldo", "soles"), ("n_cuotas", "Cuotas", "num"),
                              ("plan", "Plan de descuento (Q = quincena, F = fin de mes)", ""), ("pendiente", "Por descontar", "soles"), ("nota", "Nota", ""),
                              ("estado_h", "Estado", "html")],
                    tarjetas=[{"titulo": "Por descontar (activos)", "valor": f"S/ {sum((Decimal(x['pendiente']) for x in lista if x['estado'] == 'Activo'), D0):,.2f}",
@@ -625,6 +787,9 @@ def adelanto_form(request: Request, persona: int = 0):
         sig.append({"k": f"{a}-{m:02d}-{t}", "t": _nombre_periodo(a, m, t), "cerrado": cerrado})
         a, m, t = (a, m, "F") if t == "Q" else ((a + 1, 1, "Q") if m == 12 else (a, m + 1, "Q"))
     pers = filas("SELECT id, nombre, quincena FROM iw_crm_personal WHERE interno=0 AND activo=1 ORDER BY nombre")
+    s = saldos()
+    for x in pers:
+        x["saldo"] = max(s.get(int(x["id"]), D0), D0)
     return _pagina(request, "pla_adelanto.html", pers=pers, persona=persona, fechas=sig, hoy=hoy, base=BASE, medios=MEDIOS, tabs=_tabs(request))
 
 
@@ -650,24 +815,30 @@ async def adelanto_guardar(request: Request):
             if valor("SELECT estado FROM iw_pla_periodos WHERE anio=:a AND mes=:m AND tipo=:t", a=int(a), m=int(m), t=t) in ("cerrado", "pagado"):
                 raise ValueError(f"{_nombre_periodo(int(a), int(m), t)} ya está cerrado: elige otra fecha de descuento")
             cuotas.append((int(a), int(m), t, cm))
-        if not cuotas:
+        cruzado = D0
+        if f.get("cruzar"):
+            cruzado = min(max(saldos().get(pid, D0), D0), monto)
+            if cruzado <= 0:
+                raise ValueError("Esta persona no tiene saldo a favor para cruzar")
+        por_descontar = monto - cruzado
+        if not cuotas and por_descontar > 0:
             raise ValueError("Indica al menos una cuota de descuento")
         if len({(a, m, t) for a, m, t, _ in cuotas}) != len(cuotas):
             raise ValueError("Hay dos cuotas en la misma quincena o fin de mes: júntalas en una")
         suma = sum((c[3] for c in cuotas), D0)
-        if suma != monto:
-            raise ValueError(f"Las cuotas suman S/ {suma} y el adelanto es S/ {monto}: deben ser iguales")
+        if suma != por_descontar:
+            raise ValueError(f"Las cuotas suman S/ {suma} y hay que descontar S/ {por_descontar}"
+                             + (f" (S/ {monto} − S/ {cruzado} cruzado con su saldo a favor)" if cruzado else "") + ": deben ser iguales")
     except (ValueError, IndexError) as e:
-        return _ir(BASE + "/adelantos/nuevo", error=str(e) or "Revisa los datos")
+        return _ir(BASE + "/adelantos/nuevo" + (f"?persona={f.get('personal_id')}" if (f.get("personal_id") or "").isdigit() else ""), error=str(e) or "Revisa los datos")
     with engine.begin() as c:
-        pg = None
-        if f.get("registrar_pago"):
-            pg = c.execute(text("INSERT INTO iw_pla_pagos (personal_id, fecha, monto, concepto, medio, operacion, nota, creado_por) "
+        # la entrega siempre queda como pago: así la cuenta del trabajador cuadra (cuotas y saldo cruzado la compensan)
+        pg = c.execute(text("INSERT INTO iw_pla_pagos (personal_id, fecha, monto, concepto, medio, operacion, nota, creado_por) "
                                 "VALUES (:p, :f, :m, 'Adelanto', :me, :o, :n, :u)"),
-                           {"p": pid, "f": fecha, "m": monto, "me": f.get("medio") or "", "o": (f.get("operacion") or "")[:40],
-                            "n": (f.get("nota") or "")[:255], "u": _op(request)}).lastrowid
-        aid = c.execute(text("INSERT INTO iw_pla_adelantos (personal_id, fecha, monto, nota, pago_id, creado_por) VALUES (:p, :f, :m, :n, :g, :u)"),
-                        {"p": pid, "f": fecha, "m": monto, "n": (f.get("nota") or "")[:255], "g": pg, "u": _op(request)}).lastrowid
+                       {"p": pid, "f": fecha, "m": monto, "me": f.get("medio") or "", "o": (f.get("operacion") or "")[:40],
+                        "n": (f.get("nota") or "")[:255], "u": _op(request)}).lastrowid
+        aid = c.execute(text("INSERT INTO iw_pla_adelantos (personal_id, fecha, monto, cruzado, nota, pago_id, creado_por) VALUES (:p, :f, :m, :cz, :n, :g, :u)"),
+                        {"p": pid, "f": fecha, "m": monto, "cz": cruzado, "n": (f.get("nota") or "")[:255], "g": pg, "u": _op(request)}).lastrowid
         for a, m, t, cm in cuotas:
             c.execute(text("INSERT INTO iw_pla_cuotas (adelanto_id, anio, mes, tipo, monto) VALUES (:ad, :a, :m, :t, :mo)"),
                       {"ad": aid, "a": a, "m": m, "t": t, "mo": cm})
@@ -677,8 +848,8 @@ async def adelanto_guardar(request: Request):
         if per:
             recalcular(per["id"])
             _siguiente_recalcular(per)
-    crud.log(0, _op(request), f"CRM Pagos: adelanto S/ {monto} a personal #{pid} en {len(cuotas)} cuota(s)")
-    return _ir(BASE + "/adelantos", ok=f"Adelanto registrado en {len(cuotas)} cuota(s)")
+    crud.log(0, _op(request), f"CRM Pagos: adelanto S/ {monto} a personal #{pid} en {len(cuotas)} cuota(s)" + (f", S/ {cruzado} cruzado con saldo a favor" if cruzado else ""))
+    return _ir(BASE + "/adelantos", ok=f"Adelanto registrado" + (f": S/ {cruzado} cruzado con su saldo a favor" if cruzado else "") + (f", {len(cuotas)} cuota(s)" if cuotas else ""))
 
 
 @r.post(BASE + "/adelantos/{aid:int}/anular")
@@ -730,10 +901,11 @@ async def ajustes_guardar(request: Request):
 def _tabs(request) -> str:
     ruta = request.url.path.rstrip("/")
     ts = [("", "Hoja del mes", "fa-solid fa-table", "menu"), ("/adelantos", "Adelantos", "fa-solid fa-hand-holding-dollar", "menu"),
-          ("/historial", "Historial de pagos", "fa-solid fa-clock-rotate-left", "menu"), ("/ajustes", "Ajustes", "fa-solid fa-sliders", "ajustes")]
+          ("/saldos", "Saldos", "fa-solid fa-scale-balanced", "menu"), ("/historial", "Historial de pagos", "fa-solid fa-clock-rotate-left", "menu"),
+          ("/ajustes", "Ajustes", "fa-solid fa-sliders", "ajustes")]
     out = []
     for u, n, i, p in ts:
         if _puede(request, p):
-            on = ruta == BASE + u if not u else ruta.startswith(BASE + u)
+            on = ruta == BASE + u if not u else (ruta.startswith(BASE + u) or (u == "/saldos" and ruta.startswith(BASE + "/cuenta")))
             out.append(f'<a href="{BASE}{u}" class="{"on" if on else ""}"><i class="{i}"></i> {n}</a>')
     return '<div class="ptabs" style="margin-bottom:14px;flex-wrap:wrap">' + "".join(out) + "</div>"

@@ -49,6 +49,7 @@ _R = [
     (G, rf"/crm/pagos/periodo/{N}/archivo(\.txt)?", ["crm/planilla/archivo"]),
     (P, rf"/crm/pagos/periodo/{N}/pagado", ["crm/planilla/pagos"]),
     (P, r"/crm/pagos/periodo/.*", ["crm/planilla/editar"]),
+    (P, r"/crm/pagos/mes/.*", ["crm/planilla/editar"]),
     (P, rf"/crm/pagos/linea/{N}/quitar", ["crm/planilla/editar"]),
     (A, rf"/crm/pagos/linea/{N}/pagar", ["crm/planilla/pagos"]),
     (A, r"/crm/pagos/pago/.*", ["crm/planilla/pagos"]),
