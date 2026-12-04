@@ -26,6 +26,10 @@ ARCHIVOS = "/archivos/crm"
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
 DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 MODALIDADES = ["Planilla", "Contrato", "Temporal", "Externo"]
+# bancos y cajas del Perú para la cuenta de pago («Otro» permite escribir el nombre)
+BANCOS = ["BCP", "BBVA", "Interbank", "Scotiabank", "Banco de la Nación", "BanBif", "Banco Pichincha", "Mibanco", "Banco GNB", "Banco Falabella",
+          "Banco Ripley", "Banco de Comercio", "Santander", "Caja Piura", "Caja Trujillo", "Caja Sullana", "Caja Arequipa", "Caja Huancayo", "Caja Cusco",
+          "Caja Tacna", "Caja Ica", "Caja Paita", "Caja Maynas"]
 VEND = "COALESCE(NULLIF(TRIM(u.Vendedor),''),'SIN VENDEDOR')"
 NODO = "COALESCE(NULLIF(TRIM(sr.nodo),''),'SIN NODO')"
 _LISTO = False
@@ -46,7 +50,12 @@ def tablas():
                        "creado DATETIME DEFAULT CURRENT_TIMESTAMP, actualizado DATETIME NULL, UNIQUE KEY u_dni (dni), KEY t (tipo_id), KEY n (nombre))"))
         # licencia de conducir: los datos del chofer viven aquí; Carros solo los muestra
         for col in ("es_chofer TINYINT NOT NULL DEFAULT 0", "brevete_numero VARCHAR(40) NOT NULL DEFAULT ''", "brevete_clase VARCHAR(20) NOT NULL DEFAULT ''",
-                    "brevete_emision DATE NULL", "brevete_vence DATE NULL", "brevete_notas TEXT NULL"):
+                    "brevete_emision DATE NULL", "brevete_vence DATE NULL", "brevete_notas TEXT NULL",
+                    # interno = registro de uso interno (p. ej. el chofer genérico de Carros): no se ve en Personal
+                    "interno TINYINT NOT NULL DEFAULT 0",
+                    # cuenta de pago
+                    "banco VARCHAR(60) NOT NULL DEFAULT ''", "cuenta_tipo VARCHAR(20) NOT NULL DEFAULT ''", "cuenta_numero VARCHAR(30) NOT NULL DEFAULT ''",
+                    "cci VARCHAR(20) NOT NULL DEFAULT ''", "cuenta_titular VARCHAR(180) NOT NULL DEFAULT ''"):
             c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
             for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
@@ -85,7 +94,7 @@ def _csv(nombre: str, filas_: list[list]) -> Response:
 
 def _personal_por_dni() -> dict:
     tablas()
-    return {(x["dni"] or "").strip(): x for x in filas("SELECT p.dni, p.nombre, t.nombre tipo FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id")}
+    return {(x["dni"] or "").strip(): x for x in filas("SELECT p.dni, p.nombre, t.nombre tipo FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id WHERE p.interno=0")}
 
 
 def _nombre_vendedor(dni: str, pers: dict) -> tuple[str, str]:
@@ -378,7 +387,21 @@ def _tipos(activos=True):
     return filas("SELECT id, slug, nombre, activo FROM iw_crm_personal_tipos" + (" WHERE activo=1" if activos else "") + " ORDER BY nombre")
 
 
-def _grupos_personal(titulo="Datos de identidad"):
+def _grupo_pago():
+    return ("Cuenta de pago", [
+        Campo("banco_sel", "Banco", "select", [("", "— Sin cuenta —")] + [(b, b) for b in BANCOS] + [("__otro", "Otro (escribir nombre)")]),
+        Campo("banco_otro", "Nombre del banco (si es otro)"),
+        Campo("cuenta_tipo", "Tipo de cuenta", "select", [("", "—"), ("Ahorros", "Ahorros"), ("Corriente", "Corriente"), ("Sueldo", "Cuenta sueldo")]),
+        Campo("cuenta_numero", "Nº de cuenta"), Campo("cci", "CCI (20 dígitos)", placeholder="00219300123456789012", nota="Código de Cuenta Interbancario: 20 dígitos"),
+        Campo("cuenta_titular", "Titular (si es distinto)", placeholder="Vacío = la misma persona")])
+
+
+def _grupos_personal(titulo="Datos de identidad", con_pago=False):
+    g = _grupos_base()
+    return g[:3] + ([_grupo_pago()] if con_pago else []) + g[3:]
+
+
+def _grupos_base():
     return [("Datos de identidad", [Campo("dni", "DNI", requerido=True), Campo("nombre", "Nombre completo", requerido=True),
                                     Campo("fecha_nacimiento", "Fecha de nacimiento", "fecha")]),
             ("Contacto", [Campo("celular", "Celular"), Campo("telefono", "Teléfono"), Campo("correo", "Correo", "correo"), Campo("direccion", "Dirección")]),
@@ -398,7 +421,7 @@ def _grupos_personal(titulo="Datos de identidad"):
 
 def _filtro_personal(request):
     q = request.query_params
-    cond, p = ["1=1"], {}
+    cond, p = ["p.interno=0"], {}
     for k, col in (("dni", "p.dni"), ("nombre", "p.nombre"), ("celular", "p.celular"), ("correo", "p.correo"), ("direccion", "p.direccion")):
         if q.get(k, "").strip():
             cond.append(f"{col} LIKE :{k}"); p[k] = f"%{q[k].strip()}%"
@@ -443,12 +466,14 @@ def personal(request: Request):
 def personal_csv(request: Request):
     f = lambda v: f"{v:%d/%m/%Y}" if v else ""  # noqa: E731
     out = [["DNI", "Nombre completo", "Fecha de nacimiento", "Celular", "Teléfono", "Correo", "Dirección", "Tipo de personal", "Modalidad", "Fecha ingreso",
-            "Fecha salida", "Talla polo", "Talla camisa", "Talla pantalón", "Talla zapatos", "Es chofer", "Nº licencia", "Clase", "Vence licencia", "Licencia escaneada", "Estado"]]
+            "Fecha salida", "Talla polo", "Talla camisa", "Talla pantalón", "Talla zapatos", "Es chofer", "Nº licencia", "Clase", "Vence licencia", "Licencia escaneada", "Estado"] + (["Banco", "Tipo de cuenta", "Nº de cuenta", "CCI", "Titular"] if _puede(request, "personal/pago") else [])]
     for x in _filtro_personal(request):
         out.append([x["dni"], x["nombre"], f(x["fecha_nacimiento"]), x["celular"], x["telefono"], x["correo"], x["direccion"], x["tipo"] or "", x["modalidad"] or "",
                     f(x["fecha_ingreso"]), f(x["fecha_salida"]), x["talla_polo"], x["talla_camisa"], x["talla_pantalon"], x["talla_zapatos"],
                     "Sí" if x.get("es_chofer") else "No", x.get("brevete_numero") or "", x.get("brevete_clase") or "", f(x.get("brevete_vence")),
-                    "Sí" if x["brevete_archivo"] else "No", "Activo" if x["activo"] else "Inactivo"])
+                    "Sí" if x["brevete_archivo"] else "No", "Activo" if x["activo"] else "Inactivo"]
+                   + ([x["banco"], x["cuenta_tipo"], x["cuenta_numero"], x["cci"], x["cuenta_titular"] or x["nombre"] if x["banco"] else ""]
+                      if _puede(request, "personal/pago") else []))
     return _csv(f"personal_{date.today()}.csv", out)
 
 
@@ -456,7 +481,7 @@ def personal_csv(request: Request):
 @r.get(BASE + "/personal/{pid:int}")
 def personal_form(request: Request, pid: int = 0):
     tablas()
-    v = fila("SELECT * FROM iw_crm_personal WHERE id=:i", i=pid) if pid else {"activo": "1"}
+    v = fila("SELECT * FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid) if pid else {"activo": "1"}
     if pid and not v:
         return _ir(BASE + "/personal", error="Personal no encontrado")
     for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida", "brevete_emision", "brevete_vence"):
@@ -464,6 +489,10 @@ def personal_form(request: Request, pid: int = 0):
             v[k] = v[k].isoformat()
     v["activo"] = str(int(v.get("activo") or 0)) if pid else "1"
     v["es_chofer"] = str(int(v.get("es_chofer") or 0))
+    con_pago = _puede(request, "personal/pago")
+    b = (v.get("banco") or "").strip()
+    v["banco_sel"] = b if b in BANCOS else ("__otro" if b else "")
+    v["banco_otro"] = "" if b in BANCOS else b
     nota = (f'Licencia escaneada actual: <a href="{BASE}/personal/{pid}/brevete" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver</a>'
             if pid and v.get("brevete_archivo") and _puede(request, "personal/brevete") else "")
     from . import acceso
@@ -475,8 +504,8 @@ def personal_form(request: Request, pid: int = 0):
         entre = ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-car"></i> <b>Vehículos asignados en Carros:</b> ' + ", ".join(
             (f'<a href="/carros/vehiculos/{x["id"]}" target="_top"><b>{_h.escape(x["placa"])}</b></a>' if ver else f'<b>{_h.escape(x["placa"])}</b>')
             + f' {_h.escape(x["marca"])} {_h.escape(x["modelo"])}' for x in vs) + '</div>')
-    abiertos = [0, 2] + ([4] if v.get("es_chofer") == "1" else [])
-    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal(), valores=v, entre_html=entre,
+    abiertos = [0, 2] + ([5 if con_pago else 4] if v.get("es_chofer") == "1" else [])
+    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal(con_pago=con_pago), valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos)
 
 
@@ -485,11 +514,27 @@ def personal_form(request: Request, pid: int = 0):
 async def personal_guardar(request: Request, pid: int = 0):
     form = await request.form()
     try:
-        d = crud.valores_form([c for _, cs in _grupos_personal() for c in cs], form)
+        con_pago = _puede(request, "personal/pago")
+        d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago) for c in cs], form)
+        if con_pago:
+            sel, otro = d.pop("banco_sel", ""), " ".join((d.pop("banco_otro", "") or "").split())[:60]
+            if sel == "__otro" and not otro:
+                raise ValueError("Escribe el nombre del banco")
+            d["banco"] = otro if sel == "__otro" else sel
+            d["cuenta_numero"] = "".join((d.get("cuenta_numero") or "").split())[:30]
+            d["cci"] = "".join(ch for ch in (d.get("cci") or "") if ch.isdigit())
+            if d["cci"] and len(d["cci"]) != 20:
+                raise ValueError(f"El CCI debe tener 20 dígitos (tiene {len(d['cci'])})")
+            if (d["cuenta_numero"] or d["cci"]) and not d["banco"]:
+                raise ValueError("Elige el banco de la cuenta")
+            if not d["banco"]:
+                d["cuenta_tipo"] = d["cuenta_numero"] = d["cci"] = d["cuenta_titular"] = ""
         d["dni"] = "".join((d.get("dni") or "").split())
         d["nombre"] = " ".join((d.get("nombre") or "").split()).upper()
         if not d["dni"] or not d["nombre"]:
             raise ValueError("DNI y nombre completo son obligatorios")
+        if set(d["dni"]) == {"0"}:
+            raise ValueError("Ese DNI está reservado para registros internos")
         if valor("SELECT COUNT(*) FROM iw_crm_personal WHERE dni=:d AND id<>:i", d=d["dni"], i=pid):
             raise ValueError(f"El DNI {d['dni']} ya está registrado")
         d["tipo_id"] = int(d.get("tipo_id") or 0)
@@ -550,7 +595,7 @@ def personal_eliminar_form(request: Request, pid: int):
 @r.post(BASE + "/personal/{pid:int}/eliminar")
 async def personal_eliminar(request: Request, pid: int):
     motivo = ((await request.form()).get("motivo") or "").strip()
-    x = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i", i=pid)
+    x = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid)
     if not motivo:
         return _ir(f"{BASE}/personal/{pid}/eliminar", error="Debe indicar motivo")
     if _vehiculos_de().get(pid):
