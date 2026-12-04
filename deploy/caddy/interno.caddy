@@ -6,10 +6,6 @@
 	auto_https disable_redirects
 	default_sni {$DOMINIO_WEB}
 	skip_install_trust
-	# certificado propio para cualquier nombre/IP con que se entre (otra IP, nombre de la PC, dominio interno...)
-	on_demand_tls {
-		ask http://app:8000/salud
-	}
 }
 
 (sitio) {
@@ -25,32 +21,12 @@
 	}
 }
 
-# Solo HTTPS: todo lo que llega por HTTP se redirige a https:// (308 conserva el método en los POST).
-# Excepciones: el certificado raíz (para instalarlo antes de poder entrar por HTTPS) y lo que ya viene
-# por un proxy HTTPS (nginx público con X-Forwarded-Proto: https), para no hacer un bucle.
+# HTTP sigue funcionando por la IP (no se fuerza HTTPS)
 http:// {
-	@cert path /inventawisp-raiz.crt
-	@desde_proxy header X-Forwarded-Proto https
-	handle @cert {
-		import sitio
-	}
-	handle @desde_proxy {
-		import sitio
-	}
-	handle {
-		redir https://{host}{uri} 308
-	}
+	import sitio
 }
 
 https://{$DOMINIO_WEB} {
 	tls internal
-	import sitio
-}
-
-# Cualquier otro nombre o IP: mismo certificado propio, generado al vuelo
-https:// {
-	tls internal {
-		on_demand
-	}
 	import sitio
 }

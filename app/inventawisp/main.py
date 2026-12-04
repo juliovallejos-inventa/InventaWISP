@@ -216,7 +216,7 @@ def login(request: Request, usuario: str = Form(...), clave: str = Form(...)):
     if not op:
         return pagina(request, "login.html", error="Usuario o contraseña incorrectos", tl=_textos_login())
     r = RedirectResponse("/", status_code=303)
-    r.set_cookie(seguridad.COOKIE, seguridad.crear_cookie(op), httponly=True, secure=True, samesite="lax",
+    r.set_cookie(seguridad.COOKIE, seguridad.crear_cookie(op), httponly=True, samesite="lax",
                  max_age=seguridad.DURACION)
     return r
 
