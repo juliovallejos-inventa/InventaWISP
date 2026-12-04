@@ -310,8 +310,8 @@ def _tipos(activos=True):
     return filas("SELECT id, slug, nombre, activo FROM iw_crm_personal_tipos" + (" WHERE activo=1" if activos else "") + " ORDER BY nombre")
 
 
-def _grupos_personal(titulo="Registrar personal"):
-    return [(titulo, [Campo("dni", "DNI", requerido=True), Campo("nombre", "Nombre completo", requerido=True),
+def _grupos_personal(titulo="Datos de identidad"):
+    return [("Datos de identidad", [Campo("dni", "DNI", requerido=True), Campo("nombre", "Nombre completo", requerido=True),
                                     Campo("fecha_nacimiento", "Fecha de nacimiento", "fecha")]),
             ("Contacto", [Campo("celular", "Celular"), Campo("telefono", "Teléfono"), Campo("correo", "Correo", "correo"), Campo("direccion", "Dirección")]),
             ("Datos laborales", [Campo("tipo_id", "Tipo de personal", "select", [(str(t["id"]), t["nombre"]) for t in _tipos()], requerido=True),
@@ -383,8 +383,8 @@ def personal_form(request: Request, pid: int = 0):
     v["activo"] = str(int(v.get("activo") or 0)) if pid else "1"
     nota = (f'Brevete actual: <a href="{BASE}/personal/{pid}/brevete" target="_blank"><i class="fa-regular fa-file-pdf"></i> ver PDF</a>'
             if pid and v.get("brevete_archivo") and _puede(request, "personal/brevete") else "")
-    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal("Editar personal" if pid else "Registrar personal"), valores=v,
-                   volver=BASE + "/personal", dos_col=True, ancho=["nombre", "direccion"], boton="Guardar", nota=nota)
+    return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=_grupos_personal(), valores=v,
+                   volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=[0, 2])
 
 
 @r.post(BASE + "/personal/nuevo")

@@ -334,3 +334,8 @@ body.en-modal.mini .sv-h{margin:6px 0 2px!important}body.en-modal.mini .sv2{gap:
 body.en-modal.mini textarea.f{height:46px!important}
 .modal-fondo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;justify-content:center}.modal-caja{background:#fff;border-radius:6px;width:620px;max-width:95vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .modal-cab{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e7eb;font-size:15px;background:#f5f7fa;border-radius:6px 6px 0 0}.modal-cuerpo{padding:16px}
+/* formularios en acordeones (grupos plegables) */
+.fg-ac{border:1px solid #e2e7eb;border-radius:8px;margin-bottom:8px;background:#fff;max-width:820px}.fg-ac>summary{cursor:pointer;padding:9px 12px;font-size:14px;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px;user-select:none}
+.fg-ac>summary::-webkit-details-marker{display:none}.fg-ac>summary>i:first-child{color:#348fe2;font-size:11px}.fg-fl{margin-left:auto;font-size:11px;color:#8a96a3;transition:transform .15s}
+.fg-ac[open]>summary{border-bottom:1px solid #e2e7eb;background:#f6f8fb;border-radius:8px 8px 0 0}.fg-ac[open]>summary .fg-fl{transform:rotate(180deg)}.fg-ac>div{padding:12px;margin-bottom:0!important}
+body.en-modal .fg-ac{max-width:none}
