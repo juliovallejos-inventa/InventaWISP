@@ -318,6 +318,9 @@ def ticket_imprimir(request: Request, tid: int):
     from fastapi.responses import HTMLResponse
     s = fila("SELECT s.*, u.nombre cliente, u.direccion_principal, u.movil, COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico FROM soporte s "
              "LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN login lt ON lt.id=s.idsoporte WHERE s.id=:i", i=tid)
+    if not s:
+        from fastapi.responses import HTMLResponse as _H
+        return _H("Ticket no encontrado", status_code=404)
     from .plantillas import formato
     p = formato("printsoporte") or {}
     if p.get("html"):

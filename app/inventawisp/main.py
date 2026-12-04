@@ -191,6 +191,31 @@ async def tema_guardar(request: Request):
     return JSONResponse({"ok": True})
 
 
+@app.exception_handler(Exception)
+async def error_inesperado(request: Request, exc: Exception):
+    """Cualquier error no previsto: se guarda (iw_errores) y el usuario ve una página clara en vez de «Internal Server Error»."""
+    import traceback
+    codigo = 0
+    try:
+        op = getattr(request.state, "op", None) or {}
+        with engine.begin() as c:
+            c.execute(text("CREATE TABLE IF NOT EXISTS iw_errores (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME DEFAULT CURRENT_TIMESTAMP, "
+                           "metodo VARCHAR(8) NOT NULL DEFAULT '', ruta VARCHAR(500) NOT NULL DEFAULT '', operador INT NOT NULL DEFAULT 0, "
+                           "error VARCHAR(500) NOT NULL DEFAULT '', detalle MEDIUMTEXT, KEY f (fecha))"))
+            codigo = c.execute(text("INSERT INTO iw_errores (metodo, ruta, operador, error, detalle) VALUES (:m, :r, :o, :e, :d)"),
+                               {"m": request.method, "r": (request.url.path + ("?" + request.url.query if request.url.query else ""))[:500],
+                                "o": int(op.get("id") or 0), "e": f"{type(exc).__name__}: {exc}"[:500],
+                                "d": "".join(traceback.format_exception(exc))[-20000:]}).lastrowid
+    except Exception:  # noqa: BLE001
+        pass
+    if request.url.path.endswith(".json") or "application/json" in (request.headers.get("accept") or ""):
+        return JSONResponse({"ok": False, "error": "Error interno", "codigo": codigo}, status_code=500)
+    try:
+        return pagina(request, "error.html", codigo=codigo, status_code=500)
+    except Exception:  # noqa: BLE001
+        return HTMLResponse(f"Error interno (código #{codigo})", status_code=500)
+
+
 @app.get("/salud")
 def salud():
     return {"ok": True, "clientes": valor("SELECT COUNT(*) FROM usuarios")}

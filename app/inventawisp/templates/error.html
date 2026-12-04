@@ -1,1 +1,8 @@
-{% extends "base.html" %}{% block cuerpo %}<div class="panel"><div class="panel-cuerpo"><h1 class="pagina">{{ mensaje }}</h1><a class="btn" href="javascript:history.back()">Volver</a></div></div>{% endblock %}
+{% extends "base.html" %}{% block titulo %}Error{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Algo salió mal</div><div class="panel-cuerpo" style="text-align:center;padding:40px 20px">
+<div style="width:74px;height:74px;border-radius:50%;background:#fff3c4;color:#b7791f;display:flex;align-items:center;justify-content:center;font-size:32px;margin:0 auto 16px"><i class="fa-solid fa-triangle-exclamation"></i></div>
+<h3 style="margin:0 0 8px;font-weight:600">No se pudo completar la acción</h3>
+<p style="color:#707478;margin:0 0 6px">El error quedó registrado (código <b>#{{ codigo }}</b>) para revisarlo en Ajustes › Log › Errores.</p>
+<p style="color:#707478;margin:0 0 20px">Vuelve atrás e inténtalo de nuevo; si se repite, avisa al administrador con ese código.</p>
+{% if request.query_params.get('modal') == '1' %}<button class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button>{% else %}<a class="btn" href="javascript:history.back()">Volver</a> <a class="btn prim" href="/">Ir al inicio</a>{% endif %}
+</div></div>{% endblock %}

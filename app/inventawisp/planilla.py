@@ -623,6 +623,8 @@ def periodo_csv(request: Request, pid: int):
     import csv
     import io
     per = fila("SELECT * FROM iw_pla_periodos WHERE id=:i", i=pid)
+    if not per:
+        return _ir(BASE, error="Ese pago ya no existe")
     out = io.StringIO()
     w = csv.writer(out, delimiter=";")
     w.writerow([_nombre_periodo(per["anio"], per["mes"], per["tipo"]), f"estado: {per['estado']}"])

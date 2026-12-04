@@ -174,8 +174,9 @@ def _bucle():
                 for t in TAREAS:
                     h = _hora(t)
                     # corre en su hora o después (si la app estuvo apagada a esa hora, corre al volver, el mismo día)
-                    if h and ahora.strftime("%H:%M") >= h:
-                        ejecutar(t, ahora.date(), m)
+                    if h and ahora.strftime("%H:%M") >= h and not valor(
+                            "SELECT 1 FROM iw_auto_ejecuciones WHERE fecha=:f AND tarea=:t LIMIT 1", f=ahora.date(), t=t):
+                        ejecutar(t, ahora.date(), m)  # solo si hoy aún no corrió (antes reintentaba cada 30 s contra la clave única)
         except Exception:  # noqa: BLE001
             pass
         time.sleep(30)

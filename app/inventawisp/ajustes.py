@@ -790,9 +790,20 @@ def logs(request: Request, desde: str = "", hasta: str = "", tab: str = "sistema
     """Log sistema y Log acceso, como MikroWISP: rango de fechas en la barra (por defecto el mes actual)."""
     from .finanzas import _barra_rango, _rango_mes
     d, h = _rango_mes(desde, hasta)
-    pest = [("sistema", f"/ajustes/logs?desde={d}&hasta={h}", "Log sistema"), ("acceso", f"/ajustes/logs?tab=acceso&desde={d}&hasta={h}", "Log acceso")]
+    pest = [("sistema", f"/ajustes/logs?desde={d}&hasta={h}", "Log sistema"), ("acceso", f"/ajustes/logs?tab=acceso&desde={d}&hasta={h}", "Log acceso"),
+            ("errores", f"/ajustes/logs?tab=errores&desde={d}&hasta={h}", "Errores")]
     barra = _barra_rango(d, h)
-    barra = barra.replace('</form>', f'<input type="hidden" name="tab" value="{"acceso" if tab == "acceso" else "sistema"}"></form>')
+    barra = barra.replace('</form>', f'<input type="hidden" name="tab" value="{tab if tab in ("acceso", "errores") else "sistema"}"></form>')
+    if tab == "errores":  # errores inesperados que InventaWISP registra solo (main.error_inesperado)
+        try:
+            lista = filas("SELECT e.id, DATE_FORMAT(e.fecha,'%d/%m/%Y %h:%i:%s %p') fecha, e.metodo, e.ruta, e.error, COALESCE(g.username,'') operador "
+                          "FROM iw_errores e LEFT JOIN login g ON g.id=e.operador WHERE e.fecha >= :d AND e.fecha < DATE_ADD(:h, INTERVAL 1 DAY) "
+                          "ORDER BY e.id DESC LIMIT 2000", d=d, h=h)
+        except Exception:  # noqa: BLE001  (aún no hay tabla: ningún error registrado)
+            lista = []
+        return _pagina(request, "lista.html", titulo="Log", encabezado="Log", miga=MIGA("Log"), pk="id", filas=lista, pestanas=pest, pestana="errores",
+                       barra=barra, columnas=[("id", "Código", ""), ("fecha", "Fecha", ""), ("metodo", "Método", ""), ("ruta", "Pantalla", ""),
+                                              ("error", "Error", ""), ("operador", "Operador", "")])
     if tab == "acceso":
         lista = filas("SELECT l.id, DATE_FORMAT(l.fecha,'%d/%m/%Y %H:%i:%s') fecha, l.ipadmin ip, COALESCE(g.username, l.idadmin) usuario, l.error detalle "
                       "FROM loglogin l LEFT JOIN login g ON l.idadmin REGEXP '^[0-9]+$' AND g.id=l.idadmin "
