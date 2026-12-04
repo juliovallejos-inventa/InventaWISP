@@ -511,41 +511,85 @@ for _s in TABLAS:
     _tabla(_s)
 
 
-# ---------------------------------------------------------------- Mensajería (proveedores SMS)
+# ---------------------------------------------------------------- Mensajería (Servidores SMS), con la disposición de MikroWISP
+# Cada proveedor es una tarjeta (cabecera con su nombre; al abrirla, su formulario). Los campos son las mismas columnas de
+# smsconfig que usa MikroWISP: url, userapi, contrasenaapi, idequipo, metodo, limite, pausa, pais y state.
+# (campo, etiqueta, tipo) · tipo: t = texto, s = secreto (no se muestra; vacío = sin cambios), r = router, u = puerto USB, m = método
+SMS_PROV = {
+    12: ("WhatsApp", "fa-brands fa-whatsapp", "#25d366", "", [("userapi", "Token", "s"), ("idequipo", "ID instancia", "t")]),
+    8: ("waboxapp", "fa-brands fa-whatsapp", "#25d366", "", [("userapi", "Token", "s"), ("idequipo", "Número (UID)", "t")]),
+    10: ("SAC DIGITAL", "fa-solid fa-headset", "#1aa3a3", "", [("userapi", "Token", "s"), ("idequipo", "ID canal", "t")]),
+    1: ("nexmo · Vonage", "fa-solid fa-comment-sms", "#222", "", [("userapi", "API Key", "t"), ("contrasenaapi", "API Secret", "s"), ("idequipo", "Remitente", "t")]),
+    6: ("Háblame", "fa-solid fa-comments", "#2a6fdb", "", [("idequipo", "Cuenta", "t"), ("userapi", "API Key", "s"), ("contrasenaapi", "Token", "s")]),
+    11: ("PBX HOSTING (México)", "fa-solid fa-phone-volume", "#2a6fdb", "", [("userapi", "Usuario", "t"), ("contrasenaapi", "Contraseña", "s")]),
+    5: ("SMS MASIVOS", "fa-solid fa-envelopes-bulk", "#1f5fc4", "", [("userapi", "Usuario", "t"), ("contrasenaapi", "Contraseña", "s")]),
+    2: ("SMS Gateway (Android)", "fa-brands fa-android", "#3ddc84", "", [("userapi", "Token", "s"), ("idequipo", "ID dispositivo", "t"), ("contrasenaapi", "Clave", "s")]),
+    4: ("MikroTik", "fa-solid fa-network-wired", "#293239", "Ver lista de modems soportados", [("idequipo", "Router Mikrotik", "r"), ("contrasenaapi", "Puerto USB", "u")]),
+    15: ("wiivo", "fa-regular fa-comment-dots", "#2bb673", "Permite enviar mensajes al WhatsApp del cliente. Más detalles https://wiivo.net/",
+         [("userapi", "API KEY", "s"), ("idequipo", "Identificador", "t")]),
+    14: ("wassenger", "fa-solid fa-message", "#2563eb", "", [("userapi", "API Key", "s"), ("idequipo", "ID dispositivo", "t")]),
+    16: ("AutomatizadoVIP", "fa-solid fa-robot", "#f97316", "", [("url", "URL API", "t"), ("userapi", "Token", "s"), ("idequipo", "Instancia", "t")]),
+    17: ("CRMINBOX", "fa-solid fa-inbox", "#111827", "Permite enviar mensajes al WhatsApp del cliente. Más detalles https://crminbox.io/",
+         [("url", "Sub Dominio", "t"), ("idequipo", "ID Dispositivo", "t"), ("userapi", "Api Key", "s")]),
+    9: ("connectus", "fa-solid fa-tower-broadcast", "#0ea5e9", "", [("userapi", "Account SID", "t"), ("contrasenaapi", "Token", "s")]),
+    7: ("whatsmsapi", "fa-brands fa-whatsapp", "#25d366", "", [("userapi", "API Key", "s")]),
+    3: ("GATEWAY GENÉRICO", "fa-solid fa-code", "#374151", "", [("url", "URL Gateway", "t"), ("userapi", "Parámetros", "t"), ("metodo", "Método", "m"),
+                                                              ("contrasenaapi", "Token Authorization Bearer", "s")]),
+}
+PAISES = [("0", "Ninguno"), ("51", "Peru (+51)"), ("52", "Mexico (+52)"), ("54", "Argentina (+54)"), ("56", "Chile (+56)"), ("57", "Colombia (+57)"),
+          ("58", "Venezuela (+58)"), ("591", "Bolivia (+591)"), ("593", "Ecuador (+593)"), ("595", "Paraguay (+595)"), ("598", "Uruguay (+598)"),
+          ("502", "Guatemala (+502)"), ("503", "El Salvador (+503)"), ("504", "Honduras (+504)"), ("505", "Nicaragua (+505)"),
+          ("506", "Costa Rica (+506)"), ("507", "Panamá (+507)"), ("1", "EE.UU. / Canadá (+1)"), ("34", "España (+34)")]
+
+
 @r.get("/ajustes/sms")
-def sms(request: Request):
-    lista = filas("SELECT id, proveedor, state, metodo, limite, url FROM smsconfig ORDER BY id")
-    for x in lista:
-        x["estado"] = "ACTIVO" if x["state"] == "on" else ""
-        x["estado_color"] = "#00acac"
-    return _pagina(request, "lista.html", titulo="Mensajeria (proveedores SMS / WhatsApp)", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("proveedor", "Proveedor", "link"), ("metodo", "Método", ""),
-                             ("limite", "Caracteres", ""), ("url", "URL", ""), ("estado", "Estado", "lbl")],
-                   url_editar="/ajustes/sms/{id}")
-
-
-CAMPOS_SMS = [("Proveedor", [Campo("proveedor", "Proveedor", "solo"), Campo("url", "URL API"), Campo("userapi", "Usuario API"),
-                             Campo("contrasenaapi", "Contraseña / token", "clave"),
-                             Campo("metodo", "Método", "select", [("GET", "GET"), ("POST", "POST")]),
-                             Campo("limite", "Límite de caracteres", "numero"),
-                             Campo("state", "Activo", "select", [("on", "SI"), ("", "NO")])])]
+def sms(request: Request, abrir: int = 0):
+    filas_ = {int(x["id"]): x for x in filas("SELECT * FROM smsconfig ORDER BY id")}
+    tarjetas = []
+    for pid, (nombre, icono, color, nota, campos) in SMS_PROV.items():
+        x = filas_.get(pid)
+        if not x:
+            continue
+        cs = []
+        for campo, etiqueta, tipo in campos:
+            v = x.get(campo) or ""
+            cs.append({"campo": campo, "etiqueta": etiqueta, "tipo": tipo, "valor": "" if tipo == "s" else v, "tiene": bool(v)})
+        tarjetas.append({"id": pid, "nombre": nombre, "icono": icono, "color": color, "nota": nota, "campos": cs, "x": x,
+                         "activo": x["state"] == "on", "abierta": x["state"] == "on" or pid == abrir})
+    routers = [("", "Seleccionar...")] + [(str(r_["id"]), r_["nodo"]) for r_ in filas("SELECT id, nodo FROM server ORDER BY id")]
+    usb = [("", "Seleccionar...")] + [(f"usb{i}", f"usb{i}") for i in range(1, 5)]
+    return _pagina(request, "sms.html", tarjetas=tarjetas, paises=PAISES, routers=routers, usb=usb)
 
 
 @r.get("/ajustes/sms/{iid:int}")
 def sms_form(request: Request, iid: int):
-    return _pagina(request, "form.html", titulo="Proveedor de mensajería", grupos=CAMPOS_SMS,
-                   valores=fila("SELECT * FROM smsconfig WHERE id=:i", i=iid) or {}, volver="/ajustes/sms")
+    return _ir(f"/ajustes/sms?abrir={iid}#p{iid}")
 
 
 @r.post("/ajustes/sms/{iid:int}")
 async def sms_guardar(request: Request, iid: int):
-    campos = [c for c in _todos(CAMPOS_SMS) if c.tipo != "solo"]
-    datos = crud.valores_form(campos, await request.form())
-    if datos.get("state") == "on":
+    prov = SMS_PROV.get(iid)
+    if not prov or not fila("SELECT id FROM smsconfig WHERE id=:i", i=iid):
+        return _ir("/ajustes/sms", error="Proveedor no encontrado")
+    f = await request.form()
+    datos = {}
+    for campo, _, tipo in prov[4]:
+        v = (f.get(campo) or "").strip()
+        if tipo == "s" and not v:
+            continue  # secreto vacío = sin cambios
+        datos[campo] = v
+    for campo in ("limite", "pausa", "pais"):
+        try:
+            datos[campo] = max(0, int(f.get(campo) or 0))
+        except ValueError:
+            return _ir(f"/ajustes/sms?abrir={iid}#p{iid}", error="Límite, pausa y país deben ser números")
+    datos["state"] = "on" if f.get("state") else ""
+    if datos["state"] == "on":
         with engine.begin() as c:
             c.execute(text("UPDATE smsconfig SET state='' WHERE id<>:i"), {"i": iid})
     crud.guardar("smsconfig", "id", iid, datos)
-    return _ir("/ajustes/sms", ok="Proveedor guardado")
+    crud.log(0, int(request.state.op["id"]), f"Servidores SMS: {prov[0]} guardado" + (" y activado" if datos["state"] else ""))
+    return _ir(f"/ajustes/sms?abrir={iid}#p{iid}", ok=f"{prov[0]}: cambios guardados" + (" (es el gateway activo)" if datos["state"] else ""))
 
 
 # ---------------------------------------------------------------- Plantillas de configuración y cambios masivos

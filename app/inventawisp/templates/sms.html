@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block titulo %}Servidores SMS{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Servidores SMS</h1><div class="miga">Inicio / Ajustes / SMS</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="sms-g">{% for t in tarjetas %}
+<div class="sms-c {{ 'on' if t.abierta }} {{ 'act' if t.activo }}" id="p{{ t.id }}">
+<a href="javascript:;" class="sms-h" onclick="this.parentElement.classList.toggle('on')"><i class="{{ t.icono }}" style="color:{{ t.color }}"></i> <b style="color:{{ t.color }}">{{ t.nombre }}</b>{% if t.activo %}<span class="sms-act">ACTIVO</span>{% endif %}</a>
+<form method="post" action="/ajustes/sms/{{ t.id }}" class="sms-f">
+{% if t.nota %}<p class="sms-nota">{{ t.nota }}</p>{% endif %}
+{% for c in t.campos %}<label>{{ c.etiqueta }}</label>
+{% if c.tipo == 'r' %}<select class="f" name="{{ c.campo }}">{% for v, n in routers %}<option value="{{ v }}" {{ 'selected' if v == (t.x[c.campo]|string) }}>{{ n }}</option>{% endfor %}</select>
+{% elif c.tipo == 'u' %}<select class="f" name="{{ c.campo }}">{% for v, n in usb %}<option value="{{ v }}" {{ 'selected' if v == t.x[c.campo] }}>{{ n }}</option>{% endfor %}</select>
+{% elif c.tipo == 'm' %}<select class="f" name="metodo">{% for v, n in [('GET', 'Envío GET'), ('POST', 'Envío POST')] %}<option value="{{ v }}" {{ 'selected' if v == (t.x.metodo or '')|upper }}>{{ n }}</option>{% endfor %}</select><small>Método para llamar a la puerta de enlace</small>
+{% elif c.tipo == 's' %}<input class="f" type="password" name="{{ c.campo }}" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if c.tiene else '' }}">
+{% else %}<input class="f" name="{{ c.campo }}" value="{{ c.valor }}">{% if c.campo == 'userapi' and t.id == 3 %}<small>Parámetros ({destinatario},{mensaje}). Ejemplo: to={destinatario}&amp;message={mensaje}</small>{% endif %}{% endif %}
+{% endfor %}
+<label>Límite carácteres</label><input class="f" name="limite" value="{{ t.x.limite }}" inputmode="numeric">
+<label>Pausa Entre mensaje</label><input class="f" name="pausa" value="{{ t.x.pausa }}" inputmode="numeric">
+{% if t.id != 3 %}<label>Código país</label><select class="f" name="pais">{% for v, n in paises %}<option value="{{ v }}" {{ 'selected' if v == (t.x.pais|string) }}>{{ n }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="pais" value="{{ t.x.pais }}">{% endif %}
+<div class="sms-sw"><span>Activar Gateway</span><label class="sw"><input type="checkbox" name="state" value="on" {{ 'checked' if t.activo }}><span></span></label></div>
+<div class="sms-pie"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
+</form></div>{% endfor %}</div>
+<p style="font-size:12px;color:#707478">Solo un gateway queda activo: al activar uno se desactivan los demás. Las claves y tokens guardados no se muestran; déjalos vacíos para conservarlos.</p>
+<style>.sms-g{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.sms-c{background:#fff;border:1px solid var(--borde);border-radius:4px}
+.sms-h{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;background:#f2f3f4;font-size:15px;text-decoration:none!important;letter-spacing:.3px}
+.sms-c.act .sms-h{box-shadow:inset 0 -3px 0 #00acac}.sms-act{background:#00acac;color:#fff;font-size:9.5px;font-weight:700;border-radius:3px;padding:2px 6px;margin-left:6px}
+.sms-f{display:none;padding:14px 18px;flex-direction:column;gap:4px}.sms-c.on .sms-f{display:flex}
+.sms-f label{font-size:12px;margin-top:8px}.sms-f small{font-size:10.5px;color:#707478}.sms-nota{text-align:center;color:#348fe2;font-size:12px;margin:0 0 4px}
+.sms-sw{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 8px;font-size:12px}
+.sms-pie{border-top:1px solid var(--borde);padding-top:12px;text-align:right}
+@media(max-width:1000px){.sms-g{grid-template-columns:1fr}}
+body.tm-oscuro .sms-c{background:var(--sup)}body.tm-oscuro .sms-h{background:var(--sup2)}</style>
+{% endblock %}
