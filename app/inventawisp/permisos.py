@@ -104,7 +104,8 @@ SECCIONES = [
                                               ("pago", "Ver y editar cuenta de pago (banco, cuenta, CCI)")])),
         ("Pagos al personal", _g(("crm", "planilla"), [("menu", M), ("editar", "Remuneración en la ficha, generar y editar quincena / fin de mes"),
                                                        ("adelantos", "Registrar y anular adelantos"), ("pagos", "Registrar pagos individuales y marcar pagado"),
-                                                       ("archivo", "Generar archivo Telecrédito"), ("ajustes", "Ajustes (cuenta de cargo)")])),
+                                                       ("archivo", "Generar archivo Telecrédito"), ("ajustes", "Ajustes (cuenta de cargo)"),
+                                                       ("montos", "Ver montos y sueldos (sin esto genera, registra y cierra pero no ve cifras)")])),
     ]),
     ("Ajustes", [
         ("Ajustes", _g(("ajustes",), [("menu", M), ("general", "General"), ("gestion", "Gestión de personal"), ("correo", "Servidor de correo"),

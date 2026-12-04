@@ -46,6 +46,8 @@ _R = [
     (G, r"/red/trafico", ["gestion_red/trafico/lista", "gestion_red/trafico/lista_visitadas"]),
     # ---------------- CRM: KPI clientes, Reportes de ventas y Personal (RRHH)
     (A, r"/crm/pagos/ajustes", ["crm/planilla/ajustes"]),
+    (G, r"/crm/pagos/(cuenta/.*|saldos)", ["crm/planilla/montos"]),
+    (G, rf"/crm/pagos/periodo/{N}/excel\.csv", ["crm/planilla/montos"]),
     (G, rf"/crm/pagos/periodo/{N}/archivo(\.txt)?", ["crm/planilla/archivo"]),
     (P, rf"/crm/pagos/periodo/{N}/pagado", ["crm/planilla/pagos"]),
     (P, r"/crm/pagos/periodo/.*", ["crm/planilla/editar"]),

@@ -519,7 +519,7 @@ def personal_form(request: Request, pid: int = 0):
         entre = ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-car"></i> <b>Vehículos asignados en Carros:</b> ' + ", ".join(
             (f'<a href="/carros/vehiculos/{x["id"]}" target="_top"><b>{_h.escape(x["placa"])}</b></a>' if ver else f'<b>{_h.escape(x["placa"])}</b>')
             + f' {_h.escape(x["marca"])} {_h.escape(x["modelo"])}' for x in vs) + '</div>')
-    con_rem = _puede(request, "planilla/editar")
+    con_rem = _puede(request, "planilla/editar") and _puede(request, "planilla/montos")
     if not pid:
         v.update({"afp_pct": "13.50", "essalud_pct": "9.00", "descuentos_ley": "1"})
     else:
@@ -555,7 +555,7 @@ async def personal_guardar(request: Request, pid: int = 0):
     form = await request.form()
     try:
         con_pago = _puede(request, "personal/pago")
-        con_rem = _puede(request, "planilla/editar")
+        con_rem = _puede(request, "planilla/editar") and _puede(request, "planilla/montos")
         d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago, con_rem=con_rem) for c in cs], form)
         if con_rem:
             from decimal import Decimal, InvalidOperation

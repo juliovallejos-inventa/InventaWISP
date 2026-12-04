@@ -83,6 +83,11 @@ def _puede(request, p: str) -> bool:
     return acceso.puede_permiso(request.state.op, "crm/planilla/" + p)
 
 
+def _vm(request) -> bool:
+    """¿Puede ver montos y sueldos?"""
+    return _puede(request, "montos")
+
+
 def _dec(v) -> Decimal:
     try:
         return Decimal(str(v if v not in (None, "") else "0").replace(",", "").strip()).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -289,7 +294,7 @@ def hoja(request: Request, anio: int = 0, mes: int = 0):
                        "banco": sum((x["a_pagar"] for x in L.values() if x["pago_id"] and x["pago_medio"] == "Telecrédito"), D0),
                        "problemas": [x["nombre"] for x in L.values() if not x["pago_id"] and x["a_pagar"] > 0 and x["cta_prob"]]}
     return _pagina(request, "pla_hoja.html", anio=anio, mes=mes, meses=MESES, filas=filas_, pq=pq, pf=pf, info=info, ant=ant, sig=sig, base=BASE,
-                   sin_sueldo=sin_sueldo, puede=lambda p: _puede(request, p), medios=MEDIOS, hoy=hoy, tabs=_tabs(request),
+                   sin_sueldo=sin_sueldo, puede=lambda p: _puede(request, p), medios=MEDIOS, hoy=hoy, tabs=_tabs(request), vm=_vm(request),
                    tot={"bruto": sum((Decimal(f["p"]["bruto"] or 0) for f in filas_), D0), "costo": sum((f["costo"] for f in filas_), D0),
                         "deposito": sum((f["deposito"] for f in filas_), D0), "q": tot(lq, "a_pagar"), "f": tot(lf, "a_pagar"),
                         "a_favor": sum((f["saldo"] for f in filas_ if f["saldo"] > 0), D0), "en_contra": sum((f["saldo"] for f in filas_ if f["saldo"] < 0), D0)})
@@ -316,18 +321,21 @@ async def mes_guardar(request: Request):
     f = await request.form()
     a, m = int(f.get("anio")), int(f.get("mes"))
     url = f"{BASE}?anio={a}&mes={m}"
+    vm = _vm(request)
     try:
         with engine.begin() as c:
             for x in filas("SELECT l.id, pe.tipo FROM iw_pla_lineas l JOIN iw_pla_periodos pe ON pe.id=l.periodo_id WHERE pe.anio=:a AND pe.mes=:m "
                            "AND pe.estado='abierto' AND l.pago_id IS NULL", a=a, m=m):
                 i = x["id"]
-                if f"pagar_{i}" in f:
+                if vm and f"pagar_{i}" in f:
                     v = (f.get(f"pagar_{i}") or "").strip()
                     pv = _dec(v) if v != "" else None
                     if pv is not None and pv < 0:
                         raise ValueError("Los montos a pagar no pueden ser negativos")
                     c.execute(text("UPDATE iw_pla_lineas SET pagar=:p WHERE id=:i"), {"p": pv, "i": i})
-                if f"bono_{i}" in f:
+                if not vm and f"nota_{i}" in f:
+                    c.execute(text("UPDATE iw_pla_lineas SET nota=:n WHERE id=:i"), {"n": (f.get(f"nota_{i}") or "").strip()[:255], "i": i})
+                elif f"bono_{i}" in f:
                     c.execute(text("UPDATE iw_pla_lineas SET bono=:b, descuento=:d, nota=:n WHERE id=:i"),
                               {"b": _dec(f.get(f"bono_{i}")), "d": _dec(f.get(f"desc_{i}")), "n": (f.get(f"nota_{i}") or "").strip()[:255], "i": i})
     except ValueError as e:
@@ -573,6 +581,8 @@ def armar_archivo(pid: int, fecha_proceso: date, referencia: str):
 
 @r.get(BASE + "/periodo/{pid:int}/archivo")
 def archivo_previa(request: Request, pid: int, fecha: str = "", referencia: str = ""):
+    if not _vm(request):
+        return _ir(BASE, error="El archivo del banco lleva los montos: necesitas el permiso «Ver montos y sueldos»")
     per = fila("SELECT * FROM iw_pla_periodos WHERE id=:i", i=pid)
     if not per:
         return _ir(BASE)
@@ -590,6 +600,8 @@ def archivo_previa(request: Request, pid: int, fecha: str = "", referencia: str 
 
 @r.get(BASE + "/periodo/{pid:int}/archivo.txt")
 def archivo_descargar(request: Request, pid: int, fecha: str = "", referencia: str = ""):
+    if not _vm(request):
+        return _ir(BASE, error="El archivo del banco lleva los montos: necesitas el permiso «Ver montos y sueldos»")
     per = fila("SELECT * FROM iw_pla_periodos WHERE id=:i", i=pid)
     try:
         fp = date.fromisoformat(fecha[:10])
@@ -639,9 +651,13 @@ def linea_pagar_form(request: Request, lid: int):
     if not x:
         return _ir(BASE)
     lx = next((y for y in _lineas(x["periodo_id"]) if y["id"] == lid), None)
-    v = {"personal_id": str(x["personal_id"]), "fecha": date.today().isoformat(), "monto": str(lx["a_pagar"] if lx else max(Decimal(x["neto"]), D0)),
+    vm = _vm(request)
+    v = {"personal_id": str(x["personal_id"]), "fecha": date.today().isoformat(), "monto": str(lx["a_pagar"] if lx else max(Decimal(x["neto"]), D0)) if vm else "",
          "concepto": TIPOS[x["tipo"]], "medio": "Transferencia"}
-    return _pagina(request, "form.html", titulo=f"Pago individual · {x['nombre']}", grupos=[("", _campos_pago())], valores=v, volver=BASE, boton="Registrar pago",
+    campos = _campos_pago()
+    if not vm:
+        campos = [c for c in campos if c.nombre != "monto"]
+    return _pagina(request, "form.html", titulo=f"Pago individual · {x['nombre']}", grupos=[("", campos)], valores=v, volver=BASE, boton="Registrar pago",
                    nota=f"{_nombre_periodo(x['anio'], x['mes'], x['tipo'])}: queda pagado y sale del archivo del banco.", dos_col=True, ancho=["nota"])
 
 
@@ -655,7 +671,11 @@ async def linea_pagar(request: Request, lid: int):
         return _ir(url, error="Esta línea ya está pagada")
     f = await request.form()
     try:
-        monto = _dec(f.get("monto"))
+        if _vm(request):
+            monto = _dec(f.get("monto"))
+        else:  # sin permiso de montos se paga lo que dice la hoja
+            lx = next((y for y in _lineas(x["periodo_id"]) if y["id"] == lid), None)
+            monto = lx["a_pagar"] if lx else D0
         if monto <= 0:
             raise ValueError("El monto debe ser mayor que cero")
         fecha = date.fromisoformat((f.get("fecha") or "")[:10])
@@ -688,6 +708,10 @@ def historial(request: Request, persona: int = 0, desde: str = "", hasta: str = 
     for x in lista:
         x["estado_h"] = '<span class="lbl" style="background:#ff5b57">Anulado</span>' if x["anulado"] else '<span class="lbl" style="background:#00acac">Pagado</span>'
     total = sum((Decimal(x["monto"]) for x in lista if not x["anulado"]), D0)
+    vm = _vm(request)
+    if not vm:
+        for x in lista:
+            x["monto"] = "•••"
     pers = "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == persona else ""}>{x["nombre"]}</option>'
                    for x in filas("SELECT id, nombre FROM iw_crm_personal WHERE interno=0 ORDER BY nombre"))
     filtros = (f'<select class="f" name="persona"><option value="0">Todas las personas</option>{pers}</select>'
@@ -698,9 +722,9 @@ def historial(request: Request, persona: int = 0, desde: str = "", hasta: str = 
                    pk="id", filas=lista, filtros=filtros, acciones=acc,
                    url_nuevo=BASE + "/pago/nuevo" if _puede(request, "pagos") else "", modal_tam="md",
                    columnas=[("fecha", "Fecha", "fecha"), ("nombre", "Persona", ""), ("dni", "DNI", ""), ("concepto", "Concepto", ""), ("medio", "Medio", ""),
-                             ("operacion", "Operación", ""), ("monto", "Monto", "soles"), ("nota", "Nota", ""), ("registro", "Registró", ""),
+                             ("operacion", "Operación", ""), ("monto", "Monto", "soles" if vm else ""), ("nota", "Nota", ""), ("registro", "Registró", ""),
                              ("estado_h", "Estado", "html")],
-                   tarjetas=[{"titulo": "Pagado en el rango", "valor": f"S/ {total:,.2f}", "clase": "bg-teal", "icono": "fa-solid fa-money-bill-transfer"},
+                   tarjetas=[{"titulo": "Pagado en el rango", "valor": f"S/ {total:,.2f}" if vm else "•••", "clase": "bg-teal", "icono": "fa-solid fa-money-bill-transfer"},
                              {"titulo": "Pagos", "valor": sum(1 for x in lista if not x["anulado"]), "clase": "bg-azul", "icono": "fa-solid fa-receipt"}])
 
 
@@ -762,6 +786,12 @@ def adelantos(request: Request, estado: str = "Activo"):
     for x in lista:
         x["estado_h"] = f'<span class="lbl" style="background:{"#00acac" if x["estado"] == "Activo" else "#8a96a3"}">{x["estado"]}</span>'
         x["plan"] = x["plan"] or ""
+    vm = _vm(request)
+    pend = sum((Decimal(x['pendiente']) for x in lista if x['estado'] == 'Activo'), D0)
+    if not vm:
+        for x in lista:
+            x["monto"] = x["cruzado"] = x["pendiente"] = "•••"
+            x["plan"] = " · ".join(t.split(":")[0] for t in x["plan"].split(" · ")) if x["plan"] else ""
     acc = [{"post": BASE + "/adelantos/{id}/anular", "titulo": "Anular adelanto", "icono": "fa-solid fa-ban",
             "confirma": "¿Anular el adelanto? Sus cuotas dejan de descontarse en los pagos abiertos."}] if _puede(request, "adelantos") else []
     filtros = '<select class="f" name="estado" onchange="this.form.submit()">' + "".join(
@@ -769,10 +799,10 @@ def adelantos(request: Request, estado: str = "Activo"):
     return _pagina(request, "lista.html", antes=_tabs(request), titulo="Adelantos y préstamos", encabezado="Pagos al personal", miga="CRM / Pagos / Adelantos",
                    pk="id", filas=lista, filtros=filtros, acciones=acc,
                    url_nuevo=BASE + "/adelantos/nuevo" if _puede(request, "adelantos") else "", sin_modal_nuevo=True,
-                   columnas=[("fecha", "Fecha", "fecha"), ("nombre", "Persona", ""), ("monto", "Monto", "soles"), ("cruzado", "Cruzado c/ saldo", "soles"), ("n_cuotas", "Cuotas", "num"),
-                             ("plan", "Plan de descuento (Q = quincena, F = fin de mes)", ""), ("pendiente", "Por descontar", "soles"), ("nota", "Nota", ""),
+                   columnas=[("fecha", "Fecha", "fecha"), ("nombre", "Persona", ""), ("monto", "Monto", "soles" if vm else ""), ("cruzado", "Cruzado c/ saldo", "soles" if vm else ""), ("n_cuotas", "Cuotas", "num"),
+                             ("plan", "Plan de descuento (Q = quincena, F = fin de mes)", ""), ("pendiente", "Por descontar", "soles" if vm else ""), ("nota", "Nota", ""),
                              ("estado_h", "Estado", "html")],
-                   tarjetas=[{"titulo": "Por descontar (activos)", "valor": f"S/ {sum((Decimal(x['pendiente']) for x in lista if x['estado'] == 'Activo'), D0):,.2f}",
+                   tarjetas=[{"titulo": "Por descontar (activos)", "valor": f"S/ {pend:,.2f}" if vm else "•••",
                               "clase": "bg-indigo", "icono": "fa-solid fa-hand-holding-dollar"}])
 
 
@@ -787,7 +817,7 @@ def adelanto_form(request: Request, persona: int = 0):
         sig.append({"k": f"{a}-{m:02d}-{t}", "t": _nombre_periodo(a, m, t), "cerrado": cerrado})
         a, m, t = (a, m, "F") if t == "Q" else ((a + 1, 1, "Q") if m == 12 else (a, m + 1, "Q"))
     pers = filas("SELECT id, nombre, quincena FROM iw_crm_personal WHERE interno=0 AND activo=1 ORDER BY nombre")
-    s = saldos()
+    s = saldos() if _vm(request) else {}
     for x in pers:
         x["saldo"] = max(s.get(int(x["id"]), D0), D0)
     return _pagina(request, "pla_adelanto.html", pers=pers, persona=persona, fechas=sig, hoy=hoy, base=BASE, medios=MEDIOS, tabs=_tabs(request))
@@ -816,7 +846,7 @@ async def adelanto_guardar(request: Request):
                 raise ValueError(f"{_nombre_periodo(int(a), int(m), t)} ya está cerrado: elige otra fecha de descuento")
             cuotas.append((int(a), int(m), t, cm))
         cruzado = D0
-        if f.get("cruzar"):
+        if f.get("cruzar") and _vm(request):
             cruzado = min(max(saldos().get(pid, D0), D0), monto)
             if cruzado <= 0:
                 raise ValueError("Esta persona no tiene saldo a favor para cruzar")
