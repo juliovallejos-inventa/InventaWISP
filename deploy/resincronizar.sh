@@ -40,8 +40,11 @@ echo "1/5 Respaldo completo..."; RESP=$(deploy/backup.sh); echo "    $RESP"
 echo "2/5 Guardando tablas iw_..."
 docker exec inventawisp-db mariadb-dump -uroot -p"$P" --single-transaction --quick Mikrowisp6 $IW | gzip > "$DIR/iw_tablas_$F.sql.gz"
 echo "    $DIR/iw_tablas_$F.sql.gz"
-# Ajustes de InventaWISP que viven en tablas de MikroWISP (ej. clave SMTP de Ajustes > Servidor de correo): se guardan y se devuelven
+# Ajustes de InventaWISP que viven en tablas de MikroWISP (ej. clave SMTP de Ajustes > Servidor de correo) y los permisos
+# de los operadores: se guardan y se devuelven
 SQL -N -e "SELECT CONCAT('UPDATE tblconfiguration SET value=', QUOTE(value), ' WHERE setting=', QUOTE(setting), ';') FROM tblconfiguration WHERE setting LIKE 'correo\\_%' OR setting='url_portal'" > "$DIR/iw_conf_$F.sql"
+# Permisos de los operadores dados en InventaWISP (módulos nuevos: CRM, Pagos al personal, Carros...) viven en login.acceso
+SQL -N -e "SELECT CONCAT('UPDATE login SET acceso=', QUOTE(acceso), ' WHERE id=', id, ';') FROM login" >> "$DIR/iw_conf_$F.sql"
 echo "3/5 Deteniendo la app y cargando el volcado de MikroWISP (tarda unos minutos)..."
 docker compose stop app
 LEER | SQL
