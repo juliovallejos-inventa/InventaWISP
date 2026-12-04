@@ -690,9 +690,14 @@ async def masivos_aplicar(request: Request):
                 f'<button class="btn prim">Aplicar cambios</button> <a class="btn" href="/ajustes/masivos">Cancelar</a></form>')
         return _pagina(request, "lista.html", titulo="Confirmar cambios masivos", pk="x", filas=[], columnas=[], pie=html)
     sets = ", ".join(f"a.`{k}`=:c_{k}" for k in cambios)
+    from . import trazas
+    antes = trazas.configs(where, **p)
     with engine.begin() as c:
         c.execute(text(f"UPDATE tblavisouser a JOIN usuarios u ON u.id=a.cliente SET {sets} WHERE {where}"),
                   {**p, **{f"c_{k}": v for k, v in cambios.items()}})
+    despues = trazas.configs(where, **p)
+    trazas.registrar_varios([(cid, antes[cid], despues.get(cid, {})) for cid in antes], int(request.state.op["id"]),
+                            "Cambios realizados mediante configuración masiva")
     from . import crud
     oc = {c.nombre: c for c in _opc_config()}
     crud.log(0, int(request.state.op["id"]), f"Cambios masivos a {n} clientes: " + ", ".join(
@@ -743,10 +748,13 @@ def logs(request: Request, desde: str = "", hasta: str = "", tab: str = "sistema
                   "COALESCE(g.username, '[SISTEMA]') operador FROM logsistema l "
                   "LEFT JOIN usuarios u ON u.id=l.idcliente LEFT JOIN login g ON g.id=l.operador "
                   "WHERE l.fechalog >= :d AND l.fechalog < DATE_ADD(:h, INTERVAL 1 DAY) ORDER BY l.id DESC LIMIT 5000", d=d, h=h)
+    for x in lista:
+        x["cambios_h"] = (f'<a href="/logs/{x["id"]}/cambios" data-modal="lg"><b>ver cambios</b></a>'
+                          if (x["cambios"] or "").startswith('{"anterior"') else "")
     return _pagina(request, "lista.html", titulo="Log", encabezado="Log", miga=MIGA("Log"), pk="id", filas=lista, pestanas=pest,
                    pestana="sistema", barra=barra,
                    columnas=[("fechalog", "Fecha", ""), ("cliente", "Cliente", ""), ("log", "Detalle", "html"),
-                             ("cambios", "Cambios", ""), ("operador", "Operador", "")])
+                             ("cambios_h", "Cambios", "html"), ("operador", "Operador", "")])
 
 
 def MIGA(x):  # noqa: N802

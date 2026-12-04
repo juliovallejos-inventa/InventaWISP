@@ -544,7 +544,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         cond_l, pl = ["l.idcliente=:i", "DATE(l.fechalog) BETWEEN :d AND :h"], {"i": cid, "d": ld, "h": lh}
         if lt.isdigit():
             cond_l.append("l.tipolog=:t"); pl["t"] = int(lt)
-        logs = filas("SELECT l.fechalog, l.log, l.data_cambios, l.operador idop, g.username operador FROM logsistema l "
+        logs = filas("SELECT l.id, l.fechalog, l.log, l.data_cambios, l.operador idop, g.username operador FROM logsistema l "
                      f"LEFT JOIN login g ON g.id=l.operador WHERE {' AND '.join(cond_l)} ORDER BY l.id DESC LIMIT 2000", **pl)
         nom = _html.escape(c["nombre"] or "")
         for x in logs:
@@ -1044,3 +1044,5 @@ from . import bcp_web as _bcp_web  # noqa: E402
 app.include_router(_bcp_web.r)
 from . import actualizar as _actualizar  # noqa: E402
 app.include_router(_actualizar.r)
+from . import trazas as _trazas  # noqa: E402
+app.include_router(_trazas.r)

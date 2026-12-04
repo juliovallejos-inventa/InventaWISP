@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block titulo %}Trazabilidad de Cambios{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Trazabilidad de Cambios</h1></div>
+<p style="margin:0 0 10px;color:#707478;font-size:12.5px">{{ x.fechalog.strftime('%d/%m/%Y %I:%M:%S %p') if x.fechalog else '' }} · {{ (x.log or '')|replace('{{cliente}}', x.cliente or '')|striptags }}</p>
+{% if filas %}<table class="tz"><tr><th style="width:30%">Campo</th><th>Valor anterior</th><th>Valor actual</th></tr>
+{% for f in filas %}{% if f.seccion %}<tr><td colspan="3"><b>{{ f.campo }}</b></td></tr>
+{% else %}<tr><td>{{ f.campo }}</td><td class="{{ 'tz-a' if f.cambio }}">{{ f.anterior }}</td><td class="{{ 'tz-n' if f.cambio }}">{{ f.nuevo }}</td></tr>{% endif %}{% endfor %}</table>
+{% else %}<p>Este registro no tiene detalle de cambios.</p>{% endif %}
+<style>.tz{width:100%;border-collapse:collapse;font-size:13px;background:#fff}.tz th{text-align:left;background:#f3f5f8;padding:8px;font-size:12px}.tz td{padding:6px 8px;border-bottom:1px solid #eef1f4}.tz-a{background:#f6dcdc}.tz-n{background:#dcf6dc}</style>
+{% endblock %}

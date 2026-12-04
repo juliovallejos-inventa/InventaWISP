@@ -122,6 +122,7 @@ _R = [
     (A, rf"/planes/otros/{N}", ["servicios/personalizado/editar"]),
     # ---------------- Clientes
     (G, r"/clientes", ["clientes/usuarios/menu"]),
+    (G, rf"/logs/{N}/cambios", ["clientes/usuarios/menu"]),
     (G, rf"/clientes/{N}/portal", ["clientes/usuarios/menu"]),
     (G, r"/clientes/buscar\.json", ["clientes/usuarios/buscador", "clientes/usuarios/menu"]),
     (A, r"/clientes/nuevo(/.*)?", ["clientes/usuarios/nuevo"]),

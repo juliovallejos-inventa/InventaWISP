@@ -882,9 +882,12 @@ async def guardar_cobro(request: Request, cid: int):
                 d["otros_impuestos"] = phpser.dumps({1: form.get("imp1") or "0", 2: form.get("imp2") or "0", 3: form.get("imp3") or "0"})
         if sec == "electronica" and form.get("auto") is not None:
             d["invoice_data"] = phpser.dumps({"auto": form.get("auto")})
+        from . import trazas
         aid = valor("SELECT id FROM tblavisouser WHERE cliente=:i", i=cid)
+        antes = trazas.configs("a.cliente=:c", c=cid).get(cid, {})
         crud.guardar("tblavisouser", "id", aid or 0, d if aid else crud.completar("tblavisouser", {**d, "cliente": cid}))
-        crud.log(cid, _op(request), "Cambio en configuración facturación y notificaciones")
+        trazas.registrar(cid, _op(request), "Cambio en configuración facturación y notificaciones ({{cliente}})",
+                         antes, trazas.configs("a.cliente=:c", c=cid).get(cid, {}))
     except Exception as ex:  # noqa: BLE001
         return _ir(f"/clientes/{cid}?tab=facturacion&sub=configuracion", error=str(ex))
     return _ir(f"/clientes/{cid}?tab=facturacion&sub=configuracion", ok="Configuración guardada")
