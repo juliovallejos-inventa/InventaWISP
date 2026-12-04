@@ -528,7 +528,25 @@ def personal_form(request: Request, pid: int = 0):
     nombres = [n for n, _ in gr]
     abiertos = [0, 2] + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
-                   volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos)
+                   volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos,
+                   extra_js=_JS_DNI.replace("__ID__", str(pid)))
+
+
+_JS_DNI = r"""
+(function(){const d=document.querySelector('input[name=dni]'),n=document.querySelector('input[name=nombre]');if(!d)return;
+const w=document.createElement('div');w.className='ig';d.parentNode.insertBefore(w,d);w.appendChild(d);
+const b=document.createElement('button');b.type='button';b.className='btn';b.title='Validar DNI (RENIEC)';b.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>';w.appendChild(b);
+const m=document.createElement('div');m.style.cssText='font-size:11.5px;margin-top:4px';w.after(m);
+async function validar(auto){const v=d.value.replace(/\D/g,'');if(v.length!==8){if(!auto){m.style.color='#e05545';m.textContent='El DNI debe tener 8 dígitos'}return}
+b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';const fd=new FormData();fd.append('dni',v);fd.append('id','__ID__');
+try{const r=await (await fetch('/crm/personal/validar-dni',{method:'POST',body:fd})).json();
+ if(r.estado==='ok'){const nom=(r.data.nombre||'').toUpperCase();m.style.color='#2e7d32';m.textContent='✓ RENIEC: '+nom;
+  if(!n.value.trim()||!auto)n.value=nom;}else{m.style.color='#e05545';m.textContent=r.salida||'No se pudo validar'}
+ if(r.existe){m.style.color='#e05545';m.textContent='Ya existe en Personal: '+r.existe.nombre}
+}catch(e){m.style.color='#e05545';m.textContent='No se pudo validar (sin conexión)'}finally{b.disabled=false;b.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>'}}
+b.onclick=()=>validar(false);d.addEventListener('change',()=>{if(!n.value.trim())validar(true)});
+d.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();validar(false)}});})();
+"""
 
 
 @r.post(BASE + "/personal/nuevo")
@@ -606,6 +624,23 @@ async def personal_guardar(request: Request, pid: int = 0):
     except ValueError as e:
         return _ir(f"{BASE}/personal/{pid or 'nuevo'}", error=str(e))
     return _ir(BASE + "/personal", ok="Personal guardado")
+
+
+@r.post(BASE + "/personal/validar-dni")
+async def personal_validar_dni(request: Request):
+    """Mismo validador que usa InventaWISP para los clientes (Ajustes › General › Validación DNI/RUC)."""
+    from fastapi.responses import JSONResponse
+    from . import docid
+    f = await request.form()
+    dni = "".join(ch for ch in (f.get("dni") or "") if ch.isdigit())
+    pid = int(f.get("id") or 0)
+    if len(dni) != 8:
+        return JSONResponse({"estado": "error", "salida": "El DNI debe tener 8 dígitos"})
+    res = docid.consultar(dni)
+    ya = fila("SELECT id, nombre FROM iw_crm_personal WHERE dni=:d AND id<>:i AND interno=0", d=dni, i=pid)
+    if ya:
+        res["existe"] = {"id": int(ya["id"]), "nombre": ya["nombre"]}
+    return JSONResponse(res)
 
 
 @r.get(BASE + "/personal/{pid:int}/brevete")

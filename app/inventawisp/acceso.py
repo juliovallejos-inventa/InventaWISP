@@ -60,6 +60,7 @@ _R = [
     (G, r"/crm/ventas", ["crm/ventas/menu"]),
     (G, r"/crm/personal\.csv", ["crm/personal/exportar"]),
     (A, r"/crm/personal/nuevo", ["crm/personal/nuevo"]),
+    (P, r"/crm/personal/validar-dni", ["crm/personal/nuevo", "crm/personal/editar"]),
     (P, r"/crm/personal/tipos/.*", ["crm/personal/tipos"]),
     (A, rf"/crm/personal/{N}/eliminar", ["crm/personal/eliminar"]),
     (G, rf"/crm/personal/{N}/brevete", ["crm/personal/brevete"]),
