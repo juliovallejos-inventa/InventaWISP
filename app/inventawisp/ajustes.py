@@ -563,7 +563,7 @@ def sms(request: Request, abrir: int = 0):
 
 @r.get("/ajustes/sms/{iid:int}")
 def sms_form(request: Request, iid: int):
-    return _ir(f"/ajustes/sms?abrir={iid}#p{iid}")
+    return _ir(f"/ajustes/sms?abrir={iid}")
 
 
 @r.post("/ajustes/sms/{iid:int}")
@@ -582,14 +582,14 @@ async def sms_guardar(request: Request, iid: int):
         try:
             datos[campo] = max(0, int(f.get(campo) or 0))
         except ValueError:
-            return _ir(f"/ajustes/sms?abrir={iid}#p{iid}", error="Límite, pausa y país deben ser números")
+            return _ir(f"/ajustes/sms?abrir={iid}", error="Límite, pausa y país deben ser números")
     datos["state"] = "on" if f.get("state") else ""
     if datos["state"] == "on":
         with engine.begin() as c:
             c.execute(text("UPDATE smsconfig SET state='' WHERE id<>:i"), {"i": iid})
     crud.guardar("smsconfig", "id", iid, datos)
     crud.log(0, int(request.state.op["id"]), f"Servidores SMS: {prov[0]} guardado" + (" y activado" if datos["state"] else ""))
-    return _ir(f"/ajustes/sms?abrir={iid}#p{iid}", ok=f"{prov[0]}: cambios guardados" + (" (es el gateway activo)" if datos["state"] else ""))
+    return _ir(f"/ajustes/sms?abrir={iid}", ok=f"{prov[0]}: cambios guardados" + (" (es el gateway activo)" if datos["state"] else ""))
 
 
 # ---------------------------------------------------------------- Plantillas de configuración y cambios masivos
