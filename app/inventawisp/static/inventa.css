@@ -1,0 +1,33 @@
+/* InventaWISP · Tema «Inventa»: el acabado del tema moderno con los colores del brandboard de Inventa
+   (azul #1a79fe, amarillo #ffd602, azul marino #1b4797, celeste #e3efff). Va bajo body.tm-inventa (que también lleva tm-moderno). */
+body.tm-inventa{--azul:#1a79fe;--amarillo:#ffd602;--marino:#1b4797;--celeste:#e3efff;--side:#1b4797;--side-act:rgba(255,255,255,.10);--side-txt:#cfe0ff;
+ --fondo:#f2f7ff;--borde:#d9e6fb;--texto:#13306b;--gris:#5a6f95;--oscuro:#1b4797}
+/* cabecera blanca con línea amarilla de marca */
+body.tm-inventa #cab{box-shadow:inset 0 -3px 0 var(--amarillo),0 1px 0 var(--borde)}
+body.tm-inventa #cab .buscar input{background:var(--celeste)}
+body.tm-inventa .ci .badge,body.tm-inventa #cab .num{background:var(--amarillo);color:var(--marino)}
+/* menú lateral azul marino */
+body.tm-inventa #lat{background:linear-gradient(180deg,#1b4797 0%,#163d84 100%)}
+body.tm-inventa #lat .perfil{background:linear-gradient(135deg,#1a79fe,#2b5fc4)}
+body.tm-inventa #lat .perfil .av{background:var(--amarillo);color:var(--marino)}
+body.tm-inventa #lat .perfil small{color:#e3efff}
+body.tm-inventa #lat .tit{color:#9fbaf0}
+body.tm-inventa #lat li>a,body.tm-inventa #lat li>span{color:var(--side-txt)}
+body.tm-inventa #lat li>a:hover,body.tm-inventa #lat li>span:hover{background:rgba(255,255,255,.10);color:#fff}
+body.tm-inventa #lat li.activo>a,body.tm-inventa #lat li.activo>span{background:var(--azul);box-shadow:0 8px 18px rgba(10,40,110,.35),inset 4px 0 0 var(--amarillo)}
+body.tm-inventa #lat ul ul a.activo{background:rgba(255,255,255,.12);color:#fff}
+body.tm-inventa #lat ul ul a.activo:before{border-color:var(--amarillo);background:var(--amarillo)}
+/* paneles, pestañas y tarjetas */
+body.tm-inventa .panel-cab:before{background:var(--amarillo)}body.tm-inventa .panel-cab.azul:before{background:var(--azul)}
+body.tm-inventa .pestanas a.act,body.tm-inventa .pestanas.inv a.act{background:var(--azul)!important;color:#fff!important}
+body.tm-inventa .bg-oscuro{background:linear-gradient(135deg,#1b4797,#163d84)}
+body.tm-inventa .bg-azul{background:linear-gradient(135deg,#1a79fe,#4f97ff)}
+body.tm-inventa .bg-indigo{background:linear-gradient(135deg,#2b5fc4,#1b4797)}
+body.tm-inventa .btn.prim{background:var(--azul);border-color:var(--azul)}
+body.tm-inventa .btn.prim:hover{background:#0f66e0}
+body.tm-inventa a{color:var(--azul)}body.tm-inventa #lat a{color:inherit}
+body.tm-inventa .t th,body.tm-inventa table.t th{background:var(--celeste)}
+body.tm-inventa .lbl.amarillo,body.tm-inventa .destacado{background:var(--amarillo);color:var(--marino)}
+/* muestra del tema en el panel «Diseño y Colores» */
+.tm-estilo .mini.i b{background:#1b4797}.tm-estilo .mini.i span{background:#e3efff;border-top:3px solid #ffd602}
+body.tm-inventa #lat-min{background:#163d84;color:#fff}body.tm-inventa #lat-min:hover{background:var(--azul)}

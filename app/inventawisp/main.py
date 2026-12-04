@@ -125,6 +125,7 @@ def _sin_permiso(request: Request):
     return pagina(request, "sin_permiso.html", mensaje=msg, status_code=403)
 
 
+ESTILOS = ("clasico", "moderno", "inventa")  # clásico (el de siempre), moderno y los colores de Inventa (brandboard)
 TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0,
             "estilo": "clasico"}  # estilo: clasico (el de siempre) | moderno (opcional, por usuario)
 
@@ -133,10 +134,17 @@ def tema_de(op) -> dict:
     """Preferencias de «Diseño y Colores» de cada operador (iw_ajustes tema_<id>), como el panel lateral de MikroWISP."""
     import json
     t = dict(TEMA_DEF)
-    try:
+    try:  # tema por defecto de Ajustes › General (cada usuario puede elegir otro en Mi perfil)
+        d = valor("SELECT valor FROM iw_ajustes WHERE clave='sistema_tema'")
+        if d in ESTILOS:
+            t["estilo"] = d
         v = valor("SELECT valor FROM iw_ajustes WHERE clave=:c", c=f"tema_{int(op['id'])}") if op else None
         if v:
-            t.update({k: x for k, x in json.loads(v).items() if k in TEMA_DEF})
+            guardado = json.loads(v)
+            t.update({k: x for k, x in guardado.items() if k in TEMA_DEF and k != "estilo"})
+            # el usuario eligió su tema (los guardados antes del tema por defecto solo cuentan si no eran «clásico»)
+            if guardado.get("estilo") in ESTILOS and (guardado.get("estilo_propio") or guardado.get("estilo") != "clasico"):
+                t["estilo"] = guardado["estilo"]
     except Exception:  # noqa: BLE001
         pass
     return t
@@ -163,9 +171,10 @@ async def tema_guardar(request: Request):
             if _re.fullmatch(r"#[0-9a-fA-F]{6}", str(d.get("color", ""))):
                 t["color"] = d["color"]
         elif k == "estilo":
-            t["estilo"] = "moderno" if d.get("estilo") == "moderno" else "clasico"
+            t["estilo"] = d.get("estilo") if d.get("estilo") in ESTILOS else "clasico"
         elif k in d:
             t[k] = 1 if d[k] else 0
+    t["estilo_propio"] = 1  # desde aquí el usuario manda sobre el tema por defecto
     with engine.begin() as c:
         c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:c, :v) ON DUPLICATE KEY UPDATE valor=:v"),
                   {"c": f"tema_{int(request.state.op['id'])}", "v": json.dumps(t)})

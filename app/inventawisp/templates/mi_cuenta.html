@@ -5,8 +5,8 @@
 <div class="mc-soc">{% if v.fb %}<a class="btn" href="https://facebook.com/{{ v.fb }}" target="_blank" rel="noopener"><i class="fa-brands fa-facebook-f"></i>acebook</a>{% else %}<span class="btn"><i class="fa-brands fa-facebook-f"></i>acebook</span>{% endif %}
 {% if v.twitter %}<a class="btn" href="https://twitter.com/{{ v.twitter|replace('@','') }}" target="_blank" rel="noopener"><i class="fa-brands fa-twitter"></i> Twitter</a>{% else %}<span class="btn"><i class="fa-brands fa-twitter"></i> Twitter</span>{% endif %}</div></div>
 <div class="mc-info"><small><i class="fa-regular fa-envelope"></i> Email</small><div>{{ v.correo }}</div><small><i class="fa-solid fa-mobile-screen"></i> Teléfono Móvil</small><div>{{ v.movil }}</div></div></div>
-<div class="mc-card"><div class="mc-tabs"><a href="javascript:;" data-t="datos" class="{{ 'act' if tab != 'config' }}">Mis datos</a><a href="javascript:;" data-t="config" class="{{ 'act' if tab == 'config' }}">Configuración</a></div>
-<div class="mc-pane" id="t-datos" {% if tab == 'config' %}style="display:none"{% endif %}><form method="post" action="/mi-cuenta" class="mc-form">
+<div class="mc-card"><div class="mc-tabs"><a href="javascript:;" data-t="datos" class="{{ 'act' if tab not in ('config', 'tema') }}">Mis datos</a><a href="javascript:;" data-t="config" class="{{ 'act' if tab == 'config' }}">Configuración</a><a href="javascript:;" data-t="tema" class="{{ 'act' if tab == 'tema' }}">Tema</a></div>
+<div class="mc-pane" id="t-datos" {% if tab in ('config', 'tema') %}style="display:none"{% endif %}><form method="post" action="/mi-cuenta" class="mc-form">
 <label>Nombres Completos</label><input name="nombre" value="{{ v.nombre or '' }}" required>
 <label><i class="fa-regular fa-envelope"></i> Email</label><input type="email" name="correo" value="{{ v.correo or '' }}">
 <label><i class="fa-solid fa-mobile-screen"></i> Teléfono Móvil</label><input name="movil" value="{{ v.movil or '' }}">
@@ -17,15 +17,25 @@
 <label>Desconectar por inactividad</label><div style="display:flex;align-items:center;gap:8px"><input type="number" min="0" name="timeout" value="{{ v.timeout or 0 }}" style="max-width:140px"> <small>* minutos, 0 = Desactivado</small></div>
 <label>Preferencias Tablas</label><div><button type="button" class="btn" onclick="Object.keys(localStorage).filter(k=>k.startsWith('iw_')).forEach(k=>localStorage.removeItem(k));alert('Preferencias de tablas eliminadas')"><i class="fa-regular fa-trash-can"></i> Eliminar preferencias</button></div>
 <div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form></div>
+<div class="mc-pane" id="t-tema" {% if tab != 'tema' %}style="display:none"{% endif %}>
+<p style="margin-top:0;color:#707478">Elige cómo ves InventaWISP. Se guarda solo para tu usuario; los demás siguen con el suyo.</p>
+<div class="mc-temas">{% for k, n, d in [('clasico', 'Clásico', 'El de siempre, como MikroWISP'), ('moderno', 'Moderno', 'Esquinas redondeadas y tipografía Poppins'), ('inventa', 'Inventa', 'Colores de la marca: azul, amarillo y azul marino')] %}
+<a href="javascript:;" onclick="iwEstilo('{{ k }}')" class="mc-tm {{ 'on' if tema.estilo == k }}"><div class="mc-tm-m {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong><small>{{ d }}</small>{% if tema.estilo == k %}<em><i class="fa-solid fa-check"></i> En uso</em>{% endif %}</a>{% endfor %}</div></div>
 </div></div>
 <style>.mc-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:20px;align-items:start}@media(max-width:1000px){.mc-grid{grid-template-columns:1fr}}
 .mc-card{background:#fff;border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.05)}.mc-top{text-align:center;padding:34px 20px 26px;border-bottom:1px solid var(--borde)}
 .mc-av{width:96px;height:96px;border-radius:50%;background:#c6ced5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:52px;overflow:hidden}
 .mc-top h2{margin:14px 0 4px;font-weight:400;font-size:22px}.mc-rol{font-weight:600;margin-bottom:16px}.mc-soc{display:flex;gap:8px;justify-content:center}
 .mc-info{padding:20px}.mc-info small{display:block;color:#707478;margin-top:8px}.mc-info div{font-size:14px;margin-bottom:4px}
-.mc-tabs{display:flex;border-bottom:1px solid var(--borde)}.mc-tabs a{padding:14px 20px;color:#707478}.mc-tabs a.act{color:#222;border-bottom:3px solid #2f6fd6;margin-bottom:-1px}
+.mc-tabs{display:flex;border-bottom:1px solid var(--borde)}.mc-tabs a{padding:14px 20px;color:#707478}.mc-tabs a.act{color:#222;border-bottom:3px solid var(--azul);margin-bottom:-1px}
 .mc-pane{padding:24px 40px 30px}.mc-form{display:flex;flex-direction:column;gap:6px}.mc-form label{margin-top:14px}
-.mc-form input{border:0;border-bottom:1px solid #c9d1d9;padding:8px 2px;font:inherit;outline:0}.mc-form input:focus{border-bottom-color:#2f6fd6}.mc-form .btn{margin-top:14px}</style>
+.mc-form input{border:0;border-bottom:1px solid #c9d1d9;padding:8px 2px;font:inherit;outline:0}.mc-form input:focus{border-bottom-color:#2f6fd6}.mc-form .btn{margin-top:14px}
+.mc-temas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.mc-tm{border:2px solid var(--borde);border-radius:12px;padding:12px;color:inherit;text-decoration:none!important;display:flex;flex-direction:column;gap:4px}
+.mc-tm.on{border-color:var(--azul)}.mc-tm small{color:#707478}.mc-tm em{font-style:normal;color:var(--azul);font-size:12px;font-weight:600}
+.mc-tm-m{height:90px;border-radius:8px;display:flex;overflow:hidden;border:1px solid #e3e9f2;margin-bottom:6px}.mc-tm-m b{width:28%}.mc-tm-m span{flex:1;padding:8px;display:flex;flex-direction:column;gap:6px}.mc-tm-m span i{display:block;height:20px;background:#fff}
+.mc-tm-m.clasico b{background:#0f1b2e}.mc-tm-m.clasico span{background:#eef2f7}.mc-tm-m.moderno b{background:#0f1b2e;border-radius:0 10px 10px 0}.mc-tm-m.moderno span{background:#f3f6fb}.mc-tm-m.moderno span i{border-radius:8px;box-shadow:0 2px 5px rgba(0,0,0,.08)}
+.mc-tm-m.inventa b{background:#1b4797;border-radius:0 10px 10px 0}.mc-tm-m.inventa span{background:#e3efff;border-top:4px solid #ffd602}.mc-tm-m.inventa span i{border-radius:8px}.mc-tm-m.inventa span i:first-child{background:#1a79fe}
+@media(max-width:800px){.mc-temas{grid-template-columns:1fr}}</style>
 <script>document.querySelectorAll('.mc-tabs a').forEach(a=>a.onclick=()=>{document.querySelectorAll('.mc-tabs a').forEach(x=>x.classList.toggle('act',x===a));
-document.getElementById('t-datos').style.display=a.dataset.t=='datos'?'':'none';document.getElementById('t-config').style.display=a.dataset.t=='config'?'':'none'})</script>
+['datos','config','tema'].forEach(t=>document.getElementById('t-'+t).style.display=a.dataset.t==t?'':'none')})</script>
 {% endblock %}

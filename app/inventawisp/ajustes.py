@@ -112,6 +112,9 @@ PAGINAS = {
                   ayuda="Dirección con la que se entra a InventaWISP desde internet. Se usa en los enlaces de los correos (recuperar contraseña, avisos al personal)."),
             Campo("url_portal", "URL Portal cliente", placeholder="https://portal.inventa.pe",
                   ayuda="La misma de Ajustes › Portal cliente: se usa en los correos, SMS y recibos que llevan al portal del cliente.")]),
+        ("Tema del sistema", [Campo("sistema_tema", "Tema por defecto", "select",
+                                    [("clasico", "Clásico (el de siempre)"), ("moderno", "Moderno"), ("inventa", "Inventa (colores de la marca)")],
+                                    ayuda="El que ven los usuarios que no eligieron uno propio. Cada usuario puede cambiarlo en Mi perfil › Tema")]),
         ("Pantalla de ingreso (login)", [
             Campo("login_saludo", "Saludo", placeholder="BIENVENIDO A"),
             Campo("login_titulo", "Título", placeholder="INVENTA", ayuda="Título grande del panel azul del login"),
@@ -176,7 +179,7 @@ PAGINAS = {
     ]),
 }
 PROPIOS = ("portal_", "docid_", "login_", "sistema_")  # ajustes propios de InventaWISP (tabla iw_ajustes, no tblconfiguration)
-PORTAL_DEFECTO = {"portal_comprobantes": "on", "portal_documentos": "on", "portal_reporte": "on", "portal_notificaciones": "on",
+PORTAL_DEFECTO = {"sistema_tema": "clasico", "portal_comprobantes": "on", "portal_documentos": "on", "portal_reporte": "on", "portal_notificaciones": "on",
                   "portal_autologin": "on", "portal_widget_trafico": "on", "portal_tema": "moderno"}
 
 
