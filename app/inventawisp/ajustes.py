@@ -7,7 +7,7 @@ from urllib.parse import quote
 import bcrypt
 from pathlib import Path
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 
 from . import crud, mensajes_factura, permisos
@@ -642,6 +642,7 @@ def plantilla_json(pid: int):
 
 @r.get("/ajustes/masivos")
 def masivos(request: Request):
+    """Cambios masivos con la misma disposición que MikroWISP: filtros arriba, paneles Facturación y Notificaciones."""
     pops = [("", "Cualquiera")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
     planes = [("", "Cualquiera")] + [(str(x["id"]), x["plan"]) for x in filas("SELECT id, plan FROM perfiles ORDER BY id")]
     zonas = [("", "Cualquiera")] + [(str(x["id"]), x["zona"]) for x in filas("SELECT id, zona FROM zonas ORDER BY id")]
@@ -649,12 +650,22 @@ def masivos(request: Request):
                Campo("f_estado", "Estado del cliente", "select", [("", "Cualquiera"), ("ACTIVO", "ACTIVO"), ("SUSPENDIDO", "SUSPENDIDO"), ("RETIRADO", "RETIRADO")]),
                Campo("f_zona", "Filtrar por Ubicación", "select", zonas),
                Campo("f_diapago", "Filtrar por Día de pago", "select", [("", "Cualquiera")] + [(str(i), f"{i:02d}") for i in range(1, 29)])]
-    cambios = [Campo(c.nombre, c.etiqueta, "select", [("__", "— no cambiar —")] + c.opciones) if c.tipo == "select"
-               else Campo(c.nombre, c.etiqueta, "texto", placeholder="— no cambiar —") for c in _opc_config()]
-    return _pagina(request, "form.html", titulo="Cambios masivos", grupos=[("Aplicar a los clientes que cumplan", filtros),
-                                                                            ("Cambiar", cambios)],
-                   valores={c.nombre: "__" for c in cambios if c.tipo == "select"}, volver="/ajustes",
-                   nota="Se aplica sobre la configuración de cobro de cada cliente. Primero verás cuántos clientes se afectan.")
+    cs = _opc_config()
+    noti_k = ("tipoaviso", "avisopantalla", "tiporecordatorio", "avisosms", "avisosms2", "avisosms3")
+    notas = {"corteautomatico": "*días tolerancia para aplicar corte",
+             "limit_velocidad": "*Baja la velocidad del cliente cuando vence una Factura, este se aplica solo si ha configurado «Aplicar Corte» + de un mes de vencido.",
+             "imp1": "* Dejar en 0 (cero) para quedar deshabilitado", "imp2": "* Dejar en 0 (cero) para quedar deshabilitado",
+             "imp3": "* Dejar en 0 (cero) para quedar deshabilitado", "avisopantalla": "* Aviso solo en páginas HTTP",
+             "avisosms3": "* Días antes/después del vencimiento de una factura"}
+    total = valor("SELECT COUNT(*) FROM tblavisouser a JOIN usuarios u ON u.id=a.cliente") or 0
+    return _pagina(request, "masivos.html", filtros=filtros, fact=[c for c in cs if c.nombre not in noti_k],
+                   noti=[c for c in cs if c.nombre in noti_k], notas=notas, total=total)
+
+
+@r.get("/ajustes/masivos/contar")
+def masivos_contar(request: Request):
+    where, p = _filtro_masivo(dict(request.query_params))
+    return JSONResponse({"n": int(valor(f"SELECT COUNT(*) FROM tblavisouser a JOIN usuarios u ON u.id=a.cliente WHERE {where}", **p) or 0)})
 
 
 def _filtro_masivo(form):
