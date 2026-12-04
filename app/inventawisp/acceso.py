@@ -72,6 +72,8 @@ _R = [
     (A, rf"/carros/gastos/{N}/anular", ["modulos/carros/expenses_void"]),
     (A, rf"/carros/gastos/{N}", ["modulos/carros/expenses_update"]),
     (G, r"/carros/gastos", ["modulos/carros/expenses_view"]),
+    (G, r"/carros/kpi\.csv", ["modulos/carros/kpi_export"]),
+    (G, r"/carros/kpi", ["modulos/carros/kpi_view"]),
     (G, r"/carros/reportes(\.csv)?", ["modulos/carros/reports_view"]),
     (A, r"/carros/catalogos.*", ["modulos/carros/catalogs_manage"]),
     (P, r"/carros/ajustes", ["modulos/carros/settings_manage"]),

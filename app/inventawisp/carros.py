@@ -134,7 +134,7 @@ def _barra_fechas(url, desde, hasta, extra=""):
             f'<span class="al">al</span><input class="f" type="date" name="hasta" value="{hasta}"></form>')
 
 
-_TABS = [("", "Panel", "fa-solid fa-gauge", "dashboard.view"), ("/vehiculos", "Vehículos", "fa-solid fa-car", "vehicles.view"),
+_TABS = [("", "Panel", "fa-solid fa-gauge", "dashboard.view"), ("/kpi", "KPI", "fa-solid fa-chart-line", "kpi.view"), ("/vehiculos", "Vehículos", "fa-solid fa-car", "vehicles.view"),
          ("/choferes", "Choferes", "fa-solid fa-id-card", "drivers.view"), ("/mantenimiento", "Mantenimiento", "fa-solid fa-screwdriver-wrench", "maintenance.view"),
          ("/caja", "Caja", "fa-solid fa-cash-register", "income.view"), ("/gastos", "Gastos", "fa-solid fa-receipt", "expenses.view"),
          ("/reportes", "Reportes", "fa-solid fa-chart-column", "reports.view"), ("/catalogos", "Catálogos y ajustes", "fa-solid fa-sliders", "catalogs.manage")]
@@ -877,6 +877,86 @@ def reportes_csv(request: Request, desde: str = "", hasta: str = "", vehiculo: i
         w.writerow([x["id"], f"{x['fecha']:%d/%m/%Y}", x["placa"], x["categoria"], x["descripcion"], x["medio"], x["comprobante"], f"{x['monto']:.2f}"])
     return Response("﻿" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="carros_gastos_{d_}_{h_}.csv"'})
+
+
+# ---------------------------------------------------------------- indicadores KPI
+MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+
+
+def _datos_kpi(mes: str, desde: str, hasta: str):
+    hoy = date.today()
+    try:
+        m0 = date(int(mes[:4]), int(mes[5:7]), 1)
+    except (ValueError, IndexError):
+        m0 = hoy.replace(day=1)
+    rango = False
+    d_, h_ = m0, (m0.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    if desde and hasta:
+        try:
+            a, b = date.fromisoformat(desde), date.fromisoformat(hasta)
+            if a <= b:
+                d_, h_, rango = a, b, True
+        except ValueError:
+            pass
+    av = _aviso_dias()
+    v = lambda sql, **p: valor(sql, **p) or 0  # noqa: E731
+    total = int(v("SELECT COUNT(*) FROM iw_car_vehiculos"))
+    ult = "id IN (SELECT MAX(id) FROM iw_car_documentos WHERE tipo=:t GROUP BY vehiculo_id)"
+    ing_h = Decimal(v("SELECT COALESCE(SUM(monto),0) FROM iw_car_ingresos WHERE estado='Activo' AND fecha=:f", f=hoy))
+    gas_h = Decimal(v("SELECT COALESCE(SUM(monto),0) FROM iw_car_gastos WHERE estado='Activo' AND fecha=:f", f=hoy))
+    ing = Decimal(v("SELECT COALESCE(SUM(monto),0) FROM iw_car_ingresos WHERE estado='Activo' AND fecha BETWEEN :d AND :h", d=d_, h=h_))
+    gas = Decimal(v("SELECT COALESCE(SUM(monto),0) FROM iw_car_gastos WHERE estado='Activo' AND fecha BETWEEN :d AND :h", d=d_, h=h_))
+    s_ = lambda x: f"S/ {x:,.2f}"  # noqa: E731
+    tarjetas = [
+        ("Vehículos totales", total, "fa-car"), ("Activos", int(v("SELECT COUNT(*) FROM iw_car_vehiculos WHERE estado='Activo'")), "fa-circle-check"),
+        ("Inactivos", int(v("SELECT COUNT(*) FROM iw_car_vehiculos WHERE estado='Inactivo'")), "fa-circle-xmark"),
+        ("Taller / mantenimiento", int(v("SELECT COUNT(*) FROM iw_car_vehiculos WHERE estado IN ('En taller','En mantenimiento')")), "fa-screwdriver-wrench"),
+        ("SOAT vencidos", int(v(f"SELECT COUNT(*) FROM iw_car_documentos WHERE tipo=:t AND {ult} AND vence < CURDATE()", t="SOAT")), "fa-shield-halved"),
+        ("Revisiones vencidas", int(v(f"SELECT COUNT(*) FROM iw_car_documentos WHERE tipo=:t AND {ult} AND vence < CURDATE()", t="REVISION")), "fa-clipboard-check"),
+        ("Brevetes por vencer", int(v("SELECT COUNT(*) FROM iw_car_choferes WHERE licencia_vence BETWEEN CURDATE() AND :l", l=hoy + timedelta(days=av))), "fa-id-card"),
+        ("Mantenimientos pendientes", int(v("SELECT COUNT(*) FROM iw_car_mantenimientos WHERE eliminado IS NULL AND estado='Pendiente'")), "fa-list-check"),
+        ("Mantenimientos vencidos", int(v("SELECT COUNT(*) FROM iw_car_mantenimientos WHERE eliminado IS NULL AND estado='Pendiente' AND estimado < CURDATE()")), "fa-triangle-exclamation"),
+        ("Realizados en el periodo", int(v("SELECT COUNT(*) FROM iw_car_mantenimientos WHERE eliminado IS NULL AND estado='Realizado' AND realizado BETWEEN :d AND :h",
+                                           d=d_, h=h_)), "fa-circle-check"),
+        ("Ingresos hoy", s_(ing_h), "fa-calendar-day"), ("Gastos hoy", s_(gas_h), "fa-calendar-day"), ("Saldo hoy", s_(ing_h - gas_h), "fa-wallet"),
+        ("Ingresos del periodo", s_(ing), "fa-arrow-trend-up"), ("Gastos del periodo", s_(gas), "fa-arrow-trend-down"),
+        ("Saldo neto del periodo", s_(ing - gas), "fa-wallet"), ("Costo promedio / vehículo", s_(gas / total if total else Decimal(0)), "fa-calculator")]
+    por_mes = [{"label": f"{MESES[int(x['mes'][5:7])]} {x['mes'][:4]}", "total": x["t"]} for x in filas(
+        "SELECT DATE_FORMAT(fecha,'%Y-%m') mes, ROUND(SUM(monto),2) t FROM iw_car_gastos WHERE estado='Activo' AND fecha BETWEEN :d AND :h GROUP BY mes ORDER BY mes",
+        d=d_, h=h_)]
+    por_veh = filas("SELECT COALESCE(v.placa,'General') label, ROUND(SUM(g.monto),2) total FROM iw_car_gastos g LEFT JOIN iw_car_vehiculos v ON v.id=g.vehiculo_id "
+                    "WHERE g.estado='Activo' AND g.fecha BETWEEN :d AND :h GROUP BY label ORDER BY total DESC LIMIT 8", d=d_, h=h_)
+    por_cat = filas("SELECT c.nombre label, ROUND(SUM(g.monto),2) total FROM iw_car_gastos g JOIN iw_car_categorias c ON c.id=g.categoria_id "
+                    "WHERE g.estado='Activo' AND g.fecha BETWEEN :d AND :h GROUP BY c.id, c.nombre ORDER BY total DESC LIMIT 8", d=d_, h=h_)
+    ant = (m0 - timedelta(days=1)).replace(day=1)
+    sig = (m0.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return {"d": d_, "h": h_, "rango": rango, "mes": m0, "mes_txt": f"{MESES[m0.month]} {m0.year}", "ant": ant.strftime("%Y-%m"), "sig": sig.strftime("%Y-%m"),
+            "actual": hoy.strftime("%Y-%m"), "es_actual": not rango and m0 == hoy.replace(day=1), "tarjetas": tarjetas, "por_mes": por_mes, "por_veh": por_veh,
+            "por_cat": por_cat}
+
+
+@r.get(BASE + "/kpi")
+def kpi(request: Request, mes: str = "", desde: str = "", hasta: str = ""):
+    cdb.tablas()
+    k = _datos_kpi(mes, desde, hasta)
+    return _pagina(request, "carros_kpi.html", tabs=_tabs(request), k=k, base=BASE, exportar=_puede(request, "kpi.export"),
+                   csv=BASE + "/kpi.csv?" + urlencode({"mes": k["mes"].strftime("%Y-%m"), **({"desde": k["d"], "hasta": k["h"]} if k["rango"] else {})}))
+
+
+@r.get(BASE + "/kpi.csv")
+def kpi_csv(request: Request, mes: str = "", desde: str = "", hasta: str = ""):
+    k = _datos_kpi(mes, desde, hasta)
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    w.writerow(["Indicadores KPI", f"{k['d']:%d/%m/%Y} al {k['h']:%d/%m/%Y}"]); w.writerow([])
+    for t, val, _ in k["tarjetas"]:
+        w.writerow([t, str(val).replace("S/ ", "").replace(",", "")])
+    for titulo, lista in (("Gastos por mes", k["por_mes"]), ("Vehículos con mayor gasto", k["por_veh"]), ("Distribución por categoría", k["por_cat"])):
+        w.writerow([]); w.writerow([titulo])
+        for x in lista:
+            w.writerow([x["label"], f"{x['total']:.2f}"])
+    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="carros_kpi_{k["d"]}_{k["h"]}.csv"'})
 
 
 # ---------------------------------------------------------------- catálogos y ajustes
