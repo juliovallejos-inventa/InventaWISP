@@ -236,7 +236,7 @@ def cortes(fecha: date) -> list[dict]:
     for r in filas(
         "SELECT u.id, u.nombre, a.meses, a.corteautomatico, COUNT(f.id) n, SUM(f.total) deuda, MIN(f.vencimiento) desde "
         "FROM usuarios u JOIN tblavisouser a ON a.cliente=u.id JOIN facturas f ON f.idcliente=u.id "
-        "WHERE u.estado='ACTIVO' AND a.meses > 0 AND f.estado='No pagado' "
+        "WHERE u.estado='ACTIVO' AND a.meses > 0 AND (f.estado='No pagado' OR f.pago >= :f) "
         "AND DATE_ADD(f.vencimiento, INTERVAL a.corteautomatico DAY) <= :f "
         "GROUP BY u.id HAVING n >= MAX(a.meses) ORDER BY deuda DESC", f=fecha):
         out.append(r)
@@ -255,7 +255,14 @@ def cortes_del_dia(fecha: date) -> list[dict]:
         if not a:
             continue
         dia = max(1, min(int(a["diapago"] or 1), 28))
-        if fecha.replace(day=dia) + timedelta(days=int(a["corteautomatico"] or 0)) == fecha:
+        vence = fecha.replace(day=dia)
+        if vence + timedelta(days=int(a["corteautomatico"] or 0)) != fecha:
+            continue
+        # Como MikroWISP: el corte lo dispara la factura del ciclo actual (vence ese día de pago) impaga y con monto.
+        # Un cliente con deuda vieja pero cuya factura del mes es 0 o ya está pagada no se corta (verificado con el corte del
+        # 04/12/2026: 417 de 417 iguales; los 2 clientes con deuda antigua y factura del mes en 0 MikroWISP no los cortó).
+        if valor("SELECT COUNT(*) FROM facturas WHERE idcliente=:c AND vencimiento=:v AND total > 0 "
+                 "AND (estado='No pagado' OR pago >= :f)", c=r_["id"], v=vence, f=fecha):
             out.append(r_)
     return out
 
