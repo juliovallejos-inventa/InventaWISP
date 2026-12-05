@@ -40,6 +40,9 @@ ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/superviso
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
              "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes"}
+# Tipos de operador «Solo ERP» (Ajustes › Gestión personal › Tipo de Operador)
+TIPOS_ERP = [("vendedor", "Vendedor ERP"), ("supervisor", "Supervisor ERP"), ("jefe_ventas", "Jefe de ventas ERP"),
+             ("coordinador", "Coordinación ERP"), ("tecnico", "Técnico ERP")]
 # pantalla de inicio según rol
 INICIO = {"vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/jefatura"}
 LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema")
@@ -54,6 +57,9 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_erp_acceso (login_id INT PRIMARY KEY, personal_id INT NULL, "
                        "solo_erp TINYINT NOT NULL DEFAULT 1, cambiar_clave TINYINT NOT NULL DEFAULT 1, "
                        "creado DATETIME DEFAULT CURRENT_TIMESTAMP, creado_por INT NOT NULL DEFAULT 0, KEY p (personal_id))"))
+        # DNI del operador (Ajustes › Gestión personal): lo enlaza con su ficha de ERP › Personal
+        c.execute(text("ALTER TABLE iw_erp_acceso ADD COLUMN IF NOT EXISTS dni VARCHAR(20) NOT NULL DEFAULT ''"))
+        c.execute(text("ALTER TABLE iw_erp_acceso ADD COLUMN IF NOT EXISTS perfil VARCHAR(20) NOT NULL DEFAULT ''"))
     _LISTO = True
 
 
@@ -63,7 +69,7 @@ def estado(login_id: int) -> dict | None:
     if t and time.time() - t[0] < 30:
         return t[1]
     tablas()
-    x = fila("SELECT a.solo_erp, a.cambiar_clave, p.rol FROM iw_erp_acceso a LEFT JOIN iw_crm_personal p ON p.operador_id=a.login_id "
+    x = fila("SELECT a.solo_erp, a.cambiar_clave, COALESCE(NULLIF(a.perfil, ''), p.rol) rol FROM iw_erp_acceso a LEFT JOIN iw_crm_personal p ON p.operador_id=a.login_id "
              "WHERE a.login_id=:i", i=login_id)
     d = None
     if x:
@@ -142,8 +148,8 @@ def crear(pid: int, por: int) -> tuple[bool, str]:
         lid = c.execute(text(f"INSERT INTO login ({', '.join('`' + k + '`' for k in datos)}) VALUES ({', '.join(':' + k for k in datos)})"),
                         datos).lastrowid
         c.execute(text("REPLACE INTO iw_operador_clave (login_id, hash) VALUES (:i, :h)"), {"i": lid, "h": _hash(dni)})
-        c.execute(text("REPLACE INTO iw_erp_acceso (login_id, personal_id, solo_erp, cambiar_clave, creado_por) VALUES (:i, :p, 1, 1, :o)"),
-                  {"i": lid, "p": pid, "o": por})
+        c.execute(text("REPLACE INTO iw_erp_acceso (login_id, personal_id, dni, perfil, solo_erp, cambiar_clave, creado_por) VALUES (:i, :p, :d, :r, 1, 1, :o)"),
+                  {"i": lid, "p": pid, "d": dni, "r": p["rol"] if p["rol"] in dict(TIPOS_ERP) else "", "o": por})
         c.execute(text("UPDATE iw_crm_personal SET operador_id=:i WHERE id=:p"), {"i": lid, "p": pid})
     crud.log(0, por, f"Acceso al sistema creado para {p['nombre']} (usuario {dni}, solo ERP)")
     olvidar(lid)
@@ -167,8 +173,17 @@ def restablecer(pid: int, por: int) -> str:
 
 
 def al_guardar_personal(pid: int, activo: bool):
-    """Persona desactivada → su usuario creado desde Personal queda deshabilitado; reactivada → habilitado."""
+    """Persona desactivada → su usuario creado desde Personal queda deshabilitado; reactivada → habilitado.
+    Si un operador ya tiene puesto el DNI de esta persona (Ajustes › Gestión personal), se enlazan."""
     tablas()
+    p = fila("SELECT dni, operador_id FROM iw_crm_personal WHERE id=:i", i=pid)
+    if p and not p["operador_id"] and p["dni"]:
+        lid0 = valor("SELECT a.login_id FROM iw_erp_acceso a LEFT JOIN iw_crm_personal x ON x.operador_id=a.login_id "
+                     "WHERE a.dni=:d AND x.id IS NULL LIMIT 1", d=p["dni"])
+        if lid0:
+            with engine.begin() as c:
+                c.execute(text("UPDATE iw_crm_personal SET operador_id=:o WHERE id=:i"), {"o": lid0, "i": pid})
+                c.execute(text("UPDATE iw_erp_acceso SET personal_id=:p WHERE login_id=:o"), {"p": pid, "o": lid0})
     lid = valor("SELECT a.login_id FROM iw_crm_personal p JOIN iw_erp_acceso a ON a.login_id=p.operador_id WHERE p.id=:i", i=pid)
     if lid:
         with engine.begin() as c:
@@ -341,3 +356,63 @@ async def mi_clave_guardar(request: Request):
     olvidar(int(op["id"]))
     e = estado(int(op["id"])) or {}
     return _ir(e.get("inicio") or "/", ok="Contraseña actualizada")
+
+
+# ---------------------------------------------------------------- Ajustes › Gestión personal (Editar Operador)
+SECCION_ERP = "ERP"
+
+
+def de_operador(lid: int) -> dict:
+    """DNI, acceso (todo / erp) y ficha de Personal enlazada, para el formulario del operador."""
+    tablas()
+    a = fila("SELECT dni, solo_erp, perfil FROM iw_erp_acceso WHERE login_id=:i", i=lid) if lid else None
+    p = fila("SELECT id, nombre, dni, rol FROM iw_crm_personal WHERE operador_id=:i AND interno=0", i=lid) if lid else None
+    return {"dni": (a or {}).get("dni") or (p or {}).get("dni") or "", "solo_erp": bool(a and a["solo_erp"]), "personal": p,
+            "perfil": (a or {}).get("perfil") or (p or {}).get("rol") or ""}
+
+
+def limpiar_fuera_de_erp(acceso_php: str) -> str:
+    """Usuario solo ERP: se apagan los permisos de las demás secciones (igual no podría usarlos)."""
+    from . import phpser
+    d = phpser.loads(acceso_php or "") or {}
+    if not isinstance(d, dict):
+        return acceso_php
+    for titulo, cols in permisos.SECCIONES:
+        if titulo == SECCION_ERP:
+            continue
+        for _, items in cols:
+            for ruta, _ in items:
+                cur = d
+                for k in ruta[:-1]:
+                    cur = cur.get(k) if isinstance(cur, dict) else None
+                    if cur is None:
+                        break
+                if isinstance(cur, dict) and ruta[-1] in cur:
+                    cur[ruta[-1]] = ""
+    return phpser.dumps(d)
+
+
+def guardar_operador(lid: int, dni: str, solo_erp: bool, por: int, perfil: str = ""):
+    """Guarda DNI y tipo de acceso del operador y lo enlaza con la ficha de Personal de ese DNI."""
+    tablas()
+    dni = "".join(ch for ch in (dni or "") if ch.isalnum())[:20]
+    if dni and valor("SELECT COUNT(*) FROM iw_erp_acceso WHERE dni=:d AND login_id<>:i", d=dni, i=lid):
+        raise ValueError(f"El DNI {dni} ya está puesto en otro operador")
+    pers = fila("SELECT id, nombre, operador_id FROM iw_crm_personal WHERE dni=:d AND interno=0", d=dni) if dni else None
+    if pers and pers["operador_id"] and int(pers["operador_id"]) != lid and valor("SELECT COUNT(*) FROM login WHERE id=:i", i=pers["operador_id"]):
+        raise ValueError(f"{pers['nombre']} (DNI {dni}) ya está enlazado a otro operador")
+    with engine.begin() as c:
+        if dni:  # enlaza con su ficha de Personal (y suelta la que tenía antes, si era otra)
+            c.execute(text("UPDATE iw_crm_personal SET operador_id=NULL WHERE operador_id=:i AND dni<>:d"), {"i": lid, "d": dni})
+            if pers:
+                c.execute(text("UPDATE iw_crm_personal SET operador_id=:i WHERE id=:p"), {"i": lid, "p": pers["id"]})
+        existe = c.execute(text("SELECT COUNT(*) FROM iw_erp_acceso WHERE login_id=:i"), {"i": lid}).scalar()
+        if existe:
+            c.execute(text("UPDATE iw_erp_acceso SET dni=:d, solo_erp=:s, perfil=:r, personal_id=COALESCE(:p, personal_id) WHERE login_id=:i"),
+                      {"d": dni, "s": 1 if solo_erp else 0, "r": perfil, "p": pers["id"] if pers else None, "i": lid})
+        elif dni or solo_erp:
+            c.execute(text("INSERT INTO iw_erp_acceso (login_id, personal_id, dni, perfil, solo_erp, cambiar_clave, creado_por) "
+                           "VALUES (:i, :p, :d, :r, :s, 0, :o)"),
+                      {"i": lid, "p": pers["id"] if pers else None, "d": dni, "r": perfil, "s": 1 if solo_erp else 0, "o": por})
+    olvidar(lid)
+    return pers

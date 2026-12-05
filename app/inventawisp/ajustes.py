@@ -259,14 +259,19 @@ def _campos_op():
 
 @r.get("/ajustes/operadores")
 def operadores(request: Request):
-    lista = filas("SELECT id, nombre, username, correo, privilege, estado FROM login ORDER BY id")
+    from . import accesos
+    accesos.tablas()
+    lista = filas("SELECT l.id, l.nombre, l.username, l.correo, l.privilege, l.estado, COALESCE(a.dni, '') dni, COALESCE(a.solo_erp, 0) solo_erp, COALESCE(a.perfil, '') perfil "
+                  "FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id ORDER BY l.id")
     for x in lista:
+        x["alcance"] = (dict(accesos.TIPOS_ERP).get(x["perfil"], "Solo ERP") if x["solo_erp"] else "Todo el sistema")
+        x["alcance_color"] = "#727cb6" if x["solo_erp"] else "#348fe2"
         x["rol"] = dict(ROLES).get(str(x["privilege"]), str(x["privilege"]))
         x["est"] = "HABILITADO" if int(x["estado"] or 0) == 1 else "DESHABILITADO"
         x["est_color"] = "#00acac" if x["est"] == "HABILITADO" else "#b6c2c9"
     return _pagina(request, "lista.html", titulo="Gestión personal", pk="id", filas=lista,
-                   columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("username", "Usuario", ""),
-                             ("correo", "Correo", ""), ("rol", "Rol", ""), ("est", "Estado", "lbl")],
+                   columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("username", "Usuario", ""), ("dni", "DNI", ""),
+                             ("correo", "Correo", ""), ("rol", "Rol", ""), ("alcance", "Tipo ERP / acceso", "lbl"), ("est", "Estado", "lbl")],
                    url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}", sin_modal_nuevo=True, sin_modal_editar=True,
                    url_eliminar="/ajustes/operadores/{id}/eliminar")
 
@@ -279,8 +284,12 @@ def operador_form(request: Request, oid: int = 0):
     if not v:
         v = {"estado": 1, "privilege": 1, "nodo": "%%", "acceso": ""}
     routers = [("%%", "Todos los Routers")] + [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+    from . import accesos
+    from .rrhh import ROLES as ROLES_ERP
+    erp = accesos.de_operador(oid)
     return _pagina(request, "operador.html", titulo="Editar Operador" if oid else "Nuevo Operador", valores=v, roles=ROLES,
-                   routers=routers, permisos=permisos.vista(v.pop("acceso", "")))
+                   routers=routers, permisos=permisos.vista(v.pop("acceso", "")), erp=erp, roles_erp=ROLES_ERP,
+                   tipos_erp=accesos.TIPOS_ERP, perfiles_erp={k: ["p:" + x for x in accesos.PERFILES.get(k, [])] for k, _ in accesos.TIPOS_ERP})
 
 
 @r.post("/ajustes/operadores/{oid:int}")
@@ -306,12 +315,24 @@ async def operador_guardar(request: Request, oid: int = 0):
             raise ValueError("Ese usuario ya existe")
         actual = valor("SELECT acceso FROM login WHERE id=:i", i=oid) if oid else ""
         datos["acceso"] = permisos.guardar(actual or "", form)
+        from . import accesos
+        perfil = datos["privilege"][4:] if datos["privilege"].startswith("erp:") else ""
+        if perfil and perfil not in dict(accesos.TIPOS_ERP):
+            raise ValueError("Tipo de operador no válido")
+        solo_erp = bool(perfil)
+        if solo_erp:  # en la tabla login queda un tipo de MikroWISP (Vendedor o Soporte técnico); el tipo ERP va aparte
+            datos["privilege"] = "2" if perfil in ("tecnico", "lider_cuadrilla") else "3"
+            datos["acceso"] = accesos.limpiar_fuera_de_erp(datos["acceso"])
+        dni = "".join(ch for ch in g("dni") if ch.isalnum())
+        if dni and valor("SELECT COUNT(*) FROM iw_erp_acceso WHERE dni=:d AND login_id<>:i", d=dni, i=oid):
+            raise ValueError(f"El DNI {dni} ya está puesto en otro operador")
         if not oid:
             if not clave:
                 raise ValueError("La contraseña es obligatoria para un operador nuevo")
             datos.update(password="", chat="0", timeout="0", avatar="", color_avatar="#348fe2", recover="",
                          new_password="", twofactor="")
         oid = crud.guardar("login", "id", oid, datos)
+        accesos.guardar_operador(oid, dni, solo_erp, int(request.state.op["id"]), perfil)
         from . import acceso as _acceso
         _acceso.olvidar(oid)  # los permisos nuevos rigen de inmediato
         if clave:
