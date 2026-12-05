@@ -1,4 +1,4 @@
-"""CRM › Pagos al personal: quincena y fin de mes, adelantos en cuotas, pagos individuales y archivo Telecrédito BCP.
+"""ERP › Pagos al personal: quincena y fin de mes, adelantos en cuotas, pagos individuales y archivo Telecrédito BCP.
 
 Reemplaza la hoja de Excel de Julio:
 - Depósito mensual = bruto − AFP/ONP (si tiene descuentos de ley) + combo. EsSalud es costo de la empresa, no se descuenta.
@@ -11,7 +11,7 @@ Reemplaza la hoja de Excel de Julio:
   quincenas o fines de mes elegidos (seguidos o salteados).
 - Pagos individuales: se registran a mano (transferencia, efectivo, Yape…) y la línea queda fuera del archivo del banco.
 - Archivo Telecrédito: «Planilla de Haberes» con la estructura BCP (cabecera 113 caracteres, pagos 195), validado.
-Permisos: Ajustes › Gestión de personal › CRM › Pagos al personal (llaves crm/planilla/*).
+Permisos: Ajustes › Gestión de personal › ERP › Pagos al personal (llaves crm/planilla/*).
 """
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -26,7 +26,7 @@ from .crud import Campo
 from .db import engine, fila, filas, valor
 
 r = APIRouter()
-BASE = "/crm/pagos"
+BASE = "/erp/pagos"
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
 TIPOS = {"Q": "Quincena", "F": "Fin de mes"}
 MEDIOS = ["Telecrédito", "Transferencia", "Efectivo", "Yape", "Plin", "Otro"]
@@ -311,7 +311,7 @@ async def mes_generar(request: Request):
             hechos.append(f"{TIPOS[t].lower()} ({valor('SELECT COUNT(*) FROM iw_pla_lineas WHERE periodo_id=:i', i=per['id'])})")
     if not hechos:
         return _ir(f"{BASE}?anio={a}&mes={m}", error="Este mes ya está generado")
-    crud.log(0, _op(request), f"CRM Pagos: generado {MESES[m]} {a}: {', '.join(hechos)}")
+    crud.log(0, _op(request), f"ERP Pagos: generado {MESES[m]} {a}: {', '.join(hechos)}")
     return _ir(f"{BASE}?anio={a}&mes={m}", ok=f"{MESES[m]} {a} generado: " + ", ".join(hechos))
 
 
@@ -374,7 +374,7 @@ def saldos_lista(request: Request, todos: int = 0):
     if not todos:
         lista = [x for x in lista if x["saldo"] != 0]
     filtros = f'<label style="font-size:12px"><input type="checkbox" name="todos" value="1" {"checked" if todos else ""} onchange="this.form.submit()"> Mostrar también los que están al día</label>'
-    return _pagina(request, "lista.html", antes=_tabs(request), titulo="Saldos del personal", encabezado="Pagos al personal", miga="CRM / Pagos / Saldos",
+    return _pagina(request, "lista.html", antes=_tabs(request), titulo="Saldos del personal", encabezado="Pagos al personal", miga="ERP / Pagos / Saldos",
                    pk="id", filas=lista, filtros=filtros, nota="Saldo = todo lo que le corresponde − todo lo que se le pagó (quincenas, fines de mes, adelantos y pagos sueltos). "
                    "A favor = se le debe; Debe = se le adelantó más de lo que lleva ganado.",
                    columnas=[("nombre_h", "Persona", "html"), ("dni", "DNI", ""), ("area", "Área", ""), ("saldo", "Saldo", "soles"), ("estado_h", "", "html")],
@@ -395,7 +395,7 @@ async def periodo_generar(request: Request):
         return _ir(f"{BASE}?anio={a}&mes={m}", error="Ese pago ya existe")
     per = _periodo(a, m, t, crear=True, op=_op(request))
     n = valor("SELECT COUNT(*) FROM iw_pla_lineas WHERE periodo_id=:i", i=per["id"])
-    crud.log(0, _op(request), f"CRM Pagos: generado {_nombre_periodo(a, m, t)} ({n} personas)")
+    crud.log(0, _op(request), f"ERP Pagos: generado {_nombre_periodo(a, m, t)} ({n} personas)")
     return _ir(f"{BASE}?anio={a}&mes={m}#{t}", ok=f"{_nombre_periodo(a, m, t)} generado con {n} persona(s)")
 
 
@@ -481,13 +481,13 @@ async def periodo_estado(request: Request, pid: int):
         with engine.begin() as c:
             c.execute(text("DELETE FROM iw_pla_lineas WHERE periodo_id=:i"), {"i": pid})
             c.execute(text("DELETE FROM iw_pla_periodos WHERE id=:i"), {"i": pid})
-        crud.log(0, _op(request), f"CRM Pagos: eliminado {_nombre_periodo(per['anio'], per['mes'], per['tipo'])}")
+        crud.log(0, _op(request), f"ERP Pagos: eliminado {_nombre_periodo(per['anio'], per['mes'], per['tipo'])}")
         return _ir(f"{BASE}?anio={per['anio']}&mes={per['mes']}", ok="Pago eliminado")
     else:
         return _ir(url, error="Acción no válida")
     with engine.begin() as c:
         c.execute(text("UPDATE iw_pla_periodos SET estado=:e, cerrado=IF(:e='cerrado', NOW(), NULL) WHERE id=:i"), {"e": nuevo, "i": pid})
-    crud.log(0, _op(request), f"CRM Pagos: {_nombre_periodo(per['anio'], per['mes'], per['tipo'])} {nuevo}")
+    crud.log(0, _op(request), f"ERP Pagos: {_nombre_periodo(per['anio'], per['mes'], per['tipo'])} {nuevo}")
     return _ir(url, ok="Pago " + ("cerrado: listo para el archivo del banco" if nuevo == "cerrado" else "abierto para editar"))
 
 
@@ -515,7 +515,7 @@ async def periodo_pagado(request: Request, pid: int):
                            {"p": x["personal_id"], "f": fecha, "m": x["a_pagar"], "c": TIPOS[per["tipo"]], "pe": pid, "o": oper, "u": _op(request)}).lastrowid
             c.execute(text("UPDATE iw_pla_lineas SET pago_id=:g WHERE id=:i"), {"g": pg, "i": x["id"]})
         c.execute(text("UPDATE iw_pla_periodos SET estado='pagado', fecha_pago=:f, operacion=:o WHERE id=:i"), {"f": fecha, "o": oper, "i": pid})
-    crud.log(0, _op(request), f"CRM Pagos: {_nombre_periodo(per['anio'], per['mes'], per['tipo'])} pagado por Telecrédito ({oper})")
+    crud.log(0, _op(request), f"ERP Pagos: {_nombre_periodo(per['anio'], per['mes'], per['tipo'])} pagado por Telecrédito ({oper})")
     return _ir(url, ok="Pago registrado como pagado")
 
 
@@ -612,7 +612,7 @@ def archivo_descargar(request: Request, pid: int, fecha: str = "", referencia: s
     txt, errores, incl = armar_archivo(pid, fp, referencia)
     if errores:
         return _ir(f"{BASE}/periodo/{pid}/archivo?fecha={fp}&referencia={quote(referencia)}", error="Corrige: " + "; ".join(errores[:3]))
-    crud.log(0, _op(request), f"CRM Pagos: archivo Telecrédito {_nombre_periodo(per['anio'], per['mes'], per['tipo'])} ({len(incl)} abonos)")
+    crud.log(0, _op(request), f"ERP Pagos: archivo Telecrédito {_nombre_periodo(per['anio'], per['mes'], per['tipo'])} ({len(incl)} abonos)")
     nombre = f"haberes_{per['anio']}{per['mes']:02d}_{'quincena' if per['tipo'] == 'Q' else 'finmes'}.txt"
     return Response(txt.encode("cp1252", "replace"), media_type="text/plain; charset=windows-1252",
                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
@@ -689,7 +689,7 @@ async def linea_pagar(request: Request, lid: int):
                        {"p": x["personal_id"], "f": fecha, "m": monto, "c": f.get("concepto") or TIPOS[x["tipo"]], "pe": x["periodo_id"],
                         "me": f.get("medio") or "", "o": (f.get("operacion") or "")[:40], "n": (f.get("nota") or "")[:255], "u": _op(request)}).lastrowid
         c.execute(text("UPDATE iw_pla_lineas SET pago_id=:g WHERE id=:i"), {"g": pg, "i": lid})
-    crud.log(0, _op(request), f"CRM Pagos: pago individual S/ {monto} ({f.get('medio')}) línea #{lid}")
+    crud.log(0, _op(request), f"ERP Pagos: pago individual S/ {monto} ({f.get('medio')}) línea #{lid}")
     return _ir(url, ok="Pago individual registrado")
 
 
@@ -720,7 +720,7 @@ def historial(request: Request, persona: int = 0, desde: str = "", hasta: str = 
                f'<input class="f" type="date" name="desde" value="{d_}"><input class="f" type="date" name="hasta" value="{h_}">')
     acc = [{"post": BASE + "/pago/{id}/anular", "titulo": "Anular pago", "icono": "fa-solid fa-ban",
             "confirma": "¿Anular este pago? Si era de una quincena o fin de mes, la línea vuelve a quedar por pagar."}] if _puede(request, "pagos") else []
-    return _pagina(request, "lista.html", antes=_tabs(request), titulo="Historial de pagos", encabezado="Pagos al personal", miga="CRM / Pagos / Historial",
+    return _pagina(request, "lista.html", antes=_tabs(request), titulo="Historial de pagos", encabezado="Pagos al personal", miga="ERP / Pagos / Historial",
                    pk="id", filas=lista, filtros=filtros, acciones=acc,
                    url_nuevo=BASE + "/pago/nuevo" if _puede(request, "pagos") else "", modal_tam="md",
                    columnas=[("fecha", "Fecha", "fecha"), ("nombre", "Persona", ""), ("dni", "DNI", ""), ("concepto", "Concepto", ""), ("medio", "Medio", ""),
@@ -754,7 +754,7 @@ async def pago_nuevo(request: Request):
         c.execute(text("INSERT INTO iw_pla_pagos (personal_id, fecha, monto, concepto, medio, operacion, nota, creado_por) VALUES (:p, :f, :m, :c, :me, :o, :n, :u)"),
                   {"p": pid, "f": fecha, "m": monto, "c": f.get("concepto") or "Otro", "me": f.get("medio") or "", "o": (f.get("operacion") or "")[:40],
                    "n": (f.get("nota") or "")[:255], "u": _op(request)})
-    crud.log(0, _op(request), f"CRM Pagos: pago individual S/ {monto} a personal #{pid}")
+    crud.log(0, _op(request), f"ERP Pagos: pago individual S/ {monto} a personal #{pid}")
     return _ir(BASE + "/historial", ok="Pago registrado")
 
 
@@ -770,7 +770,7 @@ def pago_anular(request: Request, gid: int):
         c.execute(text("UPDATE iw_pla_lineas SET pago_id=NULL WHERE pago_id=:i"), {"i": gid})
         if g["periodo_id"]:
             c.execute(text("UPDATE iw_pla_periodos SET estado='cerrado' WHERE id=:p AND estado='pagado'"), {"p": g["periodo_id"]})
-    crud.log(0, _op(request), f"CRM Pagos: pago #{gid} anulado (S/ {g['monto']})")
+    crud.log(0, _op(request), f"ERP Pagos: pago #{gid} anulado (S/ {g['monto']})")
     return _ir(BASE + "/historial", ok="Pago anulado")
 
 
@@ -798,7 +798,7 @@ def adelantos(request: Request, estado: str = "Activo"):
             "confirma": "¿Anular el adelanto? Sus cuotas dejan de descontarse en los pagos abiertos."}] if _puede(request, "adelantos") else []
     filtros = '<select class="f" name="estado" onchange="this.form.submit()">' + "".join(
         f'<option value="{v}" {"selected" if v == estado else ""}>{t}</option>' for v, t in (("Activo", "Activos"), ("Anulado", "Anulados"), ("", "Todos"))) + "</select>"
-    return _pagina(request, "lista.html", antes=_tabs(request), titulo="Adelantos y préstamos", encabezado="Pagos al personal", miga="CRM / Pagos / Adelantos",
+    return _pagina(request, "lista.html", antes=_tabs(request), titulo="Adelantos y préstamos", encabezado="Pagos al personal", miga="ERP / Pagos / Adelantos",
                    pk="id", filas=lista, filtros=filtros, acciones=acc,
                    url_nuevo=BASE + "/adelantos/nuevo" if _puede(request, "adelantos") else "", sin_modal_nuevo=True,
                    columnas=[("fecha", "Fecha", "fecha"), ("nombre", "Persona", ""), ("monto", "Monto", "soles" if vm else ""), ("cruzado", "Cruzado c/ saldo", "soles" if vm else ""), ("n_cuotas", "Cuotas", "num"),
@@ -880,7 +880,7 @@ async def adelanto_guardar(request: Request):
         if per:
             recalcular(per["id"])
             _siguiente_recalcular(per)
-    crud.log(0, _op(request), f"CRM Pagos: adelanto S/ {monto} a personal #{pid} en {len(cuotas)} cuota(s)" + (f", S/ {cruzado} cruzado con saldo a favor" if cruzado else ""))
+    crud.log(0, _op(request), f"ERP Pagos: adelanto S/ {monto} a personal #{pid} en {len(cuotas)} cuota(s)" + (f", S/ {cruzado} cruzado con saldo a favor" if cruzado else ""))
     return _ir(BASE + "/adelantos", ok=f"Adelanto registrado" + (f": S/ {cruzado} cruzado con su saldo a favor" if cruzado else "") + (f", {len(cuotas)} cuota(s)" if cuotas else ""))
 
 
@@ -901,7 +901,7 @@ def adelanto_anular(request: Request, aid: int):
                    "AND pe.mes=cu.mes AND pe.tipo=cu.tipo WHERE cu.adelanto_id=:a", a=aid):
         recalcular(x["id"])
         _siguiente_recalcular(x)
-    crud.log(0, _op(request), f"CRM Pagos: adelanto #{aid} anulado")
+    crud.log(0, _op(request), f"ERP Pagos: adelanto #{aid} anulado")
     return _ir(BASE + "/adelantos", ok="Adelanto anulado")
 
 
@@ -926,7 +926,7 @@ async def ajustes_guardar(request: Request):
     with engine.begin() as c:
         for k, v in (("cuenta_cargo", cta), ("tipo_cargo", (f.get("tipo_cargo") or "C")[:1]), ("subtipo", (f.get("subtipo") or "X")[:1])):
             c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:c, :v)"), {"c": "pla_" + k, "v": v})
-    crud.log(0, _op(request), "CRM Pagos: ajustes de la cuenta de cargo actualizados")
+    crud.log(0, _op(request), "ERP Pagos: ajustes de la cuenta de cargo actualizados")
     return _ir(BASE, ok="Ajustes guardados")
 
 

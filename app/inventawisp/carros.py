@@ -196,7 +196,7 @@ def panel(request: Request):
 
 # ---------------------------------------------------------------- vehículos
 def _campos_vehiculo(nuevo: bool):
-    # los choferes salen de CRM › Personal (los marcados «Es chofer»); aquí solo se eligen
+    # los choferes salen de ERP › Personal (los marcados «Es chofer»); aquí solo se eligen
     chof = _opciones("SELECT id, nombre FROM iw_crm_personal WHERE es_chofer=1 AND activo=1 ORDER BY nombre", "— Sin chofer —")
     tipos = [(t, t) for t in cdb.TIPOS_VEHICULO] + [(x["tipo"], x["tipo"]) for x in filas("SELECT DISTINCT tipo FROM iw_car_vehiculos WHERE tipo<>''")
                                                     if x["tipo"] not in cdb.TIPOS_VEHICULO]
@@ -204,7 +204,7 @@ def _campos_vehiculo(nuevo: bool):
           Campo("marca", "Marca", requerido=True), Campo("modelo", "Modelo", requerido=True), Campo("anio", "Año", "numero"),
           Campo("color", "Color"), Campo("serie", "Nº de serie / VIN"), Campo("tipo", "Tipo de vehículo", "select", [("", "—")] + tipos),
           Campo("propiedad", "Propiedad", "select", [("Propio", "Propio"), ("Alquilado", "Alquilado")]),
-          Campo("chofer_id", "Chofer asignado", "select", chof, nota="Los choferes se registran en CRM › Personal (marca «Es chofer»)"), Campo("registrado", "Fecha de registro", "fecha")]
+          Campo("chofer_id", "Chofer asignado", "select", chof, nota="Los choferes se registran en ERP › Personal (marca «Es chofer»)"), Campo("registrado", "Fecha de registro", "fecha")]
     if nuevo:
         cs.append(Campo("estado", "Estado", "select", [(e, e) for e in cdb.ESTADOS_VEHICULO]))
     return cs + [Campo("observaciones", "Observaciones", "area"), Campo("foto", "Foto o tarjeta de propiedad", "archivo", placeholder="image/*,.pdf")]
@@ -548,7 +548,7 @@ async def mant_eliminar(request: Request, mid: int):
     return _ir(BASE + "/mantenimiento", ok="Mantenimiento eliminado")
 
 
-# ---------------------------------------------------------------- choferes (solo consulta: los datos están en CRM › Personal)
+# ---------------------------------------------------------------- choferes (solo consulta: los datos están en ERP › Personal)
 @r.get(BASE + "/choferes")
 def choferes(request: Request):
     from . import acceso, crm
@@ -562,13 +562,13 @@ def choferes(request: Request):
     for x in lista:
         e, c, dias = _vigencia(x["brevete_vence"])
         x["lic_h"] = ((f'{x["brevete_vence"]:%d/%m/%Y} ' + _lbl(e, c)) if x["brevete_vence"] else _lbl("Sin fecha", "#8a96a3")) + (
-            f' <a href="/crm/personal/{x["id"]}/brevete" target="_blank" title="Ver licencia"><i class="fa-regular fa-file-pdf"></i></a>'
+            f' <a href="/erp/personal/{x["id"]}/brevete" target="_blank" title="Ver licencia"><i class="fa-regular fa-file-pdf"></i></a>'
             if x["brevete_archivo"] and ver_brevete else "")
         x["estado_h"] = _lbl("Activo" if x["activo"] else "Inactivo", COLOR_ESTADO["Activo" if x["activo"] else "Inactivo"])
         x["vehiculos"] = x["vehiculos"] or ""
-    nota = ("Los choferes se toman de <b>CRM › Personal</b> (personas marcadas «Es chofer»). Aquí solo se consultan; su licencia y datos se editan "
-            + ('<a href="/crm/personal?chofer=1">en Personal</a>.' if editar else "en Personal."))
-    acc = [{"url": "/crm/personal/{id}", "titulo": "Abrir ficha en Personal", "icono": "fa-regular fa-id-card", "modal": "lg"}] if editar else []
+    nota = ("Los choferes se toman de <b>ERP › Personal</b> (personas marcadas «Es chofer»). Aquí solo se consultan; su licencia y datos se editan "
+            + ('<a href="/erp/personal?chofer=1">en Personal</a>.' if editar else "en Personal."))
+    acc = [{"url": "/erp/personal/{id}", "titulo": "Abrir ficha en Personal", "icono": "fa-regular fa-id-card", "modal": "lg"}] if editar else []
     return _pagina(request, "lista.html", antes=_tabs(request), titulo="Choferes", encabezado="Choferes", miga="Carros / Choferes", pk="id", filas=lista,
                    columnas=[("nombre", "Nombre", ""), ("dni", "DNI", ""), ("tipo", "Tipo de personal", ""), ("celular", "Celular", ""),
                              ("brevete_numero", "Licencia", ""), ("brevete_clase", "Clase", ""), ("lic_h", "Vence licencia", "html"),

@@ -1,9 +1,9 @@
-"""CRM dentro de InventaWISP: KPI clientes, Reportes de ventas y Personal.
+"""ERP (antes CRM) dentro de InventaWISP: KPI clientes, Reportes de ventas y Personal.
 
 Reemplaza al backoffice PHP (crm.inventa.red). Los KPI y los reportes se calculan en vivo sobre la base de InventaWISP
 (tblservicios.instalado, usuarios.Vendedor = DNI del vendedor). Personal es la lista de RRHH: tabla propia identificada
 por DNI, SIN relación con los operadores del sistema (se separará como RRHH: sueldos, descuentos, etc.).
-Permisos: Ajustes › Gestión de personal › CRM (llaves crm/*).
+Permisos: Ajustes › Gestión de personal › ERP (llaves crm/*, se conservan para no perder los permisos ya dados).
 """
 import csv
 import io
@@ -21,8 +21,8 @@ from .crud import Campo
 from .db import engine, fila, filas, valor
 
 r = APIRouter()
-BASE = "/crm"
-ARCHIVOS = "/archivos/crm"
+BASE = "/erp"
+ARCHIVOS = "/archivos/erp"
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
 DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 MODALIDADES = ["Planilla", "Contrato", "Temporal", "Externo"]
@@ -56,7 +56,7 @@ def tablas():
                     # cuenta de pago
                     "banco VARCHAR(60) NOT NULL DEFAULT ''", "cuenta_tipo VARCHAR(20) NOT NULL DEFAULT ''", "cuenta_numero VARCHAR(30) NOT NULL DEFAULT ''",
                     "cci VARCHAR(20) NOT NULL DEFAULT ''", "cuenta_titular VARCHAR(180) NOT NULL DEFAULT ''",
-                    # remuneración (CRM › Pagos al personal)
+                    # remuneración (ERP › Pagos al personal)
                     "area VARCHAR(30) NOT NULL DEFAULT ''", "bruto DECIMAL(10,2) NOT NULL DEFAULT 0", "descuentos_ley TINYINT NOT NULL DEFAULT 1",
                     "afp_pct DECIMAL(5,2) NOT NULL DEFAULT 13.50", "essalud_pct DECIMAL(5,2) NOT NULL DEFAULT 9.00",
                     "combo DECIMAL(10,2) NOT NULL DEFAULT 0", "quincena DECIMAL(10,2) NOT NULL DEFAULT 0",
@@ -580,7 +580,7 @@ const b=document.createElement('button');b.type='button';b.className='btn';b.tit
 const m=document.createElement('div');m.style.cssText='font-size:11.5px;margin-top:4px';w.after(m);
 async function validar(auto){const v=d.value.replace(/\D/g,'');if(v.length!==8){if(!auto){m.style.color='#e05545';m.textContent='El DNI debe tener 8 dígitos'}return}
 b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';const fd=new FormData();fd.append('dni',v);fd.append('id','__ID__');
-try{const r=await (await fetch('/crm/personal/validar-dni',{method:'POST',body:fd})).json();
+try{const r=await (await fetch('/erp/personal/validar-dni',{method:'POST',body:fd})).json();
  if(r.estado==='ok'){const nom=(r.data.nombre||'').toUpperCase();m.style.color='#2e7d32';m.textContent='✓ RENIEC: '+nom;
   if(!n.value.trim()||!auto)n.value=nom;}else{m.style.color='#e05545';m.textContent=r.salida||'No se pudo validar'}
  if(r.existe){m.style.color='#e05545';m.textContent='Ya existe en Personal: '+r.existe.nombre}
@@ -670,7 +670,7 @@ async def personal_guardar(request: Request, pid: int = 0):
         d["actualizado"] = datetime.now()
         nuevo = not pid
         pid = crud.guardar("iw_crm_personal", "id", pid, d) if pid else crud.guardar("iw_crm_personal", "id", 0, d)
-        crud.log(0, _op(request), f"CRM Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
+        crud.log(0, _op(request), f"ERP Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
     except ValueError as e:
         return _ir(f"{BASE}/personal/{pid or 'nuevo'}", error=str(e))
     return _ir(BASE + "/personal", ok="Personal guardado")
@@ -724,7 +724,7 @@ async def personal_eliminar(request: Request, pid: int):
     if x:
         with engine.begin() as c:
             c.execute(text("DELETE FROM iw_crm_personal WHERE id=:i"), {"i": pid})
-        crud.log(0, _op(request), f"CRM Personal: eliminado {x['nombre']} (DNI {x['dni']}). Motivo: {motivo}")
+        crud.log(0, _op(request), f"ERP Personal: eliminado {x['nombre']} (DNI {x['dni']}). Motivo: {motivo}")
     return _ir(BASE + "/personal", ok="Personal eliminado")
 
 

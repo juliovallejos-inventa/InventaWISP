@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Ruta semanal{% endblock %}{% block cuerpo %}
-<div class="tit-pag2"><h1>Equipos, rutas y asistencia</h1><div class="miga">CRM / Ruta semanal</div></div>
+<div class="tit-pag2"><h1>Equipos, rutas y asistencia</h1><div class="miga">ERP / Ruta semanal</div></div>
 {% include "_pestanas.html" %}
 <div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cab azul">Ruta semanal de ventas · {{ ini.strftime('%d/%m') }} al {{ dias[-1].strftime('%d/%m/%Y') }}</div><div class="panel-cuerpo">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}

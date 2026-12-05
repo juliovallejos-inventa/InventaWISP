@@ -8,7 +8,7 @@ Reemplaza el Excel «Trabajadores.xlsx» que llevaba el área de ventas:
 - Asistencia: una marca por persona y día (A asistió, F falta, D descanso, T tardanza, P permiso), con quién la marcó
   (hoja «horario general», que solo tenía colores).
 - Importar: crea en Personal a los asesores del Excel (nombre + DNI de la hoja VENTAS) y a los ex trabajadores como inactivos.
-Vive en CRM (menú CRM › Equipos y asistencia). Permisos: Ajustes › Gestión de personal › CRM (llaves crm/equipos, crm/zonas, crm/rutas,
+Vive en el ERP (menú ERP › Equipos y asistencia). Permisos: Ajustes › Gestión de personal › ERP (llaves crm/equipos, crm/zonas, crm/rutas,
 crm/asistencia y crm/personal/importar).
 """
 import html
@@ -27,7 +27,7 @@ from .crud import Campo
 from .db import engine, fila, filas, valor
 
 r = APIRouter()
-BASE = "/crm/equipos"
+BASE = "/erp/equipos"
 ROLES = {"vendedor": "Vendedor", "supervisor": "Supervisor de ventas", "jefe_ventas": "Jefe de ventas", "tecnico": "Técnico",
          "lider_cuadrilla": "Líder de cuadrilla", "coordinador": "Coordinación / validación", "administrativo": "Administrativo", "otro": "Otro"}
 JORNADAS = ["Part time", "Full time"]
@@ -116,7 +116,7 @@ def zonas(request: Request):
     for x in fs:
         x["estado"], x["estado_color"] = ("Activa", "#00acac") if x["activo"] else ("Inactiva", "#8a96a3")
         x["dias"] = usos.get(int(x["id"]), 0)
-    return _pagina(request, "lista.html", titulo="Zonas", encabezado="Equipos, rutas y asistencia", miga="CRM / Zonas", pestanas=_pestanas(), pestana="zonas",
+    return _pagina(request, "lista.html", titulo="Zonas", encabezado="Equipos, rutas y asistencia", miga="ERP / Zonas", pestanas=_pestanas(), pestana="zonas",
                    columnas=[("nombre", "Zona", "link"), ("referencia", "Referencia", ""), ("dias", "Días programados", "num"), ("estado", "Estado", "lbl")],
                    filas=fs, pk="id", url_nuevo=BASE + "/zonas/nuevo" if _puede(request, "zonas/editar") else "",
                    url_editar=BASE + "/zonas/{id}" if _puede(request, "zonas/editar") else "",
@@ -183,12 +183,12 @@ def equipos(request: Request):
         x["integrantes"] = ", ".join(html.escape(p["nombre"].title()) for p in gente) or '<span style="color:#8a96a3">Sin integrantes (se asignan en la ficha de Personal)</span>'
         x["estado"], x["estado_color"] = ("Activo", "#00acac") if x["activo"] else ("Inactivo", "#8a96a3")
     puede = _puede(request, "equipos/editar")
-    return _pagina(request, "lista.html", titulo="Equipos y cuadrillas", encabezado="Equipos, rutas y asistencia", miga="CRM / Equipos y cuadrillas", pestanas=_pestanas(),
+    return _pagina(request, "lista.html", titulo="Equipos y cuadrillas", encabezado="Equipos, rutas y asistencia", miga="ERP / Equipos y cuadrillas", pestanas=_pestanas(),
                    pestana="equipos", filas=fs, pk="id", modal_tam="md",
                    columnas=[("nombre", "Nombre", "link"), ("tipo_txt", "Tipo", "lbl"), ("lider", "Supervisor o líder", ""), ("placa", "Vehículo", ""),
                              ("n", "Integrantes", "num"), ("integrantes", "Quiénes", "html"), ("estado", "Estado", "lbl")],
                    url_nuevo=BASE + "/nuevo" if puede else "", url_editar=BASE + "/{id}" if puede else "",
-                   nota="Los integrantes se asignan en <a href=\"/crm/personal\">Personal</a> (campo «Equipo de ventas o cuadrilla»). "
+                   nota="Los integrantes se asignan en <a href=\"/erp/personal\">Personal</a> (campo «Equipo de ventas o cuadrilla»). "
                         "Los equipos de venta salen en la Ruta semanal.")
 
 
@@ -401,7 +401,7 @@ def _leer_excel(datos: bytes) -> list[dict]:
 
 @r.get(BASE + "/importar")
 def importar_form(request: Request):
-    return _pagina(request, "form.html", titulo="Importar trabajadores desde Excel", volver="/crm/personal", boton="Revisar archivo",
+    return _pagina(request, "form.html", titulo="Importar trabajadores desde Excel", volver="/erp/personal", boton="Revisar archivo",
                    grupos=[("", [Campo("archivo", "Archivo Excel (.xlsx)", "archivo", requerido=True, placeholder=".xlsx")])],
                    valores={}, nota="Se leen los asesores de la hoja <b>VENTAS</b> (activos) y de <b>ex trabajadores</b> (inactivos), "
                                     "con el formato «NOMBRE DNI» de la columna C. Primero se muestra lo que se va a crear; nada se guarda hasta confirmar.")
@@ -426,7 +426,7 @@ async def importar(request: Request):
                                                       "actualizado": datetime.now()})
             creados += 1
         crud.log(0, _op(request), f"RRHH: importados {creados} trabajadores desde Excel")
-        return _ir("/crm/personal", ok=f"Se crearon {creados} trabajadores. Completa su equipo, jornada y fecha de ingreso en cada ficha.")
+        return _ir("/erp/personal", ok=f"Se crearon {creados} trabajadores. Completa su equipo, jornada y fecha de ingreso en cada ficha.")
     up = f.get("archivo")
     if up is None or not getattr(up, "filename", "").lower().endswith(".xlsx"):
         return _ir(BASE + "/importar", error="Sube el archivo .xlsx")

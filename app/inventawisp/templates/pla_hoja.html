@@ -1,12 +1,12 @@
 {% extends "base.html" %}{% block titulo %}Pagos al personal{% endblock %}{% block cuerpo %}
-<div class="tit-pag2"><h1>Pagos al personal</h1><div class="miga">CRM / Pagos al personal</div></div>
+<div class="tit-pag2"><h1>Pagos al personal</h1><div class="miga">ERP / Pagos al personal</div></div>
 {{ tabs|safe }}
 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
 <a class="btn" href="?anio={{ ant.year }}&mes={{ ant.month }}"><i class="fa-solid fa-chevron-left"></i></a>
 <div style="min-width:170px;text-align:center;font-weight:700;font-size:16px;border:1px solid #d5dbe0;border-radius:6px;padding:6px 14px;background:#fff">{{ meses[mes] }} {{ anio }}</div>
 <a class="btn" href="?anio={{ sig.year }}&mes={{ sig.month }}"><i class="fa-solid fa-chevron-right"></i></a>
 <a class="btn" href="?"><i class="fa-regular fa-calendar-check"></i> Mes actual</a>
-{% if sin_sueldo %}<span style="color:#e69a28;font-size:12px;margin-left:8px"><i class="fa-solid fa-circle-info"></i> {{ sin_sueldo }} persona(s) activa(s) sin sueldo en su ficha no aparecen (<a href="/crm/personal">Personal</a> › Remuneración).</span>{% endif %}
+{% if sin_sueldo %}<span style="color:#e69a28;font-size:12px;margin-left:8px"><i class="fa-solid fa-circle-info"></i> {{ sin_sueldo }} persona(s) activa(s) sin sueldo en su ficha no aparecen (<a href="/erp/personal">Personal</a> › Remuneración).</span>{% endif %}
 </div>
 {% set eq = pq and pq.estado == 'abierto' and puede('editar') %}{% set ef = pf and pf.estado == 'abierto' and puede('editar') %}
 {% if not pq and not pf %}<div class="panel"><div class="panel-cuerpo" style="text-align:center;padding:30px">
