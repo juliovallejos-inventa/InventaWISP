@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block titulo %}Asistencia{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Equipos, rutas y asistencia</h1><div class="miga">CRM / Asistencia</div></div>
+{% include "_pestanas.html" %}
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cab azul">Asistencia · {{ meses[mes] }} {{ anio }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form class="herr" style="flex-wrap:wrap"><select class="f" name="mes">{% for i in range(1, 13) %}<option value="{{ i }}" {{ 'selected' if i == mes }}>{{ meses[i] }}</option>{% endfor %}</select>
+<select class="f" name="anio">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select>
+<select class="f" name="grupo"><option value="">Todos los equipos y cuadrillas</option>{% for g in grupos %}<option value="{{ g.id }}" {{ 'selected' if grupo == g.id|string }}>{{ 'Cuadrilla' if g.tipo == 'cuadrilla' else 'Equipo' }} · {{ g.nombre }}</option>{% endfor %}</select>
+<select class="f" name="rol"><option value="">Todos los roles</option>{% for k, v in roles.items() %}<option value="{{ k }}" {{ 'selected' if rol == k }}>{{ v }}</option>{% endfor %}</select>
+<button class="btn prim"><i class="fa-solid fa-magnifying-glass"></i> Ver</button></form>
+<div class="as-ley">{% for k, (t, c) in marcas.items() %}<span><b class="as-c" style="background:{{ c }}">{{ k }}</b> {{ t }}</span>{% endfor %}<span><b class="as-c as-v">·</b> Sin marcar</span>
+{% if puede %}<span style="color:#707478">Haz clic en un día para cambiar la marca; luego guarda.</span>{% endif %}</div>
+{% if not gente %}<div class="aviso">No hay personal para este filtro. El rol, equipo y fechas de ingreso/salida se llenan en <a href="/crm/personal">Personal</a>.</div>{% else %}
+<form method="post" id="as-form"><input type="hidden" name="anio" value="{{ anio }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="grupo" value="{{ grupo }}"><input type="hidden" name="rol" value="{{ rol }}">
+<div style="overflow-x:auto"><table class="t as-tab no-dt"><tr><th style="min-width:190px">Trabajador</th>{% for d in dias %}<th class="c{{ ' as-fin' if d.weekday() == 6 }}{{ ' as-hoy' if d == hoy }}">{{ letras[loop.index0] }}<br>{{ d.day }}</th>{% endfor %}
+<th class="num" title="Asistió">A</th><th class="num" title="Faltas">F</th><th class="num" title="Tardanzas">T</th><th class="num" title="Descansos">D</th><th class="num" title="Permisos">P</th>{% if ver_montos %}<th class="num" title="Sueldo bruto ÷ 30 × faltas">Desc. faltas</th>{% endif %}</tr>
+{% set ns = namespace(g=None) %}{% for p in gente %}{% if p.grupo != ns.g %}{% set ns.g = p.grupo %}<tr class="as-grupo"><td colspan="{{ dias|length + 6 + (1 if ver_montos else 0) }}">{{ p.grupo or 'Sin equipo ni cuadrilla' }}</td></tr>{% endif %}
+<tr><td><b>{{ p.nombre|title }}</b><br><small style="color:#707478">{{ roles.get(p.rol, 'Sin rol') }}{% if p.jornada %} · {{ p.jornada }}{% endif %}{% if p.turno %} · {{ p.turno }}{% endif %}</small></td>
+{% for c in p.celdas %}<td class="c as-td{{ ' as-fin' if dias[loop.index0].weekday() == 6 }}{{ ' as-hoy' if dias[loop.index0] == hoy }}">{% if c.fuera %}<span class="as-x" title="Fuera de su periodo laboral"></span>{% else %}<b class="as-c{{ '' if c.m else ' as-v' }}{{ ' as-ed' if puede }}" data-k="c_{{ p.id }}_{{ loop.index }}" title="{{ c.t }}" style="{{ ('background:' ~ marcas[c.m][1]) if c.m in marcas }}">{{ c.m or '·' }}</b>{% endif %}</td>{% endfor %}
+<td class="num">{{ p.cuenta.A or '' }}</td><td class="num" style="color:#ff5b57;font-weight:600">{{ p.cuenta.F or '' }}</td><td class="num">{{ p.cuenta.T or '' }}</td><td class="num">{{ p.cuenta.D or '' }}</td><td class="num">{{ p.cuenta.P or '' }}</td>
+{% if ver_montos %}<td class="num">{{ p.desc|soles if p.desc else '' }}</td>{% endif %}</tr>{% endfor %}</table></div>
+{% if puede %}<div style="text-align:center;margin-top:12px"><span id="as-pend" style="color:#f59c1a;font-size:12px;margin-right:8px"></span><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar asistencia</button></div>{% endif %}</form>{% endif %}
+</div></div>
+<style>.as-tab th,.as-tab td{padding:3px 4px}.as-td{width:26px}.as-c{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:4px;color:#fff;font-size:11px;text-align:center}
+.as-v{background:#eef1f4;color:#a0a9b3}.as-ed{cursor:pointer;user-select:none}.as-ed:hover{outline:2px solid #348fe2}.as-fin{background:rgba(0,0,0,.035)}.as-hoy{background:rgba(52,143,226,.1)}
+.as-x{display:inline-block;width:22px;height:22px;background:repeating-linear-gradient(45deg,#eef1f4,#eef1f4 3px,#fff 3px,#fff 6px);border-radius:4px}
+.as-grupo td{background:#f4f6f8;font-weight:700;color:#4a5560;font-size:11.5px}.as-ley{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px;margin:4px 0 10px}
+.as-mod{outline:2px dashed #f59c1a}</style>
+{% if puede %}<script>(function(){const orden=['', {% for k in marcas %}'{{ k }}',{% endfor %}],col={ {% for k, (t, c) in marcas.items() %}'{{ k }}':'{{ c }}',{% endfor %} };
+const f=document.getElementById('as-form');if(!f)return;let n=0;const pend=document.getElementById('as-pend');
+f.querySelectorAll('.as-ed').forEach(b=>{b.dataset.o=b.textContent==='·'?'':b.textContent;b.addEventListener('click',()=>{
+ const act=b.textContent==='·'?'':b.textContent,sig=orden[(orden.indexOf(act)+1)%orden.length];b.textContent=sig||'·';b.style.background=sig?col[sig]:'';b.classList.toggle('as-v',!sig);
+ let i=f.querySelector('input[name="'+b.dataset.k+'"]');if(!i){i=document.createElement('input');i.type='hidden';i.name=b.dataset.k;f.appendChild(i)}i.value=sig;
+ b.classList.toggle('as-mod',sig!==b.dataset.o);n=f.querySelectorAll('.as-mod').length;pend.textContent=n?n+' cambio(s) sin guardar':''})});
+window.addEventListener('beforeunload',e=>{if(n&&!f.dataset.env){e.preventDefault();e.returnValue=''}});f.addEventListener('submit',()=>{f.dataset.env=1});})();</script>{% endif %}
+{% endblock %}

@@ -1071,6 +1071,8 @@ from . import carros as _carros  # noqa: E402
 app.include_router(_carros.r)
 from . import crm as _crm  # noqa: E402
 app.include_router(_crm.r)
+from . import rrhh as _rrhh  # noqa: E402
+app.include_router(_rrhh.r)
 from . import planilla as _planilla  # noqa: E402
 app.include_router(_planilla.r)
 from . import cuenta as _cuenta  # noqa: E402

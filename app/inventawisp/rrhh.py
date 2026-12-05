@@ -1,0 +1,441 @@
+"""RRHH: zonas, equipos de venta y cuadrillas, ruta semanal, asistencia e importación del Excel de trabajadores.
+
+Reemplaza el Excel «Trabajadores.xlsx» que llevaba el área de ventas:
+- Personal (crm.py, ficha única por DNI) ahora guarda rol, jefe a cargo, equipo o cuadrilla, jornada y turno.
+- Zonas: catálogo de lugares a donde sale la fuerza de venta (Túcume, Pácora, Jayanca…).
+- Equipos y cuadrillas: grupos con líder; un equipo de ventas tiene su supervisor, una cuadrilla técnica su líder y vehículo.
+- Ruta semanal: por equipo y día, la zona que le toca (hoja «Horarios»: «vans → Túcume, Pácora, Jayanca…»).
+- Asistencia: una marca por persona y día (A asistió, F falta, D descanso, T tardanza, P permiso), con quién la marcó
+  (hoja «horario general», que solo tenía colores).
+- Importar: crea en Personal a los asesores del Excel (nombre + DNI de la hoja VENTAS) y a los ex trabajadores como inactivos.
+Vive en CRM (menú CRM › Equipos y asistencia). Permisos: Ajustes › Gestión de personal › CRM (llaves crm/equipos, crm/zonas, crm/rutas,
+crm/asistencia y crm/personal/importar).
+"""
+import html
+import io
+import re
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from urllib.parse import quote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+from . import crud
+from .crud import Campo
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+BASE = "/crm/equipos"
+ROLES = {"vendedor": "Vendedor", "supervisor": "Supervisor de ventas", "jefe_ventas": "Jefe de ventas", "tecnico": "Técnico",
+         "lider_cuadrilla": "Líder de cuadrilla", "coordinador": "Coordinación / validación", "administrativo": "Administrativo", "otro": "Otro"}
+JORNADAS = ["Part time", "Full time"]
+TURNOS = ["Mañana", "Tarde", "Completo"]
+TIPOS_GRUPO = {"ventas": "Equipo de ventas", "cuadrilla": "Cuadrilla técnica"}
+# marcas de asistencia: (texto, color de fondo)
+MARCAS = {"A": ("Asistió", "#00acac"), "F": ("Falta", "#ff5b57"), "D": ("Descanso", "#8a96a3"), "T": ("Tardanza", "#f59c1a"), "P": ("Permiso", "#727cb6")}
+DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+_LISTO = False
+
+
+def tablas():
+    global _LISTO
+    if _LISTO:
+        return
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_zonas (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(80) NOT NULL, "
+                       "referencia VARCHAR(255) NOT NULL DEFAULT '', activo TINYINT NOT NULL DEFAULT 1, creado DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (nombre))"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_grupos (id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(10) NOT NULL DEFAULT 'ventas', "
+                       "nombre VARCHAR(80) NOT NULL, lider_id INT NULL, vehiculo_id INT NULL, nota VARCHAR(255) NOT NULL DEFAULT '', "
+                       "activo TINYINT NOT NULL DEFAULT 1, creado DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (tipo, nombre))"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_rutas (id INT AUTO_INCREMENT PRIMARY KEY, grupo_id INT NOT NULL, fecha DATE NOT NULL, "
+                       "zona_id INT NULL, nota VARCHAR(160) NOT NULL DEFAULT '', actualizado DATETIME NULL, actualizado_por INT NOT NULL DEFAULT 0, "
+                       "UNIQUE KEY u (grupo_id, fecha), KEY f (fecha))"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_asistencia (id INT AUTO_INCREMENT PRIMARY KEY, personal_id INT NOT NULL, fecha DATE NOT NULL, "
+                       "marca CHAR(1) NOT NULL, nota VARCHAR(160) NOT NULL DEFAULT '', marcado DATETIME NULL, marcado_por INT NOT NULL DEFAULT 0, "
+                       "UNIQUE KEY u (personal_id, fecha), KEY f (fecha))"))
+    _LISTO = True
+    from . import crm
+    crm.tablas()
+
+
+# ---------------------------------------------------------------- utilidades
+def _pagina(request, nombre, **ctx):
+    from .main import pagina
+    tablas()
+    return pagina(request, nombre, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""), **ctx)
+
+
+def _ir(url, ok="", error=""):
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(url + ((sep + "ok=" + quote(ok)) if ok else (sep + "error=" + quote(error)) if error else ""), status_code=303)
+
+
+def _op(request) -> int:
+    return int(request.state.op["id"])
+
+
+def _puede(request, permiso: str) -> bool:
+    from . import acceso
+    return acceso.puede_permiso(request.state.op, "crm/" + permiso)
+
+
+def _pestanas():
+    return [("equipos", BASE, "Equipos y cuadrillas"), ("zonas", BASE + "/zonas", "Zonas"),
+            ("rutas", BASE + "/rutas", "Ruta semanal"), ("asistencia", BASE + "/asistencia", "Asistencia")]
+
+
+def _lunes(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def _fecha(s: str, defecto: date) -> date:
+    try:
+        return date.fromisoformat((s or "")[:10])
+    except ValueError:
+        return defecto
+
+
+def _personal_activo():
+    return filas("SELECT id, nombre, rol FROM iw_crm_personal WHERE interno=0 AND activo=1 ORDER BY nombre")
+
+
+# ================================================================ ZONAS
+_CAMPOS_ZONA = [Campo("nombre", "Nombre de la zona", requerido=True, placeholder="Túcume"),
+                Campo("referencia", "Referencia", placeholder="Distrito, sector o centro poblado"),
+                Campo("activo", "Estado", "select", [("1", "Activa"), ("0", "Inactiva")])]
+
+
+@r.get(BASE + "/zonas")
+def zonas(request: Request):
+    tablas()
+    usos = {int(x["zona_id"]): int(x["n"]) for x in filas("SELECT zona_id, COUNT(*) n FROM iw_rrhh_rutas WHERE zona_id IS NOT NULL GROUP BY zona_id")}
+    fs = filas("SELECT * FROM iw_rrhh_zonas ORDER BY activo DESC, nombre")
+    for x in fs:
+        x["estado"], x["estado_color"] = ("Activa", "#00acac") if x["activo"] else ("Inactiva", "#8a96a3")
+        x["dias"] = usos.get(int(x["id"]), 0)
+    return _pagina(request, "lista.html", titulo="Zonas", encabezado="Equipos, rutas y asistencia", miga="CRM / Zonas", pestanas=_pestanas(), pestana="zonas",
+                   columnas=[("nombre", "Zona", "link"), ("referencia", "Referencia", ""), ("dias", "Días programados", "num"), ("estado", "Estado", "lbl")],
+                   filas=fs, pk="id", url_nuevo=BASE + "/zonas/nuevo" if _puede(request, "zonas/editar") else "",
+                   url_editar=BASE + "/zonas/{id}" if _puede(request, "zonas/editar") else "",
+                   nota="Lugares a donde salen los equipos de venta. Se usan en la Ruta semanal.")
+
+
+@r.get(BASE + "/zonas/nuevo")
+@r.get(BASE + "/zonas/{zid:int}")
+def zona_form(request: Request, zid: int = 0):
+    tablas()
+    v = fila("SELECT * FROM iw_rrhh_zonas WHERE id=:i", i=zid) if zid else {"activo": 1}
+    if v:
+        v["activo"] = str(int(v.get("activo") or 0))
+    return _pagina(request, "form.html", titulo="Editar zona" if zid else "Nueva zona", grupos=[("", _CAMPOS_ZONA)], valores=v, volver=BASE + "/zonas")
+
+
+@r.post(BASE + "/zonas/nuevo")
+@r.post(BASE + "/zonas/{zid:int}")
+async def zona_guardar(request: Request, zid: int = 0):
+    tablas()
+    try:
+        d = crud.valores_form(_CAMPOS_ZONA, await request.form())
+        d["nombre"] = " ".join(d["nombre"].split())[:80]
+        d["referencia"] = " ".join(d.get("referencia", "").split())[:255]
+        d["activo"] = 1 if d.get("activo") == "1" else 0
+        if valor("SELECT COUNT(*) FROM iw_rrhh_zonas WHERE nombre=:n AND id<>:i", n=d["nombre"], i=zid):
+            raise ValueError(f"La zona «{d['nombre']}» ya existe")
+        crud.guardar("iw_rrhh_zonas", "id", zid, d)
+    except ValueError as e:
+        return _ir(f"{BASE}/zonas/{zid or 'nuevo'}", error=str(e))
+    return _ir(BASE + "/zonas", ok="Zona guardada")
+
+
+# ================================================================ EQUIPOS Y CUADRILLAS
+def _campos_grupo():
+    veh = []
+    try:
+        veh = filas("SELECT id, placa, marca, modelo FROM iw_car_vehiculos ORDER BY placa")
+    except Exception:  # noqa: BLE001 - el módulo Carros puede no tener tablas aún
+        pass
+    return [Campo("tipo", "Tipo", "select", list(TIPOS_GRUPO.items()), requerido=True),
+            Campo("nombre", "Nombre", requerido=True, placeholder="Vans, Equipo Alejandro, Cuadrilla 1…"),
+            Campo("lider_id", "Supervisor o líder", "select", [("", "— Sin líder —")] + [
+                (str(x["id"]), x["nombre"] + (f" ({ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in _personal_activo()]),
+            Campo("vehiculo_id", "Vehículo (Carros)", "select", [("", "— Ninguno —")] + [(str(x["id"]), f"{x['placa']} · {x['marca']} {x['modelo']}") for x in veh]),
+            Campo("nota", "Nota"),
+            Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")])]
+
+
+@r.get(BASE)
+def equipos(request: Request):
+    tablas()
+    integ = defaultdict(list)
+    for x in filas("SELECT id, nombre, grupo_id, rol FROM iw_crm_personal WHERE interno=0 AND activo=1 AND grupo_id IS NOT NULL ORDER BY nombre"):
+        integ[int(x["grupo_id"])].append(x)
+    fs = filas("SELECT g.*, p.nombre lider, v.placa FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id "
+               "LEFT JOIN iw_car_vehiculos v ON v.id=g.vehiculo_id ORDER BY g.activo DESC, g.tipo DESC, g.nombre") if _hay_carros() else filas(
+        "SELECT g.*, p.nombre lider, NULL placa FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id ORDER BY g.activo DESC, g.tipo DESC, g.nombre")
+    for x in fs:
+        x["tipo_txt"] = TIPOS_GRUPO.get(x["tipo"], x["tipo"])
+        x["tipo_txt_color"] = "#348fe2" if x["tipo"] == "ventas" else "#727cb6"
+        gente = integ.get(int(x["id"]), [])
+        x["n"] = len(gente)
+        x["integrantes"] = ", ".join(html.escape(p["nombre"].title()) for p in gente) or '<span style="color:#8a96a3">Sin integrantes (se asignan en la ficha de Personal)</span>'
+        x["estado"], x["estado_color"] = ("Activo", "#00acac") if x["activo"] else ("Inactivo", "#8a96a3")
+    puede = _puede(request, "equipos/editar")
+    return _pagina(request, "lista.html", titulo="Equipos y cuadrillas", encabezado="Equipos, rutas y asistencia", miga="CRM / Equipos y cuadrillas", pestanas=_pestanas(),
+                   pestana="equipos", filas=fs, pk="id", modal_tam="md",
+                   columnas=[("nombre", "Nombre", "link"), ("tipo_txt", "Tipo", "lbl"), ("lider", "Supervisor o líder", ""), ("placa", "Vehículo", ""),
+                             ("n", "Integrantes", "num"), ("integrantes", "Quiénes", "html"), ("estado", "Estado", "lbl")],
+                   url_nuevo=BASE + "/nuevo" if puede else "", url_editar=BASE + "/{id}" if puede else "",
+                   nota="Los integrantes se asignan en <a href=\"/crm/personal\">Personal</a> (campo «Equipo de ventas o cuadrilla»). "
+                        "Los equipos de venta salen en la Ruta semanal.")
+
+
+def _hay_carros() -> bool:
+    return bool(valor("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='iw_car_vehiculos'"))
+
+
+@r.get(BASE + "/nuevo")
+@r.get(BASE + "/{gid:int}")
+def equipo_form(request: Request, gid: int = 0):
+    tablas()
+    v = fila("SELECT * FROM iw_rrhh_grupos WHERE id=:i", i=gid) if gid else {"activo": 1, "tipo": "ventas"}
+    if v:
+        v["activo"] = str(int(v.get("activo") or 0))
+        for k in ("lider_id", "vehiculo_id"):
+            v[k] = str(v[k]) if v.get(k) else ""
+    return _pagina(request, "form.html", titulo="Editar equipo o cuadrilla" if gid else "Nuevo equipo o cuadrilla", grupos=[("", _campos_grupo())],
+                   valores=v, volver=BASE)
+
+
+@r.post(BASE + "/nuevo")
+@r.post(BASE + "/{gid:int}")
+async def equipo_guardar(request: Request, gid: int = 0):
+    tablas()
+    try:
+        d = crud.valores_form(_campos_grupo(), await request.form())
+        if d["tipo"] not in TIPOS_GRUPO:
+            raise ValueError("Elige el tipo")
+        d["nombre"] = " ".join(d["nombre"].split())[:80]
+        d["nota"] = " ".join(d.get("nota", "").split())[:255]
+        d["activo"] = 1 if d.get("activo") == "1" else 0
+        for k in ("lider_id", "vehiculo_id"):
+            d[k] = int(d[k]) if str(d.get(k) or "").isdigit() else None
+        if valor("SELECT COUNT(*) FROM iw_rrhh_grupos WHERE tipo=:t AND nombre=:n AND id<>:i", t=d["tipo"], n=d["nombre"], i=gid):
+            raise ValueError(f"Ya existe «{d['nombre']}»")
+        gid = crud.guardar("iw_rrhh_grupos", "id", gid, d)
+        if d["lider_id"]:  # el líder pertenece a su propio grupo
+            with engine.begin() as c:
+                c.execute(text("UPDATE iw_crm_personal SET grupo_id=:g WHERE id=:p AND grupo_id IS NULL"), {"g": gid, "p": d["lider_id"]})
+    except ValueError as e:
+        return _ir(f"{BASE}/{gid or 'nuevo'}", error=str(e))
+    return _ir(BASE, ok="Equipo guardado")
+
+
+# ================================================================ RUTA SEMANAL
+@r.get(BASE + "/rutas")
+def rutas(request: Request, semana: str = ""):
+    tablas()
+    ini = _lunes(_fecha(semana, date.today()))
+    dias = [ini + timedelta(days=i) for i in range(7)]
+    grupos = filas("SELECT g.id, g.nombre, p.nombre lider FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id "
+                   "WHERE g.activo=1 AND g.tipo='ventas' ORDER BY g.nombre")
+    gente = defaultdict(list)
+    for x in filas("SELECT nombre, grupo_id FROM iw_crm_personal WHERE interno=0 AND activo=1 AND grupo_id IS NOT NULL ORDER BY nombre"):
+        gente[int(x["grupo_id"])].append(x["nombre"].title())
+    hechas = {(int(x["grupo_id"]), x["fecha"]): x for x in filas(
+        "SELECT grupo_id, fecha, zona_id, nota FROM iw_rrhh_rutas WHERE fecha BETWEEN :d AND :h", d=dias[0], h=dias[-1])}
+    zonas = filas("SELECT id, nombre FROM iw_rrhh_zonas WHERE activo=1 ORDER BY nombre")
+    for g in grupos:
+        g["gente"] = gente.get(int(g["id"]), [])
+        g["dias"] = [hechas.get((int(g["id"]), d)) or {} for d in dias]
+    return _pagina(request, "rrhh_rutas.html", pestanas=_pestanas(), pestana="rutas", ini=ini, dias=dias, nombres_dias=DIAS, grupos=grupos,
+                   zonas=zonas, ant=ini - timedelta(days=7), sig=ini + timedelta(days=7), base=BASE, puede=_puede(request, "rutas/editar"),
+                   hoy=date.today())
+
+
+@r.post(BASE + "/rutas")
+async def rutas_guardar(request: Request):
+    tablas()
+    f = await request.form()
+    ini = _lunes(_fecha(f.get("semana", ""), date.today()))
+    zonas = {int(x["id"]) for x in filas("SELECT id FROM iw_rrhh_zonas")}
+    grupos = {int(x["id"]) for x in filas("SELECT id FROM iw_rrhh_grupos WHERE tipo='ventas'")}
+    n = 0
+    with engine.begin() as c:
+        for k, v in f.items():
+            m = re.fullmatch(r"z_(\d+)_(\d)", k)
+            if not m or int(m[1]) not in grupos:
+                continue
+            gid, dia = int(m[1]), ini + timedelta(days=int(m[2]))
+            zid = int(v) if str(v).isdigit() and int(v) in zonas else None
+            nota = " ".join((f.get(f"n_{m[1]}_{m[2]}") or "").split())[:160]
+            if zid is None and not nota:
+                c.execute(text("DELETE FROM iw_rrhh_rutas WHERE grupo_id=:g AND fecha=:f"), {"g": gid, "f": dia})
+                continue
+            c.execute(text("INSERT INTO iw_rrhh_rutas (grupo_id, fecha, zona_id, nota, actualizado, actualizado_por) VALUES (:g, :f, :z, :n, NOW(), :o) "
+                           "ON DUPLICATE KEY UPDATE zona_id=VALUES(zona_id), nota=VALUES(nota), actualizado=NOW(), actualizado_por=VALUES(actualizado_por)"),
+                      {"g": gid, "f": dia, "z": zid, "n": nota, "o": _op(request)})
+            n += 1
+    return _ir(f"{BASE}/rutas?semana={ini}", ok=f"Ruta de la semana guardada ({n} días con zona)")
+
+
+@r.post(BASE + "/rutas/copiar")
+async def rutas_copiar(request: Request):
+    """Copia la ruta de la semana anterior en la semana mostrada (solo los días que aún no tienen zona)."""
+    tablas()
+    ini = _lunes(_fecha((await request.form()).get("semana", ""), date.today()))
+    with engine.begin() as c:
+        n = c.execute(text("INSERT IGNORE INTO iw_rrhh_rutas (grupo_id, fecha, zona_id, nota, actualizado, actualizado_por) "
+                           "SELECT grupo_id, DATE_ADD(fecha, INTERVAL 7 DAY), zona_id, nota, NOW(), :o FROM iw_rrhh_rutas WHERE fecha BETWEEN :d AND :h"),
+                      {"o": _op(request), "d": ini - timedelta(days=7), "h": ini - timedelta(days=1)}).rowcount
+    return _ir(f"{BASE}/rutas?semana={ini}", ok=f"Se copiaron {n} días de la semana anterior" if n else "", error="" if n else "La semana anterior no tiene ruta para copiar o ya estaba copiada")
+
+
+# ================================================================ ASISTENCIA
+def _mes(anio: int, mes: int):
+    hoy = date.today()
+    anio = anio if 2020 <= anio <= 2100 else hoy.year
+    mes = mes if 1 <= mes <= 12 else hoy.month
+    ini = date(anio, mes, 1)
+    fin = (ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    return anio, mes, ini, fin
+
+
+def _gente_mes(ini, fin, grupo: str, rol: str):
+    cond, p = ["p.interno=0", "(p.activo=1 OR p.fecha_salida >= :ini)", "(p.fecha_ingreso IS NULL OR p.fecha_ingreso <= :fin)"], {"ini": ini, "fin": fin}
+    if grupo.isdigit():
+        cond.append("p.grupo_id=:g"); p["g"] = int(grupo)
+    if rol in ROLES:
+        cond.append("p.rol=:r"); p["r"] = rol
+    return filas(f"SELECT p.id, p.nombre, p.dni, p.rol, p.turno, p.jornada, p.bruto, p.fecha_ingreso, p.fecha_salida, g.nombre grupo FROM iw_crm_personal p "
+                 f"LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE {' AND '.join(cond)} ORDER BY g.nombre IS NULL, g.nombre, p.nombre", **p)
+
+
+@r.get(BASE + "/asistencia")
+def asistencia(request: Request, anio: int = 0, mes: int = 0, grupo: str = "", rol: str = ""):
+    tablas()
+    anio, mes, ini, fin = _mes(anio, mes)
+    dias = [ini + timedelta(days=i) for i in range((fin - ini).days + 1)]
+    gente = _gente_mes(ini, fin, grupo, rol)
+    marcas = {(int(x["personal_id"]), x["fecha"]): x for x in filas(
+        "SELECT a.personal_id, a.fecha, a.marca, a.nota, a.marcado, o.nombre quien FROM iw_rrhh_asistencia a LEFT JOIN login o ON o.id=a.marcado_por "
+        "WHERE a.fecha BETWEEN :d AND :h", d=ini, h=fin)}
+    from . import acceso
+    ver_montos = acceso.puede_permiso(request.state.op, "crm/planilla/montos")
+    for p in gente:
+        p["celdas"], cuenta = [], defaultdict(int)
+        for d in dias:
+            m = marcas.get((int(p["id"]), d))
+            fuera = (p["fecha_ingreso"] and d < p["fecha_ingreso"]) or (p["fecha_salida"] and d > p["fecha_salida"])
+            p["celdas"].append({"m": m["marca"] if m else "", "fuera": fuera,
+                                "t": (f"{MARCAS[m['marca']][0]}{' · ' + m['nota'] if m['nota'] else ''} · marcó {m['quien'] or '—'} {m['marcado']:%d/%m %H:%M}"
+                                      if m and m["marcado"] and m["marca"] in MARCAS else "")})
+            if m:
+                cuenta[m["marca"]] += 1
+        p["cuenta"] = cuenta
+        p["desc"] = round(float(p["bruto"] or 0) / 30 * cuenta["F"], 2) if ver_montos and p["bruto"] else None
+    return _pagina(request, "rrhh_asistencia.html", pestanas=_pestanas(), pestana="asistencia", anio=anio, mes=mes, meses=MESES, dias=dias,
+                   letras=[DIAS[d.weekday()][:2] for d in dias], gente=gente, marcas=MARCAS, roles=ROLES, grupo=grupo, rol=rol, base=BASE,
+                   grupos=filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE activo=1 ORDER BY tipo DESC, nombre"), hoy=date.today(),
+                   puede=_puede(request, "asistencia/marcar"), ver_montos=ver_montos, anios=range(date.today().year - 1, date.today().year + 2))
+
+
+@r.post(BASE + "/asistencia")
+async def asistencia_guardar(request: Request):
+    tablas()
+    f = await request.form()
+    anio, mes, ini, fin = _mes(int(f.get("anio") or 0), int(f.get("mes") or 0))
+    validos = {int(x["id"]) for x in _gente_mes(ini, fin, "", "")}
+    actuales = {(int(x["personal_id"]), x["fecha"]): x["marca"] for x in filas(
+        "SELECT personal_id, fecha, marca FROM iw_rrhh_asistencia WHERE fecha BETWEEN :d AND :h", d=ini, h=fin)}
+    cambios = 0
+    with engine.begin() as c:
+        for k, v in f.items():
+            m = re.fullmatch(r"c_(\d+)_(\d{1,2})", k)
+            if not m or int(m[1]) not in validos or not 1 <= int(m[2]) <= fin.day:
+                continue
+            pid, dia, v = int(m[1]), date(anio, mes, int(m[2])), (v or "").strip().upper()
+            if v not in MARCAS:
+                v = ""
+            if actuales.get((pid, dia), "") == v:
+                continue
+            if v in MARCAS:
+                c.execute(text("INSERT INTO iw_rrhh_asistencia (personal_id, fecha, marca, marcado, marcado_por) VALUES (:p, :f, :m, NOW(), :o) "
+                               "ON DUPLICATE KEY UPDATE marca=VALUES(marca), marcado=NOW(), marcado_por=VALUES(marcado_por)"),
+                          {"p": pid, "f": dia, "m": v, "o": _op(request)})
+            else:
+                c.execute(text("DELETE FROM iw_rrhh_asistencia WHERE personal_id=:p AND fecha=:f"), {"p": pid, "f": dia})
+            cambios += 1
+    q = f"anio={anio}&mes={mes}" + "".join(f"&{k}={quote(f.get(k) or '')}" for k in ("grupo", "rol") if f.get(k))
+    return _ir(f"{BASE}/asistencia?{q}", ok=f"Asistencia guardada ({cambios} cambios)")
+
+
+# ================================================================ IMPORTAR EXCEL DE TRABAJADORES
+_NOMBRE_DNI = re.compile(r"^\s*([A-Za-zÁÉÍÓÚÑáéíóúñ .()]+?)\s+\*?(\d{8})\s*$")
+
+
+def _leer_excel(datos: bytes) -> list[dict]:
+    """Asesores del Excel: «NOMBRE DNI» en la columna C de la hoja VENTAS (activos) y de «ex trabajadores» (inactivos)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(datos), read_only=True, data_only=True)
+    out, vistos = [], set()
+    for hoja, activo in (("VENTAS", 1), ("ex trabajadores", 0)):
+        if hoja not in wb.sheetnames:
+            continue
+        for fila_ in wb[hoja].iter_rows(min_row=1, max_col=3, values_only=True):
+            v = fila_[2] if len(fila_) > 2 else None
+            if not isinstance(v, str) or v.strip().lower().startswith("asesor"):
+                continue
+            m = _NOMBRE_DNI.match(v)
+            if m:
+                if m[2] in vistos:
+                    continue
+                vistos.add(m[2])
+                out.append({"nombre": " ".join(m[1].split()).upper(), "dni": m[2], "activo": activo, "hoja": hoja})
+            elif v.strip():
+                out.append({"nombre": " ".join(v.split()).upper(), "dni": "", "activo": activo, "hoja": hoja})
+    return out
+
+
+@r.get(BASE + "/importar")
+def importar_form(request: Request):
+    return _pagina(request, "form.html", titulo="Importar trabajadores desde Excel", volver="/crm/personal", boton="Revisar archivo",
+                   grupos=[("", [Campo("archivo", "Archivo Excel (.xlsx)", "archivo", requerido=True, placeholder=".xlsx")])],
+                   valores={}, nota="Se leen los asesores de la hoja <b>VENTAS</b> (activos) y de <b>ex trabajadores</b> (inactivos), "
+                                    "con el formato «NOMBRE DNI» de la columna C. Primero se muestra lo que se va a crear; nada se guarda hasta confirmar.")
+
+
+@r.post(BASE + "/importar")
+async def importar(request: Request):
+    tablas()
+    f = await request.form()
+    if f.get("confirmar") == "1":
+        tipo = valor("SELECT id FROM iw_crm_personal_tipos WHERE slug='ventas'") or valor("SELECT MIN(id) FROM iw_crm_personal_tipos")
+        creados = 0
+        for k in f.keys():
+            m = re.fullmatch(r"p_(\d{8})", k)
+            if not m or valor("SELECT COUNT(*) FROM iw_crm_personal WHERE dni=:d", d=m[1]):
+                continue
+            nombre = " ".join((f.get(f"nom_{m[1]}") or "").split()).upper()[:180]
+            activo = 1 if f.get(f"act_{m[1]}") == "1" else 0
+            if not nombre:
+                continue
+            crud.guardar("iw_crm_personal", "id", 0, {"dni": m[1], "nombre": nombre, "tipo_id": tipo, "rol": "vendedor", "activo": activo,
+                                                      "actualizado": datetime.now()})
+            creados += 1
+        crud.log(0, _op(request), f"RRHH: importados {creados} trabajadores desde Excel")
+        return _ir("/crm/personal", ok=f"Se crearon {creados} trabajadores. Completa su equipo, jornada y fecha de ingreso en cada ficha.")
+    up = f.get("archivo")
+    if up is None or not getattr(up, "filename", "").lower().endswith(".xlsx"):
+        return _ir(BASE + "/importar", error="Sube el archivo .xlsx")
+    try:
+        lista = _leer_excel(up.file.read())
+    except Exception:  # noqa: BLE001 - archivo dañado o con otro formato
+        return _ir(BASE + "/importar", error="No se pudo leer el archivo. ¿Es un Excel .xlsx?")
+    existentes = {x["dni"]: x["nombre"] for x in filas("SELECT dni, nombre FROM iw_crm_personal")}
+    for x in lista:
+        x["existe"] = existentes.get(x["dni"]) if x["dni"] else None
+    return _pagina(request, "rrhh_importar.html", lista=lista, base=BASE,
+                   nuevos=sum(1 for x in lista if x["dni"] and not x["existe"]))

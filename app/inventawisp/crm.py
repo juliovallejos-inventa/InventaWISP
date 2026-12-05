@@ -59,7 +59,10 @@ def tablas():
                     # remuneración (CRM › Pagos al personal)
                     "area VARCHAR(30) NOT NULL DEFAULT ''", "bruto DECIMAL(10,2) NOT NULL DEFAULT 0", "descuentos_ley TINYINT NOT NULL DEFAULT 1",
                     "afp_pct DECIMAL(5,2) NOT NULL DEFAULT 13.50", "essalud_pct DECIMAL(5,2) NOT NULL DEFAULT 9.00",
-                    "combo DECIMAL(10,2) NOT NULL DEFAULT 0", "quincena DECIMAL(10,2) NOT NULL DEFAULT 0"):
+                    "combo DECIMAL(10,2) NOT NULL DEFAULT 0", "quincena DECIMAL(10,2) NOT NULL DEFAULT 0",
+                    # RRHH: rol en ventas / técnica, a quién reporta, equipo o cuadrilla, jornada y turno (rrhh.py)
+                    "rol VARCHAR(20) NOT NULL DEFAULT ''", "jefe_id INT NULL", "grupo_id INT NULL", "jornada VARCHAR(10) NOT NULL DEFAULT ''",
+                    "turno VARCHAR(10) NOT NULL DEFAULT ''", "horario_estudios VARCHAR(255) NOT NULL DEFAULT ''"):
             c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
             for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
@@ -86,6 +89,11 @@ def _op(request) -> int:
 def _puede(request, permiso: str) -> bool:
     from . import acceso
     return acceso.puede_permiso(request.state.op, "crm/" + permiso)
+
+
+def ROLES_TXT() -> dict:  # noqa: N802
+    from . import rrhh
+    return rrhh.ROLES
 
 
 def _csv(nombre: str, filas_: list[list]) -> Response:
@@ -424,6 +432,7 @@ def _grupos_base():
                                  Campo("modalidad", "Modalidad", "select", [("", "Sin modalidad")] + [(m, m) for m in MODALIDADES]),
                                  Campo("fecha_ingreso", "Fecha ingreso", "fecha"), Campo("fecha_salida", "Fecha salida", "fecha"),
                                  Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")])]),
+            _grupo_rrhh(),
             ("Indumentaria", [Campo("talla_polo", "Talla polo"), Campo("talla_camisa", "Talla camisa"), Campo("talla_pantalon", "Talla pantalón"),
                               Campo("talla_zapatos", "Talla zapatos")]),
             ("Brevete / licencia de conducir", [
@@ -432,6 +441,23 @@ def _grupos_base():
                 Campo("brevete_emision", "Emisión", "fecha"), Campo("brevete_vence", "Vencimiento", "fecha"),
                 Campo("brevete_notas", "Observaciones de la licencia", "area"),
                 Campo("brevete", "Licencia escaneada (PDF o imagen)", "archivo", placeholder=".pdf,image/*", nota="PDF o imagen. Máximo 6 MB.")])]
+
+
+def _grupo_rrhh():
+    """Rol, jefe a cargo, equipo o cuadrilla, jornada y turno (RRHH › Equipos, Ruta semanal y Asistencia los usan)."""
+    from . import rrhh
+    rrhh.tablas()
+    jefes = filas("SELECT id, nombre, rol FROM iw_crm_personal WHERE interno=0 AND activo=1 ORDER BY nombre")
+    grupos = filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE activo=1 ORDER BY tipo DESC, nombre")
+    return ("Rol, equipo y turno", [
+        Campo("rol", "Rol", "select", [("", "Sin rol")] + list(rrhh.ROLES.items())),
+        Campo("jefe_id", "Jefe o supervisor a cargo", "select", [("", "— Nadie —")] + [
+            (str(x["id"]), x["nombre"] + (f" ({rrhh.ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in jefes]),
+        Campo("grupo_id", "Equipo de ventas o cuadrilla", "select", [("", "— Ninguno —")] + [
+            (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in grupos]),
+        Campo("jornada", "Jornada", "select", [("", "—")] + [(j, j) for j in rrhh.JORNADAS]),
+        Campo("turno", "Turno habitual", "select", [("", "—")] + [(t, t) for t in rrhh.TURNOS]),
+        Campo("horario_estudios", "Horario de estudios u otras restricciones", placeholder="Ej. estudia lunes a viernes hasta las 12:30")])
 
 
 def _filtro_personal(request):
@@ -448,12 +474,21 @@ def _filtro_personal(request):
         cond.append("p.modalidad=:mod"); p["mod"] = q["modalidad"]
     if q.get("estado") in ("0", "1"):
         cond.append("p.activo=:act"); p["act"] = int(q["estado"])
-    return filas(f"SELECT p.*, t.nombre tipo FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id WHERE {' AND '.join(cond)} "
+    if q.get("rol") == "__vacio":
+        cond.append("p.rol=''")
+    elif q.get("rol"):
+        cond.append("p.rol=:rol"); p["rol"] = q["rol"]
+    if q.get("grupo", "").isdigit():
+        cond.append("p.grupo_id=:grupo"); p["grupo"] = int(q["grupo"])
+    return filas(f"SELECT p.*, t.nombre tipo, g.nombre grupo, g.tipo grupo_tipo, j.nombre jefe FROM iw_crm_personal p LEFT JOIN iw_crm_personal_tipos t ON t.id=p.tipo_id "
+                 f"LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id LEFT JOIN iw_crm_personal j ON j.id=p.jefe_id WHERE {' AND '.join(cond)} "
                  "ORDER BY t.nombre, COALESCE(p.modalidad,''), p.nombre", **p)
 
 
 @r.get(BASE + "/personal")
 def personal(request: Request):
+    from . import rrhh
+    rrhh.tablas()
     lista = _filtro_personal(request)
     por_tipo, por_mod = defaultdict(int), defaultdict(int)
     for x in lista:
@@ -473,20 +508,26 @@ def personal(request: Request):
     q = dict(request.query_params)
     return _pagina(request, "crm_personal.html", choferes=sum(1 for x in lista if x["chofer"]), lista=lista, activos=sum(1 for x in lista if x["activo"]), inactivos=sum(1 for x in lista if not x["activo"]),
                    por_tipo=sorted(por_tipo.items(), key=lambda t: -t[1]), por_mod=sorted(por_mod.items(), key=lambda t: -t[1]), tipos=_tipos(False),
-                   modalidades=MODALIDADES, q=q, base=BASE, puede=lambda p: _puede(request, p),
+                   modalidades=MODALIDADES, q=q, base=BASE, puede=lambda p: _puede(request, p), roles=rrhh.ROLES,
+                   grupos=filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos ORDER BY tipo DESC, nombre"),
+                   puede_importar=_puede(request, "personal/importar"),
                    csv=BASE + "/personal.csv" + ("?" + urlencode(q) if q else ""))
 
 
 @r.get(BASE + "/personal.csv")
 def personal_csv(request: Request):
+    from . import rrhh
+    rrhh.tablas()
     f = lambda v: f"{v:%d/%m/%Y}" if v else ""  # noqa: E731
     out = [["DNI", "Nombre completo", "Fecha de nacimiento", "Celular", "Teléfono", "Correo", "Dirección", "Tipo de personal", "Modalidad", "Fecha ingreso",
-            "Fecha salida", "Talla polo", "Talla camisa", "Talla pantalón", "Talla zapatos", "Es chofer", "Nº licencia", "Clase", "Vence licencia", "Licencia escaneada", "Estado"] + (["Banco", "Tipo de cuenta", "Nº de cuenta", "CCI", "Titular"] if _puede(request, "personal/pago") else [])]
+            "Fecha salida", "Talla polo", "Talla camisa", "Talla pantalón", "Talla zapatos", "Es chofer", "Nº licencia", "Clase", "Vence licencia", "Licencia escaneada", "Estado", "Rol", "Jefe a cargo",
+            "Equipo o cuadrilla", "Jornada", "Turno"] + (["Banco", "Tipo de cuenta", "Nº de cuenta", "CCI", "Titular"] if _puede(request, "personal/pago") else [])]
     for x in _filtro_personal(request):
         out.append([x["dni"], x["nombre"], f(x["fecha_nacimiento"]), x["celular"], x["telefono"], x["correo"], x["direccion"], x["tipo"] or "", x["modalidad"] or "",
                     f(x["fecha_ingreso"]), f(x["fecha_salida"]), x["talla_polo"], x["talla_camisa"], x["talla_pantalon"], x["talla_zapatos"],
                     "Sí" if x.get("es_chofer") else "No", x.get("brevete_numero") or "", x.get("brevete_clase") or "", f(x.get("brevete_vence")),
-                    "Sí" if x["brevete_archivo"] else "No", "Activo" if x["activo"] else "Inactivo"]
+                    "Sí" if x["brevete_archivo"] else "No", "Activo" if x["activo"] else "Inactivo", ROLES_TXT().get(x["rol"], ""), x["jefe"] or "",
+                    x["grupo"] or "", x["jornada"], x["turno"]]
                    + ([x["banco"], x["cuenta_tipo"], x["cuenta_numero"], x["cci"], x["cuenta_titular"] or x["nombre"] if x["banco"] else ""]
                       if _puede(request, "personal/pago") else []))
     return _csv(f"personal_{date.today()}.csv", out)
@@ -526,7 +567,7 @@ def personal_form(request: Request, pid: int = 0):
         v["descuentos_ley"] = str(int(v.get("descuentos_ley") or 0))
     gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem)
     nombres = [n for n, _ in gr]
-    abiertos = [0, 2] + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
+    abiertos = [0, 2, nombres.index("Rol, equipo y turno")] + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos,
                    extra_js=_JS_DNI.replace("__ID__", str(pid)))
@@ -600,6 +641,15 @@ async def personal_guardar(request: Request, pid: int = 0):
                 d[k] = date.fromisoformat(d[k][:10]) if d.get(k) else None
             except ValueError:
                 raise ValueError("Fecha no válida") from None
+        from . import rrhh
+        d["rol"] = d.get("rol") if d.get("rol") in rrhh.ROLES else ""
+        d["jornada"] = d.get("jornada") if d.get("jornada") in rrhh.JORNADAS else ""
+        d["turno"] = d.get("turno") if d.get("turno") in rrhh.TURNOS else ""
+        d["horario_estudios"] = " ".join((d.get("horario_estudios") or "").split())[:255]
+        d["jefe_id"] = int(d["jefe_id"]) if str(d.get("jefe_id") or "").isdigit() else None
+        if d["jefe_id"] and pid and d["jefe_id"] == pid:
+            raise ValueError("Una persona no puede ser su propio jefe")
+        d["grupo_id"] = int(d["grupo_id"]) if str(d.get("grupo_id") or "").isdigit() else None
         d["activo"] = 1 if str(d.get("activo")) == "1" else 0
         d["es_chofer"] = 1 if str(d.get("es_chofer")) == "1" else 0
         if not d["es_chofer"] and pid and _vehiculos_de().get(pid):
