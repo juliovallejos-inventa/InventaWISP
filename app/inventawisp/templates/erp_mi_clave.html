@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block titulo %}Cambiar contraseña{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Cambiar contraseña</h1><div class="miga">ERP / Mi contraseña</div></div>
+<div class="panel" style="max-width:520px"><div class="panel-cab azul">{{ 'Primer ingreso: crea tu contraseña' if obligatorio else 'Cambiar mi contraseña' }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if obligatorio %}<p style="font-size:12.5px;color:#555;margin-top:0">Tu contraseña inicial es tu DNI. Antes de continuar crea una propia (mínimo 6 caracteres, distinta a tu DNI).</p>{% endif %}
+<form method="post" class="form-v2 v1">
+<div class="fv2-c ancho"><label>Contraseña actual</label><div><input class="f" type="password" name="antigua" required autocomplete="current-password" style="width:100%"></div></div>
+<div class="fv2-c ancho"><label>Nueva contraseña</label><div><input class="f" type="password" name="nueva" required minlength="6" autocomplete="new-password" style="width:100%"></div></div>
+<div class="fv2-c ancho"><label>Repite la nueva contraseña</label><div><input class="f" type="password" name="repite" required minlength="6" autocomplete="new-password" style="width:100%"></div></div>
+<div class="fv2-c ancho"><div><button class="btn prim"><i class="fa-solid fa-key"></i> Guardar contraseña</button> <a class="btn" href="/salir">Salir</a></div></div>
+</form></div></div>{% endblock %}

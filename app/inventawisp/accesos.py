@@ -1,0 +1,343 @@
+"""ERP › Personal › Acceso al sistema: usuario y contraseña para el personal, con permisos solo del ERP.
+
+- El usuario es un operador más de la tabla `login` (la misma de MikroWISP): usuario = DNI, contraseña inicial = DNI.
+  La contraseña se guarda con bcrypt en iw_operador_clave, como la de cualquier operador de InventaWISP.
+- Los permisos salen del rol que la persona tiene en Personal (PERFILES); después se ajustan como siempre en
+  Ajustes › Gestión personal.
+- «Solo ERP» (iw_erp_acceso.solo_erp): el usuario no puede abrir nada fuera de /erp; al entrar va directo a su pantalla.
+- En su primer ingreso debe cambiar la contraseña (iw_erp_acceso.cambiar_clave) antes de hacer cualquier otra cosa.
+- Si la persona se desactiva en Personal, su usuario queda deshabilitado (y se habilita al reactivarla).
+"""
+import time
+from urllib.parse import quote
+
+import bcrypt
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+from . import permisos
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+_LISTO = False
+
+_VENTAS = ["crm/campo/vendedor", "crm/personal/menu", "crm/personal/nuevo"]
+_SUPERVISOR = _VENTAS + ["crm/campo/supervisor", "crm/personal/editar", "crm/equipos/menu", "crm/zonas/menu", "crm/rutas/menu",
+                         "crm/rutas/editar", "crm/asistencia/menu", "crm/asistencia/marcar"]
+PERFILES = {
+    "vendedor": _VENTAS,
+    "supervisor": _SUPERVISOR,
+    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/equipos/editar", "crm/zonas/editar"],
+    "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/personal/menu"],
+    "administrativo": ["crm/personal/menu"],
+    # técnico y líder de cuadrilla: su pantalla (ERP › Técnico) llega en la entrega del técnico
+    "tecnico": [], "lider_cuadrilla": [], "otro": [],
+}
+ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/supervisor": "Supervisor (su equipo)", "crm/campo/jefatura": "Todas las ventas",
+             "crm/campo/validar": "Validar", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
+             "crm/personal/menu": "Ver personal", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
+             "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
+             "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
+             "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes"}
+# pantalla de inicio según rol
+INICIO = {"vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/jefatura"}
+LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema")
+_cache: dict[int, tuple[float, dict | None]] = {}
+
+
+def tablas():
+    global _LISTO
+    if _LISTO:
+        return
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_erp_acceso (login_id INT PRIMARY KEY, personal_id INT NULL, "
+                       "solo_erp TINYINT NOT NULL DEFAULT 1, cambiar_clave TINYINT NOT NULL DEFAULT 1, "
+                       "creado DATETIME DEFAULT CURRENT_TIMESTAMP, creado_por INT NOT NULL DEFAULT 0, KEY p (personal_id))"))
+    _LISTO = True
+
+
+def estado(login_id: int) -> dict | None:
+    """{'solo_erp', 'cambiar_clave', 'inicio'} del usuario, o None si es un operador normal (caché de 30 s)."""
+    t = _cache.get(login_id)
+    if t and time.time() - t[0] < 30:
+        return t[1]
+    tablas()
+    x = fila("SELECT a.solo_erp, a.cambiar_clave, p.rol FROM iw_erp_acceso a LEFT JOIN iw_crm_personal p ON p.operador_id=a.login_id "
+             "WHERE a.login_id=:i", i=login_id)
+    d = None
+    if x:
+        d = {"solo_erp": bool(x["solo_erp"]), "cambiar_clave": bool(x["cambiar_clave"]), "inicio": INICIO.get(x["rol"] or "", "/erp/personal")}
+    _cache[login_id] = (time.time(), d)
+    return d
+
+
+def olvidar(login_id: int | None = None):
+    if login_id is None:
+        _cache.clear()
+    else:
+        _cache.pop(int(login_id), None)
+
+
+def guardia(request, op) -> RedirectResponse | None:
+    """Middleware: cambio de clave obligatorio y usuarios que solo entran al ERP."""
+    if not op or int(op.get("id") or 0) == 1:
+        return None
+    try:
+        e = estado(int(op["id"]))
+    except Exception:  # noqa: BLE001  (tablas aún no creadas, base caída…): no se bloquea por esto
+        return None
+    if not e:
+        return None
+    ruta = request.url.path
+    if e["cambiar_clave"] and not ruta.startswith(("/erp/mi-clave", "/salir", "/static", "/logo/", "/favicon")):
+        return RedirectResponse("/erp/mi-clave", status_code=303)
+    if e["solo_erp"] and not ruta.startswith(LIBRES_SOLO_ERP):
+        return RedirectResponse(e["inicio"], status_code=303)
+    return None
+
+
+def menu_de(op, menu: list) -> list:
+    """Para un usuario solo ERP, el menú lateral muestra solo la sección ERP."""
+    if not op or int(op.get("id") or 0) == 1:
+        return menu
+    try:
+        e = estado(int(op["id"]))
+    except Exception:  # noqa: BLE001
+        return menu
+    return [m for m in menu if m["nombre"] == "ERP"] if e and e["solo_erp"] else menu
+
+
+# ---------------------------------------------------------------- crear accesos
+def _acceso_php(rol: str) -> str:
+    return permisos.guardar("", {permisos.campo(tuple(p.split("/"))): "on" for p in PERFILES.get(rol or "", [])})
+
+
+def _hash(clave: str) -> str:
+    return bcrypt.hashpw(clave.encode(), bcrypt.gensalt()).decode()
+
+
+def crear(pid: int, por: int) -> tuple[bool, str]:
+    """Crea el usuario de una persona (usuario y clave = DNI). Devuelve (creado, mensaje)."""
+    tablas()
+    p = fila("SELECT id, dni, nombre, rol, activo, operador_id FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid)
+    if not p:
+        return False, "La persona no existe"
+    if p["operador_id"] and valor("SELECT COUNT(*) FROM login WHERE id=:i", i=p["operador_id"]):
+        return False, f"{p['nombre']} ya tiene usuario"
+    dni = "".join(ch for ch in (p["dni"] or "") if ch.isalnum())
+    if len(dni) < 8:
+        return False, f"{p['nombre']}: el DNI no es válido para usarlo como usuario"
+    if not p["activo"]:
+        return False, f"{p['nombre']} está inactivo"
+    if valor("SELECT COUNT(*) FROM login WHERE username=:u", u=dni):
+        return False, f"{p['nombre']}: ya existe un operador con el usuario {dni}"
+    datos = {"nombre": p["nombre"].title()[:100], "username": dni, "correo": "", "movil": "", "fb": "", "twitter": "", "privilege": 3,
+             "estado": 1, "nodo": "%%", "mail": "0", "api": "0", "comision_cobro": "0", "dia_acceso": "1,1,1,1,1,1,1",
+             "inicio_acceso": "", "fin_acceso": "", "token_api": "", "acceso": _acceso_php(p["rol"]), "password": "", "chat": "0",
+             "timeout": "0", "avatar": "", "color_avatar": "#348fe2", "recover": "", "new_password": "", "twofactor": ""}
+    from . import crud
+    datos = crud.completar("login", datos)
+    with engine.begin() as c:
+        lid = c.execute(text(f"INSERT INTO login ({', '.join('`' + k + '`' for k in datos)}) VALUES ({', '.join(':' + k for k in datos)})"),
+                        datos).lastrowid
+        c.execute(text("REPLACE INTO iw_operador_clave (login_id, hash) VALUES (:i, :h)"), {"i": lid, "h": _hash(dni)})
+        c.execute(text("REPLACE INTO iw_erp_acceso (login_id, personal_id, solo_erp, cambiar_clave, creado_por) VALUES (:i, :p, 1, 1, :o)"),
+                  {"i": lid, "p": pid, "o": por})
+        c.execute(text("UPDATE iw_crm_personal SET operador_id=:i WHERE id=:p"), {"i": lid, "p": pid})
+    crud.log(0, por, f"Acceso al sistema creado para {p['nombre']} (usuario {dni}, solo ERP)")
+    olvidar(lid)
+    return True, f"{p['nombre']}: usuario {dni}"
+
+
+def restablecer(pid: int, por: int) -> str:
+    tablas()
+    p = fila("SELECT p.nombre, p.dni, p.operador_id FROM iw_crm_personal p JOIN iw_erp_acceso a ON a.login_id=p.operador_id WHERE p.id=:i", i=pid)
+    if not p:
+        raise ValueError("Esta persona no tiene un acceso creado desde Personal")
+    dni = "".join(ch for ch in (p["dni"] or "") if ch.isalnum())
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_operador_clave (login_id, hash) VALUES (:i, :h)"), {"i": p["operador_id"], "h": _hash(dni)})
+        c.execute(text("UPDATE iw_erp_acceso SET cambiar_clave=1 WHERE login_id=:i"), {"i": p["operador_id"]})
+    from . import acceso, crud
+    crud.log(0, por, f"Contraseña de {p['nombre']} restablecida al DNI")
+    acceso.olvidar(int(p["operador_id"]))
+    olvidar(int(p["operador_id"]))
+    return f"Contraseña de {p['nombre']} restablecida: vuelve a ser su DNI y deberá cambiarla al entrar"
+
+
+def al_guardar_personal(pid: int, activo: bool):
+    """Persona desactivada → su usuario creado desde Personal queda deshabilitado; reactivada → habilitado."""
+    tablas()
+    lid = valor("SELECT a.login_id FROM iw_crm_personal p JOIN iw_erp_acceso a ON a.login_id=p.operador_id WHERE p.id=:i", i=pid)
+    if lid:
+        with engine.begin() as c:
+            c.execute(text("UPDATE login SET estado=:e WHERE id=:i"), {"e": 1 if activo else 0, "i": lid})
+        from . import acceso
+        acceso.olvidar(int(lid))
+
+
+def info(pid: int) -> dict | None:
+    tablas()
+    return fila("SELECT l.id, l.username, l.estado, a.solo_erp, a.cambiar_clave FROM iw_crm_personal p JOIN login l ON l.id=p.operador_id "
+                "LEFT JOIN iw_erp_acceso a ON a.login_id=l.id WHERE p.id=:i", i=pid)
+
+
+def _ir(url, ok="", error=""):
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(url + ((sep + "ok=" + quote(ok)) if ok else (sep + "error=" + quote(error)) if error else ""), status_code=303)
+
+
+@r.post("/erp/personal/{pid:int}/acceso")
+async def acceso_persona(request: Request, pid: int):
+    form = await request.form()
+    try:
+        if form.get("accion") == "restablecer":
+            return _ir(f"/erp/personal/{pid}", ok=restablecer(pid, int(request.state.op["id"])))
+        ok, msg = crear(pid, int(request.state.op["id"]))
+        if not ok:
+            raise ValueError(msg)
+    except ValueError as e:
+        return _ir(f"/erp/personal/{pid}", error=str(e))
+    return _ir(f"/erp/personal/{pid}", ok=f"Acceso creado. {msg}, contraseña inicial: su DNI (la cambia al entrar)")
+
+
+def _norm(t: str) -> list[str]:
+    import unicodedata
+    t = unicodedata.normalize("NFD", (t or "").upper())
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Mn")
+    return [w for w in "".join(ch if ch.isalnum() else " " for ch in t).split() if len(w) > 1]
+
+
+def sugerencias():
+    """Personal activo sin usuario, con el operador existente que más se parece (por DNI = usuario o por nombre)."""
+    tablas()
+    gente = filas("SELECT p.id, p.dni, p.nombre, p.rol FROM iw_crm_personal p LEFT JOIN login l ON l.id=p.operador_id "
+                  "WHERE p.interno=0 AND p.activo=1 AND l.id IS NULL ORDER BY p.nombre")
+    libres = filas("SELECT l.id, l.username, l.nombre, l.estado FROM login l LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
+                   "WHERE p.id IS NULL AND l.id<>1 ORDER BY l.estado DESC, l.nombre")
+    for x in gente:
+        dni = "".join(ch for ch in (x["dni"] or "") if ch.isalnum())
+        tp = set(_norm(x["nombre"]))
+        mejor, punt, todos = None, 0.0, 0
+        for o in libres:
+            if dni and o["username"].strip() == dni:
+                mejor, punt, todos = o, 2.0, 1
+                break
+            to = set(_norm(o["nombre"])) | set(_norm(o["username"]))
+            comunes = len(tp & to)
+            if not comunes:
+                continue
+            todos += comunes == len(tp)
+            sc = comunes / max(len(tp), 1) + comunes / max(len(to), 1) * 0.5 + (0.1 if int(o["estado"] or 0) == 1 else 0)
+            if sc > punt:
+                mejor, punt = o, sc
+        x["sugerido"] = mejor["id"] if mejor and punt >= 1.0 else None
+        x["seguro"] = punt >= 2.0 or (punt >= 1.0 and todos == 1)  # DNI = usuario, o un único operador con todos sus nombres
+        x["dni_ok"] = len(dni) >= 8 and not valor("SELECT COUNT(*) FROM login WHERE username=:u", u=dni)
+    return gente, libres
+
+
+def sumar_permisos(lid: int, rol: str):
+    """Agrega a un operador existente los permisos del ERP de su rol, sin quitarle nada de lo que ya tiene."""
+    from . import phpser
+    d = phpser.loads(valor("SELECT acceso FROM login WHERE id=:i", i=lid) or "") or {}
+    if not isinstance(d, dict):
+        d = {}
+    for perm in PERFILES.get(rol or "", []):
+        cur = d
+        ks = perm.split("/")
+        for k in ks[:-1]:
+            if not isinstance(cur.get(k), dict):
+                cur[k] = {}
+            cur = cur[k]
+        cur[ks[-1]] = "1"
+    with engine.begin() as c:
+        c.execute(text("UPDATE login SET acceso=:a WHERE id=:i"), {"a": phpser.dumps(d), "i": lid})
+    from . import acceso
+    acceso.olvidar(lid)
+
+
+@r.get("/erp/personal/accesos")
+def accesos_pantalla(request: Request):
+    from .main import pagina
+    from .rrhh import ROLES
+    gente, libres = sugerencias()
+    con = filas("SELECT p.id, p.nombre, p.rol, l.username, l.estado, a.solo_erp, a.cambiar_clave FROM iw_crm_personal p "
+                "JOIN login l ON l.id=p.operador_id LEFT JOIN iw_erp_acceso a ON a.login_id=l.id WHERE p.interno=0 ORDER BY p.nombre")
+    return pagina(request, "erp_accesos.html", gente=gente, libres=libres, con=con, roles=ROLES,
+                  perfiles={k: [ETIQUETAS.get(x, x) for x in v] for k, v in PERFILES.items()},
+                  ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
+
+
+@r.post("/erp/personal/accesos")
+async def accesos_aplicar(request: Request):
+    """Por cada persona: vincular a un operador existente (y sumarle los permisos del ERP de su rol) o crearle usuario nuevo."""
+    tablas()
+    form = await request.form()
+    op = int(request.state.op["id"])
+    from . import crud
+    vinc, creados, fallos, usados = [], [], [], set()
+    for x in filas("SELECT p.id, p.nombre, p.rol FROM iw_crm_personal p LEFT JOIN login l ON l.id=p.operador_id "
+                   "WHERE p.interno=0 AND p.activo=1 AND l.id IS NULL"):
+        elec = (form.get(f"a_{x['id']}") or "").strip()
+        if elec == "nuevo":
+            ok, msg = crear(int(x["id"]), op)
+            (creados if ok else fallos).append(msg)
+        elif elec.isdigit():
+            lid = int(elec)
+            if lid in usados or lid == 1 or valor("SELECT COUNT(*) FROM iw_crm_personal WHERE operador_id=:o", o=lid) \
+                    or not valor("SELECT COUNT(*) FROM login WHERE id=:i", i=lid):
+                fallos.append(f"{x['nombre']}: ese operador ya está vinculado a otra persona")
+                continue
+            usados.add(lid)
+            with engine.begin() as c:
+                c.execute(text("UPDATE iw_crm_personal SET operador_id=:o WHERE id=:p"), {"o": lid, "p": x["id"]})
+            if form.get("sumar"):
+                sumar_permisos(lid, x["rol"])
+            u = valor("SELECT username FROM login WHERE id=:i", i=lid)
+            crud.log(0, op, f"Personal {x['nombre']} vinculado al operador existente {u}")
+            vinc.append(f"{x['nombre']} → {u}")
+    partes = []
+    if vinc:
+        partes.append(f"Vinculados a operadores existentes: {len(vinc)}")
+    if creados:
+        partes.append(f"usuarios nuevos: {len(creados)} (usuario y contraseña inicial = DNI)")
+    if fallos:
+        partes.append(f"no se pudo con {len(fallos)}: " + "; ".join(fallos[:6]) + ("…" if len(fallos) > 6 else ""))
+    if not partes:
+        return _ir("/erp/personal/accesos", error="No elegiste nada para aplicar")
+    txt = ". ".join(partes)
+    return _ir("/erp/personal/accesos", **({"ok": txt} if (vinc or creados) else {"error": txt}))
+
+
+# ---------------------------------------------------------------- cambio de clave obligatorio
+@r.get("/erp/mi-clave")
+def mi_clave(request: Request):
+    from .main import pagina
+    e = estado(int(request.state.op["id"])) or {}
+    return pagina(request, "erp_mi_clave.html", obligatorio=e.get("cambiar_clave", False), error=request.query_params.get("error", ""),
+                  ok=request.query_params.get("ok", ""))
+
+
+@r.post("/erp/mi-clave")
+async def mi_clave_guardar(request: Request):
+    from . import seguridad
+    f = await request.form()
+    op = request.state.op
+    antigua, nueva, repite = f.get("antigua") or "", f.get("nueva") or "", f.get("repite") or ""
+    dni = valor("SELECT dni FROM iw_crm_personal WHERE operador_id=:i", i=op["id"]) or ""
+    if not seguridad.autenticar(op["usuario"], antigua):
+        return _ir("/erp/mi-clave", error="La contraseña actual no es correcta")
+    if len(nueva) < 6:
+        return _ir("/erp/mi-clave", error="La nueva contraseña debe tener al menos 6 caracteres")
+    if nueva != repite:
+        return _ir("/erp/mi-clave", error="Las contraseñas no coinciden")
+    if nueva == antigua or (dni and nueva == dni):
+        return _ir("/erp/mi-clave", error="Usa una contraseña distinta a tu DNI y a la anterior")
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_operador_clave (login_id, hash) VALUES (:i, :h)"), {"i": op["id"], "h": _hash(nueva)})
+        c.execute(text("UPDATE iw_erp_acceso SET cambiar_clave=0 WHERE login_id=:i"), {"i": op["id"]})
+    olvidar(int(op["id"]))
+    e = estado(int(op["id"])) or {}
+    return _ir(e.get("inicio") or "/", ok="Contraseña actualizada")

@@ -80,6 +80,8 @@ _R = [
     (G, r"/erp/equipos/zonas", ["crm/zonas/menu"]),
     (A, rf"/erp/equipos/(nuevo|{N})", ["crm/equipos/editar"]),
     (G, r"/erp/equipos", ["crm/equipos/menu"]),
+    (A, r"/erp/personal/accesos", ["crm/personal/accesos"]),
+    (P, rf"/erp/personal/{N}/acceso", ["crm/personal/accesos"]),
     (G, r"/erp/personal\.csv", ["crm/personal/exportar"]),
     (A, r"/erp/personal/nuevo", ["crm/personal/nuevo"]),
     (P, r"/erp/personal/validar-dni", ["crm/personal/nuevo", "crm/personal/editar"]),
