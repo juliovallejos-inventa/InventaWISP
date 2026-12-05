@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Archivo Telecrédito{% endblock %}{% block cuerpo %}
-<div class="tit-pag2"><h1>Archivo Telecrédito · {{ nombre }}</h1><div class="miga">CRM / Pagos / Archivo del banco</div></div>
+<div class="tit-pag2"><h1>Archivo Telecrédito · {{ nombre }}</h1><div class="miga">ERP / Pagos / Archivo del banco</div></div>
 {{ tabs|safe }}
 <div class="panel"><div class="panel-cab azul">Planilla de Haberes (estructura BCP)<span class="der"><a class="btn" style="height:24px" href="{{ base }}?anio={{ per.anio }}&mes={{ per.mes }}#{{ per.tipo }}"><i class="fa-solid fa-arrow-left"></i> Volver a la hoja</a></span></div><div class="panel-cuerpo">
 <form class="herr" style="flex-wrap:wrap;align-items:flex-end"><label>Fecha de proceso<br><input class="f" type="date" name="fecha" value="{{ fecha }}" required></label>

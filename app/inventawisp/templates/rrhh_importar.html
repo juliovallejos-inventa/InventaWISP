@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block titulo %}Importar trabajadores{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Personal</h1><div class="miga">ERP / Personal / Importar Excel</div></div>
+<div class="panel"><div class="panel-cab azul">Revisar antes de importar</div><div class="panel-cuerpo">
+<div class="aviso">Se encontraron {{ lista|length }} nombres. Se crearán <b>{{ nuevos }}</b> en Personal (tipo Ventas, rol Vendedor). Los que ya existen o no tienen DNI en el Excel no se tocan.</div>
+<form method="post"><input type="hidden" name="confirmar" value="1">
+<table class="t no-dt" style="max-width:900px"><tr><th class="c">Crear</th><th>Nombre</th><th>DNI</th><th>Hoja</th><th class="c">Estado</th><th>Situación</th></tr>
+{% for x in lista %}<tr><td class="c">{% if x.dni and not x.existe %}<input type="checkbox" name="p_{{ x.dni }}" checked><input type="hidden" name="nom_{{ x.dni }}" value="{{ x.nombre }}"><input type="hidden" name="act_{{ x.dni }}" value="{{ x.activo }}">{% endif %}</td>
+<td><b>{{ x.nombre }}</b></td><td class="sg">{{ x.dni or '—' }}</td><td>{{ x.hoja }}</td>
+<td class="c"><span class="lbl" style="background:{{ '#00acac' if x.activo else '#8a96a3' }}">{{ 'Activo' if x.activo else 'Inactivo' }}</span></td>
+<td>{% if not x.dni %}<span style="color:#f59c1a">Sin DNI en el Excel: créalo a mano</span>{% elif x.existe %}<span style="color:#707478">Ya está en Personal como {{ x.existe }}</span>{% else %}<span style="color:#00acac">Nuevo</span>{% endif %}</td></tr>{% endfor %}</table>
+<div style="margin-top:12px">{% if nuevos %}<button class="btn prim"><i class="fa-solid fa-file-import"></i> Importar seleccionados</button>{% endif %} <a class="btn" href="/erp/personal">Volver</a></div></form>
+</div></div>{% endblock %}

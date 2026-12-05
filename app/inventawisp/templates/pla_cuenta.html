@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Cuenta de {{ p.nombre }}{% endblock %}{% block cuerpo %}
-<div class="tit-pag2"><h1>Cuenta de {{ p.nombre }}</h1><div class="miga">CRM / Pagos / Saldos</div></div>
+<div class="tit-pag2"><h1>Cuenta de {{ p.nombre }}</h1><div class="miga">ERP / Pagos / Saldos</div></div>
 {{ tabs|safe }}
 <div class="widgets" style="grid-template-columns:repeat(3,1fr)">
 <div class="widget bg-azul"><div class="t">Le corresponde (total)</div><div class="v">{{ tot_c|soles }}</div><i class="fondo fa-solid fa-file-invoice-dollar"></i></div>

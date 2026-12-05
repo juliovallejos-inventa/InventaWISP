@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block titulo %}Ruta semanal{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Equipos, rutas y asistencia</h1><div class="miga">ERP / Ruta semanal</div></div>
+{% include "_pestanas.html" %}
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cab azul">Ruta semanal de ventas · {{ ini.strftime('%d/%m') }} al {{ dias[-1].strftime('%d/%m/%Y') }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+<a class="btn" href="?semana={{ ant }}" title="Semana anterior"><i class="fa-solid fa-chevron-left"></i></a>
+<input class="f" type="date" value="{{ ini }}" onchange="location='?semana='+this.value" style="width:150px">
+<a class="btn" href="?semana={{ sig }}" title="Semana siguiente"><i class="fa-solid fa-chevron-right"></i></a>
+<a class="btn" href="?"><i class="fa-regular fa-calendar-check"></i> Esta semana</a>
+{% if puede %}<form method="post" action="{{ base }}/rutas/copiar" style="display:inline"><input type="hidden" name="semana" value="{{ ini }}"><button class="btn" title="Trae la ruta de la semana anterior en los días que aún están vacíos"><i class="fa-regular fa-copy"></i> Copiar semana anterior</button></form>{% endif %}
+</div>
+{% if not grupos %}<div class="aviso">No hay equipos de venta activos. Créalos en <a href="{{ base }}">Equipos y cuadrillas</a> y asigna sus integrantes en Personal.</div>
+{% elif not zonas %}<div class="aviso">Aún no hay zonas. Créalas en <a href="{{ base }}/zonas">Zonas</a>.</div>{% endif %}
+{% if grupos %}<form method="post"><input type="hidden" name="semana" value="{{ ini }}">
+<div style="overflow-x:auto"><table class="t rr-tab no-dt"><tr><th style="min-width:180px">Equipo</th>{% for d in dias %}<th class="c{{ ' rr-hoy' if d == hoy }}">{{ nombres_dias[loop.index0] }}<br><small>{{ d.strftime('%d/%m') }}</small></th>{% endfor %}</tr>
+{% for g in grupos %}{% set gi = loop.index0 %}<tr><td><b>{{ g.nombre }}</b>{% if g.lider %}<br><small style="color:#707478"><i class="fa-solid fa-user-tie"></i> {{ g.lider|title }}</small>{% endif %}
+<br><small style="color:#8a96a3" title="{{ g.gente|join(', ') }}">{{ g.gente|length }} integrante{{ 's' if g.gente|length != 1 }}</small></td>
+{% for d in dias %}{% set x = g.dias[loop.index0] %}<td class="{{ 'rr-hoy' if d == hoy }}">{% if puede %}<select class="f rr-z" name="z_{{ g.id }}_{{ loop.index0 }}"><option value="">—</option>{% for z in zonas %}<option value="{{ z.id }}" {{ 'selected' if x.zona_id == z.id }}>{{ z.nombre }}</option>{% endfor %}</select>
+<input class="f rr-n" name="n_{{ g.id }}_{{ loop.index0 }}" value="{{ x.nota or '' }}" placeholder="nota" maxlength="160">{% else %}{% for z in zonas if z.id == x.zona_id %}<b>{{ z.nombre }}</b>{% endfor %}{% if x.nota %}<br><small>{{ x.nota }}</small>{% endif %}{% endif %}</td>{% endfor %}</tr>{% endfor %}</table></div>
+{% if puede %}<div style="text-align:center;margin-top:12px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar ruta de la semana</button></div>{% endif %}</form>{% endif %}
+</div></div>
+<style>.rr-tab td,.rr-tab th{vertical-align:top}.rr-z{width:100%;min-width:118px}.rr-n{width:100%;min-width:118px;margin-top:4px;height:24px;font-size:11px}
+.rr-z:not([value=""]){font-weight:600}.rr-hoy{background:rgba(52,143,226,.07)}</style>
+{% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}Reportes de ventas{% endblock %}{% block cuerpo %}
-<div class="tit-pag2"><h1>Reportes de Ventas</h1><div class="miga">CRM / Reportes de ventas</div></div>
+<div class="tit-pag2"><h1>Reportes de Ventas</h1><div class="miga">ERP / Reportes de ventas</div></div>
 <div class="panel"><div class="panel-cab azul">Producción y pago semanal de vendedores<span class="der">{% if exportar %}<a class="btn" style="height:24px" href="{{ csv }}"><i class="fa-solid fa-file-csv"></i> Exportar Excel</a>{% endif %} <a class="btn" style="height:24px" href="javascript:print()"><i class="fa-solid fa-print"></i> Imprimir</a></span></div><div class="panel-cuerpo">
 <form class="herr" style="align-items:flex-end;flex-wrap:wrap">
 <label>Año<br><select class="f" name="anio">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></label>
@@ -13,7 +13,7 @@
 <div class="widget bg-teal"><div class="t">Monto total</div><div class="v">{{ k.tm|soles }}</div><i class="fondo fa-solid fa-sack-dollar"></i></div>
 <div class="widget bg-indigo"><div class="t">Ticket promedio</div><div class="v">{{ k.ticket|soles }}</div><i class="fondo fa-solid fa-receipt"></i></div>
 <div class="widget bg-oscuro"><div class="t">Vendedores</div><div class="v">{{ k.vend|length }}</div><i class="fondo fa-solid fa-user-tie"></i></div></div>
-{% if k.faltan %}<div class="aviso err"><b>{{ k.faltan|length }} DNI de vendedor no existen en Personal:</b> {% for v in k.faltan %}<span class="sg">{{ v.dni }}</span> ({{ v.ventas }}){{ ', ' if not loop.last }}{% endfor %}. Regístralos en <a href="/crm/personal">CRM › Personal</a> o corrige el campo Vendedor del cliente.</div>{% endif %}
+{% if k.faltan %}<div class="aviso err"><b>{{ k.faltan|length }} DNI de vendedor no existen en Personal:</b> {% for v in k.faltan %}<span class="sg">{{ v.dni }}</span> ({{ v.ventas }}){{ ', ' if not loop.last }}{% endfor %}. Regístralos en <a href="/erp/personal">ERP › Personal</a> o corrige el campo Vendedor del cliente.</div>{% endif %}
 <h4>Producción por vendedor</h4>
 <table class="t"><tr><th></th><th>DNI Vendedor</th><th>Nombre Vendedor</th><th>Tipo de personal</th><th class="num">Ventas</th><th class="num">Monto total</th><th class="num">Ticket promedio</th><th class="num">% del total</th></tr>
 {% for v in k.vend %}<tr style="cursor:pointer" onclick="var d=this.nextElementSibling;d.hidden=!d.hidden;this.querySelector('i').classList.toggle('fa-rotate-90')"><td style="width:20px"><i class="fa-solid fa-chevron-right" style="font-size:10px;transition:.15s"></i></td>

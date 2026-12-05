@@ -1071,6 +1071,16 @@ from . import carros as _carros  # noqa: E402
 app.include_router(_carros.r)
 from . import crm as _crm  # noqa: E402
 app.include_router(_crm.r)
+@app.api_route("/crm", methods=["GET", "POST"])
+@app.api_route("/crm/{resto:path}", methods=["GET", "POST"])
+def _crm_a_erp(request: Request, resto: str = ""):
+    """El CRM pasó a llamarse ERP (/erp): las direcciones y marcadores viejos siguen funcionando."""
+    q = request.url.query
+    return RedirectResponse("/erp" + (f"/{resto}" if resto else "") + (f"?{q}" if q else ""), status_code=307 if request.method == "POST" else 301)
+
+
+from . import rrhh as _rrhh  # noqa: E402
+app.include_router(_rrhh.r)
 from . import planilla as _planilla  # noqa: E402
 app.include_router(_planilla.r)
 from . import cuenta as _cuenta  # noqa: E402

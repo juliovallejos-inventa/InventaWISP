@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}KPI clientes{% endblock %}{% block cuerpo %}
-<div class="tit-pag2"><h1>KPI clientes</h1><div class="miga">CRM / KPI clientes</div></div>
+<div class="tit-pag2"><h1>KPI clientes</h1><div class="miga">ERP / KPI clientes</div></div>
 {% macro grafico(g, filas, series, titulo, sub, dinero=false) %}
 <div style="border:1px solid #e2e7eb;border-radius:8px;padding:12px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px"><b>{{ titulo }}</b>
 <span style="font-size:12px">{% for k_, n_, c_ in series %}<span style="display:inline-flex;align-items:center;gap:5px;margin-left:12px"><i style="width:10px;height:10px;border-radius:50%;background:{{ c_ }};display:inline-block"></i>{{ n_ }}</span>{% endfor %}</span></div>
