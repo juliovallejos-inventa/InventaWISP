@@ -54,8 +54,9 @@
 
 {% if v.estado in agenda and p_asignar %}<div class="panel"><div class="panel-cab azul">Instalación</div><div class="panel-cuerpo">
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">{% if v.estado != 'en_curso' %}<form method="post" action="/erp/campo/{{ vid }}/iniciar"><button class="btn"><i class="fa-solid fa-person-walking-arrow-right"></i> Marcar en curso</button></form>{% endif %}
-<form method="post" action="/erp/campo/{{ vid }}/instalada"><button class="btn prim" {{ 'disabled title="Primero se asignan los recursos"' if not cliente }}><i class="fa-regular fa-circle-check"></i> Marcar instalada</button></form></div>
-{% if not cliente %}<small class="ec-ay" style="color:#e6a23c">Para marcarla instalada primero el operador asigna los recursos.</small>{% endif %}
+<form method="post" action="/erp/campo/{{ vid }}/instalada"><button class="btn prim" {{ 'disabled title="Primero se asignan los recursos"' if not cliente and not (inst and inst.estate == 'INSTALADO') }}><i class="fa-regular fa-circle-check"></i> Confirmar instalada</button></form></div>
+{% if not cliente and not (inst and inst.estate == 'INSTALADO') %}<small class="ec-ay" style="color:#e6a23c">Para confirmarla primero el operador asigna los recursos.</small>
+{% else %}<small class="ec-ay">La venta queda Instalada solo cuando el técnico la confirma. Usa este botón si confirmas por él.</small>{% endif %}
 <details class="ec-det"><summary><i class="fa-regular fa-calendar"></i> Reprogramar</summary><form method="post" action="/erp/campo/{{ vid }}/reprogramar" class="ec-f">
 <label>Fecha<input class="f" type="date" name="fecha" min="{{ hoy }}" required></label>
 <label>Horario<span style="display:flex;gap:6px"><select class="f" name="franja" required style="flex:1" onchange="this.nextElementSibling.style.display=this.value==='hora'?'':'none'">{% set fr = v.prog_franja or v.pref_franja %}<option value="">Elegir…</option>{% for k, n in franjas.items() %}<option value="{{ k }}" {{ 'selected' if k == fr }}>{{ n }}</option>{% endfor %}</select>

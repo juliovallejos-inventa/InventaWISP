@@ -202,16 +202,16 @@ def sincronizar(forzar: bool = False):
             ppp = c.execute(text("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1"), {"c": int(x["userid"])}).scalar() or ""
             c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, actualizado=NOW() WHERE id=:i"), {"c": int(x["userid"]), "i": x["id"]})
             _log(c, x["id"], 0, "", f"Recursos asignados: cliente Nº {int(x['userid'])}" + (f", usuario PPPoE {ppp}" if ppp else ""))
-        # 1b. marcada INSTALADO a mano en Instalaciones (sin crear cliente): la instalación se dio por hecha
+        # 1b. marcada INSTALADO a mano en Instalaciones (sin crear cliente): no se da por instalada,
+        #     solo se anota; la venta queda Instalada cuando el técnico lo confirma.
         for x in c.execute(text("SELECT v.id FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id "
-                                "WHERE i.estate='INSTALADO' AND v.estado IN ('preventa','asignada','en_curso','reprogramada') "
-                                "AND i.userid=0")).mappings().all():
-            c.execute(text("UPDATE iw_erp_ventas SET estado='instalada', instalado=NOW(), actualizado=NOW() WHERE id=:i"), {"i": x["id"]})
-            _log(c, x["id"], 0, "instalada", "Marcada INSTALADO en Clientes › Instalaciones")
+                                "WHERE i.estate='INSTALADO' AND i.userid=0 AND v.estado IN ('preventa','asignada','en_curso','reprogramada') "
+                                "AND NOT EXISTS (SELECT 1 FROM iw_erp_ventas_log g WHERE g.venta_id=v.id AND g.texto LIKE 'Marcada INSTALADO%')")).mappings().all():
+            _log(c, x["id"], 0, "", "Marcada INSTALADO en Clientes › Instalaciones: falta que el técnico confirme la instalación")
         # 1c. el operador asignó o cambió técnico / fecha en Instalaciones (Asignar técnico, Fecha y Hora de instalación)
         for x in c.execute(text("SELECT v.id, v.estado, v.tecnico_id, v.fecha_prog, i.idtecnico, i.fecha_instalacion, l.nombre ntec "
                                 "FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id LEFT JOIN login l ON l.id=i.idtecnico "
-                                "WHERE i.estate='PENDIENTE' AND v.estado IN ('preventa','asignada','en_curso','reprogramada')")).mappings().all():
+                                "WHERE i.estate IN ('PENDIENTE','INSTALADO') AND v.estado IN ('preventa','asignada','en_curso','reprogramada')")).mappings().all():
             fi = x["fecha_instalacion"] if isinstance(x["fecha_instalacion"], datetime) and x["fecha_instalacion"].year > 1900 else None
             tec = int(x["idtecnico"] or 0)
             if x["estado"] == "preventa" and tec:
@@ -673,7 +673,7 @@ def _cuando(fp, franja) -> str:
 def marcar_instalada(request: Request, vid: int):
     try:
         v = _venta(vid)
-        if v and not v["cliente_id"]:
+        if v and not v["cliente_id"] and valor("SELECT estate FROM instalaciones WHERE id=:i", i=v["instalacion_id"] or 0) != "INSTALADO":
             raise ValueError("Primero el operador asigna los recursos (crear cliente con su PPPoE)")
         _paso(vid, AGENDA, _op(request), "instalada", "Instalación terminada", {"instalado": datetime.now(), "motivo": ""})
     except ValueError as e:
