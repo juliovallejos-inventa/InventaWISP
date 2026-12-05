@@ -56,7 +56,7 @@
 <div class="wz-p" data-p="3" hidden><div class="dos"><div class="fh">
  <label>Router</label><div><select class="f" name="nodo" id="rt" data-buscar><option value="">Seleccionar Router</option>{% for x in routers %}<option value="{{ x.id }}">{{ x.nodo }}</option>{% endfor %}</select></div>
  <label>Excluir Firewall</label><div><label class="sw az"><input type="checkbox" name="firewall_state"><span></span></label></div>
- <label class="s3">Perfil Internet</label><div class="s3"><select class="f" name="idperfil" id="pf" data-buscar><option value="">Seleccionar perfil</option>{% for x in perfiles %}<option value="{{ x.id }}" data-costo="{{ x.costo }}">{{ x.plan }}</option>{% endfor %}</select></div>
+ <label class="s3">Perfil Internet</label><div class="s3"><select class="f" name="idperfil" id="pf" data-buscar><option value="">Seleccionar perfil</option>{% for x in perfiles %}<option value="{{ x.id }}" data-costo="{{ x.costo }}" {{ 'selected' if v.idperfil and v.idperfil|string == x.id|string }}>{{ x.plan }}</option>{% endfor %}</select></div>
  <label class="s3">Descripción</label><div class="s3"><textarea class="f" name="descripcion" rows="2" style="width:100%;height:auto"></textarea><small class="ay2">* Texto para facturación</small></div>
  <label class="s3">Costo</label><div class="s3"><input class="f" name="costo" id="costo" type="number" step="any"></div>
  <label class="s3">Tipo IPv4</label><div class="s3"><select class="f" name="tipoipv4" id="tip"><option value="">Seleccionar tipo de IP</option>{% for ov,ot in o.tipoipv4 %}<option value="{{ ov }}">{{ ot }}</option>{% endfor %}</select></div>
@@ -71,7 +71,7 @@
 </div>
 <div class="fh s3">
  <label>Dirección <a href="javascript:;" title="Copiar la dirección principal" onclick="document.getElementById('dirs').value=document.getElementById('dirp').value"><i class="fa-solid fa-street-view"></i></a></label><div><input class="f" name="direccion" id="dirs" value="{{ v.direccion or '' }}"></div>
- <label>Coordenadas</label><div><input class="f" name="coordenadas" id="coor"><small class="ay2">* Latitud,longitud</small></div>
+ <label>Coordenadas</label><div><input class="f" name="coordenadas" id="coor" value="{{ v.coordenadas or '' }}"><small class="ay2">* Latitud,longitud</small></div>
  <label>Fecha Instalación</label><div><input class="f" type="date" name="instalado" value="{{ v.instalado }}"></div>
  <div class="sub2">OTROS DATOS</div>
  <div class="sub2">EQUIPO RECEPTOR</div>

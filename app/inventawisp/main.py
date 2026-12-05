@@ -1081,6 +1081,8 @@ def _crm_a_erp(request: Request, resto: str = ""):
 
 from . import rrhh as _rrhh  # noqa: E402
 app.include_router(_rrhh.r)
+from . import ventas_campo as _ventas_campo  # noqa: E402
+app.include_router(_ventas_campo.r)
 from . import planilla as _planilla  # noqa: E402
 app.include_router(_planilla.r)
 from . import cuenta as _cuenta  # noqa: E402
