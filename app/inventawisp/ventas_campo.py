@@ -202,6 +202,28 @@ def sincronizar(forzar: bool = False):
             ppp = c.execute(text("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1"), {"c": int(x["userid"])}).scalar() or ""
             c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, actualizado=NOW() WHERE id=:i"), {"c": int(x["userid"]), "i": x["id"]})
             _log(c, x["id"], 0, "", f"Recursos asignados: cliente Nº {int(x['userid'])}" + (f", usuario PPPoE {ppp}" if ppp else ""))
+        # 1b. marcada INSTALADO a mano en Instalaciones (sin crear cliente): la instalación se dio por hecha
+        for x in c.execute(text("SELECT v.id FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id "
+                                "WHERE i.estate='INSTALADO' AND v.estado IN ('preventa','asignada','en_curso','reprogramada') "
+                                "AND i.userid=0")).mappings().all():
+            c.execute(text("UPDATE iw_erp_ventas SET estado='instalada', instalado=NOW(), actualizado=NOW() WHERE id=:i"), {"i": x["id"]})
+            _log(c, x["id"], 0, "instalada", "Marcada INSTALADO en Clientes › Instalaciones")
+        # 1c. el operador asignó o cambió técnico / fecha en Instalaciones (Asignar técnico, Fecha y Hora de instalación)
+        for x in c.execute(text("SELECT v.id, v.estado, v.tecnico_id, v.fecha_prog, i.idtecnico, i.fecha_instalacion, l.nombre ntec "
+                                "FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id LEFT JOIN login l ON l.id=i.idtecnico "
+                                "WHERE i.estate='PENDIENTE' AND v.estado IN ('preventa','asignada','en_curso','reprogramada')")).mappings().all():
+            fi = x["fecha_instalacion"] if isinstance(x["fecha_instalacion"], datetime) and x["fecha_instalacion"].year > 1900 else None
+            tec = int(x["idtecnico"] or 0)
+            if x["estado"] == "preventa" and tec:
+                c.execute(text("UPDATE iw_erp_ventas SET estado='asignada', tecnico_id=:t, fecha_prog=COALESCE(:f, fecha_prog), "
+                               "prog_franja=IF(:f IS NULL, prog_franja, 'hora'), actualizado=NOW() WHERE id=:i"), {"t": tec, "f": fi, "i": x["id"]})
+                _log(c, x["id"], 0, "asignada", f"Asignada en Clientes › Instalaciones a {x['ntec'] or 'técnico Nº ' + str(tec)}"
+                     + (f" para el {fi:%d/%m/%Y %H:%M}" if fi else ""))
+            elif x["estado"] != "preventa" and tec and (tec != int(x["tecnico_id"] or 0) or (fi and fi != x["fecha_prog"])):
+                c.execute(text("UPDATE iw_erp_ventas SET tecnico_id=:t, fecha_prog=COALESCE(:f, fecha_prog), "
+                               "prog_franja=IF(:f IS NULL OR :f=fecha_prog, prog_franja, 'hora'), actualizado=NOW() WHERE id=:i"),
+                          {"t": tec, "f": fi, "i": x["id"]})
+                _log(c, x["id"], 0, "", f"Cambiado en Clientes › Instalaciones: técnico {x['ntec'] or tec}" + (f", {fi:%d/%m/%Y %H:%M}" if fi else ""))
         # 2. marcada NO INSTALADO allí, o el pre registro fue eliminado → anulada
         for x in c.execute(text("SELECT v.id, i.id iid FROM iw_erp_ventas v LEFT JOIN instalaciones i ON i.id=v.instalacion_id "
                                 "WHERE v.instalacion_id IS NOT NULL AND v.estado IN ('preventa','asignada','en_curso','reprogramada') "
@@ -430,10 +452,13 @@ async def nuevo_guardar(request: Request):
             cols = ", ".join(d)
             vid = c.execute(text(f"INSERT INTO iw_erp_ventas ({cols}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
             _log(c, vid, _op(request), "prospecto", "Preventa registrada por el vendedor")
+        if not _faltan(d):  # con los datos completos va directo a la bandeja del operador
+            pasar_a_bandeja(vid, _op(request), auto=True)
+            return _ir(f"{BASE}/{vid}", ok="Preventa registrada: ya está en la bandeja del operador (Clientes › Instalaciones)")
     except ValueError as e:
         return _pagina(request, "erp_campo_form.html", titulo="Registrar preventa", volver="/erp/vendedor", error=str(e),
                        **_ctx_form(request, {**{k: form.get(k) for k in form.keys()}}))
-    return _ir(f"{BASE}/{vid}", ok="Preventa registrada. La oficina la valida y pasa a la bandeja del operador.")
+    return _ir(f"{BASE}/{vid}", ok="Preventa registrada. Para que pase al operador completa: " + ", ".join(_faltan(d)))
 
 
 def _venta(vid: int):
@@ -459,7 +484,9 @@ def ver(request: Request, vid: int):
     log = filas("SELECT g.*, l.nombre nop FROM iw_erp_ventas_log g LEFT JOIN login l ON l.id=g.operador WHERE g.venta_id=:i ORDER BY g.id DESC", i=vid)
     for x in log:
         x["estado_txt"], x["estado_color"] = ESTADOS.get(x["estado"], ("", "#8a96a3"))
-    inst = fila("SELECT id, estate, userid FROM instalaciones WHERE id=:i", i=v["instalacion_id"]) if v["instalacion_id"] else None
+    inst = fila("SELECT id, estate, userid, notas FROM instalaciones WHERE id=:i", i=v["instalacion_id"]) if v["instalacion_id"] else None
+    if inst:
+        inst["obs"] = obs_operador(inst["notas"])
     cliente = fila("SELECT id, nombre, estado FROM usuarios WHERE id=:i", i=v["cliente_id"]) if v["cliente_id"] else None
     ppp = valor("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=v["cliente_id"]) if cliente else ""
     from . import acceso
@@ -489,6 +516,9 @@ async def editar(request: Request, vid: int):
             if v["instalacion_id"]:
                 _a_instalacion(c, int(v["instalacion_id"]), {**v, **d})
             _log(c, vid, _op(request), "", "Datos del cliente editados")
+        if v["estado"] == "prospecto" and not _faltan({**v, **d}):
+            pasar_a_bandeja(vid, _op(request), auto=True)
+            return _ir(f"{BASE}/{vid}", ok="Datos guardados: ya está en la bandeja del operador")
     except ValueError as e:
         return _ir(f"{BASE}/{vid}", error=str(e))
     return _ir(f"{BASE}/{vid}", ok="Datos guardados")
@@ -510,16 +540,27 @@ def _notas_inst(v) -> str:
         partes.append("Coord.: " + v["coordenadas"])
     if v.get("nota"):
         partes.append(v["nota"])
-    return " | ".join(partes)
+    return " | ".join(partes).replace("\r", " ").replace("\n", " ")
+
+
+def obs_operador(notas: str | None) -> str:
+    """Lo que el operador escribió en Observaciones del pre registro (todo salvo nuestra primera línea 'Venta ERP Nº ...')."""
+    notas = (notas or "").strip()
+    if notas.startswith("Venta ERP Nº"):
+        notas = notas.split("\n", 1)[1].strip() if "\n" in notas else ""
+    return notas
 
 
 def _a_instalacion(c, iid: int, v):
-    """Copia los datos de la venta al pre registro de Instalaciones (solo mientras siga PENDIENTE)."""
+    """Copia los datos de la venta al pre registro de Instalaciones (solo mientras siga PENDIENTE).
+    Las observaciones que el operador agregó debajo de nuestra línea se conservan."""
+    previo = obs_operador(c.execute(text("SELECT notas FROM instalaciones WHERE id=:i"), {"i": iid}).scalar())
+    notas = _notas_inst(v) + ("\n" + previo if previo else "")
     c.execute(text("UPDATE instalaciones SET cedula=:ced, cliente=:cli, direccion=:dir, movil=:mov, telefono=:tel, email=:em, zona=:z, "
                    "Vendedor=:vend, notas=:notas WHERE id=:i AND estate='PENDIENTE'"),
               {"ced": _latin(v["dni"], 20), "cli": _latin(v["nombre"], 120), "dir": _latin(v["direccion"], 250), "mov": _latin(v["celular"]),
                "tel": _latin(v.get("celular2") or ""), "em": _latin(v.get("correo") or ""), "z": int(v.get("zona_id") or 0),
-               "vend": _latin(v.get("vendedor_dni") or ""), "notas": _latin(_notas_inst(v)), "i": iid})
+               "vend": _latin(v.get("vendedor_dni") or ""), "notas": _latin(notas), "i": iid})
 
 
 # ================================================================ PASOS DEL FLUJO
@@ -541,34 +582,45 @@ def _paso(vid: int, desde: tuple, op: int, nuevo: str, texto: str, extra: dict |
     return v
 
 
+def _faltan(v) -> list[str]:
+    return [n for k, n in (("direccion", "dirección"), ("zona_id", "zona"), ("tipo", "tipo de venta"), ("perfil_id", "plan")) if not v.get(k)]
+
+
+def pasar_a_bandeja(vid: int, op: int, auto: bool = False) -> int:
+    """Crea el pre registro en Clientes › Instalaciones (bandeja del operador) y la venta queda «Por asignar»."""
+    v = _venta(vid)
+    if not v:
+        raise ValueError("La venta no existe")
+    if v["estado"] != "prospecto":
+        raise ValueError("Esta preventa ya está en la bandeja del operador")
+    faltan = _faltan(v)
+    if faltan:
+        raise ValueError("Para pasarla al operador completa: " + ", ".join(faltan))
+    with engine.begin() as c:
+        d = {"cedula": _latin(v["dni"], 20), "cliente": _latin(v["nombre"], 120), "direccion": _latin(v["direccion"], 250),
+             "telefono": _latin(v.get("celular2") or ""), "movil": _latin(v["celular"]), "email": _latin(v.get("correo") or ""),
+             "Vendedor": _latin(v.get("vendedor_dni") or ""), "Telefonos": "", "origen": _latin(v.get("origen") or "campo"),
+             "zona": int(v["zona_id"]), "idtecnico": 0, "estate": "PENDIENTE", "tipo_estrato": 4, "fecha_ingreso": date.today().isoformat(),
+             "idnodo": 0, "idvendedor": op, "notas": _latin(_notas_inst(v)), "fecha_instalacion": "0000-00-00 00:00:00"}
+        d = crud.completar("instalaciones", d)
+        iid = c.execute(text(f"INSERT INTO instalaciones ({', '.join('`' + k + '`' for k in d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+        n = c.execute(text("UPDATE iw_erp_ventas SET estado='preventa', instalacion_id=:ii, validado=NOW(), actualizado=NOW() "
+                           "WHERE id=:i AND estado='prospecto'"), {"ii": iid, "i": vid}).rowcount
+        if not n:
+            raise ValueError("Otra persona cambió esta venta: recarga la página")
+        _log(c, vid, op, "preventa", ("Datos completos: pasa sola" if auto else "Validada: pasa") +
+             f" a la bandeja del operador. Pre registro Nº {iid} en Clientes › Instalaciones")
+    crud.log(0, op, f"Nuevo pre registro agregado ({v['nombre']}) desde ERP › Ventas, venta Nº {vid}")
+    return iid
+
+
 @r.post(BASE + "/{vid:int}/validar")
 def validar(request: Request, vid: int):
-    v = _venta(vid)
     try:
-        if not v:
-            raise ValueError("La venta no existe")
-        if v["estado"] != "prospecto":
-            raise ValueError("Solo se valida una preventa")
-        faltan = [n for k, n in (("direccion", "dirección"), ("zona_id", "zona"), ("tipo", "tipo de venta"), ("perfil_id", "plan")) if not v.get(k)]
-        if faltan:
-            raise ValueError("Para validar completa: " + ", ".join(faltan))
-        with engine.begin() as c:
-            d = {"cedula": _latin(v["dni"], 20), "cliente": _latin(v["nombre"], 120), "direccion": _latin(v["direccion"], 250),
-                 "telefono": _latin(v.get("celular2") or ""), "movil": _latin(v["celular"]), "email": _latin(v.get("correo") or ""),
-                 "Vendedor": _latin(v.get("vendedor_dni") or ""), "Telefonos": "", "origen": _latin(v.get("origen") or "campo"),
-                 "zona": int(v["zona_id"]), "idtecnico": 0, "estate": "PENDIENTE", "tipo_estrato": 4, "fecha_ingreso": date.today().isoformat(),
-                 "idnodo": 0, "idvendedor": _op(request), "notas": _latin(_notas_inst(v)), "fecha_instalacion": "0000-00-00 00:00:00"}
-            d = crud.completar("instalaciones", d)
-            iid = c.execute(text(f"INSERT INTO instalaciones ({', '.join('`' + k + '`' for k in d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
-            n = c.execute(text("UPDATE iw_erp_ventas SET estado='preventa', instalacion_id=:ii, validado=NOW(), actualizado=NOW() "
-                               "WHERE id=:i AND estado='prospecto'"), {"ii": iid, "i": vid}).rowcount
-            if not n:
-                raise ValueError("Otra persona cambió esta venta: recarga la página")
-            _log(c, vid, _op(request), "preventa", f"Validada: pasa a la bandeja del operador. Pre registro Nº {iid} en Clientes › Instalaciones")
-        crud.log(0, _op(request), f"Nuevo pre registro agregado ({v['nombre']}) desde ERP › Ventas, venta Nº {vid}")
+        pasar_a_bandeja(vid, _op(request))
     except ValueError as e:
         return _ir(f"{BASE}/{vid}", error=str(e))
-    return _ir(f"{BASE}/{vid}", ok="Validada: ya está en la bandeja del operador (Clientes › Instalaciones)")
+    return _ir(f"{BASE}/{vid}", ok="Ya está en la bandeja del operador (Clientes › Instalaciones)")
 
 
 @r.post(BASE + "/{vid:int}/asignar")

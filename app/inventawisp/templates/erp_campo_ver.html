@@ -30,6 +30,7 @@
 {% if v.ntecnico or v.ncuadrilla %}<div><span>Técnico</span>{{ v.ntecnico or '' }}{{ ' · ' if v.ntecnico and v.ncuadrilla }}{{ v.ncuadrilla }}</div>{% endif %}
 {% if v.motivo %}<div><span>Motivo</span>{{ v.motivo }}</div>{% endif %}
 {% if inst %}<div><span>Pre registro</span><a href="/instalaciones?tab={{ 'registro' if inst.estate == 'PENDIENTE' else 'instalaciones' }}">Nº {{ inst.id }}</a> · {{ inst.estate }}</div>{% endif %}
+{% if inst and inst.obs %}<div><span>Observaciones del operador</span><span style="width:auto;white-space:pre-line">{{ inst.obs }}</span></div>{% endif %}
 {% if cliente %}<div><span>Cliente</span>{{ cliente.nombre }} · {{ cliente.estado }}</div>{% endif %}
 </div></div>
 
