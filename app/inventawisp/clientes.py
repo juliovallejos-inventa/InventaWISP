@@ -192,6 +192,14 @@ def nuevo(request: Request, desde_instalacion: int = 0):
                  telefono=i.get("telefono", ""), movil=i.get("movil", ""), correo=i.get("email", ""),
                  Vendedor=i.get("Vendedor", ""), Telefonos=i.get("Telefonos", ""), origen=i.get("origen", ""),
                  zona=str(i.get("zona", "")), direccion=i.get("direccion", ""), tipo_estrato=str(i.get("tipo_estrato", "1")))
+        # venta de ERP › Ventas: usuario PPPoE DNI@ftth con clave DNI, plan y coordenadas que trajo el vendedor
+        from . import ventas_campo
+        vta = ventas_campo.de_instalacion(desde_instalacion)
+        if vta:
+            ced = "".join(ch for ch in str(i.get("cedula") or "") if ch.isalnum())
+            if ced:
+                v.update(pppuser=f"{ced}@ftth", ppppass=ced)
+            v.update(idperfil=str(vta.get("perfil_id") or ""), coordenadas=vta.get("coordenadas") or "")
     ctx = dict(
         v=v, sig=sig, desde_instalacion=desde_instalacion,
         zonas=filas("SELECT id, zona FROM zonas ORDER BY id"), plantillas=filas("SELECT id, nombre FROM predeterminado ORDER BY id"),
@@ -278,9 +286,17 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": str(e)}) if f.get("__ajax") else \
             _ir(f"/clientes/nuevo?desde_instalacion={desde_instalacion}", error=str(e))
+    destino = f"/clientes/{cid}"
+    if desde_instalacion:  # venta de ERP › Ventas: vuelve a la venta para asignar técnico y horario
+        from . import ventas_campo
+        vta = ventas_campo.de_instalacion(desde_instalacion)
+        if vta:
+            ventas_campo.sincronizar(forzar=True)
+            destino = f"/erp/campo/{int(vta['id'])}"
+    msg = "Cliente registrado" + (": recursos asignados a la venta" if destino.startswith("/erp") else "")
     if f.get("__ajax"):
-        return JSONResponse({"ok": True, "url": f"/clientes/{cid}?ok=" + quote("Cliente registrado")})
-    return _ir(f"/clientes/{cid}", ok="Cliente registrado")
+        return JSONResponse({"ok": True, "url": f"{destino}?ok=" + quote(msg)})
+    return _ir(destino, ok=msg)
 
 
 # ---------------------------------------------------------------- edición

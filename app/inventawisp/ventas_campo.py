@@ -1,0 +1,772 @@
+"""ERP › Vendedor, Supervisor y Ventas (jefatura): la venta de campo de prospecto a instalada.
+
+Flujo (cada paso queda en la línea de tiempo de la venta, con quién y cuándo; el estado interno va entre paréntesis):
+  Preventa (prospecto)       el vendedor da solo los datos básicos: DNI, nombre, celular, dirección, referencia, zona, paquete
+                             que vende y el horario que pide el cliente (mañana, tarde u hora fija). No crea usuario ni nada más.
+  Por asignar (preventa)     la oficina la valida y pasa a la bandeja del operador: se crea el pre registro en Clientes ›
+                             Instalaciones (tabla «instalaciones» de MikroWISP, PENDIENTE, Vendedor = DNI del vendedor).
+  Recursos                   el operador asigna el recurso completo con el flujo de siempre (Aceptar instalación → Nuevo
+                             cliente, usuario PPPoE DNI@ftth con clave DNI y el plan vendido ya puestos). La venta guarda el cliente.
+  Asignada                   el operador le da técnico y/o cuadrilla, fecha y mañana, tarde u hora fija; aviso al grupo de Telegram.
+  En curso / Reprogramada    el técnico salió; o nueva fecha con motivo obligatorio.
+  Instalada                  el técnico u oficina confirma que quedó instalado (necesita los recursos asignados).
+  Anulada                    con motivo obligatorio; si el pre registro seguía PENDIENTE queda NO INSTALADO.
+
+No cambia ninguna tabla de MikroWISP: lo propio vive en iw_erp_ventas e iw_erp_ventas_log, y lo de MikroWISP
+(instalaciones, usuarios) se usa como siempre. Los pre registros que se escriban directo en Instalaciones también
+aparecen aquí (se enlazan solos, con el vendedor buscado por su DNI en Personal).
+
+Quién ve qué:
+  Vendedor     sus propias ventas (su usuario del sistema está vinculado a su ficha de Personal).
+  Supervisor   las de su equipo: las personas que lo tienen como jefe, las de los equipos que lidera, y así hacia abajo.
+  Jefatura     todas; también la oficina que valida y asigna.
+Permisos: Ajustes › Gestión de personal › ERP › Ventas de campo (llaves crm/campo/*).
+"""
+import html
+import json
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta
+from urllib.parse import quote, urlencode
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+from . import crud
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+BASE = "/erp/campo"
+ESTADOS = {"prospecto": ("Preventa", "#8a96a3"), "preventa": ("Por asignar", "#348fe2"), "asignada": ("Asignada", "#727cb6"),
+           "en_curso": ("En curso", "#f59c1a"), "reprogramada": ("Reprogramada", "#e6a23c"), "instalada": ("Instalada", "#00acac"),
+           "anulada": ("Anulada", "#ff5b57")}
+ABIERTOS = ("prospecto", "preventa", "asignada", "en_curso", "reprogramada")
+AGENDA = ("asignada", "en_curso", "reprogramada")
+TIPOS = {"internet": "Solo internet", "duo": "Dúo (internet + TV)", "migracion": "Migración"}
+VISTAS = {"vendedor": ("Vendedor", "Mis ventas", "/erp/vendedor"), "supervisor": ("Supervisor", "Ventas de mi equipo", "/erp/supervisor"),
+          "jefatura": ("Ventas (jefatura)", "Todas las ventas", "/erp/jefatura")}
+FRANJAS = {"manana": "Mañana", "tarde": "Tarde", "hora": "Hora fija"}
+PESTANAS = [("pendientes", "Preventas por validar", ("prospecto",)), ("preventa", "Bandeja del operador", ("preventa",)),
+            ("agenda", "Agenda de instalación", AGENDA), ("instaladas", "Instaladas", ("instalada",)), ("anuladas", "Anuladas", ("anulada",)),
+            ("todas", "Todas", tuple(ESTADOS))]
+DIAS_TRAER = 45          # pre registros de Instalaciones de los últimos N días que se enlazan solos
+_LISTO = False
+_ULTIMA_SINC = 0.0
+
+
+def tablas():
+    global _LISTO
+    if _LISTO:
+        return
+    from . import crm, rrhh
+    rrhh.tablas()
+    crm.tablas()
+    with engine.begin() as c:
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_erp_ventas (id INT AUTO_INCREMENT PRIMARY KEY, vendedor_id INT NULL, vendedor_dni VARCHAR(30) NOT NULL DEFAULT '', "
+            "dni VARCHAR(20) NOT NULL DEFAULT '', nombre VARCHAR(180) NOT NULL DEFAULT '', celular VARCHAR(40) NOT NULL DEFAULT '', "
+            "celular2 VARCHAR(40) NOT NULL DEFAULT '', correo VARCHAR(120) NOT NULL DEFAULT '', direccion VARCHAR(250) NOT NULL DEFAULT '', "
+            "referencia VARCHAR(250) NOT NULL DEFAULT '', zona_id INT NOT NULL DEFAULT 0, coordenadas VARCHAR(60) NOT NULL DEFAULT '', "
+            "tipo VARCHAR(12) NOT NULL DEFAULT '', perfil_id INT NOT NULL DEFAULT 0, origen VARCHAR(40) NOT NULL DEFAULT 'campo', "
+            "estado VARCHAR(14) NOT NULL DEFAULT 'prospecto', motivo VARCHAR(255) NOT NULL DEFAULT '', nota TEXT NULL, "
+            "fecha_prog DATETIME NULL, tecnico_id INT NOT NULL DEFAULT 0, cuadrilla_id INT NULL, instalacion_id INT NULL, "
+            "cliente_id INT NOT NULL DEFAULT 0, registrado_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
+            "actualizado DATETIME NULL, validado DATETIME NULL, instalado DATETIME NULL, anulado DATETIME NULL, "
+            "UNIQUE KEY u_inst (instalacion_id), KEY e (estado), KEY v (vendedor_id), KEY c (creado), KEY d (dni))"))
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_erp_ventas_log (id INT AUTO_INCREMENT PRIMARY KEY, venta_id INT NOT NULL, "
+            "fecha DATETIME DEFAULT CURRENT_TIMESTAMP, operador INT NOT NULL DEFAULT 0, estado VARCHAR(14) NOT NULL DEFAULT '', "
+            "texto VARCHAR(500) NOT NULL DEFAULT '', KEY v (venta_id))"))
+        # horario que pide el cliente (lo pone el vendedor) y el que se le da al asignar: mañana, tarde u hora fija
+        for col in ("pref_franja VARCHAR(6) NOT NULL DEFAULT ''", "pref_hora VARCHAR(5) NOT NULL DEFAULT ''", "prog_franja VARCHAR(6) NOT NULL DEFAULT ''"):
+            c.execute(text(f"ALTER TABLE iw_erp_ventas ADD COLUMN IF NOT EXISTS {col}"))
+    _LISTO = True
+
+
+# ---------------------------------------------------------------- utilidades
+def _pagina(request, nombre, **ctx):
+    from .main import pagina
+    base = {"ok": request.query_params.get("ok", ""), "error": request.query_params.get("error", "")}
+    return pagina(request, nombre, **{**base, **ctx})
+
+
+def _ir(url, ok="", error=""):
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(url + ((sep + "ok=" + quote(ok)) if ok else (sep + "error=" + quote(error)) if error else ""), status_code=303)
+
+
+def _op(request) -> int:
+    return int(request.state.op["id"])
+
+
+def _puede(request, permiso: str) -> bool:
+    from . import acceso
+    return acceso.puede_permiso(request.state.op, "crm/campo/" + permiso)
+
+
+def _latin(s: str, n: int = 0) -> str:
+    """Instalaciones es latin1: se cambian los símbolos que no caben."""
+    s = (s or "").translate({0x2192: "->", 0x2013: "-", 0x2014: "-", 0x2026: "...", 0x201c: '"', 0x201d: '"', 0x2018: "'", 0x2019: "'"})
+    s = s.encode("latin-1", "replace").decode("latin-1")
+    return s[:n] if n else s
+
+
+def _log(c, vid: int, op: int, estado: str, texto: str):
+    c.execute(text("INSERT INTO iw_erp_ventas_log (venta_id, operador, estado, texto) VALUES (:v, :o, :e, :t)"),
+              {"v": vid, "o": op, "e": estado, "t": (texto or "")[:500]})
+
+
+def _fecha(s: str, defecto: date) -> date:
+    try:
+        return date.fromisoformat((s or "")[:10])
+    except ValueError:
+        return defecto
+
+
+def _hora_ok(h: str) -> bool:
+    try:
+        datetime.strptime(h or "", "%H:%M")
+        return True
+    except ValueError:
+        return False
+
+
+def franja_txt(franja: str, hora: str = "") -> str:
+    if franja == "hora":
+        return f"Hora fija {hora}" if hora else "Hora fija"
+    return FRANJAS.get(franja or "", "")
+
+
+def yo(request):
+    """Ficha de Personal vinculada al usuario que entró al sistema."""
+    tablas()
+    return fila("SELECT id, nombre, dni, rol, grupo_id FROM iw_crm_personal WHERE operador_id=:o AND interno=0", o=_op(request))
+
+
+def equipo_de(pid: int) -> list[int]:
+    """La persona, quienes la tienen como jefe, los integrantes de los equipos que lidera, y así hacia abajo."""
+    gente = {int(x["id"]): x for x in filas("SELECT id, jefe_id, grupo_id FROM iw_crm_personal WHERE interno=0")}
+    lidera = {}
+    for g in filas("SELECT id, lider_id FROM iw_rrhh_grupos WHERE lider_id IS NOT NULL"):
+        lidera.setdefault(int(g["lider_id"]), set()).add(int(g["id"]))
+    out, pila = {pid}, [pid]
+    while pila:
+        p = pila.pop()
+        grupos = lidera.get(p, set())
+        for q, x in gente.items():
+            if q not in out and (int(x["jefe_id"] or 0) == p or (x["grupo_id"] and int(x["grupo_id"]) in grupos)):
+                out.add(q)
+                pila.append(q)
+    return sorted(out)
+
+
+def _alcance(request, vista: str):
+    """(condición SQL sobre v., parámetros, aviso) según la vista y quién mira."""
+    if vista == "jefatura":
+        return "1=1", {}, ""
+    p = yo(request)
+    if not p:
+        return "1=0", {}, ("Tu usuario del sistema no está vinculado a una ficha de Personal. Pide que lo vinculen en "
+                           "ERP › Personal › Rol, equipo y turno › Usuario del sistema.")
+    ids = [int(p["id"])] if vista == "vendedor" else equipo_de(int(p["id"]))
+    return f"v.vendedor_id IN ({','.join(str(i) for i in ids)})", {}, ""
+
+
+def _puede_ver(request, v) -> bool:
+    if _puede(request, "jefatura") or _puede(request, "validar") or _puede(request, "asignar"):
+        return True
+    p = yo(request)
+    if not p or not v.get("vendedor_id"):
+        return False
+    if int(v["vendedor_id"]) == int(p["id"]):
+        return True
+    return _puede(request, "supervisor") and int(v["vendedor_id"]) in equipo_de(int(p["id"]))
+
+
+# ---------------------------------------------------------------- enlace con Instalaciones (MikroWISP)
+def sincronizar(forzar: bool = False):
+    """Lleva a la venta lo que pasó en Clientes › Instalaciones y enlaza los pre registros nuevos escritos allí."""
+    global _ULTIMA_SINC
+    tablas()
+    if not forzar and time.time() - _ULTIMA_SINC < 15:
+        return
+    _ULTIMA_SINC = time.time()
+    with engine.begin() as c:
+        # 1. el operador aceptó el pre registro en Instalaciones: el cliente quedó creado con su PPPoE (recursos asignados).
+        #    La venta sigue su curso; queda Instalada cuando el técnico u oficina lo confirma.
+        for x in c.execute(text("SELECT v.id, i.userid FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id "
+                                "WHERE i.estate='INSTALADO' AND i.userid>0 AND v.cliente_id=0")).mappings().all():
+            ppp = c.execute(text("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1"), {"c": int(x["userid"])}).scalar() or ""
+            c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, actualizado=NOW() WHERE id=:i"), {"c": int(x["userid"]), "i": x["id"]})
+            _log(c, x["id"], 0, "", f"Recursos asignados: cliente Nº {int(x['userid'])}" + (f", usuario PPPoE {ppp}" if ppp else ""))
+        # 2. marcada NO INSTALADO allí, o el pre registro fue eliminado → anulada
+        for x in c.execute(text("SELECT v.id, i.id iid FROM iw_erp_ventas v LEFT JOIN instalaciones i ON i.id=v.instalacion_id "
+                                "WHERE v.instalacion_id IS NOT NULL AND v.estado IN ('preventa','asignada','en_curso','reprogramada') "
+                                "AND (i.id IS NULL OR i.estate IN ('NO INSTALADO','RETIRADO'))")).mappings().all():
+            motivo = "Pre registro eliminado en Clientes › Instalaciones" if x["iid"] is None else "Marcada NO INSTALADO en Clientes › Instalaciones"
+            c.execute(text("UPDATE iw_erp_ventas SET estado='anulada', motivo=:m, anulado=NOW(), actualizado=NOW() WHERE id=:i"), {"m": motivo, "i": x["id"]})
+            _log(c, x["id"], 0, "anulada", motivo)
+        # 3. pre registros escritos directo en Instalaciones → aparecen aquí
+        nuevos = c.execute(text(
+            "SELECT i.id, i.cedula, i.cliente, i.direccion, i.movil, i.telefono, i.email, i.zona, i.Vendedor, i.origen, i.estate, "
+            "i.idtecnico, i.fecha_instalacion, i.fecha_ingreso, i.idvendedor, i.userid, i.notas FROM instalaciones i "
+            "LEFT JOIN iw_erp_ventas v ON v.instalacion_id=i.id WHERE v.id IS NULL AND i.fecha_ingreso>=:d "
+            "AND i.estate IN ('PENDIENTE','INSTALADO','NO INSTALADO')"), {"d": date.today() - timedelta(days=DIAS_TRAER)}).mappings().all()
+        if nuevos:
+            por_dni = {str(x["dni"]).strip(): int(x["id"]) for x in c.execute(text("SELECT id, dni FROM iw_crm_personal WHERE interno=0")).mappings()}
+        for i in nuevos:
+            fi = i["fecha_instalacion"] if isinstance(i["fecha_instalacion"], datetime) else None
+            est = {"INSTALADO": "instalada", "NO INSTALADO": "anulada"}.get(i["estate"]) or ("asignada" if int(i["idtecnico"] or 0) else "preventa")
+            vdni = (i["Vendedor"] or "").strip()
+            creado = datetime.combine(i["fecha_ingreso"], datetime.min.time()) if isinstance(i["fecha_ingreso"], date) else datetime.now()
+            vid = c.execute(text(
+                "INSERT INTO iw_erp_ventas (vendedor_id, vendedor_dni, dni, nombre, celular, celular2, correo, direccion, zona_id, origen, estado, "
+                "nota, fecha_prog, tecnico_id, instalacion_id, cliente_id, registrado_por, creado, actualizado, validado, instalado, anulado) "
+                "VALUES (:vid, :vdni, :dni, :nom, :cel, :cel2, :cor, :dir, :z, :ori, :est, :nota, :fp, :tec, :iid, :cli, :reg, :cr, NOW(), :cr, :ins, :anu)"),
+                {"vid": por_dni.get(vdni), "vdni": vdni[:30], "dni": (i["cedula"] or "")[:20], "nom": (i["cliente"] or "")[:180],
+                 "cel": (i["movil"] or "")[:40], "cel2": (i["telefono"] or "")[:40], "cor": (i["email"] or "")[:120], "dir": (i["direccion"] or "")[:250],
+                 "z": int(i["zona"] or 0), "ori": (i["origen"] or "instalaciones")[:40], "est": est, "nota": i["notas"] or "",
+                 "fp": fi if fi and fi.year > 1900 else None, "tec": int(i["idtecnico"] or 0), "iid": int(i["id"]), "cli": int(i["userid"] or 0),
+                 "reg": int(i["idvendedor"] or 0), "cr": creado, "ins": datetime.now() if est == "instalada" else None,
+                 "anu": datetime.now() if est == "anulada" else None}).lastrowid
+            _log(c, vid, int(i["idvendedor"] or 0), est, f"Traída de Clientes › Instalaciones (pre registro Nº {int(i['id'])})")
+
+
+# ---------------------------------------------------------------- catálogos
+def _zonas():
+    return filas("SELECT id, zona FROM zonas ORDER BY zona")
+
+
+def _perfiles():
+    return filas("SELECT id, plan, costo FROM perfiles WHERE is_disabled=0 ORDER BY plan")
+
+
+def _tecnicos():
+    return filas("SELECT id, nombre, username FROM login WHERE estado=1 ORDER BY nombre")
+
+
+def _cuadrillas():
+    return filas("SELECT g.id, g.nombre, p.nombre lider FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id "
+                 "WHERE g.tipo='cuadrilla' AND g.activo=1 ORDER BY g.nombre")
+
+
+def _vendedores(ids=None):
+    w = f" AND id IN ({','.join(str(i) for i in ids) or '0'})" if ids is not None else ""
+    return filas(f"SELECT id, nombre, dni, rol FROM iw_crm_personal WHERE interno=0 AND activo=1{w} ORDER BY nombre")
+
+
+SELECT = ("SELECT v.*, z.zona nzona, pf.plan nplan, pf.costo costo, p.nombre nvendedor, g.nombre nequipo, l.nombre ntecnico, "
+          "cu.nombre ncuadrilla FROM iw_erp_ventas v LEFT JOIN zonas z ON z.id=v.zona_id LEFT JOIN perfiles pf ON pf.id=v.perfil_id "
+          "LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id "
+          "LEFT JOIN login l ON l.id=v.tecnico_id LEFT JOIN iw_rrhh_grupos cu ON cu.id=v.cuadrilla_id ")
+
+
+def _cuad(nombre: str) -> str:
+    return nombre if nombre.lower().startswith("cuadrilla") else "Cuadrilla " + nombre
+
+
+def _decorar(x):
+    x["estado_txt"], x["estado_color"] = ESTADOS.get(x["estado"], (x["estado"], "#8a96a3"))
+    x["tipo_txt"] = TIPOS.get(x["tipo"] or "", "")
+    x["ncuadrilla"] = _cuad(x["ncuadrilla"]) if x.get("ncuadrilla") else ""
+    x["pref_txt"] = franja_txt(x.get("pref_franja"), x.get("pref_hora"))
+    fp = x.get("fecha_prog")
+    x["prog_txt"] = "" if not fp else (f"{fp:%d/%m/%Y} " + ({"manana": "mañana", "tarde": "tarde"}.get(x.get("prog_franja") or "") or f"{fp:%H:%M}"))
+    return x
+
+
+# ================================================================ LISTAS
+@r.get("/erp/vendedor")
+def vista_vendedor(request: Request):
+    return _lista(request, "vendedor")
+
+
+@r.get("/erp/supervisor")
+def vista_supervisor(request: Request):
+    return _lista(request, "supervisor")
+
+
+@r.get("/erp/jefatura")
+def vista_jefatura(request: Request):
+    return _lista(request, "jefatura")
+
+
+def _lista(request: Request, vista: str):
+    sincronizar()
+    q = request.query_params
+    hoy = date.today()
+    desde, hasta = _fecha(q.get("desde"), hoy.replace(day=1)), _fecha(q.get("hasta"), hoy)
+    pest = q.get("tab") if q.get("tab") in dict((k, 1) for k, _, _ in PESTANAS) else ("agenda" if vista == "jefatura" else "todas")
+    cond_alc, prm, aviso = _alcance(request, vista)
+    cond, p = [cond_alc], dict(prm)
+    equipo = q.get("equipo", "")
+    if vista != "vendedor" and equipo.isdigit():
+        cond.append("p.grupo_id=:eq"); p["eq"] = int(equipo)
+    vend = q.get("vendedor", "")
+    if vista != "vendedor" and vend.isdigit():
+        cond.append("v.vendedor_id=:vd"); p["vd"] = int(vend)
+    elif vista != "vendedor" and vend == "__sin":
+        cond.append("v.vendedor_id IS NULL")
+    buscar = (q.get("q") or "").strip()
+    if buscar:
+        cond.append("(v.dni LIKE :b OR v.nombre LIKE :b OR v.celular LIKE :b OR v.direccion LIKE :b)"); p["b"] = f"%{buscar}%"
+    base = " AND ".join(cond)
+    # lo abierto se ve siempre; lo cerrado (instaladas, anuladas) según el rango de fechas
+    rango = "(v.estado IN ('" + "','".join(ABIERTOS) + "') OR DATE(COALESCE(v.instalado, v.anulado, v.creado)) BETWEEN :d AND :h)"
+    p.update(d=desde, h=hasta)
+    cuenta = {x["estado"]: int(x["n"]) for x in filas(
+        f"SELECT v.estado, COUNT(*) n FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id WHERE {base} AND {rango} GROUP BY v.estado", **p)}
+    estados = dict((k, e) for k, _, e in PESTANAS)[pest]
+    lista = [_decorar(x) for x in filas(
+        SELECT + f"WHERE {base} AND {rango} AND v.estado IN ('" + "','".join(estados) + "') "
+        + ("ORDER BY v.fecha_prog IS NULL, v.fecha_prog, v.id" if pest == "agenda" else "ORDER BY v.id DESC") + " LIMIT 1000", **p)]
+    # ventas del día (y del mes) en el mismo alcance
+    pd = {k: v for k, v in p.items() if k not in ("d", "h")}
+    dia = fila(f"SELECT SUM(DATE(v.creado)=CURDATE()) registradas, SUM(DATE(v.validado)=CURDATE()) validadas, "
+               f"SUM(v.estado IN ('asignada','en_curso','reprogramada') AND DATE(v.fecha_prog)=CURDATE()) agenda_hoy, "
+               f"SUM(v.estado='instalada' AND DATE(v.instalado)=CURDATE()) instaladas, SUM(v.estado='anulada' AND DATE(v.anulado)=CURDATE()) anuladas, "
+               f"SUM(v.estado='instalada' AND v.instalado>=:m) instaladas_mes FROM iw_erp_ventas v "
+               f"LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id WHERE {base}", m=hoy.replace(day=1), **pd) or {}
+    resumen = []
+    if vista != "vendedor":
+        resumen = filas(f"SELECT p.id, COALESCE(p.nombre, CONCAT('Sin ficha (DNI ', MAX(v.vendedor_dni), ')')) nombre, g.nombre equipo, "
+                        f"SUM(v.estado='prospecto') prospectos, SUM(v.estado='preventa') preventa, "
+                        f"SUM(v.estado IN ('asignada','en_curso','reprogramada')) agenda, SUM(v.estado='instalada') instaladas, "
+                        f"SUM(v.estado='anulada') anuladas, COUNT(*) total FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
+                        f"LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE {base} AND {rango} "
+                        f"GROUP BY p.id, CASE WHEN p.id IS NULL THEN v.vendedor_dni END ORDER BY instaladas DESC, total DESC", **p)
+    titulo, sub, url = VISTAS[vista]
+    ids = None
+    if vista == "supervisor":
+        me = yo(request)
+        ids = equipo_de(int(me["id"])) if me else []
+    filtros = {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "equipo": equipo, "vendedor": vend, "q": buscar}
+    qs = lambda **k: urlencode({**{a: b for a, b in filtros.items() if b}, **k})  # noqa: E731
+    return _pagina(request, "erp_campo.html", vista=vista, titulo=titulo, sub=sub, url=url, aviso=aviso, lista=lista, dia=dia,
+                   resumen=resumen, cuenta=cuenta, pest=pest, pestanas=PESTANAS, filtros=filtros, qs=qs, estados=ESTADOS,
+                   equipos=filas("SELECT id, nombre FROM iw_rrhh_grupos WHERE tipo='ventas' AND activo=1 ORDER BY nombre") if vista == "jefatura" else [],
+                   vendedores=_vendedores(ids) if vista != "vendedor" else [],
+                   puede_nuevo=_puede(request, vista) and (vista != "vendedor" or not aviso),
+                   puede_telegram=vista == "jefatura" and _puede(request, "jefatura"), telegram=_tg_conf())
+
+
+# ================================================================ REGISTRO Y EDICIÓN
+def _datos_form(form) -> dict:
+    g = lambda k: " ".join((form.get(k) or "").split())  # noqa: E731
+    d = {"dni": "".join(ch for ch in g("dni") if ch.isalnum())[:20], "nombre": g("nombre").upper()[:180], "celular": g("celular")[:40],
+         "celular2": g("celular2")[:40], "correo": g("correo")[:120], "direccion": g("direccion")[:250], "referencia": g("referencia")[:250],
+         "zona_id": int(g("zona_id") or 0) if g("zona_id").isdigit() else 0, "coordenadas": g("coordenadas").replace(" ", "")[:60],
+         "tipo": g("tipo") if g("tipo") in TIPOS else "", "perfil_id": int(g("perfil_id")) if g("perfil_id").isdigit() else 0,
+         "origen": g("origen")[:40] or "campo", "nota": (form.get("nota") or "").strip()[:2000],
+         "pref_franja": g("pref_franja") if g("pref_franja") in FRANJAS else "", "pref_hora": g("pref_hora")[:5]}
+    if d["pref_franja"] == "hora" and not _hora_ok(d["pref_hora"]):
+        raise ValueError("Escribe la hora fija que pidió el cliente (ej. 15:30)")
+    if d["pref_franja"] != "hora":
+        d["pref_hora"] = ""
+    if not d["dni"] or not d["nombre"]:
+        raise ValueError("DNI y nombre del cliente son obligatorios")
+    if not d["celular"]:
+        raise ValueError("Falta el celular del cliente")
+    if d["coordenadas"]:
+        try:
+            la, lo = (float(x) for x in d["coordenadas"].split(","))
+            if not (-90 <= la <= 90 and -180 <= lo <= 180):
+                raise ValueError
+        except ValueError:
+            raise ValueError("Coordenadas no válidas: escribe latitud,longitud (ej. -6.7714,-79.8409)") from None
+    return d
+
+
+def _ctx_form(request, v, vid=0):
+    me = yo(request)
+    puede_elegir = _puede(request, "jefatura") or _puede(request, "validar") or (_puede(request, "supervisor") and me)
+    vend = []
+    if puede_elegir:
+        vend = _vendedores(None if (_puede(request, "jefatura") or _puede(request, "validar")) else equipo_de(int(me["id"])))
+    return dict(v=v, vid=vid, zonas=_zonas(), perfiles=_perfiles(), tipos=TIPOS, franjas=FRANJAS, vendedores=vend, yo=me)
+
+
+@r.get(BASE + "/nuevo")
+def nuevo(request: Request):
+    tablas()
+    v = {"origen": "campo", "tipo": "internet"}
+    me = yo(request)
+    if me:
+        v["vendedor_id"] = me["id"]
+    ctx = _ctx_form(request, v)
+    if not me and not ctx["vendedores"]:
+        return _ir("/erp/vendedor", error="Tu usuario no está vinculado a una ficha de Personal")
+    return _pagina(request, "erp_campo_form.html", titulo="Registrar preventa", volver=request.headers.get("referer") or "/erp/vendedor", **ctx)
+
+
+@r.post(BASE + "/nuevo")
+async def nuevo_guardar(request: Request):
+    tablas()
+    form = await request.form()
+    try:
+        d = _datos_form(form)
+        ctx = _ctx_form(request, {})
+        me = ctx["yo"]
+        permitidos = {int(x["id"]) for x in ctx["vendedores"]}
+        elegido = int(form.get("vendedor_id")) if str(form.get("vendedor_id") or "").isdigit() else 0
+        if elegido and elegido in permitidos:
+            d["vendedor_id"] = elegido
+        elif me:
+            d["vendedor_id"] = int(me["id"])
+        else:
+            raise ValueError("Elige el vendedor")
+        d["vendedor_dni"] = valor("SELECT dni FROM iw_crm_personal WHERE id=:i", i=d["vendedor_id"]) or ""
+        abierta = fila("SELECT id, estado FROM iw_erp_ventas WHERE dni=:d AND estado IN ('" + "','".join(ABIERTOS) + "') LIMIT 1", d=d["dni"])
+        if abierta:
+            raise ValueError(f"El DNI {d['dni']} ya tiene una venta en curso (Nº {abierta['id']}, {ESTADOS[abierta['estado']][0]})")
+        cli = fila("SELECT id, nombre, estado FROM usuarios WHERE cedula=:d AND estado<>'RETIRADO' LIMIT 1", d=d["dni"])
+        if cli and d["tipo"] != "migracion":
+            raise ValueError(f"El DNI {d['dni']} ya es cliente ({cli['nombre']}, Nº {cli['id']}). Si cambia de plan o tecnología, registra la venta como Migración")
+        d.update(estado="prospecto", registrado_por=_op(request), actualizado=datetime.now())
+        with engine.begin() as c:
+            cols = ", ".join(d)
+            vid = c.execute(text(f"INSERT INTO iw_erp_ventas ({cols}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+            _log(c, vid, _op(request), "prospecto", "Preventa registrada por el vendedor")
+    except ValueError as e:
+        return _pagina(request, "erp_campo_form.html", titulo="Registrar preventa", volver="/erp/vendedor", error=str(e),
+                       **_ctx_form(request, {**{k: form.get(k) for k in form.keys()}}))
+    return _ir(f"{BASE}/{vid}", ok="Preventa registrada. La oficina la valida y pasa a la bandeja del operador.")
+
+
+def _venta(vid: int):
+    x = fila(SELECT + "WHERE v.id=:i", i=vid)
+    return _decorar(x) if x else None
+
+
+def _puede_editar(request, v) -> bool:
+    if v["estado"] in ("instalada", "anulada"):
+        return False
+    if _puede(request, "validar"):
+        return True
+    me = yo(request)
+    return v["estado"] == "prospecto" and bool(me) and (int(v["vendedor_id"] or 0) == int(me["id"]) or _puede(request, "supervisor")) and _puede_ver(request, v)
+
+
+@r.get(BASE + "/{vid:int}")
+def ver(request: Request, vid: int):
+    sincronizar()
+    v = _venta(vid)
+    if not v or not _puede_ver(request, v):
+        return _ir("/erp/vendedor", error="La venta no existe o no es de tu equipo")
+    log = filas("SELECT g.*, l.nombre nop FROM iw_erp_ventas_log g LEFT JOIN login l ON l.id=g.operador WHERE g.venta_id=:i ORDER BY g.id DESC", i=vid)
+    for x in log:
+        x["estado_txt"], x["estado_color"] = ESTADOS.get(x["estado"], ("", "#8a96a3"))
+    inst = fila("SELECT id, estate, userid FROM instalaciones WHERE id=:i", i=v["instalacion_id"]) if v["instalacion_id"] else None
+    cliente = fila("SELECT id, nombre, estado FROM usuarios WHERE id=:i", i=v["cliente_id"]) if v["cliente_id"] else None
+    ppp = valor("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=v["cliente_id"]) if cliente else ""
+    from . import acceso
+    return _pagina(request, "erp_campo_ver.html", ppp=ppp, titulo=f"Venta Nº {vid}", inst=inst, cliente=cliente, log=log,
+                   editar=_puede_editar(request, v), p_validar=_puede(request, "validar"), p_asignar=_puede(request, "asignar"),
+                   p_anular=_puede(request, "anular"), p_aceptar=acceso.puede_permiso(request.state.op, "clientes/instalaciones/aceptar-instalacion"),
+                   tecnicos=_tecnicos(), hoy=date.today().isoformat(), cuadrillas=_cuadrillas(), agenda=AGENDA, tg=bool(_tg_conf()["activo"]),
+                   **_ctx_form(request, v, vid))
+
+
+@r.post(BASE + "/{vid:int}")
+async def editar(request: Request, vid: int):
+    v = _venta(vid)
+    if not v or not _puede_editar(request, v):
+        return _ir(f"{BASE}/{vid}", error="Esta venta ya no se puede editar")
+    form = await request.form()
+    try:
+        d = _datos_form(form)
+        ctx = _ctx_form(request, v)
+        elegido = int(form.get("vendedor_id")) if str(form.get("vendedor_id") or "").isdigit() else 0
+        if elegido and elegido in {int(x["id"]) for x in ctx["vendedores"]}:
+            d["vendedor_id"] = elegido
+            d["vendedor_dni"] = valor("SELECT dni FROM iw_crm_personal WHERE id=:i", i=elegido) or ""
+        d["actualizado"] = datetime.now()
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ventas SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:__i"), {**d, "__i": vid})
+            if v["instalacion_id"]:
+                _a_instalacion(c, int(v["instalacion_id"]), {**v, **d})
+            _log(c, vid, _op(request), "", "Datos del cliente editados")
+    except ValueError as e:
+        return _ir(f"{BASE}/{vid}", error=str(e))
+    return _ir(f"{BASE}/{vid}", ok="Datos guardados")
+
+
+def _notas_inst(v) -> str:
+    partes = [f"Venta ERP Nº {v['id']}"]
+    if v.get("tipo"):
+        partes.append(TIPOS.get(v["tipo"], v["tipo"]))
+    if v.get("perfil_id"):
+        plan = valor("SELECT plan FROM perfiles WHERE id=:i", i=v["perfil_id"])
+        if plan:
+            partes.append("Plan " + plan)
+    if v.get("pref_franja"):
+        partes.append("Prefiere: " + franja_txt(v["pref_franja"], v.get("pref_hora")))
+    if v.get("referencia"):
+        partes.append("Ref.: " + v["referencia"])
+    if v.get("coordenadas"):
+        partes.append("Coord.: " + v["coordenadas"])
+    if v.get("nota"):
+        partes.append(v["nota"])
+    return " | ".join(partes)
+
+
+def _a_instalacion(c, iid: int, v):
+    """Copia los datos de la venta al pre registro de Instalaciones (solo mientras siga PENDIENTE)."""
+    c.execute(text("UPDATE instalaciones SET cedula=:ced, cliente=:cli, direccion=:dir, movil=:mov, telefono=:tel, email=:em, zona=:z, "
+                   "Vendedor=:vend, notas=:notas WHERE id=:i AND estate='PENDIENTE'"),
+              {"ced": _latin(v["dni"], 20), "cli": _latin(v["nombre"], 120), "dir": _latin(v["direccion"], 250), "mov": _latin(v["celular"]),
+               "tel": _latin(v.get("celular2") or ""), "em": _latin(v.get("correo") or ""), "z": int(v.get("zona_id") or 0),
+               "vend": _latin(v.get("vendedor_dni") or ""), "notas": _latin(_notas_inst(v)), "i": iid})
+
+
+# ================================================================ PASOS DEL FLUJO
+def _paso(vid: int, desde: tuple, op: int, nuevo: str, texto: str, extra: dict | None = None, inst: dict | None = None):
+    """Cambia el estado si la venta está en uno de `desde`; devuelve la venta antes del cambio o lanza ValueError."""
+    v = _venta(vid)
+    if not v:
+        raise ValueError("La venta no existe")
+    if v["estado"] not in desde:
+        raise ValueError(f"La venta está en «{v['estado_txt']}»: no se puede hacer este paso")
+    sets = {"estado": nuevo, "actualizado": datetime.now(), **(extra or {})}
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_erp_ventas SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:__i AND estado=:__e"),
+                  {**sets, "__i": vid, "__e": v["estado"]})
+        if inst and v["instalacion_id"]:
+            c.execute(text("UPDATE instalaciones SET " + ", ".join(f"{k}=:{k}" for k in inst) + " WHERE id=:__i AND estate='PENDIENTE'"),
+                      {**inst, "__i": int(v["instalacion_id"])})
+        _log(c, vid, op, nuevo, texto)
+    return v
+
+
+@r.post(BASE + "/{vid:int}/validar")
+def validar(request: Request, vid: int):
+    v = _venta(vid)
+    try:
+        if not v:
+            raise ValueError("La venta no existe")
+        if v["estado"] != "prospecto":
+            raise ValueError("Solo se valida una preventa")
+        faltan = [n for k, n in (("direccion", "dirección"), ("zona_id", "zona"), ("tipo", "tipo de venta"), ("perfil_id", "plan")) if not v.get(k)]
+        if faltan:
+            raise ValueError("Para validar completa: " + ", ".join(faltan))
+        with engine.begin() as c:
+            d = {"cedula": _latin(v["dni"], 20), "cliente": _latin(v["nombre"], 120), "direccion": _latin(v["direccion"], 250),
+                 "telefono": _latin(v.get("celular2") or ""), "movil": _latin(v["celular"]), "email": _latin(v.get("correo") or ""),
+                 "Vendedor": _latin(v.get("vendedor_dni") or ""), "Telefonos": "", "origen": _latin(v.get("origen") or "campo"),
+                 "zona": int(v["zona_id"]), "idtecnico": 0, "estate": "PENDIENTE", "tipo_estrato": 4, "fecha_ingreso": date.today().isoformat(),
+                 "idnodo": 0, "idvendedor": _op(request), "notas": _latin(_notas_inst(v)), "fecha_instalacion": "0000-00-00 00:00:00"}
+            d = crud.completar("instalaciones", d)
+            iid = c.execute(text(f"INSERT INTO instalaciones ({', '.join('`' + k + '`' for k in d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+            n = c.execute(text("UPDATE iw_erp_ventas SET estado='preventa', instalacion_id=:ii, validado=NOW(), actualizado=NOW() "
+                               "WHERE id=:i AND estado='prospecto'"), {"ii": iid, "i": vid}).rowcount
+            if not n:
+                raise ValueError("Otra persona cambió esta venta: recarga la página")
+            _log(c, vid, _op(request), "preventa", f"Validada: pasa a la bandeja del operador. Pre registro Nº {iid} en Clientes › Instalaciones")
+        crud.log(0, _op(request), f"Nuevo pre registro agregado ({v['nombre']}) desde ERP › Ventas, venta Nº {vid}")
+    except ValueError as e:
+        return _ir(f"{BASE}/{vid}", error=str(e))
+    return _ir(f"{BASE}/{vid}", ok="Validada: ya está en la bandeja del operador (Clientes › Instalaciones)")
+
+
+@r.post(BASE + "/{vid:int}/asignar")
+async def asignar(request: Request, vid: int):
+    form = await request.form()
+    try:
+        tec = int(form.get("tecnico_id")) if str(form.get("tecnico_id") or "").isdigit() else 0
+        cua = int(form.get("cuadrilla_id")) if str(form.get("cuadrilla_id") or "").isdigit() else None
+        fp, franja = _programa(form)
+        if not tec and not cua:
+            raise ValueError("Elige el técnico o la cuadrilla")
+        if tec and not valor("SELECT COUNT(*) FROM login WHERE id=:i AND estado=1", i=tec):
+            raise ValueError("Técnico no válido")
+        if cua and not valor("SELECT COUNT(*) FROM iw_rrhh_grupos WHERE id=:i AND tipo='cuadrilla'", i=cua):
+            raise ValueError("Cuadrilla no válida")
+        quien = ", ".join(x for x in (valor("SELECT nombre FROM login WHERE id=:i", i=tec) if tec else "",
+                                      _cuad(valor("SELECT nombre FROM iw_rrhh_grupos WHERE id=:i", i=cua) or "") if cua else "") if x)
+        v = _paso(vid, ("preventa", "asignada", "reprogramada"), _op(request), "asignada", f"Asignada a {quien} para el {_cuando(fp, franja)}",
+                  {"tecnico_id": tec, "cuadrilla_id": cua, "fecha_prog": fp, "prog_franja": franja, "motivo": ""},
+                  {"idtecnico": tec, "fecha_instalacion": fp})
+        aviso = avisar_telegram(request, _venta(vid), "Instalación asignada" if v["estado"] == "preventa" else "Instalación reasignada")
+    except ValueError as e:
+        return _ir(f"{BASE}/{vid}", error=str(e))
+    return _ir(f"{BASE}/{vid}", ok="Asignada" + (f". {aviso}" if aviso else ""))
+
+
+def _programa(form):
+    """Fecha de instalación con mañana, tarde u hora fija (mañana = 08:00 y tarde = 14:00 para el orden de la agenda)."""
+    try:
+        dia = date.fromisoformat((form.get("fecha") or "")[:10])
+    except ValueError:
+        raise ValueError("Pon la fecha de instalación") from None
+    franja = form.get("franja") if form.get("franja") in FRANJAS else ""
+    if not franja:
+        raise ValueError("Elige mañana, tarde u hora fija")
+    hora = (form.get("hora") or "").strip()[:5]
+    if franja == "hora" and not _hora_ok(hora):
+        raise ValueError("Escribe la hora fija (ej. 15:30)")
+    if dia < date.today():
+        raise ValueError("La fecha ya pasó")
+    h = {"manana": "08:00", "tarde": "14:00"}.get(franja, hora)
+    return datetime.strptime(f"{dia} {h}", "%Y-%m-%d %H:%M"), franja
+
+
+def _cuando(fp, franja) -> str:
+    return f"{fp:%d/%m/%Y} " + ({"manana": "en la mañana", "tarde": "en la tarde"}.get(franja) or f"a las {fp:%H:%M}")
+
+
+@r.post(BASE + "/{vid:int}/instalada")
+def marcar_instalada(request: Request, vid: int):
+    try:
+        v = _venta(vid)
+        if v and not v["cliente_id"]:
+            raise ValueError("Primero el operador asigna los recursos (crear cliente con su PPPoE)")
+        _paso(vid, AGENDA, _op(request), "instalada", "Instalación terminada", {"instalado": datetime.now(), "motivo": ""})
+    except ValueError as e:
+        return _ir(f"{BASE}/{vid}", error=str(e))
+    return _ir(f"{BASE}/{vid}", ok="Venta instalada")
+
+
+@r.post(BASE + "/{vid:int}/iniciar")
+def iniciar(request: Request, vid: int):
+    try:
+        _paso(vid, ("asignada", "reprogramada"), _op(request), "en_curso", "Instalación en curso")
+    except ValueError as e:
+        return _ir(f"{BASE}/{vid}", error=str(e))
+    return _ir(f"{BASE}/{vid}", ok="Marcada en curso")
+
+
+@r.post(BASE + "/{vid:int}/reprogramar")
+async def reprogramar(request: Request, vid: int):
+    form = await request.form()
+    try:
+        motivo = " ".join((form.get("motivo") or "").split())[:255]
+        if not motivo:
+            raise ValueError("Escribe el motivo de la reprogramación")
+        fp, franja = _programa(form)
+        _paso(vid, AGENDA, _op(request), "reprogramada", f"Reprogramada al {_cuando(fp, franja)}. Motivo: {motivo}",
+              {"fecha_prog": fp, "prog_franja": franja, "motivo": motivo}, {"fecha_instalacion": fp})
+        aviso = avisar_telegram(request, _venta(vid), "Instalación reprogramada")
+    except ValueError as e:
+        return _ir(f"{BASE}/{vid}", error=str(e))
+    return _ir(f"{BASE}/{vid}", ok="Reprogramada" + (f". {aviso}" if aviso else ""))
+
+
+@r.post(BASE + "/{vid:int}/anular")
+async def anular(request: Request, vid: int):
+    form = await request.form()
+    try:
+        motivo = " ".join((form.get("motivo") or "").split())[:255]
+        if not motivo:
+            raise ValueError("Escribe el motivo de la anulación")
+        _paso(vid, ABIERTOS, _op(request), "anulada", f"Anulada. Motivo: {motivo}", {"motivo": motivo, "anulado": datetime.now()},
+              {"estate": "NO INSTALADO", "notas": _latin(f"Anulada en ERP: {motivo}")})
+    except ValueError as e:
+        return _ir(f"{BASE}/{vid}", error=str(e))
+    return _ir(f"{BASE}/{vid}", ok="Venta anulada")
+
+
+# ================================================================ TELEGRAM
+def _tg_conf():
+    c = crud.ajustes_leer(["iw_erp_tg_token", "iw_erp_tg_chat"])
+    return {"token": c["iw_erp_tg_token"], "chat": c["iw_erp_tg_chat"], "activo": bool(c["iw_erp_tg_token"] and c["iw_erp_tg_chat"])}
+
+
+def _tg_enviar(token: str, chat: str, texto: str) -> str:
+    try:
+        datos = urllib.parse.urlencode({"chat_id": chat, "text": texto, "parse_mode": "HTML", "disable_web_page_preview": "true"}).encode()
+        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=datos, timeout=8) as resp:
+            r_ = json.loads(resp.read().decode() or "{}")
+        return "" if r_.get("ok") else (r_.get("description") or "Telegram no aceptó el mensaje")
+    except Exception as e:  # noqa: BLE001
+        return str(e)[:200]
+
+
+def avisar_telegram(request, v, titulo: str) -> str:
+    """Manda el aviso al grupo en segundo plano; devuelve un texto para el usuario (vacío si no está configurado)."""
+    conf = _tg_conf()
+    if not conf["activo"] or not v:
+        return ""
+    e = html.escape
+    zona = v.get("nzona") or ""
+    lineas = [f"<b>🛠 {e(titulo)}</b>", f"<b>Cliente:</b> {e(v['nombre'])} (DNI {e(v['dni'])})", f"<b>Celular:</b> {e(v['celular'])}",
+              f"<b>Dirección:</b> {e(v['direccion'])}" + (f" · {e(zona)}" if zona else "")]
+    if v.get("referencia"):
+        lineas.append(f"<b>Referencia:</b> {e(v['referencia'])}")
+    if v.get("coordenadas"):
+        lineas.append(f"<b>Ubicación:</b> https://maps.google.com/?q={e(v['coordenadas'])}")
+    if v.get("fecha_prog"):
+        lineas.append(f"<b>Fecha:</b> {e(_cuando(v['fecha_prog'], v.get('prog_franja')))}")
+    if v.get("pref_txt"):
+        lineas.append(f"<b>Cliente prefiere:</b> {e(v['pref_txt'])}")
+    if v.get("cliente_id"):
+        ppp = valor("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=v["cliente_id"]) or ""
+        lineas.append(f"<b>Cliente Nº:</b> {v['cliente_id']}" + (f" · PPPoE {e(ppp)}" if ppp else ""))
+    quien = ", ".join(x for x in (v.get("ntecnico") or "", _cuad(v["ncuadrilla"]) if v.get("ncuadrilla") else "") if x)
+    if quien:
+        lineas.append(f"<b>Técnico:</b> {e(quien)}")
+    venta = " · ".join(x for x in (v.get("tipo_txt") or "", v.get("nplan") or "") if x)
+    if venta:
+        lineas.append(f"<b>Venta:</b> {e(venta)}")
+    if v.get("nvendedor"):
+        lineas.append(f"<b>Vendedor:</b> {e(v['nvendedor'])}")
+    if v.get("motivo") and v["estado"] == "reprogramada":
+        lineas.append(f"<b>Motivo:</b> {e(v['motivo'])}")
+    lineas.append(f"Venta Nº {v['id']} · {str(request.base_url).rstrip('/')}{BASE}/{v['id']}")
+    vid, op, texto = int(v["id"]), _op(request), "\n".join(lineas)
+
+    def _enviar():
+        err = _tg_enviar(conf["token"], conf["chat"], texto)
+        with engine.begin() as c:
+            _log(c, vid, op, "", "Aviso enviado al grupo de Telegram" if not err else f"No se pudo avisar por Telegram: {err}")
+    threading.Thread(target=_enviar, daemon=True).start()
+    return "Aviso enviado al grupo de Telegram"
+
+
+@r.post("/erp/jefatura/telegram")
+async def telegram_guardar(request: Request):
+    form = await request.form()
+    token, chat = (form.get("token") or "").strip(), (form.get("chat") or "").strip()
+    datos = {"iw_erp_tg_chat": chat}
+    if token:
+        datos["iw_erp_tg_token"] = token
+    if form.get("quitar"):
+        datos = {"iw_erp_tg_token": "", "iw_erp_tg_chat": ""}
+    crud.ajustes_guardar(datos)
+    if form.get("probar") and not form.get("quitar"):
+        conf = _tg_conf()
+        if not conf["activo"]:
+            return _ir("/erp/jefatura", error="Falta el token del bot o el chat del grupo")
+        err = _tg_enviar(conf["token"], conf["chat"], "✅ InventaWISP: aviso de instalaciones conectado a este grupo")
+        return _ir("/erp/jefatura", error=f"Telegram respondió: {err}") if err else _ir("/erp/jefatura", ok="Mensaje de prueba enviado al grupo")
+    return _ir("/erp/jefatura", ok="Aviso por Telegram guardado")
+
+
+def de_instalacion(iid: int):
+    """La venta enlazada a un pre registro de Instalaciones (para completar el Nuevo cliente con usuario DNI@ftth y el plan)."""
+    try:
+        tablas()
+        return fila("SELECT id, perfil_id, coordenadas, tipo FROM iw_erp_ventas WHERE instalacion_id=:i", i=iid)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@r.post(BASE + "/dni")
+async def consultar_dni(request: Request):
+    """RENIEC con el mismo validador de Clientes; avisa si ya es cliente o ya tiene una venta en curso."""
+    from fastapi.responses import JSONResponse
+    from . import docid
+    tablas()
+    f = await request.form()
+    dni = "".join(ch for ch in (f.get("dni") or "") if ch.isdigit())
+    vid = int(f.get("id") or 0) if str(f.get("id") or "").isdigit() else 0
+    res = docid.consultar(dni)
+    cli = fila("SELECT id, nombre FROM usuarios WHERE cedula=:c AND cedula<>'' AND estado<>'RETIRADO' ORDER BY id LIMIT 1", c=dni)
+    if cli:
+        res["cliente"] = {"id": int(cli["id"]), "nombre": cli["nombre"]}
+    abierta = fila("SELECT id, estado FROM iw_erp_ventas WHERE dni=:d AND id<>:i AND estado IN ('" + "','".join(ABIERTOS) + "') LIMIT 1", d=dni, i=vid)
+    if abierta:
+        res["venta"] = {"id": int(abierta["id"]), "estado": ESTADOS[abierta["estado"]][0]}
+    return JSONResponse(res)

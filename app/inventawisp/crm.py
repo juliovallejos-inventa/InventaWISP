@@ -62,7 +62,9 @@ def tablas():
                     "combo DECIMAL(10,2) NOT NULL DEFAULT 0", "quincena DECIMAL(10,2) NOT NULL DEFAULT 0",
                     # RRHH: rol en ventas / técnica, a quién reporta, equipo o cuadrilla, jornada y turno (rrhh.py)
                     "rol VARCHAR(20) NOT NULL DEFAULT ''", "jefe_id INT NULL", "grupo_id INT NULL", "jornada VARCHAR(10) NOT NULL DEFAULT ''",
-                    "turno VARCHAR(10) NOT NULL DEFAULT ''", "horario_estudios VARCHAR(255) NOT NULL DEFAULT ''"):
+                    "turno VARCHAR(10) NOT NULL DEFAULT ''", "horario_estudios VARCHAR(255) NOT NULL DEFAULT ''",
+                    # usuario del sistema (login) de la persona: con él ve sus propias ventas en ERP › Vendedor / Supervisor
+                    "operador_id INT NULL"):
             c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
             for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
@@ -457,7 +459,10 @@ def _grupo_rrhh():
             (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in grupos]),
         Campo("jornada", "Jornada", "select", [("", "—")] + [(j, j) for j in rrhh.JORNADAS]),
         Campo("turno", "Turno habitual", "select", [("", "—")] + [(t, t) for t in rrhh.TURNOS]),
-        Campo("horario_estudios", "Horario de estudios u otras restricciones", placeholder="Ej. estudia lunes a viernes hasta las 12:30")])
+        Campo("horario_estudios", "Horario de estudios u otras restricciones", placeholder="Ej. estudia lunes a viernes hasta las 12:30"),
+        Campo("operador_id", "Usuario del sistema", "select", [("", "— Sin usuario —")] + [
+            (str(x["id"]), f"{x['nombre']} ({x['username']})") for x in filas("SELECT id, nombre, username FROM login WHERE estado=1 ORDER BY nombre")],
+              tip="Con este usuario la persona entra al sistema y ve sus propias ventas (ERP › Vendedor) o las de su equipo (ERP › Supervisor)")])
 
 
 def _filtro_personal(request):
@@ -650,6 +655,9 @@ async def personal_guardar(request: Request, pid: int = 0):
         if d["jefe_id"] and pid and d["jefe_id"] == pid:
             raise ValueError("Una persona no puede ser su propio jefe")
         d["grupo_id"] = int(d["grupo_id"]) if str(d.get("grupo_id") or "").isdigit() else None
+        d["operador_id"] = int(d["operador_id"]) if str(d.get("operador_id") or "").isdigit() else None
+        if d["operador_id"] and valor("SELECT COUNT(*) FROM iw_crm_personal WHERE operador_id=:o AND id<>:i", o=d["operador_id"], i=pid):
+            raise ValueError("Ese usuario del sistema ya está vinculado a otra persona")
         d["activo"] = 1 if str(d.get("activo")) == "1" else 0
         d["es_chofer"] = 1 if str(d.get("es_chofer")) == "1" else 0
         if not d["es_chofer"] and pid and _vehiculos_de().get(pid):

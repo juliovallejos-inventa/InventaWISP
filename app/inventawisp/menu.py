@@ -9,7 +9,7 @@ MENU = [
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", "/mapa"), ("Anuncios", "/anuncios"),
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
     ("ERP", "fa-solid fa-chart-pie", None, [("KPI clientes", "/erp/kpi"), ("Reportes de ventas", "/erp/ventas"),
-        ("Ventas (jefatura)", None), ("Supervisor", None), ("Vendedor", None), ("Técnico", None),
+        ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"), ("Vendedor", "/erp/vendedor"), ("Técnico", None),
         ("Personal", "/erp/personal"), ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),

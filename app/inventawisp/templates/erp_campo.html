@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ titulo }} / {{ sub }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if aviso %}<div class="aviso err"><i class="fa-solid fa-link-slash"></i> {{ aviso }}</div>{% endif %}
+<div class="widgets ec-w">
+<div class="widget bg-oscuro"><div class="t">Registradas hoy</div><div class="v">{{ (dia.registradas or 0)|int }}</div><div class="d">Preventas nuevas del día</div><i class="fondo fa-solid fa-user-plus"></i></div>
+<div class="widget bg-azul"><div class="t">Validadas hoy</div><div class="v">{{ (dia.validadas or 0)|int }}</div><div class="d">Pasaron a la bandeja del operador</div><i class="fondo fa-solid fa-clipboard-check"></i></div>
+<div class="widget bg-indigo"><div class="t">Agenda de hoy</div><div class="v">{{ (dia.agenda_hoy or 0)|int }}</div><div class="d">Instalaciones programadas para hoy</div><i class="fondo fa-solid fa-calendar-day"></i></div>
+<div class="widget bg-teal"><div class="t">Instaladas hoy</div><div class="v">{{ (dia.instaladas or 0)|int }}</div><div class="d">{{ (dia.instaladas_mes or 0)|int }} en el mes{% if dia.anuladas %} · {{ dia.anuladas|int }} anulada{{ 's' if dia.anuladas|int != 1 }} hoy{% endif %}</div><i class="fondo fa-solid fa-house-signal"></i></div>
+</div>
+<div class="panel"><div class="panel-cab azul">{{ sub }}<span class="der">{% if puede_nuevo %}<a class="btn" style="height:24px" href="/erp/campo/nuevo"><i class="fa-solid fa-plus"></i> Registrar preventa</a>{% endif %}
+<span class="ec-act" title="La lista se actualiza sola cada minuto"><i class="fa-solid fa-rotate"></i> en vivo</span></span></div><div class="panel-cuerpo">
+<form class="herr" style="align-items:flex-end;flex-wrap:wrap;gap:8px"><input type="hidden" name="tab" value="{{ pest }}">
+<label>Desde<br><input class="f" type="date" name="desde" value="{{ filtros.desde }}"></label>
+<label>Hasta<br><input class="f" type="date" name="hasta" value="{{ filtros.hasta }}"></label>
+{% if equipos %}<label>Equipo<br><select class="f" name="equipo"><option value="">Todos</option>{% for e in equipos %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == filtros.equipo }}>{{ e.nombre }}</option>{% endfor %}</select></label>{% endif %}
+{% if vista != 'vendedor' %}<label>Vendedor<br><select class="f" name="vendedor" data-buscar style="min-width:190px"><option value="">Todos</option>{% if vista == 'jefatura' %}<option value="__sin" {{ 'selected' if filtros.vendedor == '__sin' }}>Sin ficha en Personal</option>{% endif %}{% for x in vendedores %}<option value="{{ x.id }}" {{ 'selected' if x.id|string == filtros.vendedor }}>{{ x.nombre }}</option>{% endfor %}</select></label>{% endif %}
+<label>Buscar<br><input class="f" name="q" value="{{ filtros.q }}" placeholder="DNI, nombre, celular o dirección"></label>
+<button class="btn prim"><i class="fa-solid fa-filter"></i> Filtrar</button></form>
+<p style="color:#707478;font-size:11.5px;margin:4px 0 10px">Lo que está en proceso se ve siempre; instaladas y anuladas según las fechas elegidas.</p>
+<div class="pestanas">{% for k, n, es in pestanas %}{% set nn = namespace(t=0) %}{% for e in es %}{% set nn.t = nn.t + (cuenta.get(e) or 0) %}{% endfor %}<a href="?{{ qs(tab=k) }}" class="{{ 'act' if k == pest }}">{{ n }} <span class="badge {{ 'b-naranja' if k in ('pendientes','preventa') and nn.t else 'b-teal' }}">{{ nn.t }}</span></a>{% endfor %}</div>
+<div style="overflow-x:auto"><table class="t no-dt ec-t"><tr><th>Nº</th><th>Registro</th><th>Cliente</th><th>Celular</th><th>Zona / dirección</th><th>Venta</th>{% if vista != 'vendedor' %}<th>Vendedor</th>{% endif %}<th>Instalación</th><th class="c">Estado</th></tr>
+{% for x in lista %}<tr onclick="if(!event.target.closest('a'))location='/erp/campo/{{ x.id }}'" style="cursor:pointer">
+<td><a href="/erp/campo/{{ x.id }}"><b>{{ x.id }}</b></a></td>
+<td style="white-space:nowrap">{{ x.creado.strftime('%d/%m/%Y') if x.creado }}<br><small style="color:#8a96a3">{{ x.creado.strftime('%H:%M') if x.creado and x.creado.strftime('%H:%M') != '00:00' }}</small></td>
+<td><a href="/erp/campo/{{ x.id }}"><b>{{ x.nombre }}</b></a><br><small class="sg">{{ x.dni }}</small></td>
+<td style="white-space:nowrap">{{ x.celular }}</td>
+<td><b>{{ x.nzona or '' }}</b><br><small style="color:#707478">{{ x.direccion|truncate(48) }}</small></td>
+<td>{{ x.tipo_txt }}{% if x.nplan %}<br><small style="color:#707478">{{ x.nplan }}</small>{% endif %}</td>
+{% if vista != 'vendedor' %}<td>{{ x.nvendedor or ('DNI ' ~ x.vendedor_dni if x.vendedor_dni else '—') }}{% if x.nequipo %}<br><small style="color:#707478">{{ x.nequipo }}</small>{% endif %}</td>{% endif %}
+<td style="white-space:nowrap">{% if x.fecha_prog %}<b>{{ x.prog_txt }}</b><br>{% elif x.pref_txt and x.estado in ('prospecto','preventa') %}<small style="color:#f59c1a" title="Horario que pidió el cliente"><i class="fa-regular fa-clock"></i> {{ x.pref_txt }}</small><br>{% endif %}<small style="color:#707478">{{ x.ntecnico or '' }}{{ ' · ' if x.ntecnico and x.ncuadrilla }}{{ x.ncuadrilla or '' }}</small>{% if x.cliente_id %}<br><a href="/clientes/{{ x.cliente_id }}" title="Recursos asignados: ver cliente"><small><i class="fa-solid fa-network-wired"></i> Cliente Nº {{ x.cliente_id }}</small></a>{% elif x.estado in ('preventa','asignada','reprogramada','en_curso') %}<br><small style="color:#e6a23c">Sin recursos</small>{% endif %}</td>
+<td class="c"><span class="lbl" style="background:{{ x.estado_color }}">{{ x.estado_txt }}</span>{% if x.motivo and x.estado in ('reprogramada','anulada') %}<br><small style="color:#707478" title="{{ x.motivo }}">{{ x.motivo|truncate(30) }}</small>{% endif %}</td></tr>
+{% else %}<tr><td colspan="9" style="color:#8a96a3;padding:14px">No hay ventas en esta pestaña.</td></tr>{% endfor %}</table></div>
+</div></div>
+{% if resumen %}<div class="panel"><div class="panel-cab azul">Por vendedor · {{ filtros.desde }} al {{ filtros.hasta }}</div><div class="panel-cuerpo">
+<table class="t no-dt"><tr><th>Vendedor</th><th>Equipo</th><th class="num">Preventas por validar</th><th class="num">Bandeja del operador</th><th class="num">En agenda</th><th class="num">Instaladas</th><th class="num">Anuladas</th><th class="num">Total</th></tr>
+{% for x in resumen %}<tr><td>{% if x.id %}<a href="?{{ qs(vendedor=x.id, tab='todas') }}"><b>{{ x.nombre }}</b></a>{% else %}{{ x.nombre }}{% endif %}</td><td>{{ x.equipo or '' }}</td>
+<td class="num">{{ x.prospectos|int }}</td><td class="num">{{ x.preventa|int }}</td><td class="num">{{ x.agenda|int }}</td><td class="num"><b>{{ x.instaladas|int }}</b></td><td class="num">{{ x.anuladas|int }}</td><td class="num">{{ x.total }}</td></tr>{% endfor %}
+</table></div></div>{% endif %}
+{% if puede_telegram %}<div class="panel"><div class="panel-cab azul">Aviso de instalaciones por Telegram</div><div class="panel-cuerpo">
+<p style="font-size:12px;color:#555;margin-top:0">Cuando la oficina asigna o reprograma una instalación, se manda un mensaje al grupo de técnicos con cliente, dirección, ubicación en el mapa, fecha y técnico.
+Crea un bot con <b>@BotFather</b>, agrégalo al grupo y escribe aquí su token y el ID del grupo (empieza con -100…).</p>
+<form method="post" action="/erp/jefatura/telegram" class="herr" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
+<label>Token del bot<br><input class="f" type="password" name="token" placeholder="{{ '•••••• (guardado)' if telegram.token else '123456:ABC…' }}" autocomplete="new-password" style="width:260px"></label>
+<label>ID del grupo<br><input class="f" name="chat" value="{{ telegram.chat }}" placeholder="-1001234567890" style="width:180px"></label>
+<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button>
+<button class="btn" name="probar" value="1"><i class="fa-brands fa-telegram"></i> Guardar y probar</button>
+{% if telegram.activo %}<button class="btn" name="quitar" value="1" onclick="return confirm('¿Quitar el aviso por Telegram?')"><i class="fa-regular fa-trash-can"></i> Quitar</button>{% endif %}
+<span style="font-size:12px;color:{{ '#00acac' if telegram.activo else '#8a96a3' }}"><i class="fa-solid fa-circle" style="font-size:8px"></i> {{ 'Activo' if telegram.activo else 'Sin configurar' }}</span></form>
+</div></div>{% endif %}
+<style>.ec-t td{vertical-align:top}.ec-t tr:hover td{background:#f6f8fb}.ec-act{font-size:11px;opacity:.85;margin-left:8px}.ec-w .widget{min-height:96px}
+.pestanas .badge{font-size:10px;padding:1px 6px;margin-left:3px}</style>
+<script>/* en vivo: se recarga cada minuto si no se está escribiendo */
+setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))return;location.reload()},60000);</script>
+{% endblock %}

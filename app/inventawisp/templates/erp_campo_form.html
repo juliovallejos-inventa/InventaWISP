@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / Vendedor / {{ titulo }}</div></div>
+<div class="panel"><div class="panel-cab azul">Datos del cliente interesado</div><div class="panel-cuerpo">
+{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<p style="font-size:12px;color:#555;margin-top:0">Registra al interesado aunque falten datos: para validarlo la oficina necesita dirección, zona, tipo de venta y plan.</p>
+<form method="post" action="/erp/campo/nuevo">{% set solo = false %}{% include "_erp_campo_campos.html" %}
+<div style="margin-top:14px"><a class="btn" href="{{ volver }}">Volver</a> <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Registrar preventa</button></div></form>
+</div></div>{% endblock %}
