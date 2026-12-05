@@ -106,6 +106,10 @@ async def _sesion(request: Request, call_next):
             r = RedirectResponse("/login?error=" + quote(motivo), status_code=303)
             r.delete_cookie(seguridad.COOKIE)
             return r
+        from . import accesos as _accesos
+        desvio = _accesos.guardia(request, op)  # cambio de clave obligatorio y usuarios «solo ERP»
+        if desvio:
+            return desvio
         if not acceso.puede(op, request.method, request.url.path):
             return _sin_permiso(request)
     return await call_next(request)
@@ -159,7 +163,8 @@ def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     op = getattr(request.state, "op", None)
     from . import acceso
     status = ctx.pop("status_code", 200)
-    return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": marcar(request.url.path, request.url.query),
+    from .accesos import menu_de
+    return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": menu_de(op, marcar(request.url.path, request.url.query)),
                                                          "tema": tema_de(op) if op else TEMA_DEF, "acceso_js": acceso.reglas_js(op),
                                                          "puede": lambda p: acceso.puede_permiso(op, p), **ctx}, status_code=status)
 
@@ -1083,6 +1088,8 @@ from . import rrhh as _rrhh  # noqa: E402
 app.include_router(_rrhh.r)
 from . import ventas_campo as _ventas_campo  # noqa: E402
 app.include_router(_ventas_campo.r)
+from . import accesos as _accesos_r  # noqa: E402
+app.include_router(_accesos_r.r)
 from . import planilla as _planilla  # noqa: E402
 app.include_router(_planilla.r)
 from . import cuenta as _cuenta  # noqa: E402

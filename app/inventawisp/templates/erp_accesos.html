@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block titulo %}Accesos al sistema{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Accesos al sistema</h1><div class="miga">ERP / Personal / Accesos al sistema</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="panel"><div class="panel-cab azul">Personal sin usuario ({{ gente|length }})<span class="der"><a class="btn" style="height:24px" href="/erp/personal"><i class="fa-solid fa-arrow-left"></i> Personal</a></span></div><div class="panel-cuerpo">
+<p style="font-size:12px;color:#555;margin-top:0">Primero se cruza con los <b>operadores que ya existen</b> en el sistema (por DNI como usuario o por nombre). Revisa cada fila:
+<b>vincular</b> usa el operador existente y conserva sus permisos; <b>crear usuario nuevo</b> lo crea con usuario y contraseña inicial = DNI, permisos del ERP según su rol, y entra solo al ERP (cambia la contraseña en su primer ingreso).</p>
+{% if gente %}<form method="post">
+<div style="overflow-x:auto"><table class="t no-dt"><tr><th>Persona</th><th>DNI</th><th>Rol</th><th style="min-width:330px">Acceso</th><th>Permisos del ERP que recibe</th></tr>
+{% for x in gente %}<tr><td><a href="/erp/personal/{{ x.id }}"><b>{{ x.nombre }}</b></a></td><td class="sg">{{ x.dni }}</td><td>{{ roles.get(x.rol, '—') if x.rol else '—' }}</td>
+<td><select class="f ac-s" name="a_{{ x.id }}" data-buscar style="width:100%">
+<option value="">— Por ahora nada —</option>
+<option value="nuevo" {{ 'selected' if not x.sugerido and x.dni_ok }} {{ 'disabled' if not x.dni_ok }}>Crear usuario nuevo ({{ x.dni }}){{ ' · DNI no válido o ya usado' if not x.dni_ok }}</option>
+<optgroup label="Vincular a un operador existente">{% for o in libres %}<option value="{{ o.id }}" {{ 'selected' if o.id == x.sugerido }}>{{ o.nombre }} ({{ o.username }}){{ ' · deshabilitado' if not o.estado }}</option>{% endfor %}</optgroup></select>
+{% if x.sugerido %}<small style="color:{{ '#00acac' if x.seguro else '#e6a23c' }}"><i class="fa-solid fa-link"></i> {{ 'Coincide' if x.seguro else 'Posible coincidencia, revisa' }}</small>{% endif %}</td>
+<td style="font-size:11.5px;color:#555">{{ (perfiles.get(x.rol) or [])|join(', ') or ('Ninguno aún: la pantalla del técnico llega en la siguiente entrega' if x.rol in ('tecnico','lider_cuadrilla') else 'Ninguno aún (asigna el rol en Personal)') }}</td></tr>{% endfor %}</table></div>
+<label style="display:block;margin:12px 0;font-size:12.5px"><input type="checkbox" name="sumar" checked> A los operadores existentes que vincule, sumarles los permisos del ERP de su rol (no se les quita nada)</label>
+<button class="btn prim" onclick="return confirm('¿Aplicar los vínculos y crear los usuarios elegidos?')"><i class="fa-solid fa-user-check"></i> Aplicar</button></form>
+{% else %}<p style="color:#8a96a3">Todo el personal activo ya tiene usuario.</p>{% endif %}
+</div></div>
+<div class="panel"><div class="panel-cab azul">Personal con usuario ({{ con|length }})</div><div class="panel-cuerpo">
+<table class="t no-dt"><tr><th>Persona</th><th>Rol</th><th>Usuario</th><th>Tipo</th><th>Estado</th></tr>
+{% for x in con %}<tr><td><a href="/erp/personal/{{ x.id }}"><b>{{ x.nombre }}</b></a></td><td>{{ roles.get(x.rol, '—') if x.rol else '—' }}</td><td class="sg">{{ x.username }}</td>
+<td>{% if x.solo_erp %}<span class="lbl" style="background:#727cb6">Solo ERP</span>{% else %}<span class="lbl" style="background:#348fe2">Operador</span>{% endif %}{% if x.cambiar_clave %} <small style="color:#e6a23c">debe cambiar su contraseña</small>{% endif %}</td>
+<td><span class="lbl" style="background:{{ '#00acac' if x.estado else '#b6c2c9' }}">{{ 'Habilitado' if x.estado else 'Deshabilitado' }}</span></td></tr>
+{% else %}<tr><td colspan="5" style="color:#8a96a3">Nadie aún.</td></tr>{% endfor %}</table>
+</div></div>{% endblock %}

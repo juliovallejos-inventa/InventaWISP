@@ -515,7 +515,7 @@ def personal(request: Request):
                    por_tipo=sorted(por_tipo.items(), key=lambda t: -t[1]), por_mod=sorted(por_mod.items(), key=lambda t: -t[1]), tipos=_tipos(False),
                    modalidades=MODALIDADES, q=q, base=BASE, puede=lambda p: _puede(request, p), roles=rrhh.ROLES,
                    grupos=filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos ORDER BY tipo DESC, nombre"),
-                   puede_importar=_puede(request, "personal/importar"),
+                   puede_importar=_puede(request, "personal/importar"), puede_accesos=_puede(request, "personal/accesos"),
                    csv=BASE + "/personal.csv" + ("?" + urlencode(q) if q else ""))
 
 
@@ -565,6 +565,22 @@ def personal_form(request: Request, pid: int = 0):
         entre = ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-car"></i> <b>Vehículos asignados en Carros:</b> ' + ", ".join(
             (f'<a href="/carros/vehiculos/{x["id"]}" target="_top"><b>{_h.escape(x["placa"])}</b></a>' if ver else f'<b>{_h.escape(x["placa"])}</b>')
             + f' {_h.escape(x["marca"])} {_h.escape(x["modelo"])}' for x in vs) + '</div>')
+    if pid and _puede(request, "personal/accesos"):
+        from . import accesos
+        ai = accesos.info(pid)
+        if ai:
+            tipo = "solo ERP" if ai["solo_erp"] else "operador del sistema"
+            entre += (f'<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-key"></i> <b>Acceso al sistema:</b> usuario '
+                      f'<b>{_h.escape(ai["username"])}</b> ({tipo}, {"habilitado" if ai["estado"] else "deshabilitado"})'
+                      + (' · <span style="color:#e6a23c">aún no cambia su contraseña inicial</span>' if ai["cambiar_clave"] else "")
+                      + (f' <button class="btn" style="height:22px;margin-left:6px" formaction="{BASE}/personal/{pid}/acceso" formmethod="post" '
+                         f'formnovalidate name="accion" value="restablecer" onclick="return confirm(\'¿Restablecer la contraseña a su DNI?\')">'
+                         f'Restablecer contraseña</button>' if ai["solo_erp"] is not None else "") + '</div>')
+        else:
+            entre += (f'<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-key"></i> <b>Acceso al sistema:</b> sin usuario. '
+                      f'<button class="btn" style="height:22px;margin-left:6px" formaction="{BASE}/personal/{pid}/acceso" formmethod="post" '
+                      f'formnovalidate name="accion" value="crear">Crear usuario (DNI)</button> '
+                      f'<a href="{BASE}/personal/accesos" target="_top">o vincular a un operador existente</a></div>')
     con_rem = _puede(request, "planilla/editar") and _puede(request, "planilla/montos")
     if not pid:
         v.update({"afp_pct": "13.50", "essalud_pct": "9.00", "descuentos_ley": "1"})
@@ -679,6 +695,9 @@ async def personal_guardar(request: Request, pid: int = 0):
         nuevo = not pid
         pid = crud.guardar("iw_crm_personal", "id", pid, d) if pid else crud.guardar("iw_crm_personal", "id", 0, d)
         crud.log(0, _op(request), f"ERP Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
+        if not nuevo:
+            from . import accesos
+            accesos.al_guardar_personal(pid, bool(d["activo"]))
     except ValueError as e:
         return _ir(f"{BASE}/personal/{pid or 'nuevo'}", error=str(e))
     return _ir(BASE + "/personal", ok="Personal guardado")
