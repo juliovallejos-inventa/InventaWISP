@@ -1090,6 +1090,8 @@ from . import ventas_campo as _ventas_campo  # noqa: E402
 app.include_router(_ventas_campo.r)
 from . import accesos as _accesos_r  # noqa: E402
 app.include_router(_accesos_r.r)
+from . import tecnico as _tecnico  # noqa: E402
+app.include_router(_tecnico.r)
 from . import planilla as _planilla  # noqa: E402
 app.include_router(_planilla.r)
 from . import cuenta as _cuenta  # noqa: E402

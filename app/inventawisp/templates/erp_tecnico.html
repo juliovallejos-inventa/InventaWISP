@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Mi agenda{% if ntec %} · {{ ntec }}{% endif %}</h1><div class="miga">ERP / Técnico</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if tecnicos %}<form method="get" class="tk-sel"><label>Ver agenda de <select class="f" name="tec" onchange="this.form.submit()">
+{% for t in tecnicos %}<option value="{{ t.id }}" {{ 'selected' if t.id == tec }}>{{ t.nombre }}</option>{% endfor %}
+{% if tec not in tecnicos|map(attribute='id')|list %}<option value="{{ tec }}" selected>{{ ntec or "Yo" }}</option>{% endif %}</select></label></form>{% endif %}
+{% set titulos = [('curso','En curso','#f59c1a'),('atrasadas','Atrasadas','#ff5b57'),('hoy','Hoy','#00acac'),('proximas','Próximas','#348fe2'),('sin_fecha','Sin fecha','#8a96a3')] %}
+{% if not total %}<div class="panel"><div class="panel-cuerpo">No tienes trabajos pendientes. Cuando el operador te asigne una instalación en Clientes › Instalaciones aparece aquí.</div></div>{% endif %}
+{% for k, n, col in titulos %}{% if grupos[k] %}
+<h3 class="tk-h" style="border-color:{{ col }}">{{ n }} <span>{{ grupos[k]|length }}</span></h3>
+<div class="tk-lista">{% for x in grupos[k] %}
+<a class="tk-card" href="/erp/tecnico/{{ x.id }}" style="border-left-color:{{ x.estado_color }}">
+<div class="tk-l1"><b>{{ x.nombre }}</b><span class="lbl" style="background:{{ x.estado_color }}">{{ x.estado_txt }}</span></div>
+<div class="tk-l2"><i class="fa-regular fa-clock"></i> {{ x.prog_txt or 'Sin fecha' }}{% if x.pref_txt %} · pidió {{ x.pref_txt|lower }}{% endif %}</div>
+<div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ x.direccion or '—' }}{% if x.nzona %} · {{ x.nzona }}{% endif %}</div>
+<div class="tk-l3">{{ 'Servicio adicional' if x.adicional else 'Instalación nueva' }}{% if x.nplan %} · {{ x.nplan }}{% endif %}{% if x.ncuadrilla %} · {{ x.ncuadrilla }}{% endif %}{% if not x.cliente_id %} · <span style="color:#e6a23c">sin recursos aún</span>{% endif %}</div>
+</a>{% endfor %}</div>{% endif %}{% endfor %}
+{% if hechas %}<h3 class="tk-h" style="border-color:#00acac">Instaladas (7 días) <span>{{ hechas|length }}</span></h3>
+<div class="tk-lista">{% for x in hechas %}<a class="tk-card" href="/erp/tecnico/{{ x.id }}" style="border-left-color:#00acac;opacity:.85">
+<div class="tk-l1"><b>{{ x.nombre }}</b><span class="lbl" style="background:#00acac">Instalada</span></div>
+<div class="tk-l2">{{ x.instalado.strftime('%d/%m/%Y %H:%M') if x.instalado }} · {{ x.direccion }}</div></a>{% endfor %}</div>{% endif %}
+<style>
+.tk-sel{margin:0 0 12px}.tk-sel label{font-size:12.5px;font-weight:600;display:flex;gap:8px;align-items:center}
+.tk-h{font-size:14px;margin:16px 0 8px;padding-left:8px;border-left:4px solid}.tk-h span{background:#e9edf2;border-radius:10px;padding:1px 8px;font-size:12px;margin-left:4px}
+.tk-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.tk-card{display:block;background:#fff;border:1px solid #e2e7eb;border-left:5px solid;border-radius:4px;padding:10px 12px;color:#333;text-decoration:none}
+.tk-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}.tk-l1{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;font-size:14px}
+.tk-l2{font-size:12.5px;color:#555;margin:2px 0}.tk-l2 i{width:14px;color:#8a96a3}.tk-l3{font-size:12px;color:#8a96a3;margin-top:4px}
+</style>
+<script>setTimeout(()=>location.reload(),120000)</script>
+{% endblock %}

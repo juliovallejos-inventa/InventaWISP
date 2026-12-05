@@ -1,0 +1,277 @@
+"""ERP › Técnico: la agenda del técnico y el cierre de la instalación en campo (pensado para el celular).
+
+Flujo:
+  1. El operador de MikroWISP, en Clientes › Instalaciones, le asigna el pre registro (Asignar técnico, fecha y hora)
+     y acepta la instalación (crea el cliente con su PPPoE, plan y router). Eso llega solo al ERP (ventas_campo.sincronizar).
+  2. El técnico ve en ERP › Técnico su agenda: atrasadas, hoy y próximas, con dirección, referencia, celular, mapa,
+     horario que pidió el cliente, observaciones del operador, plan y usuario PPPoE.
+  3. «Iniciar instalación»: la venta pasa a En curso (lo ven vendedor, supervisor y oficina).
+  4. En el sitio anota lo del servicio que el operador ya creó: ubicación GPS (se espera precisión de 10 m o menos),
+     caja NAP y puerto, serie de la ONU / router del cliente y su WiFi. Se guarda en ese servicio (tblservicios).
+     Velocidad, usuario PPPoE y accesos no los toca: los pone el operador. En un servicio adicional del mismo cliente
+     es lo mismo: solo equipo y ubicación.
+  5. «Confirmar instalada»: solo el técnico (u oficina por él) cierra la venta; necesita recursos y ubicación.
+     Si no se puede: «Reprogramar» con fecha y motivo; la oficina decide si se anula.
+Permiso: crm/campo/tecnico (tipo de operador Técnico ERP). Quien tiene crm/campo/asignar ve la agenda de cualquier técnico.
+"""
+from datetime import date, datetime, timedelta
+
+from fastapi import APIRouter, Request
+from sqlalchemy import text
+
+from . import ventas_campo as vc
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+BASE = "/erp/tecnico"
+PRECISION_OK = 10          # metros
+
+
+def _puede(request, permiso):
+    return vc._puede(request, permiso)
+
+
+def _cuadrillas_de(lid: int) -> list[int]:
+    """Cuadrillas a las que pertenece (o lidera) la ficha de Personal vinculada a este usuario."""
+    p = fila("SELECT id, grupo_id FROM iw_crm_personal WHERE operador_id=:o AND interno=0", o=lid)
+    if not p:
+        return []
+    ids = {int(x["id"]) for x in filas("SELECT id FROM iw_rrhh_grupos WHERE tipo='cuadrilla' AND lider_id=:p", p=p["id"])}
+    if p["grupo_id"]:
+        ids.add(int(p["grupo_id"]))
+    return sorted(ids)
+
+
+def _filtro(lid: int) -> str:
+    cu = _cuadrillas_de(lid)
+    return f"(v.tecnico_id={int(lid)}" + (f" OR v.cuadrilla_id IN ({','.join(map(str, cu))})" if cu else "") + ")"
+
+
+def _es_mia(request, v) -> bool:
+    if _puede(request, "asignar"):
+        return True
+    lid = vc._op(request)
+    return int(v["tecnico_id"] or 0) == lid or (v.get("cuadrilla_id") and int(v["cuadrilla_id"]) in _cuadrillas_de(lid))
+
+
+def _servicios(cid: int):
+    return filas("SELECT s.id, s.descripcion, s.pppuser, s.coordenadas, s.idnap, s.portnap, s.onu_sn, s.onu_ssid_wifi, s.onu_password_wifi, "
+                 "s.instalado, s.direccion, s.nodo, sv.nodo nrouter, p.plan FROM tblservicios s LEFT JOIN server sv ON sv.id=s.nodo "
+                 "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=:c ORDER BY s.id", c=cid) if cid else []
+
+
+def _servicio_de(v, servicios):
+    """El servicio de esta venta: el que se anotó al trabajarla, si no el más nuevo del cliente."""
+    sid = int(v.get("servicio_id") or 0)
+    for s in servicios:
+        if int(s["id"]) == sid:
+            return s
+    return servicios[-1] if servicios else None
+
+
+def tablas():
+    vc.tablas()
+    with engine.begin() as c:
+        for col in ("servicio_id INT NOT NULL DEFAULT 0", "iniciado DATETIME NULL", "gps_precision INT NULL"):
+            c.execute(text(f"ALTER TABLE iw_erp_ventas ADD COLUMN IF NOT EXISTS {col}"))
+    # usuarios «Técnico ERP» creados antes de esta pantalla: se les suma su permiso (sin quitarles nada)
+    from . import acceso, accesos
+    accesos.tablas()
+    for x in filas("SELECT a.login_id, COALESCE(NULLIF(a.perfil, ''), p.rol) rol, l.acceso FROM iw_erp_acceso a JOIN login l ON l.id=a.login_id "
+                   "LEFT JOIN iw_crm_personal p ON p.operador_id=a.login_id WHERE a.solo_erp=1"):
+        if x["rol"] in ("tecnico", "lider_cuadrilla") and "tecnico" not in (x["acceso"] or ""):
+            accesos.sumar_permisos(int(x["login_id"]), x["rol"])
+            acceso.olvidar(int(x["login_id"]))
+
+
+_LISTO = False
+
+
+def _listo():
+    global _LISTO
+    if not _LISTO:
+        tablas()
+        _LISTO = True
+
+
+# ---------------------------------------------------------------- agenda
+@r.get(BASE)
+def agenda(request: Request, tec: int = 0):
+    _listo()
+    vc.sincronizar()
+    lid = vc._op(request)
+    ver_otros = _puede(request, "asignar")
+    if tec and ver_otros:
+        lid = tec
+    rows = filas(vc.SELECT + f"WHERE {_filtro(lid)} AND v.estado IN ('asignada','en_curso','reprogramada') "
+                 "ORDER BY v.estado='en_curso' DESC, v.fecha_prog IS NULL, v.fecha_prog, v.id")
+    hoy = date.today()
+    grupos = {"curso": [], "atrasadas": [], "hoy": [], "proximas": [], "sin_fecha": []}
+    for x in rows:
+        vc._decorar(x)
+        fp = x["fecha_prog"]
+        x["adicional"] = bool(x["cliente_id"]) and (valor("SELECT COUNT(*) FROM tblservicios WHERE idcliente=:c", c=x["cliente_id"]) or 0) > 1
+        k = ("curso" if x["estado"] == "en_curso" else "sin_fecha" if not fp else "atrasadas" if fp.date() < hoy
+             else "hoy" if fp.date() == hoy else "proximas")
+        grupos[k].append(x)
+    hechas = filas(vc.SELECT + f"WHERE {_filtro(lid)} AND v.estado='instalada' AND v.instalado>=:d ORDER BY v.instalado DESC",
+                   d=datetime.combine(hoy - timedelta(days=7), datetime.min.time()))
+    for x in hechas:
+        vc._decorar(x)
+    tecnicos = filas("SELECT DISTINCT l.id, l.nombre FROM iw_erp_ventas v JOIN login l ON l.id=v.tecnico_id "
+                     "WHERE v.estado IN ('asignada','en_curso','reprogramada') ORDER BY l.nombre") if ver_otros else []
+    nombre = valor("SELECT nombre FROM login WHERE id=:i", i=lid) or ""
+    return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos,
+                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows))
+
+
+# ---------------------------------------------------------------- trabajo
+@r.get(BASE + "/{vid:int}")
+def trabajo(request: Request, vid: int):
+    _listo()
+    vc.sincronizar()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    servicios = _servicios(int(v["cliente_id"] or 0))
+    s = _servicio_de(v, servicios)
+    naps = filas("SELECT id, descripcion, puertos FROM nap ORDER BY descripcion")
+    ocupados = {}
+    if s and s["idnap"]:
+        for x in filas("SELECT portnap, idcliente FROM tblservicios WHERE idnap=:n AND id<>:s", n=s["idnap"], s=s["id"]):
+            ocupados[int(x["portnap"] or 0)] = int(x["idcliente"])
+    inst = fila("SELECT id, estate, notas FROM instalaciones WHERE id=:i", i=v["instalacion_id"]) if v["instalacion_id"] else None
+    obs = vc.obs_operador(inst["notas"]) if inst else ""
+    adicional = len(servicios) > 1
+    log = filas("SELECT g.*, l.nombre nop FROM iw_erp_ventas_log g LEFT JOIN login l ON l.id=g.operador WHERE g.venta_id=:i ORDER BY g.id DESC LIMIT 15", i=vid)
+    falta = []
+    if not v["cliente_id"]:
+        falta.append("que el operador asigne los recursos (Aceptar instalación)")
+    if not s or "," not in (s["coordenadas"] or ""):
+        falta.append("la ubicación GPS del servicio")
+    return vc._pagina(request, "erp_tecnico_ver.html", titulo=f"Trabajo Nº {vid}", v=v, vid=vid, s=s, servicios=servicios, naps=naps,
+                      ocupados=ocupados, obs=obs, adicional=adicional, log=log, falta=falta, hoy=date.today().isoformat(),
+                      franjas=vc.FRANJAS, precision_ok=PRECISION_OK, oficina=_puede(request, "asignar"))
+
+
+@r.post(BASE + "/{vid:int}/iniciar")
+def iniciar(request: Request, vid: int):
+    _listo()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    try:
+        vc._paso(vid, ("asignada", "reprogramada"), vc._op(request), "en_curso", "Instalación iniciada por el técnico",
+                 {"iniciado": datetime.now()})
+    except ValueError as e:
+        return vc._ir(f"{BASE}/{vid}", error=str(e))
+    return vc._ir(f"{BASE}/{vid}", ok="Instalación iniciada")
+
+
+def _coord(s: str) -> str:
+    try:
+        la, lo = [float(x) for x in (s or "").replace(" ", "").split(",")[:2]]
+    except ValueError:
+        raise ValueError("Toma la ubicación con el GPS (latitud,longitud)") from None
+    if not (-90 <= la <= 90 and -180 <= lo <= 180):
+        raise ValueError("Coordenadas fuera de rango")
+    return f"{la:.7f},{lo:.7f}"
+
+
+@r.post(BASE + "/{vid:int}/datos")
+async def datos(request: Request, vid: int):
+    """Guarda en el servicio del cliente lo que anota el técnico: ubicación, caja NAP y puerto, ONU / router y WiFi."""
+    _listo()
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    try:
+        if v["estado"] not in ("en_curso", "asignada", "reprogramada"):
+            raise ValueError("Este trabajo ya no está abierto")
+        servicios = _servicios(int(v["cliente_id"] or 0))
+        if not servicios:
+            raise ValueError("Aún no hay servicio: el operador primero asigna los recursos (Aceptar instalación)")
+        sid = int(form.get("servicio_id") or 0)
+        s = next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
+        coord = _coord(form.get("ubicacion"))
+        prec = int(float(form.get("gps_precision") or 0)) or None
+        nap = int(form.get("idnap") or 0)
+        puerto = int(form.get("portnap") or 0)
+        if nap:
+            tope = valor("SELECT puertos FROM nap WHERE id=:i", i=nap)
+            if tope is None:
+                raise ValueError("Caja NAP no existe")
+            if not puerto or puerto > int(tope or 0):
+                raise ValueError(f"Elige el puerto de la caja (1 a {int(tope or 0)})")
+            otro = valor("SELECT idcliente FROM tblservicios WHERE idnap=:n AND portnap=:p AND id<>:s LIMIT 1", n=nap, p=puerto, s=s["id"])
+            if otro:
+                raise ValueError(f"El puerto {puerto} de esa caja ya lo usa el cliente Nº {otro}")
+        onu = "".join((form.get("onu_sn") or "").split()).upper()[:100]
+        ssid = (form.get("onu_ssid_wifi") or "").strip()[:100]
+        clave = (form.get("onu_password_wifi") or "").strip()[:100]
+        sets = {"coordenadas": coord, "idnap": nap, "portnap": puerto if nap else 0}
+        if onu:
+            sets["onu_sn"] = onu
+        if ssid:
+            sets["onu_ssid_wifi"] = ssid
+        if clave:
+            sets["onu_password_wifi"] = clave
+        cambios = [k for k in sets if str(s.get(k) or "") != str(sets[k])]
+        with engine.begin() as c:
+            c.execute(text("UPDATE tblservicios SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:__s AND idcliente=:__c"),
+                      {**sets, "__s": s["id"], "__c": v["cliente_id"]})
+            c.execute(text("UPDATE iw_erp_ventas SET servicio_id=:s, coordenadas=:co, gps_precision=:p, actualizado=NOW() WHERE id=:i"),
+                      {"s": s["id"], "co": coord, "p": prec, "i": vid})
+            nom = {"coordenadas": "ubicación", "idnap": "caja NAP", "portnap": "puerto", "onu_sn": "ONU / router", "onu_ssid_wifi": "WiFi",
+                   "onu_password_wifi": "clave WiFi"}
+            if cambios:
+                vc._log(c, vid, vc._op(request), "", f"Servicio Nº {s['id']}: anotó " + ", ".join(nom[k] for k in cambios)
+                        + (f" (GPS ±{prec} m)" if prec and "coordenadas" in cambios else ""))
+    except ValueError as e:
+        return vc._ir(f"{BASE}/{vid}", error=str(e))
+    aviso = f" Ojo: el GPS marcó ±{prec} m; si puedes, vuelve a tomarlo." if prec and prec > PRECISION_OK else ""
+    return vc._ir(f"{BASE}/{vid}", ok="Datos del servicio guardados." + aviso)
+
+
+@r.post(BASE + "/{vid:int}/instalada")
+def instalada(request: Request, vid: int):
+    _listo()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    try:
+        if not v["cliente_id"]:
+            raise ValueError("Falta que el operador asigne los recursos (Aceptar instalación)")
+        s = _servicio_de(v, _servicios(int(v["cliente_id"])))
+        if not s or "," not in (s["coordenadas"] or ""):
+            raise ValueError("Guarda primero la ubicación GPS del servicio")
+        vc._paso(vid, ("en_curso",), vc._op(request), "instalada", "Instalación confirmada por el técnico",
+                 {"instalado": datetime.now(), "motivo": "", "servicio_id": int(s["id"])})
+        with engine.begin() as c:
+            c.execute(text("UPDATE tblservicios SET instalado=:d WHERE id=:s AND (instalado IS NULL OR instalado<'1971-01-01')"),
+                      {"d": date.today(), "s": s["id"]})
+    except ValueError as e:
+        return vc._ir(f"{BASE}/{vid}", error=str(e))
+    return vc._ir(BASE, ok=f"Trabajo Nº {vid} confirmado como instalado")
+
+
+@r.post(BASE + "/{vid:int}/reprogramar")
+async def reprogramar(request: Request, vid: int):
+    """No se pudo: nueva fecha con motivo (la oficina decide si se anula)."""
+    _listo()
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    try:
+        motivo = " ".join((form.get("motivo") or "").split())[:255]
+        if not motivo:
+            raise ValueError("Escribe el motivo")
+        fp, franja = vc._programa(form)
+        vc._paso(vid, vc.AGENDA, vc._op(request), "reprogramada",
+                 f"No se pudo instalar: {motivo}. Nueva fecha {fp:%d/%m/%Y} " + ({"manana": "mañana", "tarde": "tarde"}.get(franja) or f"{fp:%H:%M}"),
+                 {"fecha_prog": fp, "prog_franja": franja, "motivo": motivo}, inst={"fecha_instalacion": fp})
+    except ValueError as e:
+        return vc._ir(f"{BASE}/{vid}", error=str(e))
+    return vc._ir(BASE, ok="Reprogramada")
