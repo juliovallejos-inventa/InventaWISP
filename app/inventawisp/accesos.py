@@ -184,7 +184,9 @@ def al_guardar_personal(pid: int, activo: bool):
             with engine.begin() as c:
                 c.execute(text("UPDATE iw_crm_personal SET operador_id=:o WHERE id=:i"), {"o": lid0, "i": pid})
                 c.execute(text("UPDATE iw_erp_acceso SET personal_id=:p WHERE login_id=:o"), {"p": pid, "o": lid0})
-    lid = valor("SELECT a.login_id FROM iw_crm_personal p JOIN iw_erp_acceso a ON a.login_id=p.operador_id WHERE p.id=:i", i=pid)
+    # solo usuarios «Solo ERP» (personal de campo); un operador normal de MikroWISP con DNI nunca se deshabilita desde aquí
+    lid = valor("SELECT a.login_id FROM iw_crm_personal p JOIN iw_erp_acceso a ON a.login_id=p.operador_id "
+                "WHERE p.id=:i AND a.solo_erp=1 AND a.login_id<>1", i=pid)
     if lid:
         with engine.begin() as c:
             c.execute(text("UPDATE login SET estado=:e WHERE id=:i"), {"e": 1 if activo else 0, "i": lid})
