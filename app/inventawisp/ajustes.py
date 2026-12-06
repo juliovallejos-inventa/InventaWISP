@@ -82,9 +82,8 @@ def inicio(request: Request):
             'box-shadow:0 1px 2px rgba(0,0,0,.05)}.aj-c i{font-size:24px;color:#1c2737}a.aj-c:hover{text-decoration:none;'
             'box-shadow:0 0 0 3px #2f6fd6}.aj-c.off{opacity:.35}</style>'
             f'<div class="aj-grid">{tiles}</div>')
-    from .main import plantillas as _pl
-    return _pl.TemplateResponse(request, "vacio.html", {"op": request.state.op, "menu": __import__("inventawisp.menu", fromlist=["marcar"]).marcar(request.url.path),
-                                                        "html": html, "titulo": "Ajustes"})
+    # con pagina() para que lleve el tema del usuario (antes salía siempre en Clásico) y las reglas de permisos
+    return _pagina(request, "vacio.html", html=html, titulo="Ajustes")
 
 
 # ---------------------------------------------------------------- páginas de paneles (igual que MikroWISP)

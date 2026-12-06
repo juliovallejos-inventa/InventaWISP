@@ -39,3 +39,26 @@ body.tm-oscuro .pestanas.inv a.act,body.tm-oscuro .pestanas a.act{background:var
 body.tm-oscuro .pbtn,body.tm-oscuro.tm-moderno .pbtn{background:#22334a!important;color:#dbe4f0!important}
 body.tm-oscuro #tm-btn{background:#1c2a3d;color:#dbe4f0}
 body.tm-oscuro .grupo span,body.tm-oscuro span.al{background:var(--sup2)!important;color:var(--gris)!important;border-color:#30405a!important}
+/* --- segunda pasada (recorrido automático de las 422 pantallas y ventanas en oscuro) --- */
+body.tm-oscuro #cont table td,body.tm-oscuro.en-modal table td{background-color:transparent!important;color:var(--texto)}
+body.tm-oscuro table.t tr:nth-child(even) td{background-color:rgba(255,255,255,.025)!important}
+body.tm-oscuro table.t tr:hover td{background-color:rgba(255,255,255,.06)!important}
+body.tm-oscuro #cont table th,body.tm-oscuro.en-modal table th{background-color:var(--sup2)!important;color:#c7d3e3!important;border-color:var(--borde)!important}
+body.tm-oscuro .modal-pie,body.tm-oscuro .modal-pie.azul{background:var(--sup2)!important;border-color:var(--borde)!important;color:var(--texto)}
+body.tm-oscuro .bcp-card,body.tm-oscuro .bcp-pag,body.tm-oscuro .bcp-drop,body.tm-oscuro .bcp-kpi,body.tm-oscuro .ptab-c,body.tm-oscuro .fe-tot,
+body.tm-oscuro .subtab-cuerpo,body.tm-oscuro .mp-f,body.tm-oscuro .pm-c,body.tm-oscuro .wz,body.tm-oscuro .wz-pie,body.tm-oscuro .kc,body.tm-oscuro .kpi-c,
+body.tm-oscuro details.fg-ac,body.tm-oscuro details.kpi-ac,body.tm-oscuro .tagbox,body.tm-oscuro .ad-op,body.tm-oscuro .au-m label,body.tm-oscuro .mc-tm,
+body.tm-oscuro .sms-c,body.tm-oscuro .mas-p,body.tm-oscuro .aj-c{background:var(--sup)!important;color:var(--texto)!important;border-color:var(--borde)!important}
+body.tm-oscuro .subtabs,body.tm-oscuro .pm-cab,body.tm-oscuro .wz-pasos,body.tm-oscuro .ad-nav,body.tm-oscuro summary,body.tm-oscuro .mas-h,body.tm-oscuro .sms-h,
+body.tm-oscuro th.fe-d{background:var(--sup2)!important;color:var(--texto)!important;border-color:var(--borde)!important}
+body.tm-oscuro .aj-c i,body.tm-oscuro .aj-c span{color:var(--texto)!important}
+body.tm-oscuro pre,body.tm-oscuro pre.json,body.tm-oscuro code{background:#0b121c!important;color:#cfe0ff!important;border-color:var(--borde)!important}
+body.tm-oscuro .ad-op:has(input:checked),body.tm-oscuro .au-m label:has(input:checked){background:#17365f!important;border-color:var(--azul)!important}
+body.tm-oscuro .mc-tm-m span{background:#22334a}
+/* editor de texto (Jodit) */
+body.tm-oscuro .jodit-container,body.tm-oscuro .jodit-workplace,body.tm-oscuro .jodit-wysiwyg,body.tm-oscuro .jodit-toolbar__box,body.tm-oscuro .jodit-status-bar{background:#0f1826!important;color:var(--texto)!important;border-color:#30405a!important}
+body.tm-oscuro .jodit-toolbar-button__button,body.tm-oscuro .jodit-toolbar-button__trigger{color:var(--texto)!important}
+body.tm-oscuro .jodit-icon{fill:#c7d3e3!important}
+/* textos que venían con color oscuro fijo */
+body.tm-oscuro #cont [style*="color:#333"],body.tm-oscuro #cont [style*="color:#222"],body.tm-oscuro #cont [style*="color:#1c2737"],body.tm-oscuro #cont [style*="color:#2d353c"],body.tm-oscuro #cont [style*="color:#242a30"]{color:var(--texto)!important}
+body.tm-oscuro label,body.tm-oscuro .form-h label,body.tm-oscuro .fv2-c label,body.tm-oscuro p,body.tm-oscuro li,body.tm-oscuro dd,body.tm-oscuro dt{color:inherit}
