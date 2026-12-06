@@ -1,0 +1,290 @@
+"""ERP › Órdenes de trabajo: el coordinador crea los trabajos y los técnicos los atienden.
+
+- Tipos: avería, mantenimiento, instalación, trabajo de planta externa, trabajo de planta interna, otro.
+- Avería, mantenimiento, instalación y otro: el coordinador los asigna directo a un técnico.
+- Planta externa / interna: el coordinador NO asigna; la orden va a la bandeja del jefe de planta, que la asigna a uno
+  de sus técnicos (según su función).
+- El técnico la ve en su agenda (ERP › Técnico), la inicia y la cierra con una nota. Las cerradas cuentan en sus metas
+  (ERP › Jefatura de planta).
+Permisos: crm/campo/ordenes (coordinación: crear, asignar), crm/campo/planta (jefe de planta: su bandeja),
+crm/campo/tecnico (el técnico: iniciar y cerrar las suyas), crm/campo/admin (todo).
+"""
+from datetime import datetime
+
+from fastapi import APIRouter, Request
+from sqlalchemy import text
+
+from . import ventas_campo as vc
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+BASE = "/erp/ordenes"
+TIPOS = {"averia": "Avería", "mantenimiento": "Mantenimiento", "instalacion": "Instalación", "planta_externa": "Trabajo de planta externa",
+         "planta_interna": "Trabajo de planta interna", "otro": "Otro trabajo"}
+DE_PLANTA = ("planta_externa", "planta_interna")
+ESTADOS = {"pendiente": ("Por asignar", "#f59c1a"), "asignada": ("Asignada", "#348fe2"), "en_curso": ("En curso", "#727cb6"),
+           "cerrada": ("Cerrada", "#00acac"), "anulada": ("Anulada", "#8a96a3")}
+PRIORIDADES = {"normal": "Normal", "alta": "Alta", "urgente": "Urgente"}
+# a qué meta del técnico suma cada tipo (ERP › Jefatura de planta)
+ACTIVIDAD = {"averia": "averias", "instalacion": "instalaciones", "mantenimiento": "otras", "planta_externa": "otras",
+             "planta_interna": "otras", "otro": "otras"}
+
+
+def tablas():
+    with engine.begin() as c:
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_erp_ordenes (id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(20) NOT NULL, "
+            "cliente_id INT NOT NULL DEFAULT 0, nombre VARCHAR(180) NOT NULL DEFAULT '', direccion VARCHAR(250) NOT NULL DEFAULT '', "
+            "telefono VARCHAR(60) NOT NULL DEFAULT '', detalle TEXT, prioridad VARCHAR(10) NOT NULL DEFAULT 'normal', "
+            "jefe_planta_id INT NULL, tecnico_id INT NULL, estado VARCHAR(12) NOT NULL DEFAULT 'pendiente', fecha_prog DATETIME NULL, "
+            "creado_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, asignado DATETIME NULL, asignado_por INT NULL, "
+            "iniciado DATETIME NULL, cerrado DATETIME NULL, cerrado_por INT NULL, nota_cierre TEXT, "
+            "KEY k_tec (tecnico_id, estado), KEY k_est (estado)) DEFAULT CHARSET=utf8mb4"))
+
+
+def _quien(request):
+    """(es_coordinacion, ficha del jefe de planta o None, ficha propia)."""
+    from . import acceso
+    me = vc.yo(request)
+    coord = acceso.es_libre(request.state.op) or vc._puede(request, "admin") or vc._puede(request, "ordenes")
+    jefe = me if me and me["rol"] == "jefe_planta" and vc._puede(request, "planta") else None
+    return coord, jefe, me
+
+
+def _tecnicos(jefe_id: int | None = None):
+    """Técnicos activos con su función; si jefe_id, solo los suyos."""
+    from . import planta
+    planta.tablas()
+    cond = " AND p.jefe_id=:j" if jefe_id else ""
+    gente = filas("SELECT p.id, p.nombre, p.operador_id FROM iw_crm_personal p WHERE p.interno=0 AND p.activo=1 "
+                  f"AND p.rol IN ('tecnico','lider_cuadrilla'){cond} ORDER BY p.nombre", **({"j": jefe_id} if jefe_id else {}))
+    fx = {}
+    for x in filas("SELECT personal_id, funcion FROM iw_erp_tecnico_funciones"):
+        fx.setdefault(int(x["personal_id"]), []).append(planta.FUNCIONES.get(x["funcion"], x["funcion"]).replace("Técnico ", ""))
+    return [{**dict(g), "funciones": ", ".join(fx.get(int(g["id"]), []))} for g in gente]
+
+
+def _decorar(o):
+    o = dict(o)
+    o["tipo_txt"] = TIPOS.get(o["tipo"], o["tipo"])
+    o["estado_txt"], o["estado_color"] = ESTADOS.get(o["estado"], (o["estado"], "#8a96a3"))
+    o["de_planta"] = o["tipo"] in DE_PLANTA
+    return o
+
+
+SELECT = ("SELECT o.*, t.nombre ntecnico, j.nombre njefe, l.username ncreador FROM iw_erp_ordenes o "
+          "LEFT JOIN iw_crm_personal t ON t.id=o.tecnico_id LEFT JOIN iw_crm_personal j ON j.id=o.jefe_planta_id "
+          "LEFT JOIN login l ON l.id=o.creado_por ")
+
+
+@r.get(BASE)
+def lista(request: Request):
+    tablas()
+    coord, jefe, _me = _quien(request)
+    if not coord and not jefe:
+        return vc._ir("/erp/tecnico", error="Órdenes de trabajo es para coordinación y jefes de planta")
+    q = request.query_params
+    ver = q.get("ver") if q.get("ver") in ("abiertas", "cerradas", "todas") else "abiertas"
+    cond = ["1=1"]
+    if jefe and not coord:  # bandeja del jefe de planta: lo de planta que le llega y lo de sus técnicos
+        cond.append(f"(o.tipo IN ('planta_externa','planta_interna') AND (o.jefe_planta_id IS NULL OR o.jefe_planta_id={int(jefe['id'])}) "
+                    f"OR o.tecnico_id IN (SELECT id FROM iw_crm_personal WHERE jefe_id={int(jefe['id'])}))")
+    if ver == "abiertas":
+        cond.append("o.estado IN ('pendiente','asignada','en_curso')")
+    elif ver == "cerradas":
+        cond.append("o.estado IN ('cerrada','anulada')")
+    tipo = q.get("tipo", "")
+    p = {}
+    bandeja = q.get("bandeja") == "planta"
+    if bandeja:
+        cond.append("o.tipo IN ('planta_externa','planta_interna')")
+    if tipo in TIPOS:
+        cond.append("o.tipo=:t"); p["t"] = tipo
+    ordenes = [_decorar(x) for x in filas(SELECT + "WHERE " + " AND ".join(cond) + " ORDER BY o.estado='pendiente' DESC, "
+                                          "FIELD(o.prioridad,'urgente','alta','normal'), o.fecha_prog IS NULL, o.fecha_prog, o.id DESC LIMIT 500", **p)]
+    jefes = filas("SELECT id, nombre FROM iw_crm_personal WHERE rol='jefe_planta' AND activo=1 AND interno=0 ORDER BY nombre")
+    return vc._pagina(request, "erp_ordenes.html", titulo="Órdenes de trabajo" if coord else "Bandeja de planta", ordenes=ordenes,
+                      ver=ver, tipo=tipo, tipos=TIPOS, bandeja=bandeja, de_planta=DE_PLANTA, prioridades=PRIORIDADES, coord=coord, jefe=jefe,
+                      jefes=jefes, tec_todos=_tecnicos() if coord else [], tec_jefe=_tecnicos(int(jefe["id"])) if jefe else [])
+
+
+def _fecha(s):
+    s = (s or "").strip()
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        raise ValueError("Fecha no válida") from None
+
+
+@r.post(BASE + "/nueva")
+async def nueva(request: Request):
+    tablas()
+    coord, _jefe, _me = _quien(request)
+    form = await request.form()
+    g = lambda k: " ".join(str(form.get(k) or "").split())  # noqa: E731
+    try:
+        if not coord:
+            raise ValueError("Solo coordinación crea órdenes de trabajo")
+        tipo = g("tipo")
+        if tipo not in TIPOS:
+            raise ValueError("Elige el tipo de trabajo")
+        d = {"tipo": tipo, "prioridad": g("prioridad") if g("prioridad") in PRIORIDADES else "normal", "detalle": (form.get("detalle") or "").strip()[:3000],
+             "nombre": g("nombre")[:180], "direccion": g("direccion")[:250], "telefono": g("telefono")[:60], "cliente_id": 0,
+             "fecha_prog": _fecha(form.get("fecha_prog")), "creado_por": vc._op(request), "estado": "pendiente"}
+        cli = g("cliente")
+        if cli:
+            u = fila("SELECT id, nombre, direccion_principal, movil, telefono FROM usuarios WHERE id=:i OR cedula=:c ORDER BY id=:i DESC LIMIT 1",
+                     i=int(cli) if cli.isdigit() else 0, c=cli)
+            if not u:
+                raise ValueError(f"No encuentro al cliente «{cli}» (Nº o DNI)")
+            d["cliente_id"] = int(u["id"])
+            d["nombre"] = d["nombre"] or (u["nombre"] or "")[:180]
+            d["direccion"] = d["direccion"] or (u["direccion_principal"] or "")[:250]
+            d["telefono"] = d["telefono"] or (u["movil"] or u["telefono"] or "")[:60]
+        if not d["nombre"] and not d["direccion"]:
+            raise ValueError("Pon el cliente (Nº o DNI) o al menos el nombre y la dirección del trabajo")
+        if not d["detalle"]:
+            raise ValueError("Describe el trabajo a realizar")
+        if tipo in DE_PLANTA:  # va a la bandeja del jefe de planta (el elegido o, si hay uno solo, ese)
+            j = g("jefe_planta_id")
+            jefes = [int(x["id"]) for x in filas("SELECT id FROM iw_crm_personal WHERE rol='jefe_planta' AND activo=1 AND interno=0")]
+            d["jefe_planta_id"] = int(j) if j.isdigit() and int(j) in jefes else (jefes[0] if len(jefes) == 1 else None)
+        else:
+            t = g("tecnico_id")
+            if t.isdigit():
+                d.update(tecnico_id=int(t), estado="asignada", asignado=datetime.now(), asignado_por=vc._op(request))
+        with engine.begin() as c:
+            oid = c.execute(text(f"INSERT INTO iw_erp_ordenes ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+        from . import crud
+        crud.log(d["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} creada: {TIPOS[tipo]}"
+                 + (" (a la bandeja de planta)" if tipo in DE_PLANTA else ""))
+    except ValueError as e:
+        return vc._ir(BASE, error=str(e))
+    return vc._ir(BASE, ok=f"Orden Nº {oid} creada" + (": está en la bandeja del jefe de planta" if tipo in DE_PLANTA
+                                                         else ": asignada" if d.get("tecnico_id") else ": falta asignar técnico"))
+
+
+@r.post(BASE + "/{oid:int}/asignar")
+async def asignar(request: Request, oid: int):
+    tablas()
+    coord, jefe, _me = _quien(request)
+    form = await request.form()
+    try:
+        o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i", i=oid)
+        if not o or o["estado"] not in ("pendiente", "asignada"):
+            raise ValueError("La orden no existe o ya está en curso / cerrada")
+        t = str(form.get("tecnico_id") or "")
+        if not t.isdigit():
+            raise ValueError("Elige el técnico")
+        tid = int(t)
+        if o["tipo"] in DE_PLANTA:
+            # la asigna el jefe de planta a sus técnicos (el administrador también puede)
+            from . import acceso
+            admin = acceso.es_libre(request.state.op) or vc._puede(request, "admin")
+            if not admin and not (jefe and (o["jefe_planta_id"] in (None, int(jefe["id"])))):
+                raise ValueError("Los trabajos de planta los asigna el jefe de planta")
+            if jefe and not admin and tid not in {int(x["id"]) for x in _tecnicos(int(jefe["id"]))}:
+                raise ValueError("Ese técnico no está a tu cargo")
+        elif not coord:
+            raise ValueError("Esta orden la asigna coordinación")
+        if tid not in {int(x["id"]) for x in _tecnicos()}:
+            raise ValueError("Ese técnico no existe o está inactivo")
+        sets = {"tecnico_id": tid, "estado": "asignada", "asignado": datetime.now(), "asignado_por": vc._op(request),
+                "fecha_prog": _fecha(form.get("fecha_prog")) or o["fecha_prog"]}
+        if o["tipo"] in DE_PLANTA and jefe and not o["jefe_planta_id"]:
+            sets["jefe_planta_id"] = int(jefe["id"])
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ordenes SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:i"), {**sets, "i": oid})
+        nt = valor("SELECT nombre FROM iw_crm_personal WHERE id=:i", i=tid)
+        from . import crud
+        crud.log(o["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} asignada a {nt}")
+    except ValueError as e:
+        return vc._ir(BASE, error=str(e))
+    return vc._ir(BASE, ok=f"Orden Nº {oid} asignada a {nt}")
+
+
+@r.post(BASE + "/{oid:int}/anular")
+async def anular(request: Request, oid: int):
+    tablas()
+    coord, _jefe, _me = _quien(request)
+    form = await request.form()
+    if not coord:
+        return vc._ir(BASE, error="Solo coordinación anula órdenes")
+    motivo = " ".join(str(form.get("motivo") or "").split())[:500]
+    with engine.begin() as c:
+        n = c.execute(text("UPDATE iw_erp_ordenes SET estado='anulada', cerrado=NOW(), cerrado_por=:o, nota_cierre=:m "
+                           "WHERE id=:i AND estado IN ('pendiente','asignada','en_curso')"), {"o": vc._op(request), "m": motivo, "i": oid}).rowcount
+    return vc._ir(BASE, ok=f"Orden Nº {oid} anulada") if n else vc._ir(BASE, error="La orden ya estaba cerrada")
+
+
+# ---------------------------------------------------------------- lado del técnico
+def del_tecnico(lid: int) -> list[dict]:
+    """Órdenes abiertas del técnico (por su usuario) para su agenda."""
+    tablas()
+    pid = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=lid)
+    if not pid:
+        return []
+    return [_decorar(x) for x in filas(SELECT + "WHERE o.tecnico_id=:p AND o.estado IN ('asignada','en_curso') "
+                                        "ORDER BY o.estado='en_curso' DESC, FIELD(o.prioridad,'urgente','alta','normal'), o.fecha_prog IS NULL, o.fecha_prog",
+                                        p=int(pid))]
+
+
+def _mia(request, oid):
+    o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    if not o:
+        raise ValueError("La orden no existe")
+    pid = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=vc._op(request))
+    coord, _j, _m = _quien(request)
+    if not coord and (not pid or int(o["tecnico_id"] or 0) != int(pid)):
+        raise ValueError("Esta orden no está asignada a ti")
+    return o
+
+
+@r.post(BASE + "/{oid:int}/iniciar")
+def iniciar(request: Request, oid: int):
+    tablas()
+    try:
+        _mia(request, oid)
+        with engine.begin() as c:
+            n = c.execute(text("UPDATE iw_erp_ordenes SET estado='en_curso', iniciado=NOW() WHERE id=:i AND estado='asignada'"), {"i": oid}).rowcount
+        if not n:
+            raise ValueError("La orden no está asignada (o ya se inició)")
+    except ValueError as e:
+        return vc._ir("/erp/tecnico", error=str(e))
+    return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} en curso")
+
+
+@r.post(BASE + "/{oid:int}/cerrar")
+async def cerrar(request: Request, oid: int):
+    tablas()
+    form = await request.form()
+    try:
+        o = _mia(request, oid)
+        nota = (form.get("nota") or "").strip()[:3000]
+        if not nota:
+            raise ValueError("Escribe qué se hizo para cerrar la orden")
+        with engine.begin() as c:
+            n = c.execute(text("UPDATE iw_erp_ordenes SET estado='cerrada', cerrado=NOW(), cerrado_por=:u, nota_cierre=:n, "
+                               "iniciado=COALESCE(iniciado, NOW()) WHERE id=:i AND estado IN ('asignada','en_curso')"),
+                          {"u": vc._op(request), "n": nota, "i": oid}).rowcount
+        if not n:
+            raise ValueError("La orden ya estaba cerrada")
+        from . import crud
+        crud.log(o["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} cerrada ({TIPOS.get(o['tipo'], o['tipo'])}): {nota[:200]}")
+    except ValueError as e:
+        return vc._ir("/erp/tecnico", error=str(e))
+    return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} cerrada")
+
+
+def hechas_por_tecnico(desde, hasta) -> dict[int, dict]:
+    """Por técnico (ficha): órdenes cerradas en el periodo, sumadas a la actividad de su meta."""
+    tablas()
+    out: dict[int, dict] = {}
+    for x in filas("SELECT tecnico_id p, tipo, COUNT(*) n FROM iw_erp_ordenes WHERE estado='cerrada' AND tecnico_id IS NOT NULL "
+                   "AND cerrado>=:d AND cerrado<:h GROUP BY tecnico_id, tipo", d=desde, h=hasta):
+        a = ACTIVIDAD.get(x["tipo"], "otras")
+        out.setdefault(int(x["p"]), {}).setdefault(a, 0)
+        out[int(x["p"])][a] += int(x["n"])
+    return out

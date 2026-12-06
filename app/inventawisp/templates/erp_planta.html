@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ titulo }} / {{ mes_txt }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% macro celda(x, a, editable) %}<td class="c pl-a">{% if editable %}<input class="f pl-in" type="number" min="0" max="9999" name="meta_{{ x.id }}_{{ a.k }}" value="{{ a.meta or '' }}" placeholder="—">{% else %}<b>{{ a.meta or '—' }}</b>{% endif %}
+<div class="pl-l">{% if a.logro is none %}<span title="Aún no se registra esta actividad">por registrar</span>{% else %}{{ a.logro }} hechas{% endif %}</div>{% if a.avance is not none %}<span class="pl-p" style="background:{{ '#00acac' if a.avance >= 100 else '#f59c1a' if a.avance >= 70 else '#ff5b57' }}">{{ a.avance }}%</span>{% endif %}
+{% if x.es_jefe and x.repartido[a.k] %}<div class="pl-l">repartido {{ x.repartido[a.k] }}</div>{% endif %}</td>{% endmacro %}
+{% macro funcs(x, editable) %}{% if x.es_jefe %}<small>Jefe de planta · {{ x.nhijos }} técnico{{ 's' if x.nhijos != 1 }}</small>{% elif editable %}<input type="hidden" name="fx_{{ x.id }}" value="1">{% for k, n in funciones.items() %}<label class="pl-fn"><input type="checkbox" name="fn_{{ x.id }}_{{ k }}" {{ 'checked' if k in x.funciones }}> {{ n|replace('Técnico ', '')|capitalize }}</label>{% endfor %}{% else %}{% for k in x.funciones %}<span class="pl-chip">{{ funciones[k]|replace('Técnico ', '')|capitalize }}</span>{% else %}<small class="pl-l">sin funciones</small>{% endfor %}{% endif %}{% endmacro %}
+
+{% if cab %}<div class="pl-cab"><b>{{ cab.nombre }}</b> · Jefe de planta · Metas del mes: {% for a in cab.acts if a.meta %}{{ a.n }} <b>{{ a.meta }}</b>{% if a.avance is not none %} ({{ a.avance }}%){% endif %}{{ ' · ' if not loop.last }}{% else %}sin metas aún{% endfor %}</div>{% endif %}
+<form method="post" action="/erp/planta/guardar"><input type="hidden" name="mes" value="{{ mes }}">
+<div class="panel"><div class="panel-cab azul">{% if es_raiz %}Jefes de planta y técnicos{% else %}Mis técnicos{% endif %}: funciones y metas de {{ mes_txt }}
+<span class="der"><select class="f" style="height:24px;padding:0 6px" onchange="location='?de={{ de }}&mes='+this.value">{% for k, n in opciones %}<option value="{{ k }}" {{ 'selected' if k == mes }}>{{ n }}</option>{% endfor %}</select></span></div>
+<div class="panel-cuerpo">
+<p class="pl-ay">Escala: <b>Administrador ERP</b> → <b>Jefes de planta</b> → <b>Técnicos</b>. Cada técnico puede tener varias funciones: <b>instalador</b> (instalaciones domésticas), <b>planta externa</b> y <b>planta interna</b>. {% if es_raiz %}Tú pones la meta del mes a cada jefe de planta (total de su equipo) y él la reparte entre sus técnicos.{% else %}Reparte tu meta entre tus técnicos.{% endif %} Todo se cuenta solo: instalaciones y migraciones de las ventas que el técnico confirma, y averías, mantenimientos y trabajos de planta de las <a href="/erp/ordenes">órdenes de trabajo</a> que cierra (mantenimientos y trabajos de planta suman en "Otras"). Los jefes de planta y técnicos se nombran en <a href="/erp/organizacion">ERP › Administración ERP</a>.</p>
+<div style="overflow-x:auto"><table class="t no-dt pl-t"><tr><th>Nombre</th><th>Funciones</th>{% for k, n in actividades.items() %}<th class="c">{{ n }}</th>{% endfor %}<th class="c">Rendimiento</th></tr>
+{% for x in filas %}<tr class="{{ 'pl-jefe' if x.es_jefe }}"><td><b>{{ x.nombre }}</b><br><small style="color:#8a96a3">{{ x.rol_txt }}{% if x.sin_usuario %} · sin usuario{% endif %}</small>{% if x.es_jefe and es_raiz %}<br><a class="btn chico" href="?mes={{ mes }}&de={{ x.id }}"><i class="fa-solid fa-sitemap"></i> Ver su equipo</a>{% endif %}</td>
+<td>{{ funcs(x, edita) }}</td>{% for a in x.acts %}{{ celda(x, a, edita) }}{% endfor %}
+<td class="c">{% if x.rendimiento is not none %}<b style="font-size:16px">{{ x.rendimiento }}%</b>{% else %}—{% endif %}</td></tr>
+{% for t in x.sub %}<tr class="pl-sub"><td>↳ {{ t.nombre }}</td><td>{{ funcs(t, edita) }}</td>{% for a in t.acts %}{{ celda(t, a, false) }}{% endfor %}<td class="c">{{ (t.rendimiento ~ '%') if t.rendimiento is not none else '—' }}</td></tr>{% endfor %}
+{% else %}<tr><td colspan="7" class="c">{% if es_raiz %}Aún no hay jefes de planta ni técnicos. Nómbralos en ERP › Administración ERP.{% else %}Aún no tienes técnicos a cargo.{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% if filas and edita %}<div style="margin-top:12px;text-align:right"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar metas y funciones</button></div>{% endif %}
+</div></div></form>
+<style>.pl-ay{color:#707478;font-size:12px;margin:0 0 10px}.pl-in{width:60px;height:26px;text-align:center}.pl-l{font-size:11px;color:#8a96a3;margin-top:2px}
+.pl-p{display:inline-block;color:#fff;font-size:10.5px;font-weight:600;border-radius:8px;padding:0 6px;margin-top:2px}.pl-fn{display:block;font-size:12px;white-space:nowrap}
+.pl-chip{display:inline-block;background:#e9edf2;border-radius:10px;padding:1px 8px;font-size:11px;margin:1px}.pl-jefe td{background:#f6f8fb}.pl-sub td{font-size:12.5px}
+.pl-cab{background:#fff8ec;border:1px solid #f5d9a8;border-radius:4px;padding:10px 14px;margin:0 0 12px;font-size:13px}
+body.tm-oscuro .pl-jefe td,body.tm-oscuro .pl-cab{background:var(--sup2)}</style>
+{% endblock %}

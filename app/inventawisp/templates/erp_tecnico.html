@@ -4,8 +4,21 @@
 {% if tecnicos %}<form method="get" class="tk-sel"><label>Ver agenda de <select class="f" name="tec" onchange="this.form.submit()">
 {% for t in tecnicos %}<option value="{{ t.id }}" {{ 'selected' if t.id == tec }}>{{ t.nombre }}</option>{% endfor %}
 {% if tec not in tecnicos|map(attribute='id')|list %}<option value="{{ tec }}" selected>{{ ntec or "Yo" }}</option>{% endif %}</select></label></form>{% endif %}
+{% if mi_meta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center"><b><i class="fa-solid fa-bullseye"></i> Mis metas de {{ mi_meta.mes }}</b>
+{% for a in mi_meta.acts %}<span style="background:#f4f6f8;border-radius:4px;padding:6px 10px;font-size:13px">{{ a.n }}: {% if a.logro is not none %}<b>{{ a.logro }}</b> de {{ a.meta }}{% if a.avance is not none %} <span style="display:inline-block;color:#fff;border-radius:8px;padding:0 6px;font-size:11px;background:{{ '#00acac' if a.avance >= 100 else '#f59c1a' if a.avance >= 70 else '#ff5b57' }}">{{ a.avance }}%</span>{% endif %}{% else %}meta <b>{{ a.meta }}</b>{% endif %}</span>{% endfor %}</div></div>{% endif %}
 {% set titulos = [('curso','En curso','#f59c1a'),('atrasadas','Atrasadas','#ff5b57'),('hoy','Hoy','#00acac'),('proximas','Próximas','#348fe2'),('sin_fecha','Sin fecha','#8a96a3')] %}
-{% if not total %}<div class="panel"><div class="panel-cuerpo">No tienes trabajos pendientes. Cuando el operador te asigne una instalación en Clientes › Instalaciones aparece aquí.</div></div>{% endif %}
+{% if ords %}<h3 class="tk-h" style="border-color:#727cb6">Órdenes de trabajo <span>{{ ords|length }}</span></h3>
+<div class="tk-lista">{% for o in ords %}<div class="tk-card" style="border-left-color:{{ o.estado_color }}">
+<div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
+{% if o.prioridad != 'normal' %}<div class="tk-l2" style="color:#ff5b57;font-weight:600"><i class="fa-solid fa-triangle-exclamation"></i> Prioridad {{ o.prioridad }}</div>{% endif %}
+<div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre or '—' }}{% if o.cliente_id %} · Nº {{ o.cliente_id }}{% endif %}{% if o.telefono %} · <a href="tel:{{ o.telefono }}">{{ o.telefono }}</a>{% endif %}</div>
+<div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ o.direccion or '—' }}</div>
+{% if o.fecha_prog %}<div class="tk-l2"><i class="fa-regular fa-clock"></i> {{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
+<div class="tk-l3" style="color:#333;white-space:pre-line">{{ o.detalle }}</div>
+<div style="margin-top:8px">{% if o.estado == 'asignada' %}<form method="post" action="/erp/ordenes/{{ o.id }}/iniciar" style="display:inline"><button class="btn"><i class="fa-solid fa-play"></i> Iniciar</button></form>{% endif %}
+<form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="display:flex;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="flex:1"><button class="btn prim"><i class="fa-solid fa-check"></i> Cerrar</button></form></div>
+</div>{% endfor %}</div>{% endif %}
+{% if not total and not ords %}<div class="panel"><div class="panel-cuerpo">No tienes trabajos pendientes. Cuando el operador te asigne una instalación en Clientes › Instalaciones aparece aquí.</div></div>{% endif %}
 {% for k, n, col in titulos %}{% if grupos[k] %}
 <h3 class="tk-h" style="border-color:{{ col }}">{{ n }} <span>{{ grupos[k]|length }}</span></h3>
 <div class="tk-lista">{% for x in grupos[k] %}
