@@ -28,7 +28,7 @@ from .db import engine, fila, filas, valor
 
 r = APIRouter()
 BASE = "/erp/equipos"
-ROLES = {"vendedor": "Vendedor", "supervisor": "Supervisor de ventas", "jefe_ventas": "Jefe de ventas", "tecnico": "Técnico",
+ROLES = {"admin_erp": "Administrador ERP", "vendedor": "Vendedor", "supervisor": "Supervisor de ventas", "jefe_ventas": "Jefe de ventas", "tecnico": "Técnico",
          "lider_cuadrilla": "Líder de cuadrilla", "coordinador": "Coordinación / validación", "administrativo": "Administrativo", "otro": "Otro"}
 JORNADAS = ["Part time", "Full time"]
 TURNOS = ["Mañana", "Tarde", "Completo"]
