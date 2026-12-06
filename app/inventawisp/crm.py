@@ -723,9 +723,15 @@ async def personal_validar_dni(request: Request):
 @r.get(BASE + "/personal/{pid:int}/brevete")
 def personal_brevete(pid: int):
     x = fila("SELECT dni, brevete_archivo FROM iw_crm_personal WHERE id=:i", i=pid)
-    base = os.path.realpath(ARCHIVOS)
-    p = os.path.realpath(os.path.join(base, (x or {}).get("brevete_archivo") or "-"))
-    if not x or not p.startswith(base + os.sep) or not os.path.isfile(p):
+    p = ""
+    # las licencias subidas antes del cambio de CRM a ERP siguen en /archivos/crm: se busca en las dos carpetas
+    for b_ in (ARCHIVOS, "/archivos/crm"):
+        base = os.path.realpath(b_)
+        q = os.path.realpath(os.path.join(base, (x or {}).get("brevete_archivo") or "-"))
+        if x and q.startswith(base + os.sep) and os.path.isfile(q):
+            p = q
+            break
+    if not p:
         return HTMLResponse("Sin brevete", status_code=404)
     ext = os.path.splitext(p)[1].lower()
     tipo = {".pdf": "application/pdf", ".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
