@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from . import rrhh
 from . import ventas_campo as vc
-from .db import engine, fila, filas
+from .db import engine, fila, filas, valor
 
 r = APIRouter()
 BASE = "/erp/organizacion"
@@ -67,7 +67,9 @@ def ver(request: Request):
         "vend": [x for x in gente if x["rol"] == "vendedor" and not x["jefe_id"] and not x["grupo_id"]],
     }
     opciones = {rol: [x for x in gente if x["rol"] in arriba] for rol, arriba in ARRIBA.items()}
-    return vc._pagina(request, "erp_organizacion.html", titulo="Organización de ventas", admins=admins, jefes=jefes, sups=sups,
+    roles_venta = [(k, rrhh.ROLES[k]) for k in ("jefe_ventas", "supervisor", "vendedor", "admin_erp")]
+    return vc._pagina(request, "erp_organizacion.html", titulo="Administración ERP", admins=admins, jefes=jefes, sups=sups, gente=gente,
+                      roles_venta=roles_venta,
                       sueltos=sueltos, opciones=opciones, editar=editar, por_id=por_id, mes=f"{ini:%m/%Y}", roles=rrhh.ROLES)
 
 
@@ -94,3 +96,48 @@ async def asignar(request: Request):
     except ValueError as e:
         return vc._ir(BASE, error=str(e))
     return vc._ir(BASE, ok=f"{p['nombre']}: " + (f"a cargo de {j['nombre']}" if jefe else "sin jefe asignado"))
+
+
+@r.post(BASE + "/rol")
+async def poner_rol(request: Request):
+    """El Administrador ERP decide quién es jefe de ventas, supervisor o vendedor (y opcionalmente a cargo de quién)."""
+    from . import accesos, crud
+    form = await request.form()
+    try:
+        pid = int(form.get("pid") or 0) if str(form.get("pid") or "").isdigit() else 0
+        rol = str(form.get("rol") or "")
+        p = fila("SELECT id, nombre, rol, jefe_id, operador_id FROM iw_crm_personal WHERE id=:i AND interno=0 AND activo=1", i=pid)
+        if not p:
+            raise ValueError("Elige a la persona")
+        if rol not in ("jefe_ventas", "supervisor", "vendedor", "admin_erp"):
+            raise ValueError("Elige el rol")
+        jefe = int(form.get("jefe_id")) if str(form.get("jefe_id") or "").isdigit() else None
+        if jefe:
+            j = fila("SELECT id, nombre, rol FROM iw_crm_personal WHERE id=:i AND interno=0 AND activo=1", i=jefe)
+            if not j or (rol in ARRIBA and j["rol"] not in ARRIBA[rol]):
+                raise ValueError("A un " + rrhh.ROLES[rol].lower() + " lo tiene a cargo un " + " o ".join(rrhh.ROLES[x].lower() for x in ARRIBA.get(rol, ())))
+            if jefe == pid or jefe in vc.equipo_de(pid):
+                raise ValueError(f"{j['nombre']} está debajo de {p['nombre']}: no puede ser su jefe")
+        else:
+            # se conserva el jefe actual si sigue siendo válido para el rol nuevo
+            actual = fila("SELECT rol FROM iw_crm_personal WHERE id=:i", i=p["jefe_id"]) if p["jefe_id"] else None
+            jefe = p["jefe_id"] if actual and rol in ARRIBA and actual["rol"] in ARRIBA[rol] else None
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_crm_personal SET rol=:r, jefe_id=:j WHERE id=:i"), {"r": rol, "j": jefe, "i": pid})
+            if p["operador_id"]:
+                c.execute(text("UPDATE iw_erp_acceso SET perfil=:r WHERE login_id=:l AND solo_erp=1"), {"r": rol, "l": p["operador_id"]})
+        if p["operador_id"] and int(p["operador_id"]) != 1:
+            lid = int(p["operador_id"])
+            if valor("SELECT solo_erp FROM iw_erp_acceso WHERE login_id=:l", l=lid):
+                # usuario «Solo ERP»: sus permisos son exactamente los de su rol (si baja de rol, pierde los de antes)
+                with engine.begin() as c:
+                    c.execute(text("UPDATE login SET acceso=:a WHERE id=:i"), {"a": accesos._acceso_php(rol), "i": lid})
+                from . import acceso
+                acceso.olvidar(lid)
+            else:  # operador de MikroWISP: se agregan los del ERP sin quitarle nada
+                accesos.sumar_permisos(lid, rol)
+            accesos.olvidar(int(p["operador_id"]))
+        crud.log(0, vc._op(request), f"Administración ERP: {p['nombre']} pasa a {rrhh.ROLES[rol]} (antes {rrhh.ROLES.get(p['rol'] or '', 'sin rol')})")
+    except ValueError as e:
+        return vc._ir(BASE, error=str(e))
+    return vc._ir(BASE, ok=f"{p['nombre']} ahora es {rrhh.ROLES[rol]}" + ("" if p["operador_id"] else ". Aún no tiene usuario del sistema: créalo en ERP › Personal › Accesos"))
