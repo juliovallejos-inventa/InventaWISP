@@ -39,7 +39,7 @@ function menuMin(){const on=!document.body.classList.contains('menu-min');docume
 if(localStorage.getItem('iw_menu_min'))document.body.classList.add('menu-min');
 </script>
 <div id="lat-fondo" onclick="document.body.classList.remove('menu-on')"></div>
-<div id="cont">{% block cuerpo %}{% endblock %}</div>
+<div id="cont">{% if ver_como %}<div style="position:sticky;top:0;z-index:50;background:#f59c1a;color:#fff;padding:8px 14px;border-radius:4px;margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px"><i class="fa-solid fa-user-secret"></i> Estás viendo el sistema como <b>{{ op.nombre }}</b> ({{ op.usuario }}). Lo que hagas queda a su nombre.<a href="/erp/ver-como/salir" style="margin-left:auto;background:#fff;color:#c27100;padding:4px 10px;border-radius:3px;font-weight:600;text-decoration:none">Volver a mi usuario</a></div>{% endif %}{% block cuerpo %}{% endblock %}</div>
 <script>/* tablas anchas: se desplazan dentro de su panel (no empujan la página ni se montan sobre la columna de acciones) */
 document.querySelectorAll('#cont table').forEach(t=>{let p=t.parentElement;for(let i=0;i<3&&p&&p.id!=='cont';i++,p=p.parentElement){const o=getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll')return}
  if(t.closest('.cal'))return;const w=document.createElement('div');w.className='t-scroll';t.before(w);w.append(t)});</script>

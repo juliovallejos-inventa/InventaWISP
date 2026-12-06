@@ -102,7 +102,7 @@ async def _sesion(request: Request, call_next):
     if op and not request.url.path.startswith(PUBLICAS):
         from . import acceso
         ok, motivo = acceso.en_horario(op)
-        if not ok:  # fuera de horario o usuario desactivado: se cierra la sesión
+        if not ok and not _ver_como(request):  # fuera de horario o usuario desactivado: se cierra la sesión
             r = RedirectResponse("/login?error=" + quote(motivo), status_code=303)
             r.delete_cookie(seguridad.COOKIE)
             return r
@@ -113,6 +113,14 @@ async def _sesion(request: Request, call_next):
         if not acceso.puede(op, request.method, request.url.path):
             return _sin_permiso(request)
     return await call_next(request)
+
+
+def _ver_como(request):
+    from .accesos import viendo_como
+    try:
+        return viendo_como(request)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _sin_permiso(request: Request):
@@ -166,7 +174,8 @@ def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     from .accesos import menu_de
     return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": menu_de(op, marcar(request.url.path, request.url.query)),
                                                          "tema": tema_de(op) if op else TEMA_DEF, "acceso_js": acceso.reglas_js(op),
-                                                         "puede": lambda p: acceso.puede_permiso(op, p), **ctx}, status_code=status)
+                                                         "puede": lambda p: acceso.puede_permiso(op, p),
+                                                         "ver_como": _ver_como(request), **ctx}, status_code=status)
 
 
 @app.post("/tema")
