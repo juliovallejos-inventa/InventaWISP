@@ -33,9 +33,9 @@
 <td>{% if not v.es_sup %}{{ barra(v.avance) }}{% endif %}{{ tipos(v) }}</td>
 <td class="c">{{ v.reg }}</td><td class="c">{{ v.agenda }}</td><td class="c">{{ v.bandeja }}</td><td class="c">{{ v.anul }}</td>
 <td><a class="btn chico" href="/erp/jefatura?vendedor={{ v.id }}&tab=todas" title="Ver sus ventas"><i class="fa-solid fa-list"></i> Ventas</a></td></tr>
-{% else %}<tr><td colspan="9" class="c">Aún no tiene vendedores a cargo (se asignan en ERP › Organización de ventas).</td></tr>{% endfor %}
+{% else %}<tr><td colspan="9" class="c">Aún no tiene vendedores a cargo (se asignan en ERP › Administración ERP).</td></tr>{% endfor %}
 </table></div></details>
-{% else %}<p>No hay supervisores a tu cargo. Se asignan en ERP › Organización de ventas.</p>{% endfor %}
+{% else %}<p>No hay supervisores a tu cargo. Se asignan en ERP › Administración ERP.</p>{% endfor %}
 {% if sups %}<div style="margin-top:12px;text-align:right"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar metas</button></div>{% endif %}
 </div></div></form>
 <style>

@@ -21,7 +21,7 @@
 {% if not x.futuro %}<div class="ma-l"><a href="/erp/metas?mes={{ x.mes }}" title="Ver detalle del mes">{{ x.logro }} inst.</a></div>{% if x.avance is not none %}<div class="ma-p" style="background:{{ color(x.avance) }}">{{ x.avance }}%</div>{% endif %}{% endif %}
 </td>{% endfor %}
 <td class="c ma-tot"><b>{{ s.meta or '—' }}</b><div class="ma-l">{{ s.logro }} inst.</div>{% if s.avance is not none %}<div class="ma-p" style="background:{{ color(s.avance) }}">{{ s.avance }}%</div>{% endif %}</td></tr>
-{% else %}<tr><td colspan="14" class="c">No hay supervisores a tu cargo. Se asignan en ERP › Organización de ventas.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="14" class="c">No hay supervisores a tu cargo. Se asignan en ERP › Administración ERP.</td></tr>{% endfor %}
 {% if sups|length > 1 %}<tr class="ma-sum"><td><b>Total</b></td>{% for t in tot_mes %}<td class="c"><b>{{ t.meta or '—' }}</b><div class="ma-l">{{ t.logro }} inst.</div>{% if t.avance is not none %}<div class="ma-p" style="background:{{ color(t.avance) }}">{{ t.avance }}%</div>{% endif %}</td>{% endfor %}
 <td class="c ma-tot"><b>{{ tot.meta or '—' }}</b><div class="ma-l">{{ tot.logro }} inst.</div>{% if tot.avance is not none %}<div class="ma-p" style="background:{{ color(tot.avance) }}">{{ tot.avance }}%</div>{% endif %}</td></tr>{% endif %}
 </table></div>
