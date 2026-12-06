@@ -35,7 +35,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
-from . import crud
+from . import crud, seguridad
 from .db import engine, fila, filas, valor
 
 r = APIRouter()
@@ -117,7 +117,7 @@ def _latin(s: str, n: int = 0) -> str:
 
 def _log(c, vid: int, op: int, estado: str, texto: str):
     c.execute(text("INSERT INTO iw_erp_ventas_log (venta_id, operador, estado, texto) VALUES (:v, :o, :e, :t)"),
-              {"v": vid, "o": op, "e": estado, "t": (texto or "")[:500]})
+              {"v": vid, "o": op, "e": estado, "t": seguridad.marca(texto or "")[:500]})
 
 
 def _fecha(s: str, defecto: date) -> date:

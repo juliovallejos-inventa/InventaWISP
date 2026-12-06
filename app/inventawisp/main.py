@@ -101,8 +101,13 @@ async def _sesion(request: Request, call_next):
     op = request.state.op
     if op and not request.url.path.startswith(PUBLICAS):
         from . import acceso
+        viendo = _ver_como(request)
+        if viendo:
+            seguridad.VIA_ADMIN.set(f"{op.get('usuario')}-admin")
+            if request.url.path.startswith(("/admin/ver-como/", "/erp/ver-como/")):  # saltar a otro usuario o volver
+                return await call_next(request)
         ok, motivo = acceso.en_horario(op)
-        if not ok and not _ver_como(request):  # fuera de horario o usuario desactivado: se cierra la sesión
+        if not ok and not viendo:  # fuera de horario o usuario desactivado: se cierra la sesión
             r = RedirectResponse("/login?error=" + quote(motivo), status_code=303)
             r.delete_cookie(seguridad.COOKIE)
             return r
