@@ -1108,6 +1108,8 @@ from . import tecnico as _tecnico  # noqa: E402
 app.include_router(_tecnico.r)
 from . import organizacion as _organizacion  # noqa: E402
 app.include_router(_organizacion.r)
+from . import metas as _metas  # noqa: E402
+app.include_router(_metas.r)
 from . import planilla as _planilla  # noqa: E402
 app.include_router(_planilla.r)
 from . import cuenta as _cuenta  # noqa: E402

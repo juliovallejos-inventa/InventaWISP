@@ -70,6 +70,8 @@ _R = [
     (A, rf"/erp/tecnico/{N}(/(iniciar|datos|instalada|reprogramar))?", ["crm/campo/tecnico", "crm/campo/asignar"]),
     (G, r"/erp/tecnico", ["crm/campo/tecnico", "crm/campo/asignar"]),
     (P, r"/erp/organizacion/asignar", ["crm/campo/admin"]),
+    (A, r"/erp/metas/anual", ["crm/campo/jefatura", "crm/campo/admin"]),
+    (A, r"/erp/metas(/guardar)?", ["crm/campo/jefatura", "crm/campo/admin", "crm/campo/supervisor"]),
     (G, r"/erp/organizacion", ["crm/campo/admin", "crm/campo/jefatura"]),
     (G, r"/erp/vendedor", ["crm/campo/vendedor"]),
     (G, r"/erp/supervisor", ["crm/campo/supervisor"]),

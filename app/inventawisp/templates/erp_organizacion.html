@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ titulo }}</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<p style="text-align:right;margin:0 0 6px"><a class="btn prim" href="/erp/metas/anual"><i class="fa-solid fa-bullseye"></i> Metas de supervisores por año</a> <a class="btn" href="/erp/metas"><i class="fa-solid fa-chart-column"></i> Resultados del mes</a></p>
 <p class="og-ay">Escala de ventas: <b>Administrador ERP</b> → <b>Jefes de ventas</b> → <b>Supervisores</b> → <b>Vendedores</b>. Cada jefe de ventas ve en Ventas (jefatura) solo su organización; el Administrador ERP ve todo. Es el mismo «Jefe o supervisor a cargo» de la ficha de Personal. Cifras: ventas instaladas en {{ mes }} y abiertas ahora.</p>
 
 {% macro elegir(x, rol) %}{% if editar %}<form method="post" action="/erp/organizacion/asignar" class="og-sel"><input type="hidden" name="pid" value="{{ x.id }}">
