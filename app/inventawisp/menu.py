@@ -11,10 +11,11 @@ MENU = [
     ("ERP", "fa-solid fa-chart-pie", None, [
         ("Administración", "#grupo"), ("Administración ERP", "/erp/organizacion"), ("Personal", "/erp/personal"),
         ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"), ("KPI clientes", "/erp/kpi"),
+        ("Coordinación", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"),
         ("Ventas", "#grupo"), ("Metas y resultados", "/erp/metas"), ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"),
         ("Vendedor", "/erp/vendedor"), ("Reportes de ventas", "/erp/ventas"),
         ("Técnicos", "#grupo"), ("Técnico", "/erp/tecnico"),
-        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta")]),
+        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/ordenes?bandeja=planta")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),

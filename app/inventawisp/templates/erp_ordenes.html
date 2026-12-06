@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ 'Coordinación' if coord else 'Planta' }} / {{ titulo }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if coord %}<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-plus"></i> Nueva orden de trabajo</div><div class="panel-cuerpo">
+<form method="post" action="/erp/ordenes/nueva" class="ot-f">
+<label>Tipo<br><select class="f" name="tipo" required onchange="otTipo(this)"><option value="">— Elige —</option>{% for k, n in tipos.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+<label>Cliente (Nº o DNI)<br><input class="f" name="cliente" placeholder="opcional"></label>
+<label>Nombre<br><input class="f" name="nombre" placeholder="si no es cliente"></label>
+<label style="flex:2 1 260px">Dirección<br><input class="f" name="direccion" placeholder="se toma la del cliente si la dejas vacía"></label>
+<label>Teléfono<br><input class="f" name="telefono"></label>
+<label>Prioridad<br><select class="f" name="prioridad">{% for k, n in prioridades.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+<label>Fecha y hora<br><input class="f" type="datetime-local" name="fecha_prog"></label>
+<label class="ot-tec">Técnico<br><select class="f" name="tecnico_id" data-buscar><option value="">— Asignar después —</option>{% for t in tec_todos %}<option value="{{ t.id }}">{{ t.nombre }}{% if t.funciones %} ({{ t.funciones }}){% endif %}</option>{% endfor %}</select></label>
+<label class="ot-pl" style="display:none">Bandeja de<br><select class="f" name="jefe_planta_id">{% if jefes|length != 1 %}<option value="">— Cualquier jefe de planta —</option>{% endif %}{% for j in jefes %}<option value="{{ j.id }}">{{ j.nombre }}</option>{% endfor %}</select></label>
+<label style="flex:1 1 100%">Trabajo a realizar<br><textarea class="f" name="detalle" rows="2" required placeholder="Qué hay que hacer, materiales, referencias…"></textarea></label>
+<div style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center;gap:10px"><small class="ot-ay">Averías, mantenimientos e instalaciones las asignas tú a un técnico. Los trabajos de <b>planta externa e interna</b> van a la bandeja del jefe de planta, que los asigna a sus técnicos.</small><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Crear orden</button></div>
+</form></div></div>{% endif %}
+
+<div class="panel"><div class="panel-cab azul">{{ 'Bandeja de planta' if bandeja or not coord else 'Órdenes' }}<span class="der">
+<select class="f" style="height:24px;padding:0 6px" onchange="location='?ver={{ ver }}{{ '&bandeja=planta' if bandeja }}&tipo='+this.value"><option value="">Todos los tipos</option>{% for k, n in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == tipo }}>{{ n }}</option>{% endfor %}</select></span></div><div class="panel-cuerpo">
+<div class="pestanas">{% for k, n in [('abiertas', 'Abiertas'), ('cerradas', 'Cerradas y anuladas'), ('todas', 'Todas')] %}<a href="?ver={{ k }}{{ '&bandeja=planta' if bandeja }}{{ '&tipo=' ~ tipo if tipo }}" class="{{ 'act' if k == ver }}">{{ n }}</a>{% endfor %}</div>
+<div style="overflow-x:auto"><table class="t no-dt"><tr><th>Nº</th><th>Trabajo</th><th>Cliente / lugar</th><th>Detalle</th><th>Técnico</th><th class="c">Estado</th></tr>
+{% for o in ordenes %}<tr><td><b>{{ o.id }}</b><br><small style="color:#8a96a3">{{ o.creado.strftime('%d/%m %H:%M') if o.creado }}</small></td>
+<td>{{ o.tipo_txt }}{% if o.prioridad != 'normal' %}<br><span class="lbl" style="background:{{ '#ff5b57' if o.prioridad == 'urgente' else '#f59c1a' }}">{{ o.prioridad }}</span>{% endif %}{% if o.fecha_prog %}<br><small>{{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</small>{% endif %}</td>
+<td>{% if o.cliente_id %}<a href="/clientes/{{ o.cliente_id }}">{{ o.nombre }}</a> <small>Nº {{ o.cliente_id }}</small>{% else %}{{ o.nombre }}{% endif %}<br><small>{{ o.direccion }}{% if o.telefono %} · {{ o.telefono }}{% endif %}</small></td>
+<td style="max-width:320px;white-space:pre-line;font-size:12.5px">{{ o.detalle }}{% if o.nota_cierre %}<div style="color:#00807f;margin-top:4px"><b>Cierre:</b> {{ o.nota_cierre }}</div>{% endif %}</td>
+<td>{% if o.estado in ('pendiente', 'asignada') and ((coord and not o.de_planta) or (o.de_planta and (jefe or (coord and op and op.id == 1)))) %}
+<form method="post" action="/erp/ordenes/{{ o.id }}/asignar" class="ot-as"><select class="f" name="tecnico_id" required><option value="">— Técnico —</option>{% for t in (tec_jefe if (o.de_planta and jefe) else tec_todos) %}<option value="{{ t.id }}" {{ 'selected' if t.id == o.tecnico_id }}>{{ t.nombre }}{% if t.funciones %} ({{ t.funciones }}){% endif %}</option>{% endfor %}</select>
+<input class="f" type="datetime-local" name="fecha_prog" value="{{ o.fecha_prog.strftime('%Y-%m-%dT%H:%M') if o.fecha_prog }}"><button class="btn chico">{{ 'Reasignar' if o.tecnico_id else 'Asignar' }}</button></form>
+{% elif o.ntecnico %}{{ o.ntecnico }}{% elif o.de_planta %}<small>En bandeja de {{ o.njefe or 'planta' }}</small>{% else %}—{% endif %}</td>
+<td class="c"><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span>{% if coord and o.estado in ('pendiente','asignada','en_curso') %}<form method="post" action="/erp/ordenes/{{ o.id }}/anular" style="margin-top:4px" onsubmit="const m=prompt('Motivo para anular');if(!m)return false;this.motivo.value=m"><input type="hidden" name="motivo"><button class="btn chico" title="Anular"><i class="fa-solid fa-ban"></i></button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="c">No hay órdenes {{ 'abiertas' if ver == 'abiertas' else '' }}.</td></tr>{% endfor %}
+</table></div></div></div>
+<script>function otTipo(s){const pl=['planta_externa','planta_interna'].includes(s.value);document.querySelector('.ot-tec').style.display=pl?'none':'';document.querySelector('.ot-pl').style.display=pl?'':'none'}</script>
+<style>.ot-f{display:flex;flex-wrap:wrap;gap:10px}.ot-f label{flex:1 1 180px;font-size:12.5px}.ot-f .f{width:100%}.ot-ay{color:#707478;font-size:12px}
+.ot-as{display:flex;flex-direction:column;gap:4px;min-width:200px}</style>
+{% endblock %}

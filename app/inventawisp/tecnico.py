@@ -124,7 +124,9 @@ def agenda(request: Request, tec: int = 0):
     from . import planta
     pid = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=lid) or 0
     mi_meta = planta.mi_meta_tecnico(int(pid), lid) if pid else None
-    return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
+    from . import ordenes
+    ords = ordenes.del_tecnico(lid)
+    return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta, ords=ords,
                       tec=lid if ver_otros else 0, ntec=nombre, total=len(rows))
 
 

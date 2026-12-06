@@ -24,7 +24,7 @@ BASE = "/erp/planta"
 RAIZ = 0
 FUNCIONES = {"instalador": "Técnico instalador", "planta_externa": "Técnico de planta externa", "planta_interna": "Técnico de planta interna"}
 ACTIVIDADES = {"instalaciones": "Instalaciones", "migraciones": "Migraciones", "averias": "Averías", "otras": "Otras actividades"}
-CUENTA_SOLA = ("instalaciones", "migraciones")
+CUENTA_SOLA = tuple(ACTIVIDADES)  # todo se cuenta solo: ventas instaladas + órdenes de trabajo cerradas
 TECNICOS = ("tecnico", "lider_cuadrilla")
 
 
@@ -69,7 +69,7 @@ def _mi_nodo(request):
 
 
 def _hecho(desde, hasta) -> dict[int, dict]:
-    """Por técnico (login): instalaciones y migraciones confirmadas en el mes."""
+    """Por técnico (login): instalaciones y migraciones de ventas confirmadas en el mes."""
     out = {}
     for x in filas("SELECT tecnico_id l, SUM(tipo<>'migracion') i, SUM(tipo='migracion') m FROM iw_erp_ventas "
                    "WHERE estado='instalada' AND tecnico_id>0 AND instalado>=:d AND instalado<:h GROUP BY tecnico_id", d=desde, h=hasta):
@@ -77,10 +77,11 @@ def _hecho(desde, hasta) -> dict[int, dict]:
     return out
 
 
-def _fila(gente, i, hecho, metas, funcs):
+def _fila(gente, i, hecho, metas, funcs, ords):
     x = gente[i]
     equipo = [i] + (_hijos(gente, i) if x["rol"] == "jefe_planta" else [])
-    logro = {a: sum((hecho.get(int(gente[j]["operador_id"] or 0)) or {}).get(a, 0) for j in equipo) for a in CUENTA_SOLA}
+    logro = {a: sum((hecho.get(int(gente[j]["operador_id"] or 0)) or {}).get(a, 0) + (ords.get(j) or {}).get(a, 0) for j in equipo)
+             for a in CUENTA_SOLA}
     acts = []
     for a, n in ACTIVIDADES.items():
         meta = metas.get((i, a), 0)
@@ -106,16 +107,18 @@ def ver(request: Request):
     q = request.query_params.get("de", "")
     de = int(q) if q.isdigit() and int(q) in gente and gente[int(q)]["rol"] == "jefe_planta" and (propio == RAIZ or int(q) == propio) else propio
     hecho = _hecho(desde, hasta)
+    from . import ordenes
+    ords = ordenes.hechas_por_tecnico(desde, hasta)
     metas = {(int(x["personal_id"]), x["actividad"]): int(x["meta"] or 0) for x in filas("SELECT * FROM iw_erp_metas_tec WHERE mes=:m", m=clave)}
     funcs = {}
     for x in filas("SELECT personal_id, funcion FROM iw_erp_tecnico_funciones"):
         funcs.setdefault(int(x["personal_id"]), []).append(x["funcion"])
     filas_h = []
     for h in _hijos(gente, de):
-        f = _fila(gente, h, hecho, metas, funcs)
-        f["sub"] = [_fila(gente, t, hecho, metas, funcs) for t in _hijos(gente, h)] if f["es_jefe"] else []
+        f = _fila(gente, h, hecho, metas, funcs, ords)
+        f["sub"] = [_fila(gente, t, hecho, metas, funcs, ords) for t in _hijos(gente, h)] if f["es_jefe"] else []
         filas_h.append(f)
-    cab = _fila(gente, de, hecho, metas, funcs) if de in gente else None
+    cab = _fila(gente, de, hecho, metas, funcs, ords) if de in gente else None
     hoy = date.today()
     opciones, d = [], hoy.replace(day=1)
     d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
@@ -186,7 +189,10 @@ def mi_meta_tecnico(pid: int, lid: int) -> dict | None:
                                                                      m=clave, p=int(pid))}
     if not any(metas.values()):
         return None
-    h = _hecho(desde, hasta).get(int(lid or 0), {})
-    acts = [{"n": n, "meta": metas.get(a, 0), "logro": h.get(a) if a in CUENTA_SOLA else None,
+    from . import ordenes
+    h = dict(_hecho(desde, hasta).get(int(lid or 0), {}))
+    for a, n in ordenes.hechas_por_tecnico(desde, hasta).get(int(pid), {}).items():
+        h[a] = h.get(a, 0) + n
+    acts = [{"n": n, "meta": metas.get(a, 0), "logro": h.get(a, 0) if a in CUENTA_SOLA else None,
              "avance": _avance(h.get(a, 0), metas.get(a, 0)) if a in CUENTA_SOLA else None} for a, n in ACTIVIDADES.items() if metas.get(a)]
     return {"mes": MESES[desde.month], "acts": acts}
