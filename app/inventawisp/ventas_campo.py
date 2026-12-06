@@ -45,7 +45,8 @@ ESTADOS = {"prospecto": ("Preventa", "#8a96a3"), "preventa": ("Por asignar", "#3
            "anulada": ("Anulada", "#ff5b57")}
 ABIERTOS = ("prospecto", "preventa", "asignada", "en_curso", "reprogramada")
 AGENDA = ("asignada", "en_curso", "reprogramada")
-TIPOS = {"internet": "Solo internet", "duo": "Dúo (internet + TV)", "migracion": "Migración"}
+TIPOS = {"internet": "Solo internet", "duo": "Dúo (internet + TV)", "migracion": "Migración", "adicional": "Servicio adicional"}
+PARA_CLIENTES = ("migracion", "adicional")   # tipos que se venden a quien ya es cliente
 VISTAS = {"vendedor": ("Vendedor", "Mis ventas", "/erp/vendedor"), "supervisor": ("Supervisor", "Ventas de mi equipo", "/erp/supervisor"),
           "jefatura": ("Ventas (jefatura)", "Todas las ventas", "/erp/jefatura")}
 FRANJAS = {"manana": "Mañana", "tarde": "Tarde", "hora": "Hora fija"}
@@ -458,13 +459,17 @@ async def nuevo_guardar(request: Request):
         if abierta:
             raise ValueError(f"El DNI {d['dni']} ya tiene una venta en curso (Nº {abierta['id']}, {ESTADOS[abierta['estado']][0]})")
         cli = fila("SELECT id, nombre, estado FROM usuarios WHERE cedula=:d AND estado<>'RETIRADO' LIMIT 1", d=d["dni"])
-        if cli and d["tipo"] != "migracion":
-            raise ValueError(f"El DNI {d['dni']} ya es cliente ({cli['nombre']}, Nº {cli['id']}). Si cambia de plan o tecnología, registra la venta como Migración")
+        if cli and d["tipo"] not in PARA_CLIENTES:
+            raise ValueError(f"El DNI {d['dni']} ya es cliente ({cli['nombre']}, Nº {cli['id']}). Regístralo como Servicio adicional "
+                             "(otro servicio o punto) o como Migración (cambio de plan o tecnología)")
+        if cli:  # servicio adicional / migración: la venta ya queda con su cliente; el operador agrega o cambia el servicio en su ficha
+            d["cliente_id"] = int(cli["id"])
         d.update(estado="prospecto", registrado_por=_op(request), actualizado=datetime.now())
         with engine.begin() as c:
             cols = ", ".join(d)
             vid = c.execute(text(f"INSERT INTO iw_erp_ventas ({cols}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
-            _log(c, vid, _op(request), "prospecto", "Preventa registrada por el vendedor")
+            _log(c, vid, _op(request), "prospecto", "Preventa registrada por el vendedor"
+                 + (f" ({TIPOS[d['tipo']]} para el cliente Nº {d['cliente_id']})" if d.get("cliente_id") else ""))
         if not _faltan(d):  # con los datos completos va directo a la bandeja del operador
             pasar_a_bandeja(vid, _op(request), auto=True)
             return _ir(f"{BASE}/{vid}", ok="Preventa registrada: ya está en la bandeja del operador (Clientes › Instalaciones)")
@@ -541,6 +546,8 @@ def _notas_inst(v) -> str:
     partes = [f"Venta ERP Nº {v['id']}"]
     if v.get("tipo"):
         partes.append(TIPOS.get(v["tipo"], v["tipo"]))
+    if v.get("cliente_id"):
+        partes.append(f"Ya es cliente Nº {v['cliente_id']}: agregar o cambiar el servicio en su ficha, no crear otro cliente")
     if v.get("perfil_id"):
         plan = valor("SELECT plan FROM perfiles WHERE id=:i", i=v["perfil_id"])
         if plan:
