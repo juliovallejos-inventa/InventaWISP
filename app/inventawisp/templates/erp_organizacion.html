@@ -1,14 +1,14 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ titulo }}</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-<p style="text-align:right;margin:0 0 6px"><a class="btn prim" href="/erp/metas/anual"><i class="fa-solid fa-bullseye"></i> Metas de supervisores por año</a> <a class="btn" href="/erp/metas"><i class="fa-solid fa-chart-column"></i> Resultados del mes</a></p>
-{% if editar %}<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-user-plus"></i> Asignar rol de ventas</div><div class="panel-cuerpo">
+<p style="text-align:right;margin:0 0 6px"><a class="btn prim" href="/erp/metas/anual"><i class="fa-solid fa-bullseye"></i> Asignar metas por año</a> <a class="btn" href="/erp/metas"><i class="fa-solid fa-chart-column"></i> Metas y avance del mes</a></p>
+{% if puede_rol %}<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-user-plus"></i> {{ "Armar mi equipo de ventas" if jefe_yo else "Asignar rol de ventas" }}</div><div class="panel-cuerpo">
 <form method="post" action="/erp/organizacion/rol" class="herr" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
 <label>Persona<br><select class="f" name="pid" data-buscar style="min-width:260px" required><option value="">— Elige —</option>{% for x in gente %}<option value="{{ x.id }}">{{ x.nombre }} ({{ x.rol_txt }})</option>{% endfor %}</select></label>
 <label>Será<br><select class="f" name="rol" required onchange="ogJefes(this)">{% for k, n in roles_venta %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
-<label>A cargo de<br><select class="f" name="jefe_id" id="og-jefe" style="min-width:220px"><option value="">— Mantener / ninguno —</option>{% for x in gente if x.rol in ('admin_erp', 'jefe_ventas', 'supervisor') %}<option value="{{ x.id }}" data-rol="{{ x.rol }}">{{ x.nombre }} ({{ x.rol_txt }})</option>{% endfor %}</select></label>
+<label>A cargo de<br><select class="f" name="jefe_id" id="og-jefe" style="min-width:220px"><option value="">{{ "— Yo —" if jefe_yo else "— Mantener / ninguno —" }}</option>{% for x in a_cargo %}<option value="{{ x.id }}" data-rol="{{ x.rol }}">{{ x.nombre }} ({{ x.rol_txt }})</option>{% endfor %}</select></label>
 <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Asignar</button></form>
-<p class="og-ay" style="margin:8px 0 0">Aquí decides quién es <b>Jefe de ventas</b>, <b>Supervisor</b> o <b>Vendedor</b> (o Administrador ERP). Si la persona tiene usuario del sistema, se le agregan los permisos del ERP de su nuevo rol. Las personas se registran en ERP › Personal.</p>
+<p class="og-ay" style="margin:8px 0 0">{% if jefe_yo %}Nombra a otros jefes de ventas (quedan a tu mismo nivel) o arma tu equipo con supervisores y vendedores; luego les pones metas en Metas y resultados.{% else %}Aquí decides quién es <b>Jefe de ventas</b>, <b>Supervisor</b> o <b>Vendedor</b> (o Administrador ERP).{% endif %} Si la persona tiene usuario del sistema, se le agregan los permisos del ERP de su nuevo rol. Las personas se registran en ERP › Personal.</p>
 <script>const OG_ARRIBA={jefe_ventas:['admin_erp'],supervisor:['jefe_ventas'],vendedor:['supervisor','jefe_ventas'],admin_erp:[]};
 function ogJefes(s){const ok=OG_ARRIBA[s.value]||[];const j=document.getElementById('og-jefe');j.value='';[...j.options].forEach(o=>{if(o.dataset.rol)o.hidden=!ok.includes(o.dataset.rol)})}
 document.addEventListener('DOMContentLoaded',()=>ogJefes(document.querySelector('select[name=rol]')))</script>

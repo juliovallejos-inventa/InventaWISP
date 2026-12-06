@@ -144,7 +144,7 @@ def franja_txt(franja: str, hora: str = "") -> str:
 def yo(request):
     """Ficha de Personal vinculada al usuario que entró al sistema."""
     tablas()
-    return fila("SELECT id, nombre, dni, rol, grupo_id FROM iw_crm_personal WHERE operador_id=:o AND interno=0", o=_op(request))
+    return fila("SELECT id, nombre, dni, rol, grupo_id, jefe_id FROM iw_crm_personal WHERE operador_id=:o AND interno=0", o=_op(request))
 
 
 def equipo_de(pid: int) -> list[int]:

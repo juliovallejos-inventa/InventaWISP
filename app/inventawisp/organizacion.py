@@ -20,6 +20,15 @@ BASE = "/erp/organizacion"
 ARRIBA = {"jefe_ventas": ("admin_erp",), "supervisor": ("jefe_ventas",), "vendedor": ("supervisor", "jefe_ventas")}
 
 
+VENTAS = ("admin_erp", "jefe_ventas", "supervisor", "vendedor")
+
+
+def _jefe_que_arma(request):
+    """Ficha del jefe de ventas que entra (puede nombrar jefes y armar su equipo); None si no es jefe de ventas."""
+    me = vc.yo(request)
+    return me if me and me["rol"] == "jefe_ventas" and vc._puede(request, "jefatura") else None
+
+
 def _gente():
     return filas("SELECT p.id, p.nombre, p.dni, p.rol, p.jefe_id, p.grupo_id, p.operador_id, g.nombre nequipo FROM iw_crm_personal p "
                  "LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE p.interno=0 AND p.activo=1 ORDER BY p.nombre")
@@ -68,8 +77,16 @@ def ver(request: Request):
     }
     opciones = {rol: [x for x in gente if x["rol"] in arriba] for rol, arriba in ARRIBA.items()}
     roles_venta = [(k, rrhh.ROLES[k]) for k in ("jefe_ventas", "supervisor", "vendedor", "admin_erp")]
-    return vc._pagina(request, "erp_organizacion.html", titulo="Administración ERP", admins=admins, jefes=jefes, sups=sups, gente=gente,
-                      roles_venta=roles_venta,
+    # un jefe de ventas también nombra jefes de ventas y arma su equipo (supervisores y vendedores)
+    jefe_yo = None if editar else _jefe_que_arma(request)
+    gente_rol, a_cargo = gente, [x for x in gente if x["rol"] in ("admin_erp", "jefe_ventas", "supervisor")]
+    if jefe_yo:
+        rama = set(vc.equipo_de(int(jefe_yo["id"])))
+        gente_rol = [x for x in gente if int(x["id"]) != int(jefe_yo["id"]) and (int(x["id"]) in rama or x["rol"] not in VENTAS)]
+        a_cargo = [x for x in gente if int(x["id"]) in rama and x["rol"] in ("jefe_ventas", "supervisor")]
+        roles_venta = roles_venta[:3]
+    return vc._pagina(request, "erp_organizacion.html", titulo="Administración ERP", admins=admins, jefes=jefes, sups=sups, gente=gente_rol, a_cargo=a_cargo,
+                      roles_venta=roles_venta, puede_rol=editar or bool(jefe_yo), jefe_yo=jefe_yo,
                       sueltos=sueltos, opciones=opciones, editar=editar, por_id=por_id, mes=f"{ini:%m/%Y}", roles=rrhh.ROLES)
 
 
@@ -106,12 +123,25 @@ async def poner_rol(request: Request):
     try:
         pid = int(form.get("pid") or 0) if str(form.get("pid") or "").isdigit() else 0
         rol = str(form.get("rol") or "")
+        jefe_yo = None if vc._puede(request, "admin") else _jefe_que_arma(request)
+        if not vc._puede(request, "admin") and not jefe_yo:
+            raise ValueError("Solo el Administrador ERP o un jefe de ventas asignan roles de ventas")
         p = fila("SELECT id, nombre, rol, jefe_id, operador_id FROM iw_crm_personal WHERE id=:i AND interno=0 AND activo=1", i=pid)
         if not p:
             raise ValueError("Elige a la persona")
         if rol not in ("jefe_ventas", "supervisor", "vendedor", "admin_erp"):
             raise ValueError("Elige el rol")
         jefe = int(form.get("jefe_id")) if str(form.get("jefe_id") or "").isdigit() else None
+        if jefe_yo:
+            rama = set(vc.equipo_de(int(jefe_yo["id"])))
+            if rol == "admin_erp":
+                raise ValueError("Solo el Administrador ERP nombra administradores")
+            if pid == int(jefe_yo["id"]) or (pid not in rama and p["rol"] in VENTAS):
+                raise ValueError(f"{p['nombre']} pertenece a otra organización de ventas")
+            if rol == "jefe_ventas":
+                jefe = int(jefe_yo["jefe_id"]) if jefe_yo.get("jefe_id") else None  # queda al mismo nivel que quien lo nombra
+            elif not jefe or jefe not in rama:
+                jefe = int(jefe_yo["id"])  # su equipo queda a su cargo
         if jefe:
             j = fila("SELECT id, nombre, rol FROM iw_crm_personal WHERE id=:i AND interno=0 AND activo=1", i=jefe)
             if not j or (rol in ARRIBA and j["rol"] not in ARRIBA[rol]):
