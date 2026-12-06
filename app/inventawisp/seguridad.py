@@ -74,3 +74,16 @@ def leer_cookie(valor: str | None) -> dict | None:
         return _firmador.loads(valor, max_age=DURACION)
     except BadSignature:
         return None
+
+
+# «Ver como»: mientras el administrador navega como otro usuario, los registros llevan «usuario-admin»
+from contextvars import ContextVar  # noqa: E402
+
+VIA_ADMIN: ContextVar[str] = ContextVar("via_admin", default="")
+
+
+def marca(texto: str) -> str:
+    """Antepone «[usuario-admin]» al texto de un registro si lo hizo el administrador viendo como ese usuario."""
+    via = VIA_ADMIN.get()
+    return f"[{via}] {texto}" if via and not (texto or "").startswith(f"[{via}]") else texto
+

@@ -105,7 +105,8 @@ def completar(tabla: str, datos: dict) -> dict:
 
 def log(idcliente: int, operador: int, texto: str, tipolog: int = 0) -> None:
     """Registro de actividad en logsistema, igual que MikroWISP (la columna es latin1: se cambian símbolos que no caben)."""
-    texto = (texto or "").translate({0x2192: "->", 0x2013: "-", 0x2014: "-", 0x2026: "...", 0x201c: '"', 0x201d: '"', 0x2018: "'", 0x2019: "'"})
+    from .seguridad import marca
+    texto = marca(texto or "").translate({0x2192: "->", 0x2013: "-", 0x2014: "-", 0x2026: "...", 0x201c: '"', 0x201d: '"', 0x2018: "'", 0x2019: "'"})
     texto = texto.encode("latin-1", "replace").decode("latin-1")
     with engine.begin() as c:
         c.execute(text("INSERT INTO logsistema (log, operador, idcliente, tipolog, data_cambios) "

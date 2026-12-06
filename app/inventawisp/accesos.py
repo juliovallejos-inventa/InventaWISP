@@ -13,10 +13,10 @@ from urllib.parse import quote
 
 import bcrypt
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 
-from . import permisos
+from . import crud, permisos
 from .db import engine, fila, filas, valor
 
 r = APIRouter()
@@ -423,6 +423,8 @@ def guardar_operador(lid: int, dni: str, solo_erp: bool, por: int, perfil: str =
 
 
 # ---------------------------------------------------------------- «Ver como» (solo el administrador principal, para probar)
+# Como en cPanel: desde la barra de arriba el administrador elige un usuario y navega con su menú y permisos.
+# Lo que haga mientras tanto queda registrado como «usuario-admin» (seguridad.VIA_ADMIN).
 VERCOMO = "iw_vercomo"
 
 
@@ -433,23 +435,64 @@ def viendo_como(request) -> dict | None:
     return orig if orig and int(orig.get("id") or 0) == 1 else None
 
 
+def _es_admin(request) -> bool:
+    op = request.state.op or {}
+    return int(op.get("id") or 0) == 1 or bool(viendo_como(request))
+
+
+def _tipo_usuario(l) -> str:
+    if l.get("perfil"):
+        return dict(TIPOS_ERP).get(l["perfil"]) or l["perfil"]
+    return {0: "Administrador", 1: "Pagos", 2: "Soporte técnico", 3: "Vendedor"}.get(int(l.get("privilege") or 0), "Operador")
+
+
+@r.get("/admin/ver-como/lista")
+def ver_como_lista(request: Request):
+    if not _es_admin(request):
+        return JSONResponse([], status_code=403)
+    actual = int((request.state.op or {}).get("id") or 0)
+    out = []
+    for l in filas("SELECT l.id, l.username, l.nombre, l.privilege, a.perfil, a.solo_erp FROM login l "
+                   "LEFT JOIN iw_erp_acceso a ON a.login_id=l.id WHERE l.id<>1 AND l.estado=1 ORDER BY l.nombre, l.username"):
+        out.append({"id": l["id"], "usuario": l["username"], "nombre": l["nombre"] or l["username"],
+                    "tipo": ("Solo ERP · " if l["solo_erp"] else "") + (_tipo_usuario(dict(l)) or ""), "actual": l["id"] == actual})
+    return JSONResponse(out)
+
+
+def _entrar(request: Request, lid: int, error_a: str):
+    from . import seguridad
+    if not _es_admin(request):
+        return RedirectResponse(error_a + "?error=" + quote("Solo el administrador principal puede ver como otra persona"), status_code=303)
+    l = fila("SELECT id, username, nombre, privilege FROM login WHERE id=:i AND id<>1 AND estado=1", i=lid)
+    if not l:
+        return RedirectResponse(error_a + "?error=" + quote("Ese usuario no existe o está deshabilitado"), status_code=303)
+    olvidar(int(l["id"]))
+    rol = valor("SELECT COALESCE(NULLIF(a.perfil, ''), p.rol) FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+                "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id WHERE l.id=:i LIMIT 1", i=l["id"]) or ""
+    e = estado(int(l["id"])) or {}
+    inicio = INICIO.get(rol) or (e.get("inicio") if e.get("solo_erp") else "/")
+    resp = RedirectResponse(inicio, status_code=303)
+    if not viendo_como(request):  # se guarda la sesión original solo la primera vez (se puede saltar de un usuario a otro)
+        resp.set_cookie(VERCOMO, request.cookies.get(seguridad.COOKIE), httponly=True, samesite="lax")
+    resp.set_cookie(seguridad.COOKIE, seguridad.crear_cookie({"id": l["id"], "usuario": l["username"], "nombre": l["nombre"] or l["username"],
+                                                              "nivel": int(l["privilege"] or 0)}), httponly=True, samesite="lax")
+    tok = seguridad.VIA_ADMIN.set("")
+    crud.log(0, 1, f"Administrador entra como {l['username']} para probar (Ver como)")
+    seguridad.VIA_ADMIN.reset(tok)
+    return resp
+
+
+@r.get("/admin/ver-como/{lid:int}")
+def ver_como_usuario(request: Request, lid: int):
+    return _entrar(request, lid, "/")
+
+
 @r.get("/erp/personal/{pid:int}/ver-como")
 def ver_como(request: Request, pid: int):
-    from . import seguridad
-    op = request.state.op
-    if not op or int(op.get("id") or 0) != 1:
-        return RedirectResponse("/erp/personal?error=" + quote("Solo el administrador principal puede ver como otra persona"), status_code=303)
-    p = fila("SELECT p.nombre, p.rol, l.id, l.username, l.nombre lnombre, l.privilege FROM iw_crm_personal p JOIN login l ON l.id=p.operador_id "
-             "WHERE p.id=:i AND l.id<>1", i=pid)
-    if not p:
+    lid = valor("SELECT operador_id FROM iw_crm_personal WHERE id=:i", i=pid) or 0
+    if not lid:
         return RedirectResponse("/erp/personal/accesos?error=" + quote("Esa persona no tiene usuario del sistema"), status_code=303)
-    olvidar(int(p["id"]))
-    inicio = (estado(int(p["id"])) or {}).get("inicio") or INICIO.get(p["rol"] or "", "/erp/personal")
-    resp = RedirectResponse(inicio, status_code=303)
-    resp.set_cookie(VERCOMO, request.cookies.get(seguridad.COOKIE), httponly=True, samesite="lax")
-    resp.set_cookie(seguridad.COOKIE, seguridad.crear_cookie({"id": p["id"], "usuario": p["username"], "nombre": p["lnombre"] or p["username"],
-                                                              "nivel": int(p["privilege"] or 0)}), httponly=True, samesite="lax")
-    return resp
+    return _entrar(request, int(lid), "/erp/personal/accesos")
 
 
 @r.get("/erp/ver-como/salir")
@@ -457,7 +500,7 @@ def ver_como_salir(request: Request):
     from . import seguridad
     if not viendo_como(request):
         return RedirectResponse("/", status_code=303)
-    resp = RedirectResponse("/erp/organizacion", status_code=303)
+    resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(seguridad.COOKIE, request.cookies.get(VERCOMO), httponly=True, samesite="lax")
     resp.delete_cookie(VERCOMO)
     return resp

@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 
 from .db import engine, fila, filas
+from .seguridad import marca
 
 r = APIRouter()
 
@@ -82,7 +83,7 @@ def datos(anterior: dict, nuevos: dict) -> str:
 def registrar(cliente: int, operador: int, texto: str, anterior: dict, nuevos: dict) -> None:
     with engine.begin() as c:
         c.execute(text("INSERT INTO logsistema (log, operador, idcliente, tipolog, data_cambios) VALUES (:l, :o, :c, 0, :d)"),
-                  {"l": texto.encode("latin-1", "replace").decode("latin-1"), "o": operador, "c": cliente or 0, "d": datos(anterior, nuevos)})
+                  {"l": marca(texto).encode("latin-1", "replace").decode("latin-1"), "o": operador, "c": cliente or 0, "d": datos(anterior, nuevos)})
 
 
 def registrar_varios(regs: list[tuple], operador: int, texto: str) -> int:
@@ -91,7 +92,7 @@ def registrar_varios(regs: list[tuple], operador: int, texto: str) -> int:
         return 0
     with engine.begin() as c:
         c.execute(text("INSERT INTO logsistema (log, operador, idcliente, tipolog, data_cambios) VALUES (:l, :o, :c, 0, :d)"),
-                  [{"l": texto, "o": operador, "c": cid, "d": datos(a, n)} for cid, a, n in regs])
+                  [{"l": marca(texto), "o": operador, "c": cid, "d": datos(a, n)} for cid, a, n in regs])
     return len(regs)
 
 
