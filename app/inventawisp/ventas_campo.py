@@ -163,11 +163,24 @@ def equipo_de(pid: int) -> list[int]:
     return sorted(out)
 
 
+def ve_todo(request, p=None) -> bool:
+    """Administrador ERP, oficina (valida / asigna) y operadores de MikroWISP sin ficha en Personal ven todas las ventas.
+    Un jefe de ventas con ficha ve solo su organización (supervisores y vendedores a su cargo)."""
+    from . import acceso
+    if acceso.es_libre(request.state.op) or _puede(request, "admin") or _puede(request, "validar") or _puede(request, "asignar"):
+        return True
+    p = p if p is not None else yo(request)
+    return not p or p["rol"] not in ("jefe_ventas", "supervisor", "vendedor")
+
+
 def _alcance(request, vista: str):
     """(condición SQL sobre v., parámetros, aviso) según la vista y quién mira."""
-    if vista == "jefatura":
-        return "1=1", {}, ""
     p = yo(request)
+    if vista == "jefatura":
+        if ve_todo(request, p):
+            return "1=1", {}, ""
+        ids = equipo_de(int(p["id"]))
+        return f"v.vendedor_id IN ({','.join(str(i) for i in ids)})", {}, ""
     if not p:
         return "1=0", {}, ("Tu usuario del sistema no está vinculado a una ficha de Personal. Pide que lo vinculen en "
                            "ERP › Personal › Rol, equipo y turno › Usuario del sistema.")
@@ -176,14 +189,14 @@ def _alcance(request, vista: str):
 
 
 def _puede_ver(request, v) -> bool:
-    if _puede(request, "jefatura") or _puede(request, "validar") or _puede(request, "asignar"):
+    if _puede(request, "validar") or _puede(request, "asignar") or (_puede(request, "jefatura") and ve_todo(request)):
         return True
     p = yo(request)
     if not p or not v.get("vendedor_id"):
         return False
     if int(v["vendedor_id"]) == int(p["id"]):
         return True
-    return _puede(request, "supervisor") and int(v["vendedor_id"]) in equipo_de(int(p["id"]))
+    return (_puede(request, "supervisor") or _puede(request, "jefatura")) and int(v["vendedor_id"]) in equipo_de(int(p["id"]))
 
 
 # ---------------------------------------------------------------- enlace con Instalaciones (MikroWISP)

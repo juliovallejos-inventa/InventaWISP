@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ titulo }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<p class="og-ay">Escala de ventas: <b>Administrador ERP</b> → <b>Jefes de ventas</b> → <b>Supervisores</b> → <b>Vendedores</b>. Cada jefe de ventas ve en Ventas (jefatura) solo su organización; el Administrador ERP ve todo. Es el mismo «Jefe o supervisor a cargo» de la ficha de Personal. Cifras: ventas instaladas en {{ mes }} y abiertas ahora.</p>
+
+{% macro elegir(x, rol) %}{% if editar %}<form method="post" action="/erp/organizacion/asignar" class="og-sel"><input type="hidden" name="pid" value="{{ x.id }}">
+<select class="f" name="jefe_id" onchange="this.form.submit()"><option value="">— Sin {{ 'administrador' if rol == 'jefe_ventas' else 'jefe de ventas' if rol == 'supervisor' else 'jefe' }} —</option>
+{% for o in opciones[rol] if o.id != x.id %}<option value="{{ o.id }}" {{ 'selected' if o.id == x.jefe_id }}>{{ o.nombre }}{% if rol == 'vendedor' %} ({{ o.rol_txt }}){% endif %}</option>{% endfor %}</select></form>
+{% elif x.jefe_id and por_id.get(x.jefe_id) %}<small>a cargo de {{ por_id[x.jefe_id].nombre }}</small>{% endif %}{% endmacro %}
+{% macro cifras(x) %}<span class="og-num" title="Vendedores en su rama"><i class="fa-solid fa-user-tie"></i> {{ x.vendedores }}</span><span class="og-num verde" title="Instaladas en {{ mes }}"><i class="fa-regular fa-circle-check"></i> {{ x.inst }}</span><span class="og-num" title="Ventas abiertas"><i class="fa-regular fa-clock"></i> {{ x.abiertas }}</span>{% endmacro %}
+
+{% if admins %}<div class="panel"><div class="panel-cab azul">Administradores ERP</div><div class="panel-cuerpo og-fila">
+{% for a in admins %}<div class="og-chip"><b>{{ a.nombre }}</b> {{ cifras(a) }}{% if not a.operador_id %} <small class="og-warn">sin usuario del sistema</small>{% endif %}</div>{% endfor %}
+</div></div>{% elif editar %}<div class="aviso err">Aún no hay nadie con rol <b>Administrador ERP</b> en Personal. Ponle ese rol a quien corresponda (ERP › Personal › Rol, equipo y turno).</div>{% endif %}
+
+<div class="og-grid">
+{% for j in jefes %}<div class="panel og-jefe" id="p{{ j.id }}"><div class="panel-cab azul"><span><i class="fa-solid fa-user-gear"></i> {{ j.nombre }} <small>· Jefe de ventas</small></span><span class="der">{{ cifras(j) }}</span></div>
+<div class="panel-cuerpo">
+<div class="og-lin"><span>Administrador</span>{{ elegir(j, 'jefe_ventas') }}</div>
+{% set ss = j.hijos|selectattr('rol', 'equalto', 'supervisor')|list %}
+{% for s in ss %}<div class="og-sup" id="p{{ s.id }}"><div class="og-lin"><b><i class="fa-solid fa-user-shield"></i> {{ s.nombre }}</b>{% if s.nequipo %}<small>· {{ s.nequipo }}</small>{% endif %}<span class="der">{{ cifras(s) }}</span></div>
+<div class="og-lin"><span>Jefe de ventas</span>{{ elegir(s, 'supervisor') }}</div>
+{% set vs = s.hijos|selectattr('rol', 'equalto', 'vendedor')|list %}
+{% if vs %}<details><summary>{{ vs|length }} vendedor{{ 'es' if vs|length != 1 }} a su cargo</summary><ul class="og-vend">{% for v in vs %}<li>{{ v.nombre }}{% if editar %} {{ elegir(v, 'vendedor') }}{% endif %}</li>{% endfor %}</ul></details>
+{% else %}<small class="og-ay">Sin vendedores con él como jefe{% if s.nequipo %} (los del equipo {{ s.nequipo }} cuentan si él lo lidera){% endif %}.</small>{% endif %}</div>
+{% else %}<p class="og-ay">Aún no tiene supervisores a cargo.</p>{% endfor %}
+{% set vd = j.hijos|selectattr('rol', 'equalto', 'vendedor')|list %}
+{% if vd %}<details><summary>{{ vd|length }} vendedor{{ 'es' if vd|length != 1 }} directo{{ 's' if vd|length != 1 }}</summary><ul class="og-vend">{% for v in vd %}<li>{{ v.nombre }}{% if editar %} {{ elegir(v, 'vendedor') }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+</div></div>{% else %}<div class="panel"><div class="panel-cuerpo">No hay jefes de ventas activos. Ponle el rol <b>Jefe de ventas</b> en ERP › Personal.</div></div>{% endfor %}
+</div>
+
+{% if editar and (sueltos.sups or sueltos.jefes) %}<div class="panel"><div class="panel-cab" style="background:#f59c1a;color:#fff">Por asignar</div><div class="panel-cuerpo">
+{% for j in sueltos.jefes %}<div class="og-lin"><b>{{ j.nombre }}</b><small>· Jefe de ventas sin administrador</small>{{ elegir(j, 'jefe_ventas') }}</div>{% endfor %}
+{% for s in sueltos.sups %}<div class="og-lin"><b>{{ s.nombre }}</b><small>· Supervisor sin jefe de ventas</small>{{ elegir(s, 'supervisor') }}</div>{% endfor %}
+</div></div>{% endif %}
+{% if editar and sueltos.vend %}<p class="og-ay"><i class="fa-solid fa-circle-info"></i> {{ sueltos.vend|length }} vendedor{{ 'es' if sueltos.vend|length != 1 }} sin jefe ni equipo: asígnalos en <a href="/erp/personal">ERP › Personal</a>.</p>{% endif %}
+<style>
+.og-ay{font-size:12.5px;color:#555;margin:0 0 12px}.og-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px}
+.og-fila{display:flex;flex-wrap:wrap;gap:10px}.og-chip{background:#f4f6f8;border-radius:4px;padding:8px 12px;font-size:13px;display:flex;gap:8px;align-items:center}
+.og-lin{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 0;font-size:13px}.og-lin>span:first-child{width:100px;color:#8a96a3;font-size:12px}
+.og-lin .der{margin-left:auto}.og-sel{display:inline-block}.og-sel .f{min-width:200px;padding:3px 6px;font-size:12.5px}
+.og-sup{border:1px solid #e2e7eb;border-left:4px solid #727cb6;border-radius:4px;padding:6px 10px;margin:8px 0}
+.og-num{display:inline-block;background:#e9edf2;color:#555;border-radius:10px;padding:1px 8px;font-size:11.5px;margin-left:4px}.og-num.verde{background:#e3f4f4;color:#00807f}
+.panel-cab .og-num{background:rgba(255,255,255,.25);color:#fff}.og-vend{margin:6px 0 0 16px;padding:0;font-size:12.5px}.og-vend li{margin:3px 0}
+details summary{cursor:pointer;font-size:12.5px;color:#348fe2;margin-top:4px}.og-warn{color:#e6a23c}
+</style>
+{% endblock %}
