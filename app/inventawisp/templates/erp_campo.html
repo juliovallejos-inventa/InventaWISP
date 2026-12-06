@@ -8,7 +8,7 @@
 <div class="widget bg-indigo"><div class="t">Agenda de hoy</div><div class="v">{{ (dia.agenda_hoy or 0)|int }}</div><div class="d">Instalaciones programadas para hoy</div><i class="fondo fa-solid fa-calendar-day"></i></div>
 <div class="widget bg-teal"><div class="t">Instaladas hoy</div><div class="v">{{ (dia.instaladas or 0)|int }}</div><div class="d">{{ (dia.instaladas_mes or 0)|int }} en el mes{% if dia.anuladas %} · {{ dia.anuladas|int }} anulada{{ 's' if dia.anuladas|int != 1 }} hoy{% endif %}</div><i class="fondo fa-solid fa-house-signal"></i></div>
 </div>
-<div class="panel"><div class="panel-cab azul">{{ sub }}<span class="der">{% if puede_nuevo %}<a class="btn" style="height:24px" href="/erp/campo/nuevo"><i class="fa-solid fa-plus"></i> Registrar preventa</a>{% endif %}
+<div class="panel"><div class="panel-cab azul">{{ sub }}<span class="der">{% if vista in ("jefatura", "supervisor") %}<a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-bullseye"></i> Metas y resultados</a> {% endif %}{% if puede_nuevo %}<a class="btn" style="height:24px" href="/erp/campo/nuevo"><i class="fa-solid fa-plus"></i> Registrar preventa</a>{% endif %}
 <span class="ec-act" title="La lista se actualiza sola cada minuto"><i class="fa-solid fa-rotate"></i> en vivo</span></span></div><div class="panel-cuerpo">
 <form class="herr" style="align-items:flex-end;flex-wrap:wrap;gap:8px"><input type="hidden" name="tab" value="{{ pest }}">
 <label>Desde<br><input class="f" type="date" name="desde" value="{{ filtros.desde }}"></label>

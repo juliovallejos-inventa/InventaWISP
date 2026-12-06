@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ titulo }} / {{ mes_txt }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% macro barra(av) %}{% if av is none %}<span class="mt-sin">sin meta</span>{% else %}<div class="mt-bar" title="{{ av }}% de la meta"><div style="width:{{ [av, 100]|min }}%;background:{{ '#00acac' if av >= ritmo else '#f59c1a' if av >= ritmo * 0.7 else '#ff5b57' }}"></div><span>{{ av }}%</span></div>{% endif %}{% endmacro %}
+{% macro tipos(x) %}<small class="mt-tip">{% if x.t_internet %}{{ x.t_internet }} internet {% endif %}{% if x.t_duo %}· {{ x.t_duo }} dúo {% endif %}{% if x.t_migracion %}· {{ x.t_migracion }} migr. {% endif %}{% if x.t_adicional %}· {{ x.t_adicional }} adic.{% endif %}</small>{% endmacro %}
+
+<div class="widgets">
+<div class="widget bg-teal"><div class="t">Instaladas en {{ mes_txt }}</div><div class="v">{{ tot.inst }}</div><div class="d">{% if meta_tot %}de una meta de {{ meta_tot }} ({{ avance_tot }}%){% else %}sin metas asignadas{% endif %}</div><i class="fondo fa-solid fa-bullseye"></i></div>
+<div class="widget bg-azul"><div class="t">Registradas en el mes</div><div class="v">{{ tot.reg }}</div><div class="d">Preventas nuevas</div><i class="fondo fa-solid fa-user-plus"></i></div>
+<div class="widget bg-indigo"><div class="t">En agenda ahora</div><div class="v">{{ tot.agenda }}</div><div class="d">{{ tot.bandeja }} aún en bandeja del operador</div><i class="fondo fa-solid fa-calendar-day"></i></div>
+<div class="widget bg-oscuro"><div class="t">Ritmo del mes</div><div class="v">{{ ritmo }}%</div><div class="d">del mes transcurrido{% if tot.anul %} · {{ tot.anul }} anulada{{ 's' if tot.anul != 1 }}{% endif %}</div><i class="fondo fa-solid fa-gauge-high"></i></div>
+</div>
+
+<form method="post" action="/erp/metas/guardar"><input type="hidden" name="mes" value="{{ mes }}">
+<div class="panel"><div class="panel-cab azul">{% if edita_sup %}Supervisores: resultados del equipo y meta del mes{% else %}Mi equipo: resultados y metas{% endif %}
+<span class="der">{% if edita_sup %}<a class="btn" style="height:24px" href="/erp/metas/anual?anio={{ mes[:4] }}"><i class="fa-solid fa-table-cells"></i> Metas por año</a> {% endif %}<select class="f" style="height:24px;padding:0 6px" onchange="location='?mes='+this.value">{% for k, n in opciones %}<option value="{{ k }}" {{ 'selected' if k == mes }}>{{ n }}</option>{% endfor %}</select></span></div>
+<div class="panel-cuerpo">
+<p class="mt-ay">La meta es de ventas <b>instaladas</b> en el mes (las que el técnico confirmó). {% if edita_sup %}Tú asignas la meta a cada supervisor; él la reparte entre sus vendedores. Pulsa un supervisor para ver a sus vendedores.{% else %}La jefatura te asigna tu meta; tú la repartes entre tus vendedores.{% endif %} La barra se pinta verde si va al ritmo del mes ({{ ritmo }}%).</p>
+{% for s in sups %}<details class="mt-sup" {{ 'open' if sups|length == 1 }}><summary>
+<span class="mt-n"><i class="fa-solid fa-user-shield"></i> <b>{{ s.nombre }}</b>{% if s.jefe and edita_sup %} <small>· a cargo de {{ s.jefe }}</small>{% endif %}<br><small>{{ s.nvend }} vendedor{{ 'es' if s.nvend != 1 }}{% if s.nequipo %} · {{ s.nequipo }}{% endif %}</small></span>
+<span class="mt-c"><b>{{ s.inst }}</b><small>instaladas</small></span>
+<span class="mt-c">{% if edita_sup %}<input class="f mt-in" type="number" min="0" max="9999" name="meta_{{ s.id }}" value="{{ s.meta or '' }}" placeholder="0" onclick="event.stopPropagation()">{% else %}<b>{{ s.meta or '—' }}</b>{% endif %}<small>meta</small></span>
+<span class="mt-c mt-w">{{ barra(s.avance) }}{{ tipos(s) }}</span>
+<span class="mt-c"><b>{{ s.reg }}</b><small>registradas</small></span>
+<span class="mt-c"><b>{{ s.agenda }}</b><small>en agenda</small></span>
+<span class="mt-c"><b>{{ s.anul }}</b><small>anuladas</small></span>
+</summary>
+<div class="mt-det">{% if s.meta %}<p class="mt-ay">Meta repartida entre sus vendedores: <b>{{ s.repartido }}</b> de {{ s.meta }}{% if s.repartido < s.meta %} <span class="mt-warn">(faltan {{ s.meta - s.repartido }})</span>{% elif s.repartido > s.meta %} <span class="mt-warn">(se pasa por {{ s.repartido - s.meta }})</span>{% endif %}</p>{% endif %}
+<table class="t no-dt"><tr><th>Vendedor</th><th class="c">Instaladas</th><th class="c">Meta</th><th style="min-width:160px">Avance</th><th class="c">Registradas</th><th class="c">En agenda</th><th class="c">En bandeja</th><th class="c">Anuladas</th><th></th></tr>
+{% for v in s.vendedores %}<tr{% if v.es_sup %} style="color:#707478"{% endif %}><td>{{ v.nombre }}{% if v.es_sup %} <small>(ventas propias del supervisor)</small>{% endif %}</td>
+<td class="c"><b>{{ v.inst }}</b></td>
+<td class="c">{% if v.es_sup %}—{% elif s.edita_vend %}<input class="f mt-in" type="number" min="0" max="9999" name="meta_{{ v.id }}" value="{{ v.meta or '' }}" placeholder="0">{% else %}{{ v.meta or '—' }}{% endif %}</td>
+<td>{% if not v.es_sup %}{{ barra(v.avance) }}{% endif %}{{ tipos(v) }}</td>
+<td class="c">{{ v.reg }}</td><td class="c">{{ v.agenda }}</td><td class="c">{{ v.bandeja }}</td><td class="c">{{ v.anul }}</td>
+<td><a class="btn chico" href="/erp/jefatura?vendedor={{ v.id }}&tab=todas" title="Ver sus ventas"><i class="fa-solid fa-list"></i> Ventas</a></td></tr>
+{% else %}<tr><td colspan="9" class="c">Aún no tiene vendedores a cargo (se asignan en ERP › Organización de ventas).</td></tr>{% endfor %}
+</table></div></details>
+{% else %}<p>No hay supervisores a tu cargo. Se asignan en ERP › Organización de ventas.</p>{% endfor %}
+{% if sups %}<div style="margin-top:12px;text-align:right"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar metas</button></div>{% endif %}
+</div></div></form>
+<style>
+.mt-ay{color:#707478;font-size:12px;margin:0 0 10px}.mt-warn{color:#c27100;font-weight:600}
+.mt-sup{border:1px solid var(--borde);border-radius:4px;margin-bottom:8px}
+.mt-sup>summary{display:flex;align-items:center;gap:14px;padding:10px 12px;cursor:pointer;list-style:none;flex-wrap:wrap}
+.mt-sup>summary::-webkit-details-marker{display:none}.mt-sup[open]>summary{background:#f6f8fb;border-bottom:1px solid var(--borde)}
+.mt-n{flex:1 1 220px}.mt-n small{color:#707478}.mt-c{display:flex;flex-direction:column;align-items:center;min-width:70px}.mt-c small{color:#8a96a3;font-size:11px}.mt-c b{font-size:16px}
+.mt-w{min-width:170px;align-items:stretch}.mt-in{width:70px;height:28px;text-align:center}
+.mt-bar{position:relative;height:16px;background:#e9edf1;border-radius:8px;overflow:hidden}.mt-bar div{height:100%}.mt-bar span{position:absolute;inset:0;text-align:center;font-size:11px;line-height:16px;font-weight:600;color:#2d353c}
+.mt-sin{color:#b6c2c9;font-size:12px}.mt-tip{display:block;color:#8a96a3;font-size:11px;margin-top:2px}.mt-det{padding:10px 12px;overflow-x:auto}
+body.tm-oscuro .mt-sup[open]>summary{background:var(--sup2)}body.tm-oscuro .mt-bar{background:var(--sup2)}body.tm-oscuro .mt-bar span{color:var(--texto)}
+</style>
+{% endblock %}

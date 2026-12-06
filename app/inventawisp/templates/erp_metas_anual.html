@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / Metas y resultados / {{ anio }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% macro color(av) %}{{ '#00acac' if av >= 100 else '#f59c1a' if av >= 70 else '#ff5b57' }}{% endmacro %}
+
+<div class="widgets">
+<div class="widget bg-teal"><div class="t">Instaladas en {{ anio }}</div><div class="v">{{ tot.logro }}</div><div class="d">{% if tot.meta %}de una meta anual de {{ tot.meta }} ({{ tot.avance }}%){% else %}sin metas asignadas{% endif %}</div><i class="fondo fa-solid fa-bullseye"></i></div>
+<div class="widget bg-azul"><div class="t">Supervisores</div><div class="v">{{ sups|length }}</div><div class="d">con metas en este año</div><i class="fondo fa-solid fa-user-shield"></i></div>
+</div>
+
+<form method="post" action="/erp/metas/anual"><input type="hidden" name="anio" value="{{ anio }}">
+<div class="panel"><div class="panel-cab azul">Meta mensual de cada supervisor (ventas instaladas) y su avance
+<span class="der"><a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-calendar-day"></i> Ver el mes con detalle</a>
+<select class="f" style="height:24px;padding:0 6px" onchange="location='?anio='+this.value">{% for a in anios %}<option value="{{ a }}" {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></span></div>
+<div class="panel-cuerpo">
+<p class="ma-ay">{% if edita_sup %}Escribe la meta de cada mes en la casilla y pulsa Guardar. {% endif %}Debajo de cada meta va lo instalado por su equipo y el % de avance. Pulsa el nombre del mes para ver el detalle por vendedor. Cambia de año arriba a la derecha para revisar años anteriores.</p>
+<div style="overflow-x:auto"><table class="t no-dt ma-t"><tr><th>Supervisor</th>{% for m in meses_txt %}<th class="c"><a href="/erp/metas?mes={{ anio }}-{{ '%02d'|format(loop.index) }}">{{ m }}</a></th>{% endfor %}<th class="c">Año</th></tr>
+{% for s in sups %}<tr><td class="ma-n"><b>{{ s.nombre }}</b>{% if s.jefe %}<br><small>a cargo de {{ s.jefe }}</small>{% endif %}</td>
+{% for x in s.meses %}<td class="c{{ ' ma-hoy' if x.actual }}">
+{% if edita_sup %}<input class="f ma-in" type="number" min="0" max="9999" name="meta_{{ s.id }}_{{ '%02d'|format(loop.index) }}" value="{{ x.meta or '' }}" placeholder="—">{% else %}<b>{{ x.meta or '—' }}</b>{% endif %}
+{% if not x.futuro %}<div class="ma-l"><a href="/erp/metas?mes={{ x.mes }}" title="Ver detalle del mes">{{ x.logro }} inst.</a></div>{% if x.avance is not none %}<div class="ma-p" style="background:{{ color(x.avance) }}">{{ x.avance }}%</div>{% endif %}{% endif %}
+</td>{% endfor %}
+<td class="c ma-tot"><b>{{ s.meta or '—' }}</b><div class="ma-l">{{ s.logro }} inst.</div>{% if s.avance is not none %}<div class="ma-p" style="background:{{ color(s.avance) }}">{{ s.avance }}%</div>{% endif %}</td></tr>
+{% else %}<tr><td colspan="14" class="c">No hay supervisores a tu cargo. Se asignan en ERP › Organización de ventas.</td></tr>{% endfor %}
+{% if sups|length > 1 %}<tr class="ma-sum"><td><b>Total</b></td>{% for t in tot_mes %}<td class="c"><b>{{ t.meta or '—' }}</b><div class="ma-l">{{ t.logro }} inst.</div>{% if t.avance is not none %}<div class="ma-p" style="background:{{ color(t.avance) }}">{{ t.avance }}%</div>{% endif %}</td>{% endfor %}
+<td class="c ma-tot"><b>{{ tot.meta or '—' }}</b><div class="ma-l">{{ tot.logro }} inst.</div>{% if tot.avance is not none %}<div class="ma-p" style="background:{{ color(tot.avance) }}">{{ tot.avance }}%</div>{% endif %}</td></tr>{% endif %}
+</table></div>
+{% if edita_sup and sups %}<div style="margin-top:12px;text-align:right"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar metas del {{ anio }}</button></div>{% endif %}
+</div></div></form>
+<style>
+.ma-ay{color:#707478;font-size:12px;margin:0 0 10px}.ma-t td,.ma-t th{padding:6px 5px}.ma-n{min-width:160px}.ma-n small{color:#707478}
+.ma-in{width:56px;height:26px;text-align:center;padding:0 2px}.ma-l{font-size:11px;color:#707478;margin-top:3px}.ma-l a{color:inherit}
+.ma-p{display:inline-block;color:#fff;font-size:10.5px;font-weight:600;border-radius:8px;padding:0 6px;margin-top:2px}
+.ma-hoy{background:#fff8ec}.ma-tot{background:#f6f8fb}.ma-sum td{border-top:2px solid var(--borde)}
+body.tm-oscuro .ma-hoy,body.tm-oscuro .ma-tot{background:var(--sup2)}
+</style>
+{% endblock %}
