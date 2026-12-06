@@ -319,3 +319,22 @@ async def anual_guardar(request: Request):
         from . import crud
         crud.log(0, vc._op(request), f"Metas {anio} ({'monto' if tipo == 'monto' else 'cantidad'}): {cambios} cambio{'s' if cambios != 1 else ''}")
     return vc._ir(volver, ok=f"Metas del {anio} guardadas ({cambios} cambio{'s' if cambios != 1 else ''})" if cambios else "Sin cambios")
+
+
+def mi_meta(me) -> dict | None:
+    """Meta del mes de la persona y cómo va (para su pantalla de Vendedor / Supervisor / Jefatura)."""
+    if not me:
+        return None
+    tablas()
+    clave, desde, hasta = _mes(None)
+    m = _metas(clave).get(int(me["id"]))
+    if not m or not (m["meta"] or m["monto"]):
+        return None
+    gente = _gente()
+    t = _suma(_rama(gente, int(me["id"])) or [int(me["id"])], _cifras(desde, hasta))
+    hoy = date.today()
+    dias = (hasta - desde).days
+    return {"mes": f"{MESES[desde.month]}", "meta": m["meta"], "monto": m["monto"], "inst": t["inst"], "vendido": t["monto"],
+            "av_cant": _avance(t["inst"], m["meta"]), "av_monto": _avance(t["monto"], m["monto"]),
+            "ritmo": round(100 * ((hoy - desde).days + 1) / dias) if dias else 0, "faltan": max(m["meta"] - t["inst"], 0),
+            "faltan_monto": round(max(m["monto"] - t["monto"], 0), 2)}

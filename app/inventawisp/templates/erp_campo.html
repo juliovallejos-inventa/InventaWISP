@@ -2,6 +2,10 @@
 <div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ titulo }} / {{ sub }}</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if aviso %}<div class="aviso err"><i class="fa-solid fa-link-slash"></i> {{ aviso }}</div>{% endif %}
+{% if mi_meta %}{% set mm = mi_meta %}<div class="ec-meta"><div><i class="fa-solid fa-bullseye"></i> <b>Mi meta de {{ mm.mes }}</b><br><small>ritmo del mes {{ mm.ritmo }}%</small></div>
+{% if mm.meta %}<div class="ec-mb"><span>Ventas instaladas: <b>{{ mm.inst }}</b> de {{ mm.meta }}{% if mm.faltan %} · faltan {{ mm.faltan }}{% else %} · ¡meta cumplida!{% endif %}</span><div class="ec-bar"><div style="width:{{ [mm.av_cant, 100]|min }}%;background:{{ '#00acac' if mm.av_cant >= mm.ritmo else '#f59c1a' if mm.av_cant >= mm.ritmo * 0.7 else '#ff5b57' }}"></div><em>{{ mm.av_cant }}%</em></div></div>{% endif %}
+{% if mm.monto %}<div class="ec-mb"><span>Monto: <b>S/ {{ '{:,.2f}'.format(mm.vendido) }}</b> de S/ {{ '{:,.2f}'.format(mm.monto) }}{% if mm.faltan_monto %} · faltan S/ {{ '{:,.2f}'.format(mm.faltan_monto) }}{% endif %}</span><div class="ec-bar"><div style="width:{{ [mm.av_monto, 100]|min }}%;background:{{ '#00acac' if mm.av_monto >= mm.ritmo else '#f59c1a' if mm.av_monto >= mm.ritmo * 0.7 else '#ff5b57' }}"></div><em>{{ mm.av_monto }}%</em></div></div>{% endif %}
+{% if vista != 'vendedor' %}<a class="btn" href="/erp/metas"><i class="fa-solid fa-users"></i> Metas de mi equipo</a>{% endif %}</div>{% endif %}
 <div class="widgets ec-w">
 <div class="widget bg-oscuro"><div class="t">Registradas hoy</div><div class="v">{{ (dia.registradas or 0)|int }}</div><div class="d">Preventas nuevas del día</div><i class="fondo fa-solid fa-user-plus"></i></div>
 <div class="widget bg-azul"><div class="t">Validadas hoy</div><div class="v">{{ (dia.validadas or 0)|int }}</div><div class="d">Pasaron a la bandeja del operador</div><i class="fondo fa-solid fa-clipboard-check"></i></div>
@@ -48,7 +52,8 @@ Crea un bot con <b>@BotFather</b>, agrégalo al grupo y escribe aquí su token y
 {% if telegram.activo %}<button class="btn" name="quitar" value="1" onclick="return confirm('¿Quitar el aviso por Telegram?')"><i class="fa-regular fa-trash-can"></i> Quitar</button>{% endif %}
 <span style="font-size:12px;color:{{ '#00acac' if telegram.activo else '#8a96a3' }}"><i class="fa-solid fa-circle" style="font-size:8px"></i> {{ 'Activo' if telegram.activo else 'Sin configurar' }}</span></form>
 </div></div>{% endif %}
-<style>.ec-t td{vertical-align:top}.ec-t tr:hover td{background:#f6f8fb}.ec-act{font-size:11px;opacity:.85;margin-left:8px}.ec-w .widget{min-height:96px}
+<style>.ec-meta{display:flex;flex-wrap:wrap;gap:18px;align-items:center;background:#fff;border:1px solid var(--borde);border-left:4px solid #00acac;border-radius:4px;padding:10px 14px;margin:0 0 14px;font-size:13px}.ec-meta small{color:#8a96a3}.ec-mb{flex:1 1 260px}.ec-bar{position:relative;height:16px;background:#e9edf1;border-radius:8px;overflow:hidden;margin-top:4px}.ec-bar div{height:100%}.ec-bar em{position:absolute;inset:0;text-align:center;font:600 11px/16px inherit;font-style:normal;color:#2d353c}body.tm-oscuro .ec-meta{background:var(--sup)}body.tm-oscuro .ec-bar{background:var(--sup2)}
+.ec-t td{vertical-align:top}.ec-t tr:hover td{background:#f6f8fb}.ec-act{font-size:11px;opacity:.85;margin-left:8px}.ec-w .widget{min-height:96px}
 .pestanas .badge{font-size:10px;padding:1px 6px;margin-left:3px}</style>
 <script>/* en vivo: se recarga cada minuto si no se está escribiendo */
 setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))return;location.reload()},60000);</script>

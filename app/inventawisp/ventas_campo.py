@@ -381,7 +381,11 @@ def _lista(request: Request, vista: str):
         ids = equipo_de(int(me["id"])) if me else []
     filtros = {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "equipo": equipo, "vendedor": vend, "q": buscar}
     qs = lambda **k: urlencode({**{a: b for a, b in filtros.items() if b}, **k})  # noqa: E731
-    return _pagina(request, "erp_campo.html", vista=vista, titulo=titulo, sub=sub, url=url, aviso=aviso, lista=lista, dia=dia,
+    mi_meta = None
+    if vista in ("vendedor", "supervisor", "jefatura"):
+        from . import metas
+        mi_meta = metas.mi_meta(yo(request))
+    return _pagina(request, "erp_campo.html", vista=vista, mi_meta=mi_meta, titulo=titulo, sub=sub, url=url, aviso=aviso, lista=lista, dia=dia,
                    resumen=resumen, cuenta=cuenta, pest=pest, pestanas=PESTANAS, filtros=filtros, qs=qs, estados=ESTADOS,
                    equipos=filas("SELECT id, nombre FROM iw_rrhh_grupos WHERE tipo='ventas' AND activo=1 ORDER BY nombre") if vista == "jefatura" else [],
                    vendedores=_vendedores(ids) if vista != "vendedor" else [],
