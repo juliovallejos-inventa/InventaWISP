@@ -106,6 +106,17 @@ def _avance(logro, meta) -> int | None:
     return round(100 * float(logro) / float(meta)) if meta else None
 
 
+def cumplimiento(av_cant, av_monto) -> str:
+    """Regla para todos los niveles: la meta se cumple si alcanza CUALQUIERA de las dos (instalaciones o ventas en S/)."""
+    ok = [a is not None and a >= 100 for a in (av_cant, av_monto)]
+    puestas = sum(a is not None for a in (av_cant, av_monto))
+    if not puestas:
+        return ""
+    if all(ok) or (puestas == 1 and any(ok)):
+        return "ambas" if puestas == 2 else "cumplida"
+    return "cumplida" if any(ok) else "pendiente"
+
+
 def _mi_nodo(request):
     """(nodo propio, ficha): RAIZ para el Administrador ERP; la ficha del jefe o supervisor; None si no le toca."""
     me = vc.yo(request)
@@ -145,6 +156,7 @@ def _fila(gente, i, cif, metas, prom):
     hijos = _hijos(gente, i)
     return {**gente[i], **tot, "rol_txt": rrhh.ROLES.get(gente[i]["rol"] or "", ""), "meta": m["meta"], "meta_monto": m["monto"],
             "av_cant": _avance(tot["inst"], m["meta"]), "av_monto": _avance(tot["monto"], m["monto"]),
+            "cumple": cumplimiento(_avance(tot["inst"], m["meta"]), _avance(tot["monto"], m["monto"])),
             "estimado": round(m["meta"] * prom, 2) if m["meta"] else 0, "nhijos": len(hijos), "hijos": hijos,
             "repartido": sum(metas.get(h, {}).get("meta", 0) for h in hijos),
             "repartido_monto": round(sum(metas.get(h, {}).get("monto", 0) for h in hijos), 2)}
@@ -336,5 +348,6 @@ def mi_meta(me) -> dict | None:
     dias = (hasta - desde).days
     return {"mes": f"{MESES[desde.month]}", "meta": m["meta"], "monto": m["monto"], "inst": t["inst"], "vendido": t["monto"],
             "av_cant": _avance(t["inst"], m["meta"]), "av_monto": _avance(t["monto"], m["monto"]),
+            "cumple": cumplimiento(_avance(t["inst"], m["meta"]), _avance(t["monto"], m["monto"])),
             "ritmo": round(100 * ((hoy - desde).days + 1) / dias) if dias else 0, "faltan": max(m["meta"] - t["inst"], 0),
             "faltan_monto": round(max(m["monto"] - t["monto"], 0), 2)}

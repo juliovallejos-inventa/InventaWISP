@@ -9,11 +9,11 @@
 </div>
 
 <form method="post" action="/erp/metas/anual"><input type="hidden" name="anio" value="{{ anio }}"><input type="hidden" name="tipo" value="{{ tipo }}">
-<div class="panel"><div class="panel-cab azul">Meta mensual de cada {{ quien }} ({{ "monto en S/" if tipo == "monto" else "cantidad de ventas instaladas" }}) y su avance
-<span class="der"><span class="mt-seg"><a href="?anio={{ anio }}&tipo=cant" class="{{ 'on' if tipo == 'cant' }}">Cantidad</a><a href="?anio={{ anio }}&tipo=monto" class="{{ 'on' if tipo == 'monto' }}">Monto S/</a></span> <a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-calendar-day"></i> Ver el mes con detalle</a>
+<div class="panel"><div class="panel-cab azul">Meta mensual de cada {{ quien }} ({{ "ventas en S/" if tipo == "monto" else "instalaciones" }}) y su avance
+<span class="der"><span class="mt-seg"><a href="?anio={{ anio }}&tipo=cant" class="{{ 'on' if tipo == 'cant' }}">Instalaciones</a><a href="?anio={{ anio }}&tipo=monto" class="{{ 'on' if tipo == 'monto' }}">Ventas S/</a></span> <a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-calendar-day"></i> Ver el mes con detalle</a>
 <select class="f" style="height:24px;padding:0 6px" onchange="location='?tipo={{ tipo }}&anio='+this.value">{% for a in anios %}<option value="{{ a }}" {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></span></div>
 <div class="panel-cuerpo">
-<p class="ma-ay">Escribe la meta de cada mes y pulsa Guardar (arriba eliges si la meta es en cantidad de ventas o en monto S/; puedes poner ambas). Debajo de cada meta va lo instalado por su equipo y el % de avance. Pulsa el nombre del mes para ver el detalle por vendedor. Cambia de año arriba a la derecha para revisar años anteriores.</p>
+<p class="ma-ay">Escribe la meta de cada mes y pulsa Guardar (arriba eliges Instalaciones o Ventas S/; puedes poner las dos y se da por cumplida si alcanza cualquiera). Debajo de cada meta va lo instalado por su equipo y el % de avance. Pulsa el nombre del mes para ver el detalle por vendedor. Cambia de año arriba a la derecha para revisar años anteriores.</p>
 <div style="overflow-x:auto"><table class="t no-dt ma-t"><tr><th>{{ quien|capitalize }}</th>{% for m in meses_txt %}<th class="c"><a href="/erp/metas?mes={{ anio }}-{{ '%02d'|format(loop.index) }}">{{ m }}</a></th>{% endfor %}<th class="c">Año</th></tr>
 {% for s in filas %}<tr><td class="ma-n"><b>{{ s.nombre }}</b><br><small>{{ s.rol_txt }}</small>{% for x in s.meses if x.actual %}<div class="ma-ya">Este mes: <b>{{ x.logro }}</b> de {{ x.meta or "—" }}{% if x.avance is not none %} <span class="ma-p" style="background:{{ color(x.avance) }}">{{ x.avance }}%</span>{% endif %}</div>{% endfor %}</td>
 {% for x in s.meses %}<td class="c{{ ' ma-hoy' if x.actual }}">
