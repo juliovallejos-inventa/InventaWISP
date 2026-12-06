@@ -4,34 +4,35 @@
 {% macro color(av) %}{{ '#00acac' if av >= 100 else '#f59c1a' if av >= 70 else '#ff5b57' }}{% endmacro %}
 
 <div class="widgets">
-<div class="widget bg-teal"><div class="t">Instaladas en {{ anio }}</div><div class="v">{{ tot.logro }}</div><div class="d">{% if tot.meta %}de una meta anual de {{ tot.meta }} ({{ tot.avance }}%){% else %}sin metas asignadas{% endif %}</div><i class="fondo fa-solid fa-bullseye"></i></div>
-<div class="widget bg-azul"><div class="t">Supervisores</div><div class="v">{{ sups|length }}</div><div class="d">con metas en este año</div><i class="fondo fa-solid fa-user-shield"></i></div>
+<div class="widget bg-teal"><div class="t">{{ "Instaladas" if tipo == "cant" else "Monto vendido" }} en {{ anio }}</div><div class="v">{{ tot.logro if tipo == "cant" else "S/ " ~ tot.logro }}</div><div class="d">{% if tot.meta %}de una meta anual de {{ tot.meta }} ({{ tot.avance }}%){% else %}sin metas asignadas{% endif %}</div><i class="fondo fa-solid fa-bullseye"></i></div>
+<div class="widget bg-azul"><div class="t">Venta promedio</div><div class="v" style="font-size:22px">S/ {{ '{:,.2f}'.format(prom) }}</div><div class="d">precio mensual promedio de una venta instalada</div><i class="fondo fa-solid fa-sack-dollar"></i></div>
 </div>
 
-<form method="post" action="/erp/metas/anual"><input type="hidden" name="anio" value="{{ anio }}">
-<div class="panel"><div class="panel-cab azul">Meta mensual de cada supervisor (ventas instaladas) y su avance
-<span class="der"><a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-calendar-day"></i> Ver el mes con detalle</a>
-<select class="f" style="height:24px;padding:0 6px" onchange="location='?anio='+this.value">{% for a in anios %}<option value="{{ a }}" {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></span></div>
+<form method="post" action="/erp/metas/anual"><input type="hidden" name="anio" value="{{ anio }}"><input type="hidden" name="tipo" value="{{ tipo }}">
+<div class="panel"><div class="panel-cab azul">Meta mensual de cada {{ quien }} ({{ "ventas en S/" if tipo == "monto" else "instalaciones" }}) y su avance
+<span class="der"><span class="mt-seg"><a href="?anio={{ anio }}&tipo=cant" class="{{ 'on' if tipo == 'cant' }}">Instalaciones</a><a href="?anio={{ anio }}&tipo=monto" class="{{ 'on' if tipo == 'monto' }}">Ventas S/</a></span> <a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-calendar-day"></i> Ver el mes con detalle</a>
+<select class="f" style="height:24px;padding:0 6px" onchange="location='?tipo={{ tipo }}&anio='+this.value">{% for a in anios %}<option value="{{ a }}" {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></span></div>
 <div class="panel-cuerpo">
-<p class="ma-ay">{% if edita_sup %}Escribe la meta de cada mes en la casilla y pulsa Guardar. {% endif %}Debajo de cada meta va lo instalado por su equipo y el % de avance. Pulsa el nombre del mes para ver el detalle por vendedor. Cambia de año arriba a la derecha para revisar años anteriores.</p>
-<div style="overflow-x:auto"><table class="t no-dt ma-t"><tr><th>Supervisor</th>{% for m in meses_txt %}<th class="c"><a href="/erp/metas?mes={{ anio }}-{{ '%02d'|format(loop.index) }}">{{ m }}</a></th>{% endfor %}<th class="c">Año</th></tr>
-{% for s in sups %}<tr><td class="ma-n"><b>{{ s.nombre }}</b>{% if s.jefe %}<br><small>a cargo de {{ s.jefe }}</small>{% endif %}</td>
+<p class="ma-ay">Escribe la meta de cada mes y pulsa Guardar (arriba eliges Instalaciones o Ventas S/; puedes poner las dos y se da por cumplida si alcanza cualquiera). Debajo de cada meta va lo instalado por su equipo y el % de avance. Pulsa el nombre del mes para ver el detalle por vendedor. Cambia de año arriba a la derecha para revisar años anteriores.</p>
+<div style="overflow-x:auto"><table class="t no-dt ma-t"><tr><th>{{ quien|capitalize }}</th>{% for m in meses_txt %}<th class="c"><a href="/erp/metas?mes={{ anio }}-{{ '%02d'|format(loop.index) }}">{{ m }}</a></th>{% endfor %}<th class="c">Año</th></tr>
+{% for s in filas %}<tr><td class="ma-n"><b>{{ s.nombre }}</b><br><small>{{ s.rol_txt }}</small>{% for x in s.meses if x.actual %}<div class="ma-ya">Este mes: <b>{{ x.logro }}</b> de {{ x.meta or "—" }}{% if x.avance is not none %} <span class="ma-p" style="background:{{ color(x.avance) }}">{{ x.avance }}%</span>{% endif %}</div>{% endfor %}</td>
 {% for x in s.meses %}<td class="c{{ ' ma-hoy' if x.actual }}">
-{% if edita_sup %}<input class="f ma-in" type="number" min="0" max="9999" name="meta_{{ s.id }}_{{ '%02d'|format(loop.index) }}" value="{{ x.meta or '' }}" placeholder="—">{% else %}<b>{{ x.meta or '—' }}</b>{% endif %}
-{% if not x.futuro %}<div class="ma-l"><a href="/erp/metas?mes={{ x.mes }}" title="Ver detalle del mes">{{ x.logro }} inst.</a></div>{% if x.avance is not none %}<div class="ma-p" style="background:{{ color(x.avance) }}">{{ x.avance }}%</div>{% endif %}{% endif %}
+{% if true %}<input class="f ma-in{{ ' ma-in2' if tipo == 'monto' }}" type="number" min="0" {{ 'step=0.01' if tipo == 'monto' }} name="meta_{{ s.id }}_{{ '%02d'|format(loop.index) }}" value="{{ ('{:g}'.format(x.meta) if x.meta else '') }}" placeholder="—">{% else %}<b>{{ x.meta or '—' }}</b>{% endif %}
+{% if not x.futuro %}<div class="ma-l"><a href="/erp/metas?mes={{ x.mes }}" title="Ver detalle del mes">{{ x.logro if tipo == "cant" else "S/ " ~ x.logro }}{{ " inst." if tipo == "cant" }}</a></div>{% if x.avance is not none %}<div class="ma-p" style="background:{{ color(x.avance) }}">{{ x.avance }}%</div>{% endif %}{% endif %}
 </td>{% endfor %}
-<td class="c ma-tot"><b>{{ s.meta or '—' }}</b><div class="ma-l">{{ s.logro }} inst.</div>{% if s.avance is not none %}<div class="ma-p" style="background:{{ color(s.avance) }}">{{ s.avance }}%</div>{% endif %}</td></tr>
-{% else %}<tr><td colspan="14" class="c">No hay supervisores a tu cargo. Se asignan en ERP › Administración ERP.</td></tr>{% endfor %}
-{% if sups|length > 1 %}<tr class="ma-sum"><td><b>Total</b></td>{% for t in tot_mes %}<td class="c"><b>{{ t.meta or '—' }}</b><div class="ma-l">{{ t.logro }} inst.</div>{% if t.avance is not none %}<div class="ma-p" style="background:{{ color(t.avance) }}">{{ t.avance }}%</div>{% endif %}</td>{% endfor %}
-<td class="c ma-tot"><b>{{ tot.meta or '—' }}</b><div class="ma-l">{{ tot.logro }} inst.</div>{% if tot.avance is not none %}<div class="ma-p" style="background:{{ color(tot.avance) }}">{{ tot.avance }}%</div>{% endif %}</td></tr>{% endif %}
+<td class="c ma-tot"><b>{{ s.meta or '—' }}</b><div class="ma-l">{{ s.logro if tipo == "cant" else "S/ " ~ s.logro }}{{ " inst." if tipo == "cant" }}</div>{% if s.avance is not none %}<div class="ma-p" style="background:{{ color(s.avance) }}">{{ s.avance }}%</div>{% endif %}</td></tr>
+{% else %}<tr><td colspan="14" class="c">{% if es_raiz %}Aún no hay jefes de ventas: nómbralos en ERP › Administración ERP.{% else %}Aún no hay nadie a tu cargo (ERP › Administración ERP).{% endif %}</td></tr>{% endfor %}
+{% if filas|length > 1 %}<tr class="ma-sum"><td><b>Total</b></td>{% for t in tot_mes %}<td class="c"><b>{{ t.meta or '—' }}</b><div class="ma-l">{{ t.logro if tipo == "cant" else "S/ " ~ t.logro }}{{ " inst." if tipo == "cant" }}</div>{% if t.avance is not none %}<div class="ma-p" style="background:{{ color(t.avance) }}">{{ t.avance }}%</div>{% endif %}</td>{% endfor %}
+<td class="c ma-tot"><b>{{ tot.meta or '—' }}</b><div class="ma-l">{{ tot.logro if tipo == "cant" else "S/ " ~ tot.logro }}{{ " inst." if tipo == "cant" }}</div>{% if tot.avance is not none %}<div class="ma-p" style="background:{{ color(tot.avance) }}">{{ tot.avance }}%</div>{% endif %}</td></tr>{% endif %}
 </table></div>
-{% if edita_sup and sups %}<div style="margin-top:12px;text-align:right"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar metas del {{ anio }}</button></div>{% endif %}
+{% if filas %}<div style="margin-top:12px;text-align:right"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar metas del {{ anio }}</button></div>{% endif %}
 </div></div></form>
 <style>
 .ma-ay{color:#707478;font-size:12px;margin:0 0 10px}.ma-t td,.ma-t th{padding:6px 5px}.ma-n{min-width:160px}.ma-n small{color:#707478}
+.ma-in2{width:76px!important}.mt-seg{display:inline-flex;border-radius:4px;overflow:hidden;margin-right:6px}.mt-seg a{background:rgba(255,255,255,.25);color:#fff;padding:3px 9px;font-size:12px}.mt-seg a.on{background:#fff;color:#348fe2;font-weight:600}
 .ma-in{width:56px;height:26px;text-align:center;padding:0 2px}.ma-l{font-size:11px;color:#707478;margin-top:3px}.ma-l a{color:inherit}
 .ma-p{display:inline-block;color:#fff;font-size:10.5px;font-weight:600;border-radius:8px;padding:0 6px;margin-top:2px}
-.ma-hoy{background:#fff8ec}.ma-tot{background:#f6f8fb}.ma-sum td{border-top:2px solid var(--borde)}
+.ma-ya{font-size:11.5px;margin-top:4px;color:#2d353c}.ma-hoy{background:#fff8ec}.ma-tot{background:#f6f8fb}.ma-sum td{border-top:2px solid var(--borde)}
 body.tm-oscuro .ma-hoy,body.tm-oscuro .ma-tot{background:var(--sup2)}
 </style>
 {% endblock %}
