@@ -25,7 +25,7 @@ async function consultar(auto){const x=d.value.replace(/\D/g,'');if(x.length!==8
  try{const r=await (await fetch('/erp/campo/dni',{method:'POST',body:fd})).json();const avisos=[];
   if(r.estado==='ok'){const nom=(r.data.nombre||'').toUpperCase();if(!n.value.trim()||!auto)n.value=nom;m.style.color='#2e7d32';m.textContent='✓ RENIEC: '+nom}
   else{m.style.color='#8a96a3';m.textContent=r.salida||'No se pudo consultar RENIEC'}
-  if(r.cliente)avisos.push('Ya es cliente: '+r.cliente.nombre+' (Nº '+r.cliente.id+'). Regístralo como Migración si cambia de plan.');
+  if(r.cliente)avisos.push('Ya es cliente: '+r.cliente.nombre+' (Nº '+r.cliente.id+'). Regístralo como Servicio adicional o como Migración si cambia de plan.');
   if(r.venta)avisos.push('Ya tiene la venta Nº '+r.venta.id+' ('+r.venta.estado+').');
   if(avisos.length){m.style.color='#e05545';m.textContent=avisos.join(' ')}
  }catch(e){m.style.color='#8a96a3';m.textContent='Sin conexión para consultar'}finally{b.disabled=false}}

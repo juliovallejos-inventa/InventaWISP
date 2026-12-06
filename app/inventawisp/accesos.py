@@ -98,7 +98,7 @@ def guardia(request, op) -> RedirectResponse | None:
     if not e:
         return None
     ruta = request.url.path
-    if e["cambiar_clave"] and not ruta.startswith(("/erp/mi-clave", "/salir", "/static", "/logo/", "/favicon")):
+    if e["cambiar_clave"] and not viendo_como(request) and not ruta.startswith(("/erp/mi-clave", "/salir", "/static", "/logo/", "/favicon")):
         return RedirectResponse("/erp/mi-clave", status_code=303)
     if e["solo_erp"] and not ruta.startswith(LIBRES_SOLO_ERP):
         return RedirectResponse(e["inicio"], status_code=303)
@@ -420,3 +420,44 @@ def guardar_operador(lid: int, dni: str, solo_erp: bool, por: int, perfil: str =
                       {"i": lid, "p": pers["id"] if pers else None, "d": dni, "r": perfil, "s": 1 if solo_erp else 0, "o": por})
     olvidar(lid)
     return pers
+
+
+# ---------------------------------------------------------------- «Ver como» (solo el administrador principal, para probar)
+VERCOMO = "iw_vercomo"
+
+
+def viendo_como(request) -> dict | None:
+    """Si el administrador (id 1) está navegando como otra persona: su sesión original; si no, None."""
+    from . import seguridad
+    orig = seguridad.leer_cookie(request.cookies.get(VERCOMO))
+    return orig if orig and int(orig.get("id") or 0) == 1 else None
+
+
+@r.get("/erp/personal/{pid:int}/ver-como")
+def ver_como(request: Request, pid: int):
+    from . import seguridad
+    op = request.state.op
+    if not op or int(op.get("id") or 0) != 1:
+        return RedirectResponse("/erp/personal?error=" + quote("Solo el administrador principal puede ver como otra persona"), status_code=303)
+    p = fila("SELECT p.nombre, p.rol, l.id, l.username, l.nombre lnombre, l.privilege FROM iw_crm_personal p JOIN login l ON l.id=p.operador_id "
+             "WHERE p.id=:i AND l.id<>1", i=pid)
+    if not p:
+        return RedirectResponse("/erp/personal/accesos?error=" + quote("Esa persona no tiene usuario del sistema"), status_code=303)
+    olvidar(int(p["id"]))
+    inicio = (estado(int(p["id"])) or {}).get("inicio") or INICIO.get(p["rol"] or "", "/erp/personal")
+    resp = RedirectResponse(inicio, status_code=303)
+    resp.set_cookie(VERCOMO, request.cookies.get(seguridad.COOKIE), httponly=True, samesite="lax")
+    resp.set_cookie(seguridad.COOKIE, seguridad.crear_cookie({"id": p["id"], "usuario": p["username"], "nombre": p["lnombre"] or p["username"],
+                                                              "nivel": int(p["privilege"] or 0)}), httponly=True, samesite="lax")
+    return resp
+
+
+@r.get("/erp/ver-como/salir")
+def ver_como_salir(request: Request):
+    from . import seguridad
+    if not viendo_como(request):
+        return RedirectResponse("/", status_code=303)
+    resp = RedirectResponse("/erp/organizacion", status_code=303)
+    resp.set_cookie(seguridad.COOKIE, request.cookies.get(VERCOMO), httponly=True, samesite="lax")
+    resp.delete_cookie(VERCOMO)
+    return resp

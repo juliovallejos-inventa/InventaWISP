@@ -21,6 +21,6 @@
 <table class="t no-dt"><tr><th>Persona</th><th>Rol</th><th>Usuario</th><th>Tipo</th><th>Estado</th></tr>
 {% for x in con %}<tr><td><a href="/erp/personal/{{ x.id }}"><b>{{ x.nombre }}</b></a></td><td>{{ roles.get(x.rol, '—') if x.rol else '—' }}</td><td class="sg">{{ x.username }}</td>
 <td>{% if x.solo_erp %}<span class="lbl" style="background:#727cb6">Solo ERP</span>{% else %}<span class="lbl" style="background:#348fe2">Operador</span>{% endif %}{% if x.cambiar_clave %} <small style="color:#e6a23c">debe cambiar su contraseña</small>{% endif %}</td>
-<td><span class="lbl" style="background:{{ '#00acac' if x.estado else '#b6c2c9' }}">{{ 'Habilitado' if x.estado else 'Deshabilitado' }}</span></td></tr>
+<td><span class="lbl" style="background:{{ '#00acac' if x.estado else '#b6c2c9' }}">{{ 'Habilitado' if x.estado else 'Deshabilitado' }}</span>{% if op and op.id == 1 and x.estado %} <a class="btn chico" href="/erp/personal/{{ x.id }}/ver-como" title="Navegar como esta persona para probar"><i class="fa-regular fa-eye"></i> Ver como</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" style="color:#8a96a3">Nadie aún.</td></tr>{% endfor %}</table>
 </div></div>{% endblock %}
