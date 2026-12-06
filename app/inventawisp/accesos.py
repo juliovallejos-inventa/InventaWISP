@@ -31,11 +31,10 @@ PERFILES = {
     "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/equipos/editar", "crm/zonas/editar"],
     "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/personal/menu"],
     "administrativo": ["crm/personal/menu"],
-    # técnico y líder de cuadrilla: su pantalla (ERP › Técnico) llega en la entrega del técnico
-    "tecnico": [], "lider_cuadrilla": [], "otro": [],
+    "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
 }
 ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/supervisor": "Supervisor (su equipo)", "crm/campo/jefatura": "Todas las ventas",
-             "crm/campo/validar": "Validar", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
+             "crm/campo/validar": "Validar", "crm/campo/tecnico": "Agenda del técnico", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
              "crm/personal/menu": "Ver personal", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
@@ -44,7 +43,8 @@ ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/superviso
 TIPOS_ERP = [("vendedor", "Vendedor ERP"), ("supervisor", "Supervisor ERP"), ("jefe_ventas", "Jefe de ventas ERP"),
              ("coordinador", "Coordinación ERP"), ("tecnico", "Técnico ERP")]
 # pantalla de inicio según rol
-INICIO = {"vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/jefatura"}
+INICIO = {"vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/jefatura",
+          "tecnico": "/erp/tecnico", "lider_cuadrilla": "/erp/tecnico"}
 LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema")
 _cache: dict[int, tuple[float, dict | None]] = {}
 

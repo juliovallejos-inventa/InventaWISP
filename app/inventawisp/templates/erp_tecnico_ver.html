@@ -1,0 +1,95 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ v.nombre }}</h1><div class="miga"><a href="/erp/tecnico">ERP / Técnico</a> / {{ titulo }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% set abierto = v.estado in ('asignada','en_curso','reprogramada') %}
+<div class="tk-pasos">
+<div class="{{ 'hecho' if v.estado in ('en_curso','instalada') }}"><span>1</span>Iniciar</div>
+<div class="{{ 'hecho' if s and s.coordenadas and ',' in s.coordenadas }}"><span>2</span>Datos del servicio</div>
+<div class="{{ 'hecho' if v.estado == 'instalada' }}"><span>3</span>Confirmar instalada</div></div>
+<div class="tk-grid"><div>
+<div class="panel"><div class="panel-cab azul">{{ 'Servicio adicional' if adicional else 'Instalación nueva' }}<span class="der"><span class="lbl" style="background:{{ v.estado_color }}">{{ v.estado_txt }}</span></span></div>
+<div class="panel-cuerpo tk-res">
+<div><span>Cuándo</span><b>{{ v.prog_txt or 'Sin fecha' }}</b>{% if v.pref_txt %} <small style="color:#e6a23c">(pidió {{ v.pref_txt|lower }})</small>{% endif %}</div>
+<div><span>Dirección</span>{{ v.direccion or '—' }}{% if v.nzona %} · {{ v.nzona }}{% endif %}</div>
+{% if v.referencia %}<div><span>Referencia</span>{{ v.referencia }}</div>{% endif %}
+<div><span>Celular</span>{% for t in [v.celular, v.celular2] if t %}<a class="btn chico" href="tel:{{ t }}"><i class="fa-solid fa-phone"></i> {{ t }}</a> <a class="btn chico verde" href="https://wa.me/51{{ t|replace(' ','')|replace('+51','') }}" target="_blank"><i class="fa-brands fa-whatsapp"></i></a> {% endfor %}</div>
+{% set dest = (s.coordenadas if s and s.coordenadas and ',' in s.coordenadas else v.coordenadas) %}
+{% if dest %}<div><span>Mapa</span><a class="btn chico" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination={{ dest|replace(' ','') }}"><i class="fa-solid fa-route"></i> Cómo llegar</a></div>{% endif %}
+<div><span>DNI</span>{{ v.dni }}</div>
+<div><span>Venta</span>{{ v.tipo_txt or '—' }}{% if v.nplan %} · {{ v.nplan }}{% endif %}</div>
+{% if s %}<div><span>Servicio</span>Nº {{ s.id }} · {{ s.plan or s.descripcion }}{% if s.nrouter %} · Router {{ s.nrouter }}{% endif %}</div>
+<div><span>PPPoE</span><b>{{ s.pppuser or '—' }}</b></div>{% endif %}
+{% if obs %}<div><span>Operador</span><span style="width:auto;white-space:pre-line">{{ obs }}</span></div>{% endif %}
+{% if v.nota and not v.nota.startswith('Venta ERP') %}<div><span>Vendedor</span>{{ v.nota }}</div>{% endif %}
+</div></div>
+
+{% if abierto and v.estado != 'en_curso' %}<form method="post" action="/erp/tecnico/{{ vid }}/iniciar"><button class="btn prim tk-grande"><i class="fa-solid fa-play"></i> Iniciar instalación</button></form>{% endif %}
+
+{% if abierto %}<div class="panel"><div class="panel-cab azul">Datos del servicio</div><div class="panel-cuerpo">
+{% if not s %}<p class="tk-ay" style="color:#e6a23c">El operador aún no asigna los recursos (Aceptar instalación en Clientes › Instalaciones). Cuando lo haga, aquí anotas la ubicación y el equipo.</p>
+{% else %}<form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f">
+{% if servicios|length > 1 %}<label>Servicio<select class="f" name="servicio_id">{% for x in servicios %}<option value="{{ x.id }}" {{ 'selected' if x.id == s.id }}>Nº {{ x.id }} · {{ x.plan or x.descripcion }} · {{ x.pppuser }}</option>{% endfor %}</select></label>{% endif %}
+<label>Ubicación del equipo (GPS)
+<span class="tk-gps"><input class="f" name="ubicacion" id="ubic" required value="{{ s.coordenadas or '' }}" placeholder="-6.7714000,-79.8409000">
+<button type="button" class="btn verde" id="gpsbt"><i class="fa-solid fa-location-crosshairs"></i> Tomar</button></span>
+<small id="gpsmsg" class="tk-ay">Párate junto al equipo y pulsa Tomar: espera a que la precisión baje a {{ precision_ok }} m o menos.</small>
+<input type="hidden" name="gps_precision" id="gpsprec" value="{{ v.gps_precision or '' }}"></label>
+<div class="tk-2"><label>Caja NAP<select class="f" name="idnap" id="nap"><option value="0">Sin caja</option>{% for n in naps %}<option value="{{ n.id }}" data-p="{{ n.puertos }}" {{ 'selected' if n.id == s.idnap }}>{{ n.descripcion }}</option>{% endfor %}</select></label>
+<label>Puerto<select class="f" name="portnap" id="puerto" data-v="{{ s.portnap or '' }}" data-oc="{{ ocupados.keys()|list|join(',') }}"></select></label></div>
+<label>Serie ONU / router del cliente<input class="f" name="onu_sn" value="{{ s.onu_sn or '' }}" placeholder="Ej. HWTC1234ABCD" autocapitalize="characters"></label>
+<div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
+<label>Clave WiFi<input class="f" name="onu_password_wifi" value="{{ s.onu_password_wifi or '' }}"></label></div>
+<small class="tk-ay">Velocidad, usuario PPPoE y accesos los pone el operador; aquí solo el equipo y su ubicación.</small>
+<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos del servicio</button></form>{% endif %}
+</div></div>
+
+<div class="panel"><div class="panel-cab azul">Cerrar</div><div class="panel-cuerpo">
+{% if v.estado == 'en_curso' %}<form method="post" action="/erp/tecnico/{{ vid }}/instalada" onsubmit="return confirm('¿Confirmar que quedó instalado y funcionando?')">
+<button class="btn prim tk-grande" {{ 'disabled' if falta }}><i class="fa-regular fa-circle-check"></i> Confirmar instalada</button></form>
+{% if falta %}<small class="tk-ay" style="color:#e6a23c">Falta {{ falta|join(' y ') }}.</small>{% endif %}
+{% else %}<small class="tk-ay">Primero pulsa Iniciar instalación.</small>{% endif %}
+<details class="tk-det"><summary><i class="fa-regular fa-calendar"></i> No se pudo: reprogramar</summary><form method="post" action="/erp/tecnico/{{ vid }}/reprogramar" class="tk-f">
+<label>Motivo<input class="f" name="motivo" required maxlength="255" placeholder="Cliente no estaba, sin puerto en la caja, lluvia…"></label>
+<div class="tk-2"><label>Nueva fecha<input class="f" type="date" name="fecha" min="{{ hoy }}" required></label>
+<label>Horario<select class="f" name="franja" required onchange="document.getElementById('hfija').style.display=this.value==='hora'?'':'none'"><option value="">Elegir…</option>{% for k, n in franjas.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label></div>
+<label id="hfija" style="display:none">Hora<input class="f" type="time" name="hora"></label>
+<button class="btn">Reprogramar</button></form></details>
+</div></div>{% endif %}
+{% if v.estado == 'instalada' %}<div class="aviso ok">Instalada el {{ v.instalado.strftime('%d/%m/%Y %H:%M') if v.instalado }}.</div>{% endif %}
+</div>
+<div><div class="panel"><div class="panel-cab azul">Historial</div><div class="panel-cuerpo">
+<ul class="tk-log">{% for x in log %}<li><b>{{ x.fecha.strftime('%d/%m %H:%M') }}</b> · {{ x.nop or 'Sistema' }}<br>{{ x.texto }}</li>{% endfor %}</ul>
+</div></div></div></div>
+<style>
+.tk-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:16px}@media(max-width:900px){.tk-grid{grid-template-columns:1fr}}
+.tk-pasos{display:flex;gap:6px;margin:0 0 12px}.tk-pasos div{flex:1;background:#e9edf2;color:#707478;border-radius:3px;padding:8px;font-size:12px;font-weight:600;display:flex;gap:6px;align-items:center}
+.tk-pasos span{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#c5ccd3;color:#fff;align-items:center;justify-content:center;font-size:11px}
+.tk-pasos .hecho{background:#e3f4f4;color:#00807f}.tk-pasos .hecho span{background:#00acac}
+.tk-res>div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f4;font-size:13px;flex-wrap:wrap;align-items:center}.tk-res>div>span:first-child{width:80px;flex:none;color:#8a96a3}
+.tk-grande{width:100%;padding:12px;font-size:15px;margin:0 0 14px}.tk-ay{font-size:12px;color:#555;display:block;margin:4px 0 8px;font-weight:400}
+.tk-f{display:flex;flex-direction:column;gap:10px}.tk-f label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600}.tk-f .f{width:100%}
+.tk-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tk-gps{display:flex;gap:6px}.tk-det summary{cursor:pointer;font-weight:600;font-size:13px;margin:10px 0}
+.tk-log{list-style:none;margin:0;padding:0}.tk-log li{font-size:12.5px;padding:0 0 10px 10px;border-left:2px solid #eef1f4}
+.btn.chico{padding:3px 8px;font-size:12px}
+</style>
+<script>
+(function(){
+ const nap=document.getElementById('nap'),pu=document.getElementById('puerto');
+ if(nap){const llenar=()=>{const o=nap.selectedOptions[0],n=+(o&&o.dataset.p||0),oc=(pu.dataset.oc||'').split(',').filter(Boolean).map(Number),v=+pu.dataset.v||0;
+  pu.innerHTML='<option value="0">'+(n?'Elegir…':'—')+'</option>';for(let i=1;i<=n;i++){const op=new Option(i+(oc.includes(i)&&nap.value==='{{ s.idnap if s else 0 }}'?' (ocupado)':''),i);if(i===v)op.selected=true;pu.add(op)}};
+  nap.onchange=()=>{pu.dataset.v='';pu.dataset.oc='';llenar()};llenar()}
+ const bt=document.getElementById('gpsbt');if(!bt)return;
+ const inp=document.getElementById('ubic'),msg=document.getElementById('gpsmsg'),pr=document.getElementById('gpsprec'),OK={{ precision_ok }};
+ let w=null,mejor=null,t=null;
+ const fin=()=>{if(w!==null){navigator.geolocation.clearWatch(w);w=null}clearTimeout(t);bt.disabled=false;bt.innerHTML='<i class="fa-solid fa-location-crosshairs"></i> Tomar'};
+ bt.onclick=()=>{if(!window.isSecureContext){msg.innerHTML='Para usar el GPS abre el sistema por <a href="https://'+location.host+location.pathname+'">https</a>.';return}
+  if(!navigator.geolocation){msg.textContent='Este celular no da la ubicación.';return}
+  mejor=null;bt.disabled=true;bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando';msg.textContent='Buscando señal GPS…';
+  w=navigator.geolocation.watchPosition(p=>{const a=Math.round(p.coords.accuracy);if(!mejor||a<mejor.a){mejor={a,la:p.coords.latitude,lo:p.coords.longitude};
+    inp.value=mejor.la.toFixed(7)+','+mejor.lo.toFixed(7);pr.value=a}
+   msg.textContent='Precisión ±'+mejor.a+' m'+(mejor.a<=OK?' · lista':' · esperando que baje a '+OK+' m…');msg.style.color=mejor.a<=OK?'#00807f':'#e6a23c';if(mejor.a<=OK)fin()},
+   e=>{msg.textContent='No se pudo obtener la ubicación: '+e.message;fin()},{enableHighAccuracy:true,maximumAge:0,timeout:60000});
+  t=setTimeout(()=>{if(w!==null){fin();msg.textContent=mejor?'Mejor precisión lograda: ±'+mejor.a+' m. Puedes guardar o volver a intentar al aire libre.':'Sin señal GPS. Intenta al aire libre.'}},90000)};
+})();
+</script>
+{% endblock %}
