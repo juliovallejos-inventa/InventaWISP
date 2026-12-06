@@ -34,19 +34,20 @@ PERFILES = {
     # Administrador ERP: todo el ERP (todas las llaves de la sección ERP de Gestión personal)
     "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items],
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
+    "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/personal/menu"],
 }
 ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/supervisor": "Supervisor (su equipo)", "crm/campo/jefatura": "Todas las ventas",
-             "crm/campo/validar": "Validar", "crm/campo/tecnico": "Agenda del técnico", "crm/campo/admin": "Administrador ERP", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
+             "crm/campo/validar": "Validar", "crm/campo/tecnico": "Agenda del técnico", "crm/campo/admin": "Administrador ERP", "crm/campo/planta": "Jefatura de planta", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
              "crm/personal/menu": "Ver personal", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
              "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes"}
 # Tipos de operador «Solo ERP» (Ajustes › Gestión personal › Tipo de Operador)
 TIPOS_ERP = [("admin_erp", "Administrador ERP"), ("vendedor", "Vendedor ERP"), ("supervisor", "Supervisor ERP"), ("jefe_ventas", "Jefe de ventas ERP"),
-             ("coordinador", "Coordinación ERP"), ("tecnico", "Técnico ERP")]
+             ("coordinador", "Coordinación ERP"), ("jefe_planta", "Jefe de planta ERP"), ("tecnico", "Técnico ERP")]
 # pantalla de inicio según rol
 INICIO = {"admin_erp": "/erp/organizacion", "vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/jefatura",
-          "tecnico": "/erp/tecnico", "lider_cuadrilla": "/erp/tecnico"}
+          "tecnico": "/erp/tecnico", "lider_cuadrilla": "/erp/tecnico", "jefe_planta": "/erp/planta"}
 LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema")
 _cache: dict[int, tuple[float, dict | None]] = {}
 

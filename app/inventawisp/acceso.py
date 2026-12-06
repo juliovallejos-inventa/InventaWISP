@@ -72,6 +72,7 @@ _R = [
     (P, r"/erp/organizacion/asignar", ["crm/campo/admin"]),
     (P, r"/erp/organizacion/rol", ["crm/campo/admin", "crm/campo/jefatura"]),
     (A, r"/erp/metas(/guardar|/anual)?", ["crm/campo/jefatura", "crm/campo/admin", "crm/campo/supervisor"]),
+    (A, r"/erp/planta(/guardar)?", ["crm/campo/admin", "crm/campo/planta"]),
     (G, r"/erp/organizacion", ["crm/campo/admin", "crm/campo/jefatura"]),
     (G, r"/erp/vendedor", ["crm/campo/vendedor"]),
     (G, r"/erp/supervisor", ["crm/campo/supervisor"]),

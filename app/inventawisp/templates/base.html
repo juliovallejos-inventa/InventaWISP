@@ -31,7 +31,7 @@
 <div id="lat"><div class="perfil"><div class="av"><i class="fa-solid fa-user"></i></div><b>{{ op.nombre }}</b><small>{{ 'Administrador' if op.nivel == 0 else 'Operador' }}</small></div>
 <div class="tit">Menú</div><ul>
 {% for m in menu %}{% if m.subs %}<li class="{{ 'activo abierto' if m.activo }}"><span onclick="menuAbrir(this.parentNode)" title="{{ m.nombre }}"><i class="ic {{ m.icono }}"></i>{{ m.nombre }}<i class="flecha fa-solid fa-chevron-right"></i></span><ul>
-{% for n,u,a in m.subs %}{% if u %}<li><a href="{{ u }}" class="{{ 'activo' if a }}">{{ n }}</a></li>{% else %}<li><a class="pronto" title="Aún no disponible en InventaWISP">{{ n }}</a></li>{% endif %}{% endfor %}</ul></li>
+{% for n,u,a in m.subs %}{% if u and u.startswith('#') %}<li class="mn-grp">{{ n }}</li>{% elif u %}<li><a href="{{ u }}" class="{{ 'activo' if a }}">{{ n }}</a></li>{% else %}<li><a class="pronto" title="Aún no disponible en InventaWISP">{{ n }}</a></li>{% endif %}{% endfor %}</ul></li>
 {% else %}<li class="{{ 'activo' if m.activo }}"><a {% if m.url %}href="{{ m.url }}" title="{{ m.nombre }}"{% else %}class="pronto" title="Aún no disponible"{% endif %}><i class="ic {{ m.icono }}"></i>{{ m.nombre }}</a></li>{% endif %}{% endfor %}
 </ul><a href="javascript:;" id="lat-min" title="Contraer / expandir menú" onclick="menuMin()"><i class="fa-solid fa-angles-left"></i></a></div>
 <script>
@@ -359,6 +359,7 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
    const u=m[1]=='eliminar'?'/clientes/'+m[2]+'/eliminar':'/clientes/'+m[2]+'/estado/'+m[1];if(!iwPuede('POST',u))e.style.display='none'});}
  aplicar(document);
  document.querySelectorAll('#lat li').forEach(li=>{const sub=li.querySelector('ul');if(sub&&![...sub.querySelectorAll(':scope>li')].some(x=>x.style.display!='none'&&x.querySelector('a[href]:not([href^="javascript"])')))li.style.display='none'});
+ document.querySelectorAll('#lat li.mn-grp').forEach(g=>{let x=g.nextElementSibling,ve=false;while(x&&!x.classList.contains('mn-grp')){if(x.style.display!='none'&&x.querySelector('a[href]'))ve=true;x=x.nextElementSibling}if(!ve)g.style.display='none'});
  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType==1)aplicar(n)}))).observe(document.body,{childList:true,subtree:true});
 })();
 </script>

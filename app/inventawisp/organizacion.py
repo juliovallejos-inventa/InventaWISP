@@ -17,10 +17,12 @@ from .db import engine, fila, filas, valor
 r = APIRouter()
 BASE = "/erp/organizacion"
 # quién puede quedar a cargo de cada rol
-ARRIBA = {"jefe_ventas": ("admin_erp",), "supervisor": ("jefe_ventas",), "vendedor": ("supervisor", "jefe_ventas")}
+ARRIBA = {"jefe_ventas": ("admin_erp",), "supervisor": ("jefe_ventas",), "vendedor": ("supervisor", "jefe_ventas"),
+          "jefe_planta": ("admin_erp",), "tecnico": ("jefe_planta",), "lider_cuadrilla": ("jefe_planta",)}
 
 
 VENTAS = ("admin_erp", "jefe_ventas", "supervisor", "vendedor")
+ROLES_ASIGNABLES = ("jefe_ventas", "supervisor", "vendedor", "jefe_planta", "tecnico", "admin_erp")
 
 
 def _jefe_que_arma(request):
@@ -76,15 +78,15 @@ def ver(request: Request):
         "vend": [x for x in gente if x["rol"] == "vendedor" and not x["jefe_id"] and not x["grupo_id"]],
     }
     opciones = {rol: [x for x in gente if x["rol"] in arriba] for rol, arriba in ARRIBA.items()}
-    roles_venta = [(k, rrhh.ROLES[k]) for k in ("jefe_ventas", "supervisor", "vendedor", "admin_erp")]
+    roles_venta = [(k, rrhh.ROLES[k]) for k in ("jefe_ventas", "supervisor", "vendedor", "jefe_planta", "tecnico", "admin_erp")]
     # un jefe de ventas también nombra jefes de ventas y arma su equipo (supervisores y vendedores)
     jefe_yo = None if editar else _jefe_que_arma(request)
-    gente_rol, a_cargo = gente, [x for x in gente if x["rol"] in ("admin_erp", "jefe_ventas", "supervisor")]
+    gente_rol, a_cargo = gente, [x for x in gente if x["rol"] in ("admin_erp", "jefe_ventas", "supervisor", "jefe_planta")]
     if jefe_yo:
         rama = set(vc.equipo_de(int(jefe_yo["id"])))
         gente_rol = [x for x in gente if int(x["id"]) != int(jefe_yo["id"]) and (int(x["id"]) in rama or x["rol"] not in VENTAS)]
         a_cargo = [x for x in gente if int(x["id"]) in rama and x["rol"] in ("jefe_ventas", "supervisor")]
-        roles_venta = roles_venta[:3]
+        roles_venta = roles_venta[:3]  # el jefe de ventas no nombra gente de planta
     return vc._pagina(request, "erp_organizacion.html", titulo="Administración ERP", admins=admins, jefes=jefes, sups=sups, gente=gente_rol, a_cargo=a_cargo,
                       roles_venta=roles_venta, puede_rol=editar or bool(jefe_yo), jefe_yo=jefe_yo,
                       sueltos=sueltos, opciones=opciones, editar=editar, por_id=por_id, mes=f"{ini:%m/%Y}", roles=rrhh.ROLES)
@@ -129,7 +131,7 @@ async def poner_rol(request: Request):
         p = fila("SELECT id, nombre, rol, jefe_id, operador_id FROM iw_crm_personal WHERE id=:i AND interno=0 AND activo=1", i=pid)
         if not p:
             raise ValueError("Elige a la persona")
-        if rol not in ("jefe_ventas", "supervisor", "vendedor", "admin_erp"):
+        if rol not in ROLES_ASIGNABLES or (rol in ("jefe_planta", "tecnico") and not vc._puede(request, "admin")):
             raise ValueError("Elige el rol")
         jefe = int(form.get("jefe_id")) if str(form.get("jefe_id") or "").isdigit() else None
         if jefe_yo:

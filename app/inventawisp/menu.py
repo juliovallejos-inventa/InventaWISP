@@ -8,9 +8,13 @@ MENU = [
     ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", "/planes/voz"), ("Personalizado", "/planes/otros")]),
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", "/mapa"), ("Anuncios", "/anuncios"),
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
-    ("ERP", "fa-solid fa-chart-pie", None, [("KPI clientes", "/erp/kpi"), ("Reportes de ventas", "/erp/ventas"),
-        ("Administración ERP", "/erp/organizacion"), ("Metas y resultados", "/erp/metas"), ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"), ("Vendedor", "/erp/vendedor"), ("Técnico", "/erp/tecnico"),
-        ("Personal", "/erp/personal"), ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos")]),
+    ("ERP", "fa-solid fa-chart-pie", None, [
+        ("Administración", "#grupo"), ("Administración ERP", "/erp/organizacion"), ("Personal", "/erp/personal"),
+        ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"), ("KPI clientes", "/erp/kpi"),
+        ("Ventas", "#grupo"), ("Metas y resultados", "/erp/metas"), ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"),
+        ("Vendedor", "/erp/vendedor"), ("Reportes de ventas", "/erp/ventas"),
+        ("Técnicos", "#grupo"), ("Técnico", "/erp/tecnico"),
+        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),
@@ -34,6 +38,8 @@ def marcar(ruta: str, query: str = ""):
                 if "?" in u:
                     base, q = u.split("?", 1)
                     return ruta == base and (q in query or (not query and u == subs_q0.get(base)))
+                if u.startswith("#"):  # título de grupo dentro del submenú
+                    return False
                 return ruta == u or ruta.startswith(u + "/") or (u != "/" and ruta.startswith(u))
             subs_q0 = {}
             for _, u0 in subs:
