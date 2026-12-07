@@ -477,9 +477,24 @@ def _alcance_personal(request):
     if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or acceso.puede_permiso(op, "crm/campo/admin"):
         return None
     me = vc.yo(request)
-    if not me or me["rol"] in ("", "admin_erp", "administrativo"):
+    if not me:
+        # sin ficha propia: si su tipo de operador es de mando (supervisor, jefe de ventas, jefe de planta) solo ve lo que registró
+        perfil = valor("SELECT perfil FROM iw_erp_acceso WHERE login_id=:i", i=int(op.get("id") or 0)) or ""
+        return (set(), int(op["id"])) if perfil in _MANDOS else None
+    if me["rol"] in ("", "admin_erp", "administrativo"):
         return None
     return set(vc.equipo_de(int(me["id"]))), int(op["id"])
+
+
+_MANDOS = ("supervisor", "jefe_ventas", "jefe_planta")
+
+
+def _rol_nuevo(request) -> str:
+    """Rol con que queda lo que registra un mando: técnico si es jefe de planta, vendedor en ventas."""
+    from . import ventas_campo as vc
+    me = vc.yo(request)
+    rol = (me or {}).get("rol") or valor("SELECT perfil FROM iw_erp_acceso WHERE login_id=:i", i=vc._op(request)) or ""
+    return "tecnico" if rol == "jefe_planta" else "vendedor"
 
 
 def _rol_editable(request) -> bool:
@@ -637,7 +652,7 @@ def personal_form(request: Request, pid: int = 0):
     gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol)
     nombres = [n for n, _ in gr]
     if not con_rol and not pid:
-        entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-user-plus"></i> Queda como <b>vendedor a tu cargo</b> y en tu equipo. '
+        entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-user-plus"></i> Queda como <b>' + ("técnico" if _rol_nuevo(request) == "tecnico" else "vendedor") + ' a tu cargo</b> y en tu equipo. '
                   'El rol, el equipo y el turno los ajusta el Administrador ERP.</div>')
     abiertos = [0, 2] + ([nombres.index("Rol, equipo y turno")] if con_rol else []) + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
@@ -777,14 +792,16 @@ async def personal_guardar(request: Request, pid: int = 0):
                 raise ValueError("Fecha no válida") from None
         from . import rrhh
         if not con_rol:
-            # supervisor / jefe: no toca rol, jefe, equipo, turno ni usuario; lo nuevo queda como vendedor a su cargo
+            # supervisor / jefe: no toca rol, jefe, equipo, turno ni usuario; lo nuevo queda a su cargo
+            # (vendedor si es de ventas, técnico si es jefe de planta)
             from . import ventas_campo as vc
             if pid:
                 actual = fila("SELECT rol, jefe_id, grupo_id, jornada, turno, horario_estudios, operador_id FROM iw_crm_personal WHERE id=:i", i=pid)
                 d.update({k: actual[k] for k in actual})
             else:
-                me = vc.yo(request)
-                d.update(rol="vendedor", jefe_id=str(me["id"]), grupo_id=str(me["grupo_id"] or ""), jornada="", turno="", horario_estudios="", operador_id="")
+                me = vc.yo(request) or {}
+                d.update(rol=_rol_nuevo(request), jefe_id=str(me.get("id") or ""), grupo_id=str(me.get("grupo_id") or ""), jornada="", turno="",
+                         horario_estudios="", operador_id="")
         d["rol"] = d.get("rol") if d.get("rol") in rrhh.ROLES else ""
         d["jornada"] = d.get("jornada") if d.get("jornada") in rrhh.JORNADAS else ""
         d["turno"] = d.get("turno") if d.get("turno") in rrhh.TURNOS else ""

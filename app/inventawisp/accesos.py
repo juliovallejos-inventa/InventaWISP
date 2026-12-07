@@ -40,7 +40,8 @@ PERFILES = {
     # Administrador ERP: todo el ERP (todas las llaves de la sección ERP de Gestión personal)
     "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items if ruta[0] == "crm"],
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
-    "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/personal/menu"],
+    # jefe de planta: registra y edita a sus técnicos; en Personal solo ve a los que tiene a cargo y los que él registró
+    "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/personal/menu", "crm/personal/nuevo", "crm/personal/editar"],
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
     "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")]
                   + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its
@@ -341,6 +342,17 @@ def limpiar_personal_vendedores() -> list[int]:
         "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol)='vendedor'")]
     for lid in lids:
         quitar_permisos(lid, ["crm/personal/menu", "crm/personal/nuevo"])
+    return lids
+
+
+def personal_jefes_planta() -> list[int]:
+    """Una vez (1.0.28): a los jefes de planta se les suma Registrar/Editar personal (para sus técnicos)."""
+    lids = [int(x["lid"]) for x in filas(
+        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
+        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol)='jefe_planta'")]
+    for lid in lids:
+        sumar_permisos(lid, "jefe_planta")
     return lids
 
 
