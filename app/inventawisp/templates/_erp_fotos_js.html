@@ -1,0 +1,30 @@
+{# Script y estilos de _erp_fotos.html: incluir una vez por página #}
+<script>
+if(!window.iwFotos){
+window.iwAchicar=function(file){return new Promise(res=>{
+ if(!file.type.startsWith('image/')||file.size<350*1024){res(file);return}
+ const img=new Image(),u=URL.createObjectURL(file);
+ img.onload=()=>{const M=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);
+  cv.toBlob(b=>res(b&&b.size<file.size?new File([b],(file.name||'foto').replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):file),'image/jpeg',0.82)};
+ img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})};
+window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp.files.length){alert('Toma o elige al menos una foto');return false}
+ if(!window.fetch||!window.FormData)return true;
+ const bt=f.querySelector('button.prim');bt.disabled=true;bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Optimizando…';
+ window.tkOcupado=true;
+ (async()=>{try{const fd=new FormData();for(const [k,v] of new FormData(f))if(k!=='fotos')fd.append(k,v);
+  let i=0;for(const x of inp.files){fd.append('fotos',await iwAchicar(x));bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+(++i)+'/'+inp.files.length}
+  bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Subiendo…';
+  const r=await fetch(f.action,{method:'POST',body:fd,credentials:'same-origin'});location.href=r.url}
+ catch(e){alert('No se pudo subir: '+e.message);bt.disabled=false;bt.innerHTML='<i class="fa-solid fa-upload"></i> Subir';window.tkOcupado=false}})();
+ return false};
+}
+</script>
+<style>
+.ft-caja{margin-top:8px}.ft-grid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.ft-it{position:relative;width:74px}.ft-it img{width:74px;height:74px;object-fit:cover;border-radius:4px;border:1px solid #e2e7eb;display:block}
+.ft-cat{display:block;font-size:10px;color:#707478;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ft-it form{position:absolute;top:2px;right:2px}.ft-x{border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:20px;height:20px;font-size:11px;cursor:pointer;padding:0}
+.ft-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ft-f select{width:auto;flex:0 0 auto}.ft-nota{flex:1 1 140px;min-width:120px}
+.ft-tomar{cursor:pointer;margin:0}.ft-n{font-size:12px;color:#00807f}
+</style>

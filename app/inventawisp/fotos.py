@@ -1,0 +1,202 @@
+"""ERP › Fotos y actas de los trabajos de campo (Julio, 07/12).
+
+El técnico sube desde el celular (cámara o galería) fotos de actas, contrato, DNI, equipo, antes/después… en cualquier
+trabajo: instalaciones (ventas ERP) y órdenes de trabajo (averías, mantenimientos, planta externa e interna, otros).
+
+Optimización: el navegador ya las achica antes de subir (ahorra datos móviles) y el servidor las vuelve a procesar con
+Pillow: gira según EXIF, máximo 1600 px de lado, JPEG calidad 80 progresivo y SIN metadatos (EXIF/GPS del celular).
+Se guardan en /archivos/erp/fotos/<tipo>/<id>/ (volumen persistente de la VM).
+"""
+import io
+import os
+import uuid
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, HTMLResponse
+from sqlalchemy import text
+
+from . import ventas_campo as vc
+from .db import engine, fila, filas
+
+r = APIRouter()
+BASE = "/erp/fotos"
+CARPETA = "/archivos/erp/fotos"
+LADO = 1600
+CALIDAD = 80
+MAX_BYTES = 20 * 1024 * 1024
+MAX_POR_VEZ = 15
+TIPOS = ("venta", "orden")
+CATEGORIAS = {"acta": "Acta", "contrato": "Contrato", "dni": "DNI", "equipo": "Equipo / ONU", "antes": "Antes", "despues": "Después",
+              "trabajo": "Trabajo", "otro": "Otro"}
+
+
+def tablas():
+    with engine.begin() as c:
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_erp_fotos (id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(10) NOT NULL, ref_id INT NOT NULL, "
+            "categoria VARCHAR(12) NOT NULL DEFAULT 'otro', archivo VARCHAR(200) NOT NULL, bytes INT NOT NULL DEFAULT 0, "
+            "ancho INT NOT NULL DEFAULT 0, alto INT NOT NULL DEFAULT 0, nota VARCHAR(250) NOT NULL DEFAULT '', subido_por INT NOT NULL DEFAULT 0, "
+            "creado DATETIME DEFAULT CURRENT_TIMESTAMP, KEY k_ref (tipo, ref_id)) DEFAULT CHARSET=utf8mb4"))
+
+
+def optimizar(datos: bytes) -> tuple[bytes, int, int]:
+    """JPEG liviano y sin metadatos. ValueError si no es una imagen."""
+    from PIL import Image, ImageOps
+    try:
+        im = Image.open(io.BytesIO(datos))
+        im.load()
+    except Exception:
+        raise ValueError("Uno de los archivos no es una imagen (usa JPG, PNG o WEBP)") from None
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        fondo = Image.new("RGB", im.size, (255, 255, 255))
+        fondo.paste(im, mask=im.split()[-1])
+        im = fondo
+    elif im.mode != "RGB":
+        im = im.convert("RGB")
+    im.thumbnail((LADO, LADO), Image.LANCZOS)
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=CALIDAD, optimize=True, progressive=True)
+    return out.getvalue(), im.width, im.height
+
+
+# ---------------------------------------------------------------- quién puede
+def _orden_ok(request, oid: int, subir: bool) -> bool:
+    from . import acceso, ordenes
+    o = fila("SELECT tecnico_id, tipo, jefe_planta_id FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    if not o:
+        return False
+    if acceso.es_libre(request.state.op) or vc._puede(request, "admin") or vc._puede(request, "ordenes"):
+        return True
+    coord, jefe, me = ordenes._quien(request)
+    if jefe and o["tipo"] in ordenes.DE_PLANTA:
+        return True
+    return bool(me) and int(o["tecnico_id"] or 0) == int(me["id"])
+
+
+def _venta_ok(request, vid: int, subir: bool) -> bool:
+    from . import tecnico
+    v = vc._venta(vid)
+    if not v:
+        return False
+    if tecnico._es_mia(request, v) or vc._puede(request, "validar") or vc._puede(request, "admin"):
+        return True
+    return (not subir) and vc._puede_ver(request, v)
+
+
+def permitido(request, tipo: str, ref: int, subir: bool = False) -> bool:
+    if tipo == "orden":
+        return _orden_ok(request, ref, subir)
+    if tipo == "venta":
+        return _venta_ok(request, ref, subir)
+    return False
+
+
+# ---------------------------------------------------------------- para las pantallas
+def de(tipo: str, ids) -> dict[int, list[dict]]:
+    """{ref_id: [fotos]} de varios trabajos a la vez."""
+    ids = [int(i) for i in ids if i]
+    if not ids:
+        return {}
+    tablas()
+    res: dict[int, list[dict]] = {}
+    for f in filas(f"SELECT f.*, l.nombre nsubio FROM iw_erp_fotos f LEFT JOIN login l ON l.id=f.subido_por "
+                   f"WHERE f.tipo=:t AND f.ref_id IN ({','.join(map(str, ids))}) ORDER BY f.id", t=tipo):
+        f = dict(f)
+        f["cat_txt"] = CATEGORIAS.get(f["categoria"], f["categoria"])
+        res.setdefault(int(f["ref_id"]), []).append(f)
+    return res
+
+
+def _volver(form, tipo, ref):
+    v = str(form.get("volver") or "")
+    return v if v.startswith("/erp/") and "//" not in v else ("/erp/tecnico" if tipo == "orden" else f"/erp/tecnico/{ref}")
+
+
+@r.post(BASE + "/{tipo}/{ref:int}/subir")
+async def subir(request: Request, tipo: str, ref: int):
+    tablas()
+    form = await request.form()
+    volver = _volver(form, tipo, ref)
+    if tipo not in TIPOS or not permitido(request, tipo, ref, subir=True):
+        return vc._ir(volver, error="No puedes subir fotos a ese trabajo")
+    cat = str(form.get("categoria") or "otro")
+    cat = cat if cat in CATEGORIAS else "otro"
+    nota = " ".join(str(form.get("nota") or "").split())[:250]
+    archivos = [f for f in form.getlist("fotos") if getattr(f, "filename", "")]
+    if not archivos:
+        return vc._ir(volver, error="Elige o toma al menos una foto")
+    if len(archivos) > MAX_POR_VEZ:
+        return vc._ir(volver, error=f"Sube hasta {MAX_POR_VEZ} fotos a la vez")
+    carpeta = os.path.join(CARPETA, tipo, str(ref))
+    os.makedirs(carpeta, exist_ok=True)
+    n, antes, despues = 0, 0, 0
+    try:
+        for up in archivos:
+            datos = await up.read()
+            if len(datos) > MAX_BYTES:
+                raise ValueError("Una foto supera 20 MB")
+            jpg, w, h = optimizar(datos)
+            nombre = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}.jpg"
+            with open(os.path.join(carpeta, nombre), "wb") as fh:
+                fh.write(jpg)
+            with engine.begin() as c:
+                c.execute(text("INSERT INTO iw_erp_fotos (tipo, ref_id, categoria, archivo, bytes, ancho, alto, nota, subido_por) "
+                               "VALUES (:t, :r, :c, :a, :b, :w, :h, :n, :o)"),
+                          {"t": tipo, "r": ref, "c": cat, "a": f"{tipo}/{ref}/{nombre}", "b": len(jpg), "w": w, "h": h, "n": nota,
+                           "o": vc._op(request)})
+            n += 1
+            antes += len(datos)
+            despues += len(jpg)
+    except ValueError as e:
+        return vc._ir(volver, error=(f"Se subieron {n}. " if n else "") + str(e))
+    from . import crud
+    cid = 0
+    if tipo == "orden":
+        cid = int((fila("SELECT cliente_id FROM iw_erp_ordenes WHERE id=:i", i=ref) or {}).get("cliente_id") or 0)
+    else:
+        v = vc._venta(ref) or {}
+        cid = int(v.get("cliente_id") or 0)
+        with engine.begin() as c:
+            vc._log(c, ref, vc._op(request), v.get("estado") or "", f"{n} foto(s) subida(s): {CATEGORIAS[cat]}" + (f" · {nota}" if nota else ""))
+    crud.log(cid, vc._op(request), f"ERP: {n} foto(s) ({CATEGORIAS[cat]}) en {'orden de trabajo' if tipo == 'orden' else 'instalación'} Nº {ref}")
+    kb = lambda b: f"{b / 1024 / 1024:.1f} MB" if b >= 1024 * 1024 else f"{b // 1024} KB"  # noqa: E731
+    return vc._ir(volver, ok=f"{n} foto(s) guardada(s) ({kb(despues)}" + (f", antes {kb(antes)}" if antes > despues * 1.2 else "") + ")")
+
+
+@r.get(BASE + "/{fid:int}")
+def ver(request: Request, fid: int):
+    tablas()
+    f = fila("SELECT * FROM iw_erp_fotos WHERE id=:i", i=fid)
+    if not f or not permitido(request, f["tipo"], int(f["ref_id"])):
+        return HTMLResponse("No encontrada", status_code=404)
+    base = os.path.realpath(CARPETA)
+    p = os.path.realpath(os.path.join(base, f["archivo"]))
+    if not p.startswith(base + os.sep) or not os.path.isfile(p):
+        return HTMLResponse("No encontrada", status_code=404)
+    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@r.post(BASE + "/{fid:int}/eliminar")
+async def eliminar(request: Request, fid: int):
+    """La borra quien la subió (hasta 24 h después) o coordinación / administración."""
+    tablas()
+    from . import acceso
+    form = await request.form()
+    f = fila("SELECT * FROM iw_erp_fotos WHERE id=:i", i=fid)
+    volver = _volver(form, (f or {}).get("tipo", "orden"), (f or {}).get("ref_id", 0))
+    if not f:
+        return vc._ir(volver, error="La foto no existe")
+    jefe = acceso.es_libre(request.state.op) or vc._puede(request, "admin") or vc._puede(request, "ordenes")
+    propia = int(f["subido_por"]) == vc._op(request) and f["creado"] and f["creado"] > datetime.now() - timedelta(hours=24)
+    if not (jefe or propia) or not permitido(request, f["tipo"], int(f["ref_id"])):
+        return vc._ir(volver, error="Solo quien la subió (dentro de 24 h) o coordinación puede borrarla")
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_erp_fotos WHERE id=:i"), {"i": fid})
+    base = os.path.realpath(CARPETA)
+    p = os.path.realpath(os.path.join(base, f["archivo"]))
+    if p.startswith(base + os.sep) and os.path.isfile(p):
+        os.remove(p)
+    return vc._ir(volver, ok="Foto eliminada")

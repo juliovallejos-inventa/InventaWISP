@@ -13,6 +13,8 @@
 <div style="margin-top:12px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos</button></div></form>
 {% else %}{% set solo = true %}{% include "_erp_campo_campos.html" %}{% endif %}
 </div></div>
+{% if fs or f_subir %}<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-camera"></i> Fotos y actas{% if fs %} ({{ fs|length }}){% endif %}</div><div class="panel-cuerpo">
+{% set f_tipo, f_ref, f_volver = 'venta', v.id, '/erp/campo/' ~ v.id %}{% include "_erp_fotos.html" %}</div></div>{% endif %}
 <div class="panel"><div class="panel-cab azul">Línea de tiempo</div><div class="panel-cuerpo">
 <ul class="ec-log">{% for x in log %}<li><span class="pt" style="background:{{ x.estado_color if x.estado else '#c5ccd3' }}"></span>
 <b>{{ x.fecha.strftime('%d/%m/%Y %H:%M') }}</b> · {{ x.nop or 'Sistema' }}<br>{{ x.texto }}</li>{% else %}<li>Sin movimientos.</li>{% endfor %}</ul>
@@ -84,4 +86,5 @@
 .ec-log{list-style:none;margin:0;padding:0}.ec-log li{position:relative;padding:0 0 12px 20px;font-size:12.5px;border-left:2px solid #eef1f4;margin-left:5px}
 .ec-log .pt{position:absolute;left:-7px;top:2px;width:12px;height:12px;border-radius:50%}
 </style>
+{% include "_erp_fotos_js.html" %}
 {% endblock %}

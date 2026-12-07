@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Request
 from sqlalchemy import text
 
+from . import fotos
 from . import ventas_campo as vc
 from .db import engine, fila, filas, valor
 
@@ -144,8 +145,10 @@ def agenda(request: Request, tec: int = 0):
         funciones = [planta.FUNCIONES.get(f["funcion"], f["funcion"]).replace("Técnico de ", "").replace("Técnico ", "").capitalize()
                      for f in filas("SELECT funcion FROM iw_erp_tecnico_funciones WHERE personal_id=:p ORDER BY funcion", p=pid)]
     ords = ordenes.del_tecnico(lid)
+    fts = fotos.de("orden", [o["id"] for o in ords])
     for o in ords:
         o["dest"] = o.get("coordenadas") or ""
+        o["fotos"] = fts.get(int(o["id"]), [])
     ords_planta = [o for o in ords if o["de_planta"]]
     ords_otras = [o for o in ords if not o["de_planta"]]
     # ruta del día: lo que está en curso, atrasado o es de hoy y tiene coordenadas (Google Maps admite 9 paradas intermedias)
@@ -159,7 +162,7 @@ def agenda(request: Request, tec: int = 0):
             ruta += "&waypoints=" + "%7C".join(paradas[:-1])
     return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
                       ords=ords, ords_planta=ords_planta, ords_otras=ords_otras, funciones=funciones, ruta=ruta, nparadas=len(paradas),
-                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows))
+                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS)
 
 
 # ---------------------------------------------------------------- trabajo
@@ -188,7 +191,8 @@ def trabajo(request: Request, vid: int):
         falta.append("la ubicación GPS del servicio")
     return vc._pagina(request, "erp_tecnico_ver.html", titulo=f"Trabajo Nº {vid}", v=v, vid=vid, s=s, servicios=servicios, naps=naps,
                       ocupados=ocupados, obs=obs, adicional=adicional, log=log, falta=falta, hoy=date.today().isoformat(),
-                      franjas=vc.FRANJAS, precision_ok=PRECISION_OK, oficina=_puede(request, "asignar"))
+                      franjas=vc.FRANJAS, precision_ok=PRECISION_OK, oficina=_puede(request, "asignar"),
+                      fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS)
 
 
 @r.post(BASE + "/{vid:int}/iniciar")

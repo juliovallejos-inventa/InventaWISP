@@ -1126,6 +1126,8 @@ from . import planta as _planta  # noqa: E402
 app.include_router(_planta.r)
 from . import ordenes as _ordenes  # noqa: E402
 app.include_router(_ordenes.r)
+from . import fotos as _fotos  # noqa: E402
+app.include_router(_fotos.r)
 from . import planilla as _planilla  # noqa: E402
 app.include_router(_planilla.r)
 from . import cuenta as _cuenta  # noqa: E402

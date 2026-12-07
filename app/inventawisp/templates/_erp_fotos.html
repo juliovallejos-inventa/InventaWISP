@@ -1,0 +1,13 @@
+{# Fotos y actas de un trabajo. Variables: fs (lista), f_tipo ('venta'|'orden'), f_ref (id), f_subir (bool), f_volver (url), f_cats #}
+<div class="ft-caja">
+{% if fs %}<div class="ft-grid">{% for f in fs %}<div class="ft-it"><a href="/erp/fotos/{{ f.id }}" target="_blank" title="{{ f.cat_txt }}{% if f.nota %} · {{ f.nota }}{% endif %} · {{ f.nsubio or '' }} {{ f.creado.strftime('%d/%m %H:%M') if f.creado }}"><img src="/erp/fotos/{{ f.id }}" loading="lazy" alt="{{ f.cat_txt }}"></a>
+<span class="ft-cat">{{ f.cat_txt }}</span>{% if f_subir %}<form method="post" action="/erp/fotos/{{ f.id }}/eliminar" onsubmit="return confirm('¿Borrar esta foto?')"><input type="hidden" name="volver" value="{{ f_volver }}"><button class="ft-x" title="Borrar"><i class="fa-solid fa-xmark"></i></button></form>{% endif %}</div>{% endfor %}</div>{% endif %}
+{% if f_subir %}<form method="post" action="/erp/fotos/{{ f_tipo }}/{{ f_ref }}/subir" enctype="multipart/form-data" class="ft-f" onsubmit="return iwFotos(this)">
+<input type="hidden" name="volver" value="{{ f_volver }}">
+<select class="f" name="categoria">{% for k, n in f_cats.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select>
+<label class="btn ft-tomar"><i class="fa-solid fa-camera"></i> Foto / galería<input type="file" name="fotos" accept="image/*" multiple hidden onchange="this.closest('form').querySelector('.ft-n').textContent=this.files.length?this.files.length+' elegida(s)':''"></label>
+<span class="ft-n"></span>
+<input class="f ft-nota" name="nota" maxlength="250" placeholder="Nota (opcional)">
+<button class="btn prim"><i class="fa-solid fa-upload"></i> Subir</button>
+</form>{% elif not fs %}<small style="color:#8a96a3">Sin fotos.</small>{% endif %}
+</div>
