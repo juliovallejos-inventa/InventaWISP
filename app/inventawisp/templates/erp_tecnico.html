@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
-<div class="tit-pag2"><h1>Mi agenda{% if ntec %} · {{ ntec }}{% endif %}</h1><div class="miga">ERP / Técnico</div></div>
+<div class="tit-pag2"><h1>Mi agenda{% if ntec %} · {{ ntec }}{% endif %}{% for f in funciones %} <span class="lbl" style="background:#348fe2;font-size:11px;vertical-align:middle">{{ f }}</span>{% endfor %}</h1><div class="miga">ERP / Técnico</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if tecnicos %}<form method="get" class="tk-sel"><label>Ver agenda de <select class="f" name="tec" onchange="this.form.submit()">
 {% for t in tecnicos %}<option value="{{ t.id }}" {{ 'selected' if t.id == tec }}>{{ t.nombre }}</option>{% endfor %}
@@ -7,18 +7,27 @@
 {% if mi_meta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center"><b><i class="fa-solid fa-bullseye"></i> Mis metas de {{ mi_meta.mes }}</b>
 {% for a in mi_meta.acts %}<span style="background:#f4f6f8;border-radius:4px;padding:6px 10px;font-size:13px">{{ a.n }}: {% if a.logro is not none %}<b>{{ a.logro }}</b> de {{ a.meta }}{% if a.avance is not none %} <span style="display:inline-block;color:#fff;border-radius:8px;padding:0 6px;font-size:11px;background:{{ '#00acac' if a.avance >= 100 else '#f59c1a' if a.avance >= 70 else '#ff5b57' }}">{{ a.avance }}%</span>{% endif %}{% else %}meta <b>{{ a.meta }}</b>{% endif %}</span>{% endfor %}</div></div>{% endif %}
 {% set titulos = [('curso','En curso','#f59c1a'),('atrasadas','Atrasadas','#ff5b57'),('hoy','Hoy','#00acac'),('proximas','Próximas','#348fe2'),('sin_fecha','Sin fecha','#8a96a3')] %}
-{% if ords %}<h3 class="tk-h" style="border-color:#727cb6">Órdenes de trabajo <span>{{ ords|length }}</span></h3>
-<div class="tk-lista">{% for o in ords %}<div class="tk-card" style="border-left-color:{{ o.estado_color }}">
+{% macro orden(o) %}<div class="tk-card" style="border-left-color:{{ o.estado_color }}">
 <div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
 {% if o.prioridad != 'normal' %}<div class="tk-l2" style="color:#ff5b57;font-weight:600"><i class="fa-solid fa-triangle-exclamation"></i> Prioridad {{ o.prioridad }}</div>{% endif %}
 <div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre or '—' }}{% if o.cliente_id %} · Nº {{ o.cliente_id }}{% endif %}{% if o.telefono %} · <a href="tel:{{ o.telefono }}">{{ o.telefono }}</a>{% endif %}</div>
 <div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ o.direccion or '—' }}</div>
+<div class="tk-l2"><i class="fa-solid fa-map-pin"></i> {% if o.dest %}<a href="https://www.google.com/maps/search/?api=1&query={{ o.dest }}" target="_blank">{{ o.dest }}</a>{% else %}<span style="color:#e6a23c">Sin coordenadas</span>{% endif %}</div>
 {% if o.fecha_prog %}<div class="tk-l2"><i class="fa-regular fa-clock"></i> {{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
 <div class="tk-l3" style="color:#333;white-space:pre-line">{{ o.detalle }}</div>
-<div style="margin-top:8px">{% if o.estado == 'asignada' %}<form method="post" action="/erp/ordenes/{{ o.id }}/iniciar" style="display:inline"><button class="btn"><i class="fa-solid fa-play"></i> Iniciar</button></form>{% endif %}
-<form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="display:flex;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="flex:1"><button class="btn prim"><i class="fa-solid fa-check"></i> Cerrar</button></form></div>
-</div>{% endfor %}</div>{% endif %}
-{% if not total and not ords %}<div class="panel"><div class="panel-cuerpo">No tienes trabajos pendientes. Cuando el operador te asigne una instalación en Clientes › Instalaciones aparece aquí.</div></div>{% endif %}
+<div class="tk-acc">{% if o.dest %}<a class="btn" target="_blank" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination={{ o.dest }}"><i class="fa-solid fa-route"></i> Cómo llegar</a>{% endif %}
+<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="tk-gps-f"><input type="hidden" name="coordenadas"><button type="button" class="btn" onclick="tkGps(this)" title="Guarda dónde estás ahora como ubicación de este trabajo (poste, caja, nodo…)"><i class="fa-solid fa-crosshairs"></i> {{ 'Corregir ubicación' if o.dest else 'Marcar ubicación aquí' }}</button></form>
+{% if o.estado == 'asignada' %}<form method="post" action="/erp/ordenes/{{ o.id }}/iniciar" style="display:inline"><button class="btn"><i class="fa-solid fa-play"></i> Iniciar</button></form>{% endif %}</div>
+<form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="display:flex;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="flex:1"><button class="btn prim"><i class="fa-solid fa-check"></i> Cerrar</button></form>
+</div>{% endmacro %}
+{% if ruta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+<span><i class="fa-solid fa-map-location-dot" style="color:#348fe2"></i> <b>Ruta del día:</b> {{ nparadas }} {{ 'parada' if nparadas == 1 else 'paradas' }} con coordenadas (en curso, atrasadas y de hoy), desde donde estás.</span>
+<a class="btn prim" target="_blank" href="{{ ruta }}"><i class="fa-solid fa-route"></i> Abrir ruta en Google Maps</a></div></div>{% endif %}
+{% if ords_planta %}<h3 class="tk-h" style="border-color:#727cb6">Trabajos de planta externa e interna <span>{{ ords_planta|length }}</span></h3>
+<div class="tk-lista">{% for o in ords_planta %}{{ orden(o) }}{% endfor %}</div>{% endif %}
+{% if ords_otras %}<h3 class="tk-h" style="border-color:#727cb6">Averías, mantenimientos y otros trabajos <span>{{ ords_otras|length }}</span></h3>
+<div class="tk-lista">{% for o in ords_otras %}{{ orden(o) }}{% endfor %}</div>{% endif %}
+{% if not total and not ords %}<div class="panel"><div class="panel-cuerpo">No tienes trabajos pendientes. Aquí aparecen las instalaciones que te asignen en Clientes › Instalaciones y las órdenes de trabajo (averías, mantenimientos y trabajos de planta externa o interna).</div></div>{% endif %}
 {% for k, n, col in titulos %}{% if grupos[k] %}
 <h3 class="tk-h" style="border-color:{{ col }}">{{ n }} <span>{{ grupos[k]|length }}</span></h3>
 <div class="tk-lista">{% for x in grupos[k] %}
@@ -26,7 +35,9 @@
 <div class="tk-l1"><b>{{ x.nombre }}</b><span class="lbl" style="background:{{ x.estado_color }}">{{ x.estado_txt }}</span></div>
 <div class="tk-l2"><i class="fa-regular fa-clock"></i> {{ x.prog_txt or 'Sin fecha' }}{% if x.pref_txt %} · pidió {{ x.pref_txt|lower }}{% endif %}</div>
 <div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ x.direccion or '—' }}{% if x.nzona %} · {{ x.nzona }}{% endif %}</div>
+<div class="tk-l2"><i class="fa-solid fa-map-pin"></i> {% if x.dest %}{{ x.dest }}{% else %}<span style="color:#e6a23c">Sin coordenadas</span>{% endif %}</div>
 <div class="tk-l3">{{ 'Servicio adicional' if x.adicional else 'Instalación nueva' }}{% if x.nplan %} · {{ x.nplan }}{% endif %}{% if x.ncuadrilla %} · {{ x.ncuadrilla }}{% endif %}{% if not x.cliente_id %} · <span style="color:#e6a23c">sin recursos aún</span>{% endif %}</div>
+{% if x.dest %}<div class="tk-acc"><span class="btn" onclick="event.preventDefault();window.open('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination={{ x.dest }}')"><i class="fa-solid fa-route"></i> Cómo llegar</span></div>{% endif %}
 </a>{% endfor %}</div>{% endif %}{% endfor %}
 {% if hechas %}<h3 class="tk-h" style="border-color:#00acac">Instaladas (7 días) <span>{{ hechas|length }}</span></h3>
 <div class="tk-lista">{% for x in hechas %}<a class="tk-card" href="/erp/tecnico/{{ x.id }}" style="border-left-color:#00acac;opacity:.85">
@@ -38,7 +49,15 @@
 .tk-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
 .tk-card{display:block;background:#fff;border:1px solid #e2e7eb;border-left:5px solid;border-radius:4px;padding:10px 12px;color:#333;text-decoration:none}
 .tk-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}.tk-l1{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;font-size:14px}
+.tk-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tk-gps-f{display:inline}
 .tk-l2{font-size:12.5px;color:#555;margin:2px 0}.tk-l2 i{width:14px;color:#8a96a3}.tk-l3{font-size:12px;color:#8a96a3;margin-top:4px}
 </style>
-<script>setTimeout(()=>location.reload(),120000)</script>
+<script>
+let tkOcupado=false;setTimeout(function re(){tkOcupado?setTimeout(re,30000):location.reload()},120000);
+function tkGps(b){if(!navigator.geolocation){alert('Este navegador no da la ubicación');return}
+tkOcupado=true;const t=b.innerHTML;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando GPS…';
+navigator.geolocation.getCurrentPosition(p=>{const f=b.form;f.coordenadas.value=p.coords.latitude.toFixed(7)+','+p.coords.longitude.toFixed(7);
+if(p.coords.accuracy>30&&!confirm('El GPS da ±'+Math.round(p.coords.accuracy)+' m. ¿Guardar igual?')){b.disabled=false;b.innerHTML=t;tkOcupado=false;return}f.submit()},
+e=>{alert('No se pudo leer el GPS: '+e.message);b.disabled=false;b.innerHTML=t;tkOcupado=false},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
+</script>
 {% endblock %}

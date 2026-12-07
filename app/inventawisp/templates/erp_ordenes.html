@@ -8,6 +8,7 @@
 <label>Nombre<br><input class="f" name="nombre" placeholder="si no es cliente"></label>
 <label style="flex:2 1 260px">Dirección<br><input class="f" name="direccion" placeholder="se toma la del cliente si la dejas vacía"></label>
 <label>Teléfono<br><input class="f" name="telefono"></label>
+<label style="flex:2 1 260px">Coordenadas<br><input class="f" name="coordenadas" placeholder="-6.7714,-79.8409 o enlace de Google Maps (si es cliente se toman las de su servicio)"></label>
 <label>Prioridad<br><select class="f" name="prioridad">{% for k, n in prioridades.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
 <label>Fecha y hora<br><input class="f" type="datetime-local" name="fecha_prog"></label>
 <label class="ot-tec">Técnico<br><select class="f" name="tecnico_id" data-buscar><option value="">— Asignar después —</option>{% for t in tec_todos %}<option value="{{ t.id }}">{{ t.nombre }}{% if t.funciones %} ({{ t.funciones }}){% endif %}</option>{% endfor %}</select></label>
@@ -22,7 +23,9 @@
 <div style="overflow-x:auto"><table class="t no-dt"><tr><th>Nº</th><th>Trabajo</th><th>Cliente / lugar</th><th>Detalle</th><th>Técnico</th><th class="c">Estado</th></tr>
 {% for o in ordenes %}<tr><td><b>{{ o.id }}</b><br><small style="color:#8a96a3">{{ o.creado.strftime('%d/%m %H:%M') if o.creado }}</small>{% if o.tarea_id %}<br><a href="/tareas/{{ o.tarea_id }}" title="Ver en Tareas"><small><i class="fa-regular fa-calendar-check"></i> Tarea {{ o.tarea_id }}</small></a>{% endif %}</td>
 <td>{{ o.tipo_txt }}{% if o.prioridad != 'normal' %}<br><span class="lbl" style="background:{{ '#ff5b57' if o.prioridad == 'urgente' else '#f59c1a' }}">{{ o.prioridad }}</span>{% endif %}{% if o.fecha_prog %}<br><small>{{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</small>{% endif %}</td>
-<td>{% if o.cliente_id %}<a href="/clientes/{{ o.cliente_id }}">{{ o.nombre }}</a> <small>Nº {{ o.cliente_id }}</small>{% else %}{{ o.nombre }}{% endif %}<br><small>{{ o.direccion }}{% if o.telefono %} · {{ o.telefono }}{% endif %}</small></td>
+<td>{% if o.cliente_id %}<a href="/clientes/{{ o.cliente_id }}">{{ o.nombre }}</a> <small>Nº {{ o.cliente_id }}</small>{% else %}{{ o.nombre }}{% endif %}<br><small>{{ o.direccion }}{% if o.telefono %} · {{ o.telefono }}{% endif %}</small>
+{% if o.coordenadas %}<br><a href="https://www.google.com/maps/search/?api=1&query={{ o.coordenadas }}" target="_blank"><small><i class="fa-solid fa-map-pin"></i> {{ o.coordenadas }}</small></a>{% elif o.estado in ('pendiente','asignada','en_curso') %}<br><small style="color:#e6a23c">Sin coordenadas</small>{% endif %}
+{% if o.estado in ('pendiente','asignada','en_curso') and (coord or (o.de_planta and jefe)) %}<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="ot-gps" onsubmit="const m=prompt('Coordenadas (latitud,longitud) o enlace de Google Maps', this.coordenadas.value);if(!m)return false;this.coordenadas.value=m"><input type="hidden" name="volver" value="ordenes"><input type="hidden" name="coordenadas" value="{{ o.coordenadas }}"><button class="btn chico" title="Poner o cambiar coordenadas"><i class="fa-solid fa-map-pin"></i></button></form>{% endif %}</td>
 <td style="max-width:320px;white-space:pre-line;font-size:12.5px">{{ o.detalle }}{% if o.nota_cierre %}<div style="color:#00807f;margin-top:4px"><b>Cierre:</b> {{ o.nota_cierre }}</div>{% endif %}</td>
 <td>{% if o.estado in ('pendiente', 'asignada') and ((coord and not o.de_planta) or (o.de_planta and (jefe or (coord and op and op.id == 1)))) %}
 <form method="post" action="/erp/ordenes/{{ o.id }}/asignar" class="ot-as"><select class="f" name="tecnico_id" required><option value="">— Técnico —</option>{% for t in (tec_jefe if (o.de_planta and jefe) else tec_todos) %}<option value="{{ t.id }}" {{ 'selected' if t.id == o.tecnico_id }}>{{ t.nombre }}{% if t.funciones %} ({{ t.funciones }}){% endif %}</option>{% endfor %}</select>
@@ -33,5 +36,5 @@
 </table></div></div></div>
 <script>function otTipo(s){const pl=['planta_externa','planta_interna'].includes(s.value);document.querySelector('.ot-tec').style.display=pl?'none':'';document.querySelector('.ot-pl').style.display=pl?'':'none'}</script>
 <style>.ot-f{display:flex;flex-wrap:wrap;gap:10px}.ot-f label{flex:1 1 180px;font-size:12.5px}.ot-f .f{width:100%}.ot-ay{color:#707478;font-size:12px}
-.ot-as{display:flex;flex-direction:column;gap:4px;min-width:200px}</style>
+.ot-gps{display:inline}.ot-as{display:flex;flex-direction:column;gap:4px;min-width:200px}</style>
 {% endblock %}
