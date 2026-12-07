@@ -809,6 +809,10 @@ async def personal_guardar(request: Request, pid: int = 0):
         d["jefe_id"] = int(d["jefe_id"]) if str(d.get("jefe_id") or "").isdigit() else None
         if d["jefe_id"] and pid and d["jefe_id"] == pid:
             raise ValueError("Una persona no puede ser su propio jefe")
+        if d["jefe_id"] and not d["rol"]:
+            # sin rol: toma el que corresponde a su jefe (técnico si lo pone a cargo de un jefe de planta, vendedor si de un mando de ventas)
+            rj = valor("SELECT rol FROM iw_crm_personal WHERE id=:i", i=d["jefe_id"]) or ""
+            d["rol"] = {"jefe_planta": "tecnico", "supervisor": "vendedor", "jefe_ventas": "vendedor"}.get(rj, "")
         d["grupo_id"] = int(d["grupo_id"]) if str(d.get("grupo_id") or "").isdigit() else None
         d["operador_id"] = int(d["operador_id"]) if str(d.get("operador_id") or "").isdigit() else None
         if d["operador_id"] and valor("SELECT COUNT(*) FROM iw_crm_personal WHERE operador_id=:o AND id<>:i", o=d["operador_id"], i=pid):

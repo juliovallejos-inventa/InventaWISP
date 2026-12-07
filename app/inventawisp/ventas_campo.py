@@ -146,7 +146,21 @@ def franja_txt(franja: str, hora: str = "") -> str:
 def yo(request):
     """Ficha de Personal vinculada al usuario que entró al sistema."""
     tablas()
-    return fila("SELECT id, nombre, dni, rol, grupo_id, jefe_id FROM iw_crm_personal WHERE operador_id=:o AND interno=0", o=_op(request))
+    lid = _op(request)
+    p = fila("SELECT id, nombre, dni, rol, grupo_id, jefe_id FROM iw_crm_personal WHERE operador_id=:o AND interno=0", o=lid)
+    if p or not lid:
+        return p
+    # usuario enlazado a su ficha solo desde Gestión personal / accesos (iw_erp_acceso.personal_id o su DNI): se completa el enlace
+    try:
+        p = fila("SELECT p.id, p.nombre, p.dni, p.rol, p.grupo_id, p.jefe_id FROM iw_erp_acceso a JOIN iw_crm_personal p "
+                 "ON (p.id=a.personal_id OR (a.dni<>'' AND p.dni=a.dni)) AND p.interno=0 AND p.operador_id IS NULL "
+                 "WHERE a.login_id=:o ORDER BY p.id=a.personal_id DESC LIMIT 1", o=lid)
+    except Exception:
+        return None
+    if p:
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_crm_personal SET operador_id=:o WHERE id=:i AND operador_id IS NULL"), {"o": lid, "i": p["id"]})
+    return p
 
 
 def equipo_de(pid: int) -> list[int]:
