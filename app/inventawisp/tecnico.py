@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from sqlalchemy import text
 
 from . import fotos
-from . import ventas_campo as vc
+from . import crud, ventas_campo as vc
 from .db import engine, fila, filas, valor
 
 r = APIRouter()
@@ -275,6 +275,37 @@ async def datos(request: Request, vid: int):
     return vc._ir(f"{BASE}/{vid}", ok="Datos del servicio guardados." + aviso)
 
 
+@r.post(BASE + "/{vid:int}/gps")
+async def gps(request: Request, vid: int):
+    """Guarda solo la ubicación apenas el GPS llega a la precisión pedida (Julio, 07/12), sin esperar el botón Guardar."""
+    from fastapi.responses import JSONResponse
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return JSONResponse({"ok": False, "error": "Ese trabajo no está asignado a ti"})
+    if v["estado"] not in ("en_curso", "asignada", "reprogramada"):
+        return JSONResponse({"ok": False, "error": "Este trabajo ya no está abierto"})
+    servicios = _servicios(int(v["cliente_id"] or 0))
+    if not servicios:
+        return JSONResponse({"ok": False, "error": "Aún no hay servicio (falta Aceptar instalación)"})
+    sid = int(form.get("servicio_id") or 0)
+    s = next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
+    try:
+        coord = _coord(form.get("ubicacion"))
+        prec = int(float(form.get("gps_precision") or 0)) or None
+    except (ValueError, TypeError):
+        return JSONResponse({"ok": False, "error": "Ubicación no válida"})
+    if not coord:
+        return JSONResponse({"ok": False, "error": "Ubicación no válida"})
+    with engine.begin() as c:
+        c.execute(text("UPDATE tblservicios SET coordenadas=:co WHERE id=:s AND idcliente=:c"), {"co": coord, "s": s["id"], "c": v["cliente_id"]})
+        c.execute(text("UPDATE iw_erp_ventas SET servicio_id=:s, coordenadas=:co, gps_precision=:p, actualizado=NOW() WHERE id=:i"),
+                  {"s": s["id"], "co": coord, "p": prec, "i": vid})
+        if str(s.get("coordenadas") or "") != coord:
+            vc._log(c, vid, vc._op(request), "", f"Servicio Nº {s['id']}: ubicación GPS guardada sola" + (f" (±{prec} m)" if prec else ""))
+    return JSONResponse({"ok": True})
+
+
 @r.post(BASE + "/{vid:int}/instalada")
 def instalada(request: Request, vid: int):
     _listo()
@@ -314,14 +345,96 @@ def onu_validar(request: Request, vid: int, sn: str = ""):
         return JSONResponse({"ok": False, "error": f"No se pudo consultar InventaOLT: {e}"})
     o = next((x for x in onus if (x.get("sn") or "").strip().upper().replace("-", "") == sn), None)
     if not o:
-        return JSONResponse({"ok": True, "sn": sn, "en_olt": False,
-                             "texto": "Esta ONU aún no está autorizada en InventaOLT. Guarda la serie; la oficina la autoriza con el PPPoE del cliente."})
+        try:
+            sug = olt.sugerencia_autorizar(sn)
+        except Exception as e:  # noqa: BLE001
+            sug, err = None, str(e)
+        else:
+            err = ""
+        if sug:
+            sv = _datos_autorizar(v)
+            aviso = ""
+            if sv and sug.get("router_habitual") and int(sv.get("nodo") or 0) and int(sv["nodo"]) != int(sug["router_habitual"]):
+                rh = valor("SELECT nodo FROM server WHERE id=:i", i=int(sug["router_habitual"])) or ""
+                ra = valor("SELECT nodo FROM server WHERE id=:i", i=int(sv["nodo"])) or ""
+                aviso = (f"Ojo: los clientes de {sug['olt']} {sug['puerto']} navegan por el router {rh}, pero el PPPoE de este servicio "
+                         f"está en {ra}. Pide a la oficina que corrija el router del servicio antes de autorizar.")
+            return JSONResponse({"ok": True, "sn": sn, "en_olt": False, "pendiente": True, **sug, "servicio": sv, "aviso": aviso,
+                                 "texto": f"ONU detectada sin autorizar en {sug['olt']} puerto {sug['puerto']}. Revisa los datos y pulsa Autorizar en InventaOLT."})
+        try:
+            pend = olt.pendientes()
+        except Exception:  # noqa: BLE001
+            pend = []
+        return JSONResponse({"ok": True, "sn": sn, "en_olt": False, "pendiente": False, "pendientes": pend,
+                             "texto": "Esta ONU no está autorizada ni aparece como pendiente en ninguna OLT: revisa que esté conectada y encendida "
+                                      "(o que la serie sea la GPON SN, no la MAC). Si es una de las pendientes de abajo, elígela." + (f" ({err})" if err else "")})
     mio = int(o.get("idcliente") or 0) == int(v.get("cliente_id") or 0) and o.get("idcliente")
     return JSONResponse({"ok": True, "sn": sn, "en_olt": True, "estado": o.get("estado"), "senal": o.get("senal"),
                          "olt": o.get("olt") or o.get("olt_nombre"), "puerto": o.get("puerto") or o.get("pon"),
                          "pppoe": o.get("pppoe"), "cliente": o.get("cliente"), "mio": bool(mio),
                          "texto": ("Ya está en InventaOLT y asociada a este cliente." if mio else
                                    f"Ya está en InventaOLT{(' asociada a ' + o['cliente']) if o.get('cliente') else ''}: revisa que sea la serie correcta.")})
+
+
+def _datos_autorizar(v) -> dict | None:
+    """PPPoE, clave y velocidad del servicio de la venta (lo que InventaOLT pone en la ONU)."""
+    if not v.get("cliente_id"):
+        return None
+    s = _servicio_de(v, _servicios(int(v["cliente_id"])))
+    if not s:
+        return None
+    x = fila("SELECT s.id, s.nodo, s.pppuser, s.ppppass, p.plan, p.velocidad, u.nombre FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
+             "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.id=:i", i=int(s["id"])) or {}
+    baja = str(x.get("velocidad") or "0/0").split("/")[-1].strip().upper()
+    try:
+        mbps = int(float(baja.rstrip("KMG") or 0) * {"K": 0.001, "M": 1, "G": 1000}.get(baja[-1:], 0.000001))
+    except ValueError:
+        mbps = 0
+    return {"id": int(x["id"]), "nodo": int(x.get("nodo") or 0), "pppoe": x.get("pppuser") or "", "plan": x.get("plan") or "", "plan_mbps": mbps, "nombre": x.get("nombre") or "",
+            "_clave": x.get("ppppass") or ""}
+
+
+@r.post(BASE + "/{vid:int}/onu/autorizar")
+async def onu_autorizar(request: Request, vid: int):
+    """Autoriza la ONU escaneada en InventaOLT con el PPPoE del servicio (POST /api/v1/autorizar de InventaOLT: el mismo proceso
+    que su pantalla, incluye pon-onu-mng con el PPPoE). Los datos de OLT/puerto/ID se recalculan aquí, no se confía en el navegador."""
+    from fastapi.responses import JSONResponse
+    from . import olt
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return JSONResponse({"ok": False, "error": "Ese trabajo no está asignado a ti"})
+    if v["estado"] != "en_curso":
+        return JSONResponse({"ok": False, "error": "Primero pulsa Iniciar instalación"})
+    sn = "".join(ch for ch in str(form.get("sn") or "").upper() if ch.isalnum())
+    sv = _datos_autorizar(v)
+    if not sv or not sv["pppoe"]:
+        return JSONResponse({"ok": False, "error": "El servicio aún no tiene usuario PPPoE: falta que la oficina asigne los recursos"})
+    if not sv["plan_mbps"]:
+        return JSONResponse({"ok": False, "error": f"No se pudo leer la velocidad del plan {sv['plan']}"})
+    try:
+        sug = olt.sugerencia_autorizar(sn)
+        if not sug:
+            return JSONResponse({"ok": False, "error": "Esa ONU ya no aparece como pendiente en ninguna OLT: vuelve a validar"})
+        tipo = str(form.get("tipo") or sug["tipo"] or "").strip()
+        vlan = str(form.get("vlan") or sug["vlan"] or "").strip()
+        if not tipo or not vlan or not sug["onu_id"]:
+            return JSONResponse({"ok": False, "error": "Falta el tipo de ONU, la VLAN o no hay ID libre en el puerto"})
+        r_ = olt._post("/api/v1/autorizar", {
+            "olt_id": sug["olt_id"], "puerto": sug["puerto"], "onu_id": sug["onu_id"], "sn": sn, "tipo": tipo, "vlan": vlan,
+            "nombre": sv["pppoe"].split("@")[0], "descripcion": sv["nombre"][:60], "plan_mbps": sv["plan_mbps"], "modo": "router",
+            "pppoe_usuario": sv["pppoe"], "pppoe_clave": sv["_clave"], "id_externo": sv["id"]})
+    except Exception as e:  # noqa: BLE001
+        crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: ERROR {e}")
+        return JSONResponse({"ok": False, "error": str(e)})
+    if isinstance(r_, dict) and (r_.get("ok") is False or r_.get("error")):
+        crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: rechazada {r_.get('error') or r_}")
+        return JSONResponse({"ok": False, "error": str(r_.get("error") or r_.get("mensaje") or "InventaOLT rechazó la autorización")})
+    olt.registrar(sn, sv["id"], "INTERNET", vc._op(request), "api")
+    crud.log(int(v["cliente_id"]), vc._op(request),
+             f"ONU {sn} autorizada en InventaOLT ({sug['olt']} {sug['puerto']}:{sug['onu_id']}, tipo {tipo}, VLAN {vlan}, PPPoE {sv['pppoe']})")
+    return JSONResponse({"ok": True, "texto": f"ONU autorizada en {sug['olt']} {sug['puerto']}:{sug['onu_id']} con PPPoE {sv['pppoe']}. "
+                                              "Espera un minuto y pulsa validar para ver que esté en línea con señal."})
 
 
 @r.post(BASE + "/{vid:int}/cancelar")
