@@ -88,7 +88,9 @@ def actualizar(sid: int, antes: dict) -> str:
     if not s or not habilitado(s["nodo"]):
         return ""
     if not reg:
-        return alta(sid) if int(antes.get("nodo") or 0) != int(s["nodo"] or 0) else ""
+        # aún no está en el router (alta fallida o pendiente): intentarlo ahora; si ya existe es de MikroWISP y no se toca en silencio
+        t = alta(sid)
+        return "" if "ya existe un secret" in t else t
     api = mk.conectar(int(reg["router"]))
     try:
         sec = api.leer("/ppp/secret/print", f"?name={reg['pppuser']}")
