@@ -3,7 +3,7 @@
 - El Administrador ERP le pone la meta del mes a cada jefe de ventas.
 - Cada jefe la reparte entre sus supervisores (y vendedores directos) como quiera; lo que importa es cumplir el total.
 - Cada supervisor la reparte entre sus vendedores.
-- La meta puede ser en CANTIDAD de ventas instaladas, en MONTO (S/, suma del precio mensual del plan vendido) o ambas.
+- La meta puede ser en CANTIDAD de ventas instaladas, en MONTO (S/, suma de lo que paga al mes el cliente: costo de su servicio; si aún no tiene, el precio del plan) o ambas.
   Con la cantidad se muestra el monto estimado según el precio promedio de las ventas instaladas.
 - Solo cuenta lo INSTALADO (confirmado por el técnico). Cada uno edita solo las metas de quienes tiene directamente a cargo;
   más abajo puede mirar.
@@ -70,10 +70,10 @@ def _rama(gente, pid: int) -> list[int]:
 
 
 def _cifras(desde: date, hasta: date) -> dict[int, dict]:
-    """Por vendedor: instaladas del mes, su monto (precio del plan), por tipo, registradas, en agenda, en bandeja y anuladas."""
+    """Por vendedor: instaladas del mes, su monto (lo que paga el cliente), por tipo, registradas, en agenda, en bandeja y anuladas."""
     out = {}
     en = "v.estado='instalada' AND v.instalado>=:d AND v.instalado<:h"
-    for x in filas(f"SELECT v.vendedor_id id, SUM({en}) inst, SUM(IF({en}, COALESCE(pf.costo, 0), 0)) monto, "
+    for x in filas(f"SELECT v.vendedor_id id, SUM({en}) inst, SUM(IF({en}, COALESCE(NULLIF(v.precio, 0), pf.costo, 0), 0)) monto, "
                    f"SUM({en} AND v.tipo='internet') t_internet, SUM({en} AND v.tipo='duo') t_duo, "
                    f"SUM({en} AND v.tipo='migracion') t_migracion, SUM({en} AND v.tipo='adicional') t_adicional, "
                    "SUM(v.creado>=:d AND v.creado<:h) reg, SUM(v.estado IN ('asignada','en_curso','reprogramada')) agenda, "
@@ -86,8 +86,8 @@ def _cifras(desde: date, hasta: date) -> dict[int, dict]:
 
 def _promedio() -> float:
     """Precio promedio de una venta instalada (últimos 6 meses; si no hay, el de los planes activos)."""
-    p = valor("SELECT AVG(pf.costo) FROM iw_erp_ventas v JOIN perfiles pf ON pf.id=v.perfil_id WHERE v.estado='instalada' "
-              "AND v.instalado >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH) AND pf.costo>0")
+    p = valor("SELECT AVG(COALESCE(NULLIF(v.precio, 0), pf.costo)) FROM iw_erp_ventas v LEFT JOIN perfiles pf ON pf.id=v.perfil_id "
+              "WHERE v.estado='instalada' AND v.instalado >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH) AND COALESCE(NULLIF(v.precio, 0), pf.costo)>0")
     if not p:
         p = valor("SELECT AVG(costo) FROM perfiles WHERE is_disabled=0 AND costo>0")
     return round(float(p or 0), 2)
@@ -270,7 +270,7 @@ def anual(request: Request):
     metas = {(int(x["personal_id"]), x["mes"]): (int(x["meta"] or 0), float(x["monto"] or 0)) for x in filas(
         "SELECT personal_id, mes, meta, monto FROM iw_erp_metas WHERE mes LIKE :a", a=f"{anio}-%")}
     logro = {}
-    for x in filas("SELECT v.vendedor_id id, MONTH(v.instalado) m, COUNT(*) n, SUM(COALESCE(pf.costo, 0)) s FROM iw_erp_ventas v "
+    for x in filas("SELECT v.vendedor_id id, MONTH(v.instalado) m, COUNT(*) n, SUM(COALESCE(NULLIF(v.precio, 0), pf.costo, 0)) s FROM iw_erp_ventas v "
                    "LEFT JOIN perfiles pf ON pf.id=v.perfil_id WHERE v.estado='instalada' AND v.vendedor_id IS NOT NULL "
                    "AND v.instalado>=:d AND v.instalado<:h GROUP BY v.vendedor_id, MONTH(v.instalado)", d=date(anio, 1, 1), h=date(anio + 1, 1, 1)):
         logro[(int(x["id"]), int(x["m"]))] = (int(x["n"]), float(x["s"] or 0))

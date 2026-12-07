@@ -82,7 +82,9 @@ def tablas():
             "fecha DATETIME DEFAULT CURRENT_TIMESTAMP, operador INT NOT NULL DEFAULT 0, estado VARCHAR(14) NOT NULL DEFAULT '', "
             "texto VARCHAR(500) NOT NULL DEFAULT '', KEY v (venta_id))"))
         # horario que pide el cliente (lo pone el vendedor) y el que se le da al asignar: mañana, tarde u hora fija
-        for col in ("pref_franja VARCHAR(6) NOT NULL DEFAULT ''", "pref_hora VARCHAR(5) NOT NULL DEFAULT ''", "prog_franja VARCHAR(6) NOT NULL DEFAULT ''"):
+        for col in ("pref_franja VARCHAR(6) NOT NULL DEFAULT ''", "pref_hora VARCHAR(5) NOT NULL DEFAULT ''", "prog_franja VARCHAR(6) NOT NULL DEFAULT ''",
+                    # lo que paga el cliente al mes (costo de su servicio); si no hay, se usa el precio del plan
+                    "precio DECIMAL(10,2) NOT NULL DEFAULT 0"):
             c.execute(text(f"ALTER TABLE iw_erp_ventas ADD COLUMN IF NOT EXISTS {col}"))
     _LISTO = True
 
@@ -269,7 +271,10 @@ def sincronizar(forzar: bool = False):
                  "reg": int(i["idvendedor"] or 0), "cr": creado, "ins": (fi if fi and fi.year > 1900 else datetime.now()) if est == "instalada" else None,
                  "anu": datetime.now() if est == "anulada" else None}).lastrowid
             _log(c, vid, int(i["idvendedor"] or 0), est, f"Traída de Clientes › Instalaciones (pre registro Nº {int(i['id'])})")
-        # 4. ventas sin plan con cliente ya creado: toman el plan de su servicio (para el monto)
+        # 4. ventas con cliente ya creado: lo que paga el cliente (costo de su servicio) para el monto
+        c.execute(text("UPDATE iw_erp_ventas v SET v.precio=COALESCE((SELECT s.costo FROM tblservicios s WHERE s.idcliente=v.cliente_id "
+                       "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.precio=0 AND v.cliente_id>0"))
+        #    y las que no tienen plan toman el de su servicio
         c.execute(text("UPDATE iw_erp_ventas v SET v.perfil_id=COALESCE((SELECT s.idperfil FROM tblservicios s WHERE s.idcliente=v.cliente_id "
                        "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0"))
 
@@ -308,7 +313,7 @@ def _vendedores(ids=None):
     return filas(f"SELECT id, nombre, dni, rol FROM iw_crm_personal WHERE interno=0 AND activo=1{w} ORDER BY nombre")
 
 
-SELECT = ("SELECT v.*, z.zona nzona, pf.plan nplan, pf.costo costo, p.nombre nvendedor, g.nombre nequipo, l.nombre ntecnico, "
+SELECT = ("SELECT v.*, z.zona nzona, pf.plan nplan, COALESCE(NULLIF(v.precio, 0), pf.costo) costo, p.nombre nvendedor, g.nombre nequipo, l.nombre ntecnico, "
           "cu.nombre ncuadrilla FROM iw_erp_ventas v LEFT JOIN zonas z ON z.id=v.zona_id LEFT JOIN perfiles pf ON pf.id=v.perfil_id "
           "LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id "
           "LEFT JOIN login l ON l.id=v.tecnico_id LEFT JOIN iw_rrhh_grupos cu ON cu.id=v.cuadrilla_id ")
@@ -382,7 +387,7 @@ def _lista(request: Request, vista: str):
                f"SUM(v.estado IN ('asignada','en_curso','reprogramada') AND DATE(v.fecha_prog)=CURDATE()) agenda_hoy, "
                f"SUM(v.estado='instalada' AND DATE(v.instalado)=CURDATE()) instaladas, SUM(v.estado='anulada' AND DATE(v.anulado)=CURDATE()) anuladas, "
                f"SUM(v.estado='instalada' AND DATE(v.instalado) BETWEEN :md AND :mh) instaladas_mes, "
-               f"SUM(IF(v.estado='instalada' AND DATE(v.instalado) BETWEEN :md AND :mh, COALESCE(pf.costo, 0), 0)) monto_mes FROM iw_erp_ventas v "
+               f"SUM(IF(v.estado='instalada' AND DATE(v.instalado) BETWEEN :md AND :mh, COALESCE(NULLIF(v.precio, 0), pf.costo, 0), 0)) monto_mes FROM iw_erp_ventas v "
                f"LEFT JOIN perfiles pf ON pf.id=v.perfil_id "
                f"LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id WHERE {base}", md=desde, mh=hasta, **pd) or {}
     resumen = []
@@ -390,7 +395,7 @@ def _lista(request: Request, vista: str):
         resumen = filas(f"SELECT p.id, COALESCE(p.nombre, CONCAT('Sin ficha (DNI ', MAX(v.vendedor_dni), ')')) nombre, g.nombre equipo, "
                         f"SUM(v.estado='prospecto') prospectos, SUM(v.estado='preventa') preventa, "
                         f"SUM(v.estado IN ('asignada','en_curso','reprogramada')) agenda, SUM(v.estado='instalada') instaladas, "
-                        f"SUM(IF(v.estado='instalada', COALESCE(pf.costo, 0), 0)) monto, "
+                        f"SUM(IF(v.estado='instalada', COALESCE(NULLIF(v.precio, 0), pf.costo, 0), 0)) monto, "
                         f"SUM(v.estado='anulada') anuladas, COUNT(*) total FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
                         f"LEFT JOIN perfiles pf ON pf.id=v.perfil_id "
                         f"LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE {base} AND {rango} "
