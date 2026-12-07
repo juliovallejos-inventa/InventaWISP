@@ -426,7 +426,7 @@ def _grupo_rem():
 def _grupos_personal(titulo="Datos de identidad", con_pago=False, con_rem=False, con_rol=True):
     g = _grupos_base()
     if not con_rol:
-        g = [x for x in g if x[0] != "Rol, equipo y turno"]
+        g = [x for x in g if x[0] != "Rol ERP, equipo y turno"]
     return g[:3] + ([_grupo_pago()] if con_pago else []) + ([_grupo_rem()] if con_rem else []) + g[3:]
 
 
@@ -455,7 +455,7 @@ def _grupo_rrhh():
     rrhh.tablas()
     jefes = filas("SELECT id, nombre, rol FROM iw_crm_personal WHERE interno=0 AND activo=1 ORDER BY nombre")
     grupos = filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE activo=1 ORDER BY tipo DESC, nombre")
-    return ("Rol, equipo y turno", [
+    return ("Rol ERP, equipo y turno", [
         Campo("rol", "Rol", "select", [("", "Sin rol")] + list(rrhh.ROLES.items())),
         Campo("jefe_id", "Jefe o supervisor a cargo", "select", [("", "— Nadie —")] + [
             (str(x["id"]), x["nombre"] + (f" ({rrhh.ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in jefes]),
@@ -498,7 +498,7 @@ def _rol_nuevo(request) -> str:
 
 
 def _rol_editable(request) -> bool:
-    """La sección «Rol, equipo y turno» solo la ve y edita el Administrador ERP (y la oficina sin ficha)."""
+    """La sección «Rol ERP, equipo y turno» solo la ve y edita el Administrador ERP (y la oficina sin ficha)."""
     return _alcance_personal(request) is None
 
 
@@ -654,7 +654,7 @@ def personal_form(request: Request, pid: int = 0):
     if not con_rol and not pid:
         entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-user-plus"></i> Queda como <b>' + ("técnico" if _rol_nuevo(request) == "tecnico" else "vendedor") + ' a tu cargo</b> y en tu equipo. '
                   'El rol, el equipo y el turno los ajusta el Administrador ERP.</div>')
-    abiertos = [0, 2] + ([nombres.index("Rol, equipo y turno")] if con_rol else []) + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
+    abiertos = [0, 2] + ([nombres.index("Rol ERP, equipo y turno")] if con_rol else []) + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos,
                    extra_js=_JS_DNI.replace("__ID__", str(pid)))

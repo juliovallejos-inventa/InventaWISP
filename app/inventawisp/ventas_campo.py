@@ -200,7 +200,7 @@ def _alcance(request, vista: str):
         return f"v.vendedor_id IN ({','.join(str(i) for i in ids)})", {}, ""
     if not p:
         return "1=0", {}, ("Tu usuario del sistema no está vinculado a una ficha de Personal. Pide que lo vinculen en "
-                           "ERP › Personal › Rol, equipo y turno › Usuario del sistema.")
+                           "ERP › Personal › Rol ERP, equipo y turno › Usuario del sistema.")
     ids = [int(p["id"])] if vista == "vendedor" else equipo_de(int(p["id"]))
     return f"v.vendedor_id IN ({','.join(str(i) for i in ids)})", {}, ""
 
