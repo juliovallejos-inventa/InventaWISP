@@ -136,12 +136,18 @@ function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hid
  '<label>VLAN<input class="f" id="autvlan" value="'+esc(r.vlan)+'" inputmode="numeric"></label></div>'+
  '<button type="button" class="btn verde tk-grande" id="autbt" '+(sv.pppoe&&r.onu_id?'':'disabled')+'><i class="fa-solid fa-bolt"></i> Autorizar en InventaOLT</button>';
  document.getElementById('autbt').onclick=async()=>{if(!confirm('¿Autorizar la ONU '+r.sn+' en '+r.olt+' '+r.puerto+' con el PPPoE '+(sv.pppoe||'')+'?'))return;
-  const b=document.getElementById('autbt');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Autorizando… (puede tardar un minuto)';
+  const b=document.getElementById('autbt');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Autorizando… espera la respuesta de la OLT';
+  const bloq=[document.getElementById('onuval'),document.getElementById('onuesc'),document.getElementById('auttipo'),document.getElementById('autvlan')];
+  bloq.forEach(x=>x&&(x.disabled=true));inp.readOnly=true;const t0=Date.now();
+  const reloj=setInterval(()=>pinta('⏳ Autorizando en la OLT… '+Math.round((Date.now()-t0)/1000)+' s. No cierres ni vuelvas a pulsar: puede tardar hasta un minuto.','#1a79fe'),1000);
+  pinta('⏳ Autorizando en la OLT… No cierres ni vuelvas a pulsar: puede tardar hasta un minuto.','#1a79fe');
+  const suelta=()=>{clearInterval(reloj);bloq.forEach(x=>x&&(x.disabled=false));inp.readOnly=false};
   const fd=new FormData();fd.append('sn',r.sn);fd.append('tipo',document.getElementById('auttipo').value);fd.append('vlan',document.getElementById('autvlan').value);
   try{const x=await (await fetch('/erp/tecnico/{{ vid }}/onu/autorizar',{method:'POST',body:fd})).json();
-   if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+esc(x.texto)+'</b>';pinta('Guarda los datos del servicio.','#2e7d32')}
+   suelta();
+   if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+esc(x.texto)+'</b>';pinta('✓ Autorizada en '+Math.round((Date.now()-t0)/1000)+' s. Espera un minuto y pulsa Validar para ver la señal.','#2e7d32')}
    else{b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('✗ '+x.error,'#e05545')}}
-  catch(e){b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('Sin conexión con el sistema','#e05545')}}}
+  catch(e){suelta();b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('Se perdió la conexión mientras se autorizaba. NO vuelvas a autorizar: espera un minuto y pulsa Validar para ver si quedó.','#e05545')}}}
 const cerrar=async()=>{if(lector){try{await lector.stop()}catch(e){}lector=null}cam.hidden=true};
 const cargar=()=>window.Html5Qrcode?Promise.resolve():new Promise((ok,mal)=>{const s=document.createElement('script');s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=mal;document.head.append(s)});
 document.getElementById('onuesc').onclick=async()=>{if(!window.isSecureContext){pinta('La cámara necesita https','#e05545');return}
