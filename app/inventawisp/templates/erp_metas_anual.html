@@ -5,7 +5,7 @@
 
 <div class="widgets">
 <div class="widget bg-teal"><div class="t">{{ "Instaladas" if tipo == "cant" else "Monto vendido" }} en {{ anio }}</div><div class="v">{{ tot.logro if tipo == "cant" else "S/ " ~ tot.logro }}</div><div class="d">{% if tot.meta %}de una meta anual de {{ tot.meta }} ({{ tot.avance }}%){% else %}sin metas asignadas{% endif %}</div><i class="fondo fa-solid fa-bullseye"></i></div>
-<div class="widget bg-azul"><div class="t">Venta promedio</div><div class="v" style="font-size:22px">S/ {{ '{:,.2f}'.format(prom) }}</div><div class="d">precio mensual promedio de una venta instalada</div><i class="fondo fa-solid fa-sack-dollar"></i></div>
+<div class="widget bg-azul"><div class="t">Venta promedio</div><div class="v" style="font-size:22px">S/ {{ '{:,.2f}'.format(prom) }}</div><div class="d">lo que paga al mes, en promedio, un cliente instalado</div><i class="fondo fa-solid fa-sack-dollar"></i></div>
 </div>
 
 <form method="post" action="/erp/metas/anual"><input type="hidden" name="anio" value="{{ anio }}"><input type="hidden" name="tipo" value="{{ tipo }}">
