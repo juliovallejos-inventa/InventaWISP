@@ -139,7 +139,7 @@ function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hid
   const b=document.getElementById('autbt');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Autorizando… (puede tardar un minuto)';
   const fd=new FormData();fd.append('sn',r.sn);fd.append('tipo',document.getElementById('auttipo').value);fd.append('vlan',document.getElementById('autvlan').value);
   try{const x=await (await fetch('/erp/tecnico/{{ vid }}/onu/autorizar',{method:'POST',body:fd})).json();
-   if(x.ok){box.innerHTML='<b style="color:#2e7d32">✓ '+esc(x.texto)+'</b>';pinta('Guarda los datos del servicio.','#2e7d32')}
+   if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+esc(x.texto)+'</b>';pinta('Guarda los datos del servicio.','#2e7d32')}
    else{b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('✗ '+x.error,'#e05545')}}
   catch(e){b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('Sin conexión con el sistema','#e05545')}}}
 const cerrar=async()=>{if(lector){try{await lector.stop()}catch(e){}lector=null}cam.hidden=true};
