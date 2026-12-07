@@ -427,9 +427,17 @@ async def onu_autorizar(request: Request, vid: int):
     except Exception as e:  # noqa: BLE001
         crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: ERROR {e}")
         return JSONResponse({"ok": False, "error": str(e)})
+    if isinstance(r_, dict):  # rechazo por señal baja: InventaOLT autoriza y luego la elimina, pero responde ok=true con un aviso
+        aud = r_.get("auditoria") or r_.get("auditorias") or []
+        aud = aud if isinstance(aud, list) else [aud]
+        av = str(r_.get("aviso") or "")
+        if any(isinstance(x, dict) and str(x.get("accion") or "").lower() == "eliminar" for x in aud) or \
+                any(w in av.lower() for w in ("se eliminó", "se elimino", "rechaz")):
+            crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: rechazada ({av[:200]})")
+            return JSONResponse({"ok": False, "error": av or "InventaOLT rechazó la ONU (señal baja) y la eliminó: revisa la fibra y vuelve a intentar"})
     if isinstance(r_, dict) and (r_.get("ok") is False or r_.get("error")):
         crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: rechazada {r_.get('error') or r_}")
-        return JSONResponse({"ok": False, "error": str(r_.get("error") or r_.get("mensaje") or "InventaOLT rechazó la autorización")})
+        return JSONResponse({"ok": False, "error": str(r_.get("error") or r_.get("aviso") or r_.get("mensaje") or "InventaOLT rechazó la autorización")})
     olt.registrar(sn, sv["id"], "INTERNET", vc._op(request), "api")
     crud.log(int(v["cliente_id"]), vc._op(request),
              f"ONU {sn} autorizada en InventaOLT ({sug['olt']} {sug['puerto']}:{sug['onu_id']}, tipo {tipo}, VLAN {vlan}, PPPoE {sv['pppoe']})")
