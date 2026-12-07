@@ -29,7 +29,13 @@ PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR,
     "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/equipos/editar", "crm/zonas/editar"],
-    "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu"],
+    "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu",
+                    # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
+                    "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
+                    "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/editar-instalacion",
+                    "clientes/instalaciones/materiales-instalacion", "clientes/instalaciones/alta-instalacion",
+                    "clientes/contratos/menu", "clientes/contratos/nuevo", "clientes/contratos/editar",
+                    "clientes/contrato/nuevo", "clientes/contrato/editar"],
     "administrativo": ["crm/personal/menu"],
     # Administrador ERP: todo el ERP (todas las llaves de la sección ERP de Gestión personal)
     "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items],
@@ -38,7 +44,7 @@ PERFILES = {
 }
 ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/supervisor": "Supervisor (su equipo)", "crm/campo/jefatura": "Todas las ventas",
              "crm/campo/validar": "Validar", "crm/campo/tecnico": "Agenda del técnico", "crm/campo/admin": "Administrador ERP", "crm/campo/planta": "Jefatura de planta", "crm/campo/ordenes": "Órdenes de trabajo", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
-             "crm/personal/menu": "Ver personal", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
+             "crm/personal/menu": "Ver personal", "clientes/instalaciones/menu": "Clientes › Instalaciones", "clientes/contratos/menu": "Clientes › Contratos", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
              "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes"}
