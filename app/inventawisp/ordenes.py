@@ -6,9 +6,13 @@
   de sus técnicos (según su función).
 - El técnico la ve en su agenda (ERP › Técnico), la inicia y la cierra con una nota. Las cerradas cuentan en sus metas
   (ERP › Jefatura de planta).
+- Los trabajos de planta viven también en Tareas (MikroWISP), departamento «Planta externa» / «Planta interna»: cada orden
+  de planta crea su tarea (operador = técnico) y lo que se haga en Tareas (asignar operador, pasar a EN CURSO o CERRADO,
+  o crear allí una tarea de esos departamentos) vuelve a la orden. Así no se registra dos veces (Julio, 07/12).
 Permisos: crm/campo/ordenes (coordinación: crear, asignar), crm/campo/planta (jefe de planta: su bandeja),
 crm/campo/tecnico (el técnico: iniciar y cerrar las suyas), crm/campo/admin (todo).
 """
+import time
 from datetime import datetime
 
 from fastapi import APIRouter, Request
@@ -40,6 +44,97 @@ def tablas():
             "creado_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, asignado DATETIME NULL, asignado_por INT NULL, "
             "iniciado DATETIME NULL, cerrado DATETIME NULL, cerrado_por INT NULL, nota_cierre TEXT, "
             "KEY k_tec (tecnico_id, estado), KEY k_est (estado)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS tarea_id BIGINT NULL"))
+
+
+# ---------------------------------------------------------------- enlace con Tareas (MikroWISP)
+DEPTOS = {"planta_externa": "Planta externa", "planta_interna": "Planta interna"}
+T_ESTADO = {"pendiente": 0, "asignada": 0, "en_curso": 2, "cerrada": 1, "anulada": 1}
+_ULT = 0.0
+
+
+def _depto(tipo: str) -> int:
+    """Id del departamento de Tareas para ese tipo de planta (se crea la primera vez, sin mostrarse en el portal)."""
+    nombre = DEPTOS[tipo]
+    d = valor("SELECT id FROM departamentos WHERE dp=:n ORDER BY id LIMIT 1", n=nombre)
+    if d:
+        return int(d)
+    with engine.begin() as c:
+        return int(c.execute(text("INSERT INTO departamentos (dp, dsp, maildp, color, portal, asuntos) VALUES (:n, '.', '', '#727cb6', '', '')"),
+                             {"n": nombre}).lastrowid)
+
+
+def _a_tarea(oid: int):
+    """Crea o actualiza la tarea de una orden de planta."""
+    from . import phpser
+    o = fila("SELECT o.*, p.operador_id FROM iw_erp_ordenes o LEFT JOIN iw_crm_personal p ON p.id=o.tecnico_id WHERE o.id=:i", i=oid)
+    if not o or o["tipo"] not in DE_PLANTA:
+        return
+    desc = (o["detalle"] or "") + (f"\n\nCierre: {o['nota_cierre']}" if o.get("nota_cierre") else "")
+    d = {"titulo": f"{TIPOS[o['tipo']]}: {o['nombre'] or o['direccion'] or ''}"[:250] + f" (orden ERP Nº {oid})", "estado": T_ESTADO.get(o["estado"], 0),
+         "fecha_inicio": o["fecha_prog"] or o["creado"] or datetime.now(), "cliente": int(o["cliente_id"] or 0),
+         "operador": int(o["operador_id"] or 0), "direccion": o["direccion"] or "", "descripcion": desc,
+         "departamento": _depto(o["tipo"]), "fecha_fin": o["cerrado"] if o["estado"] in ("cerrada", "anulada") else None}
+    tid = o.get("tarea_id")
+    with engine.begin() as c:
+        if tid and c.execute(text("SELECT COUNT(*) FROM tareas WHERE id=:i"), {"i": tid}).scalar():
+            c.execute(text("UPDATE tareas SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:i"), {**d, "i": tid})
+        else:
+            gps = c.execute(text("SELECT coordenadas FROM tblservicios WHERE idcliente=:c AND COALESCE(coordenadas,'')<>'' ORDER BY id DESC LIMIT 1"),
+                            {"c": d["cliente"]}).scalar() if d["cliente"] else ""
+            d.update(horas=1, minutos=0, gps=gps or "", tareas=phpser.dumps({}), idproyecto=1)
+            tid = c.execute(text(f"INSERT INTO tareas ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+            c.execute(text("UPDATE iw_erp_ordenes SET tarea_id=:t WHERE id=:i"), {"t": tid, "i": oid})
+
+
+def sincronizar_tareas(forzar: bool = False):
+    """Lo hecho en Tareas (departamentos de planta) vuelve a las órdenes: tareas nuevas, operador, en curso, cerrado o eliminada."""
+    global _ULT
+    if not forzar and time.time() - _ULT < 15:
+        return
+    _ULT = time.time()
+    tablas()
+    deps = {int(x["id"]): t for t, n in DEPTOS.items() for x in filas("SELECT id FROM departamentos WHERE dp=:n", n=n)}
+    if not deps:
+        return
+    por_login = {int(x["operador_id"]): int(x["id"]) for x in filas(
+        "SELECT id, operador_id FROM iw_crm_personal WHERE operador_id IS NOT NULL AND interno=0")}
+    jefes = [int(x["id"]) for x in filas("SELECT id FROM iw_crm_personal WHERE rol='jefe_planta' AND activo=1 AND interno=0")]
+    lista_dep = ",".join(str(k) for k in deps)
+    with engine.begin() as c:
+        # 1. tareas de planta creadas directo en Tareas → orden
+        for t in c.execute(text(f"SELECT t.*, u.nombre ncli FROM tareas t LEFT JOIN usuarios u ON u.id=t.cliente WHERE t.departamento IN ({lista_dep}) "
+                                "AND t.id NOT IN (SELECT tarea_id FROM iw_erp_ordenes WHERE tarea_id IS NOT NULL)")).mappings().all():
+            tec = por_login.get(int(t["operador"] or 0))
+            est = {1: "cerrada", 2: "en_curso"}.get(int(t["estado"] or 0)) or ("asignada" if tec else "pendiente")
+            c.execute(text("INSERT INTO iw_erp_ordenes (tipo, cliente_id, nombre, direccion, detalle, jefe_planta_id, tecnico_id, estado, fecha_prog, "
+                           "creado, asignado, iniciado, cerrado, nota_cierre, tarea_id) VALUES (:tipo, :cli, :nom, :dir, :det, :jefe, :tec, :est, :fp, "
+                           "NOW(), :asig, :ini, :cer, :nota, :tid)"),
+                      {"tipo": deps[int(t["departamento"])], "cli": int(t["cliente"] or 0), "nom": (t["ncli"] or t["titulo"] or "")[:180],
+                       "dir": (t["direccion"] or "")[:250], "det": ((t["titulo"] or "") + "\n" + (t["descripcion"] or "")).strip()[:3000],
+                       "jefe": jefes[0] if len(jefes) == 1 else None, "tec": tec, "est": est, "fp": t["fecha_inicio"],
+                       "asig": datetime.now() if tec else None, "ini": datetime.now() if est in ("en_curso", "cerrada") else None,
+                       "cer": (t["fecha_fin"] or datetime.now()) if est == "cerrada" else None,
+                       "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"])})
+        # 2. órdenes abiertas con tarea: operador, en curso, cerrado o tarea eliminada
+        for o in c.execute(text("SELECT o.id, o.estado, o.tecnico_id, t.id tid, t.estado test, t.operador, t.fecha_fin FROM iw_erp_ordenes o "
+                                "LEFT JOIN tareas t ON t.id=o.tarea_id WHERE o.tarea_id IS NOT NULL "
+                                "AND o.estado IN ('pendiente','asignada','en_curso')")).mappings().all():
+            if o["tid"] is None:
+                c.execute(text("UPDATE iw_erp_ordenes SET estado='anulada', cerrado=NOW(), nota_cierre='Tarea eliminada en Tareas' WHERE id=:i"), {"i": o["id"]})
+                continue
+            sets = {}
+            tec = por_login.get(int(o["operador"] or 0))
+            if tec and tec != int(o["tecnico_id"] or 0):
+                sets.update(tecnico_id=tec, asignado=datetime.now())
+                if o["estado"] == "pendiente":
+                    sets["estado"] = "asignada"
+            if int(o["test"] or 0) == 1:
+                sets.update(estado="cerrada", cerrado=o["fecha_fin"] or datetime.now(), nota_cierre="Cerrada en Tareas")
+            elif int(o["test"] or 0) == 2 and o["estado"] != "en_curso":
+                sets.update(estado="en_curso", iniciado=datetime.now())
+            if sets:
+                c.execute(text("UPDATE iw_erp_ordenes SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:i"), {**sets, "i": o["id"]})
 
 
 def _quien(request):
@@ -80,6 +175,7 @@ SELECT = ("SELECT o.*, t.nombre ntecnico, j.nombre njefe, l.username ncreador FR
 @r.get(BASE)
 def lista(request: Request):
     tablas()
+    sincronizar_tareas()
     coord, jefe, _me = _quien(request)
     if not coord and not jefe:
         return vc._ir("/erp/tecnico", error="Órdenes de trabajo es para coordinación y jefes de planta")
@@ -157,6 +253,8 @@ async def nueva(request: Request):
                 d.update(tecnico_id=int(t), estado="asignada", asignado=datetime.now(), asignado_por=vc._op(request))
         with engine.begin() as c:
             oid = c.execute(text(f"INSERT INTO iw_erp_ordenes ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+        if tipo in DE_PLANTA:
+            _a_tarea(oid)
         from . import crud
         crud.log(d["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} creada: {TIPOS[tipo]}"
                  + (" (a la bandeja de planta)" if tipo in DE_PLANTA else ""))
@@ -197,6 +295,7 @@ async def asignar(request: Request, oid: int):
             sets["jefe_planta_id"] = int(jefe["id"])
         with engine.begin() as c:
             c.execute(text("UPDATE iw_erp_ordenes SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:i"), {**sets, "i": oid})
+        _a_tarea(oid)
         nt = valor("SELECT nombre FROM iw_crm_personal WHERE id=:i", i=tid)
         from . import crud
         crud.log(o["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} asignada a {nt}")
@@ -216,6 +315,8 @@ async def anular(request: Request, oid: int):
     with engine.begin() as c:
         n = c.execute(text("UPDATE iw_erp_ordenes SET estado='anulada', cerrado=NOW(), cerrado_por=:o, nota_cierre=:m "
                            "WHERE id=:i AND estado IN ('pendiente','asignada','en_curso')"), {"o": vc._op(request), "m": motivo, "i": oid}).rowcount
+    if n:
+        _a_tarea(oid)
     return vc._ir(BASE, ok=f"Orden Nº {oid} anulada") if n else vc._ir(BASE, error="La orden ya estaba cerrada")
 
 
@@ -223,6 +324,7 @@ async def anular(request: Request, oid: int):
 def del_tecnico(lid: int) -> list[dict]:
     """Órdenes abiertas del técnico (por su usuario) para su agenda."""
     tablas()
+    sincronizar_tareas()
     pid = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=lid)
     if not pid:
         return []
@@ -251,6 +353,7 @@ def iniciar(request: Request, oid: int):
             n = c.execute(text("UPDATE iw_erp_ordenes SET estado='en_curso', iniciado=NOW() WHERE id=:i AND estado='asignada'"), {"i": oid}).rowcount
         if not n:
             raise ValueError("La orden no está asignada (o ya se inició)")
+        _a_tarea(oid)
     except ValueError as e:
         return vc._ir("/erp/tecnico", error=str(e))
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} en curso")
@@ -271,6 +374,7 @@ async def cerrar(request: Request, oid: int):
                           {"u": vc._op(request), "n": nota, "i": oid}).rowcount
         if not n:
             raise ValueError("La orden ya estaba cerrada")
+        _a_tarea(oid)
         from . import crud
         crud.log(o["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} cerrada ({TIPOS.get(o['tipo'], o['tipo'])}): {nota[:200]}")
     except ValueError as e:
@@ -281,6 +385,7 @@ async def cerrar(request: Request, oid: int):
 def hechas_por_tecnico(desde, hasta) -> dict[int, dict]:
     """Por técnico (ficha): órdenes cerradas en el periodo, sumadas a la actividad de su meta."""
     tablas()
+    sincronizar_tareas()
     out: dict[int, dict] = {}
     for x in filas("SELECT tecnico_id p, tipo, COUNT(*) n FROM iw_erp_ordenes WHERE estado='cerrada' AND tecnico_id IS NOT NULL "
                    "AND cerrado>=:d AND cerrado<:h GROUP BY tecnico_id, tipo", d=desde, h=hasta):
