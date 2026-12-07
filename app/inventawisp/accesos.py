@@ -124,8 +124,14 @@ def _fuera_permitido(op, metodo: str, ruta: str) -> bool:
     from . import acceso
     if ruta in ("", "/"):
         return False
+    # listas de MikroWISP que no piden permiso propio para verlas: se abren si tiene alguna de sus acciones
+    if metodo in ("GET", "HEAD") and ruta in _LISTAS_SIN_REGLA:
+        return any(acceso.puede_permiso(op, p) for p in _LISTAS_SIN_REGLA[ruta])
     perms = acceso.regla("GET" if metodo == "HEAD" else metodo, ruta)
     return perms is not None and acceso.puede(op, metodo, ruta)
+
+
+_LISTAS_SIN_REGLA = {"/tareas": ["tareas/nuevo", "tareas/editar", "tareas/eliminar"]}
 
 
 def menu_de(op, menu: list) -> list:
