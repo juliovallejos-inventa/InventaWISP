@@ -297,6 +297,54 @@ def instalada(request: Request, vid: int):
     return vc._ir(BASE, ok=f"Trabajo Nº {vid} confirmado como instalado")
 
 
+@r.get(BASE + "/{vid:int}/onu.json")
+def onu_validar(request: Request, vid: int, sn: str = ""):
+    """Valida la serie escaneada contra InventaOLT (solo lectura): ¿la ONU ya está en la OLT? ¿a quién está asociada?"""
+    from fastapi.responses import JSONResponse
+    from . import olt
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return JSONResponse({"ok": False, "error": "Ese trabajo no está asignado a ti"})
+    sn = "".join(ch for ch in (sn or "").upper() if ch.isalnum())
+    if len(sn) < 8:
+        return JSONResponse({"ok": False, "error": "La serie es muy corta: revisa el código escaneado"})
+    try:
+        onus = olt.datos(forzar=True)["onus"]
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"No se pudo consultar InventaOLT: {e}"})
+    o = next((x for x in onus if (x.get("sn") or "").strip().upper().replace("-", "") == sn), None)
+    if not o:
+        return JSONResponse({"ok": True, "sn": sn, "en_olt": False,
+                             "texto": "Esta ONU aún no está autorizada en InventaOLT. Guarda la serie; la oficina la autoriza con el PPPoE del cliente."})
+    mio = int(o.get("idcliente") or 0) == int(v.get("cliente_id") or 0) and o.get("idcliente")
+    return JSONResponse({"ok": True, "sn": sn, "en_olt": True, "estado": o.get("estado"), "senal": o.get("senal"),
+                         "olt": o.get("olt") or o.get("olt_nombre"), "puerto": o.get("puerto") or o.get("pon"),
+                         "pppoe": o.get("pppoe"), "cliente": o.get("cliente"), "mio": bool(mio),
+                         "texto": ("Ya está en InventaOLT y asociada a este cliente." if mio else
+                                   f"Ya está en InventaOLT{(' asociada a ' + o['cliente']) if o.get('cliente') else ''}: revisa que sea la serie correcta.")})
+
+
+@r.post(BASE + "/{vid:int}/cancelar")
+async def cancelar(request: Request, vid: int):
+    """Cancelar instalación (Julio, 07/12): el técnico la devuelve a la bandeja del operador con el motivo;
+    la oficina decide si la reasigna o la anula (el técnico no anula ventas)."""
+    _listo()
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    try:
+        motivo = " ".join((form.get("motivo") or "").split())[:255]
+        if not motivo:
+            raise ValueError("Escribe el motivo de la cancelación")
+        vc._paso(vid, vc.AGENDA, vc._op(request), "preventa", f"Instalación cancelada por el técnico: {motivo}. Vuelve a la bandeja del operador",
+                 {"motivo": f"Cancelada por el técnico: {motivo}"},
+                 inst={"notas": vc._latin(f"Cancelada por el técnico: {motivo}")})
+    except ValueError as e:
+        return vc._ir(f"{BASE}/{vid}", error=str(e))
+    return vc._ir(BASE, ok="Instalación cancelada: vuelve a la bandeja del operador")
+
+
 @r.post(BASE + "/{vid:int}/reprogramar")
 async def reprogramar(request: Request, vid: int):
     """No se pudo: nueva fecha con motivo (la oficina decide si se anula)."""

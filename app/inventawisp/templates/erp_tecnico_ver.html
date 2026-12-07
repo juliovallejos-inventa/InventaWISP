@@ -36,7 +36,12 @@
 <input type="hidden" name="gps_precision" id="gpsprec" value="{{ v.gps_precision or '' }}"></label>
 <div class="tk-2"><label>Caja NAP<select class="f" name="idnap" id="nap"><option value="0">Sin caja</option>{% for n in naps %}<option value="{{ n.id }}" data-p="{{ n.puertos }}" {{ 'selected' if n.id == s.idnap }}>{{ n.descripcion }}</option>{% endfor %}</select></label>
 <label>Puerto<select class="f" name="portnap" id="puerto" data-v="{{ s.portnap or '' }}" data-oc="{{ ocupados.keys()|list|join(',') }}"></select></label></div>
-<label>Serie ONU / router del cliente<input class="f" name="onu_sn" value="{{ s.onu_sn or '' }}" placeholder="Ej. HWTC1234ABCD" autocapitalize="characters"></label>
+<label>Serie ONU / router del cliente
+<span class="tk-gps"><input class="f" name="onu_sn" id="onusn" value="{{ s.onu_sn or '' }}" placeholder="Ej. HWTC1234ABCD" autocapitalize="characters">
+<button type="button" class="btn verde" id="onuesc" title="Escanear con la cámara"><i class="fa-solid fa-barcode"></i> Escanear</button>
+<button type="button" class="btn" id="onuval" title="Validar en InventaOLT"><i class="fa-solid fa-circle-check"></i></button></span>
+<div id="onucam" hidden style="margin-top:8px"><div id="onulector" style="width:100%;max-width:420px"></div><button type="button" class="btn" id="onucerrar" style="margin-top:6px">Cerrar cámara</button></div>
+<small id="onumsg" class="tk-ay">Escanea el código de barras de la etiqueta de la ONU (SN / GPON SN) o escríbelo.</small></label>
 <div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
 <label>Clave WiFi<input class="f" name="onu_password_wifi" value="{{ s.onu_password_wifi or '' }}"></label></div>
 <small class="tk-ay">Velocidad, usuario PPPoE y accesos los pone el operador; aquí solo el equipo y su ubicación.</small>
@@ -44,16 +49,24 @@
 </div></div>
 
 <div class="panel"><div class="panel-cab azul">Cerrar</div><div class="panel-cuerpo">
-{% if v.estado == 'en_curso' %}<form method="post" action="/erp/tecnico/{{ vid }}/instalada" onsubmit="return confirm('¿Confirmar que quedó instalado y funcionando?')">
-<button class="btn prim tk-grande" {{ 'disabled' if falta }}><i class="fa-regular fa-circle-check"></i> Confirmar instalada</button></form>
+{% if v.estado == 'en_curso' %}<form method="post" action="/erp/tecnico/{{ vid }}/instalada" onsubmit="return confirm('¿Completar la instalación? Confirma que quedó instalado y funcionando.')">
+<button class="btn verde tk-grande" {{ 'disabled' if falta }}><i class="fa-regular fa-circle-check"></i> Completar instalación</button></form>
 {% if falta %}<small class="tk-ay" style="color:#e6a23c">Falta {{ falta|join(' y ') }}.</small>{% endif %}
 {% else %}<small class="tk-ay">Primero pulsa Iniciar instalación.</small>{% endif %}
-<details class="tk-det"><summary><i class="fa-regular fa-calendar"></i> No se pudo: reprogramar</summary><form method="post" action="/erp/tecnico/{{ vid }}/reprogramar" class="tk-f">
+<div class="tk-acc">
+<button type="button" class="btn tk-ab" data-f="tk-rep"><i class="fa-regular fa-calendar"></i> Reprogramar</button>
+<button type="button" class="btn rojo tk-ab" data-f="tk-can"><i class="fa-solid fa-ban"></i> Cancelar instalación</button></div>
+<form method="post" action="/erp/tecnico/{{ vid }}/reprogramar" class="tk-f tk-op" id="tk-rep" hidden>
 <label>Motivo<input class="f" name="motivo" required maxlength="255" placeholder="Cliente no estaba, sin puerto en la caja, lluvia…"></label>
 <div class="tk-2"><label>Nueva fecha<input class="f" type="date" name="fecha" min="{{ hoy }}" required></label>
 <label>Horario<select class="f" name="franja" required onchange="document.getElementById('hfija').style.display=this.value==='hora'?'':'none'"><option value="">Elegir…</option>{% for k, n in franjas.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label></div>
 <label id="hfija" style="display:none">Hora<input class="f" type="time" name="hora"></label>
-<button class="btn">Reprogramar</button></form></details>
+<button class="btn prim">Reprogramar</button></form>
+<form method="post" action="/erp/tecnico/{{ vid }}/cancelar" class="tk-f tk-op" id="tk-can" hidden onsubmit="return confirm('¿Cancelar esta instalación? Vuelve a la bandeja del operador.')">
+<label>Motivo de la cancelación<input class="f" name="motivo" required maxlength="255" placeholder="Cliente ya no desea el servicio, zona sin cobertura…"></label>
+<small class="tk-ay">La instalación vuelve a la bandeja del operador, que decide si la reasigna o la anula.</small>
+<button class="btn rojo">Cancelar instalación</button></form>
+<script>document.querySelectorAll('.tk-ab').forEach(b=>b.onclick=()=>{const f=document.getElementById(b.dataset.f),ab=f.hidden;document.querySelectorAll('.tk-op').forEach(x=>x.hidden=true);f.hidden=!ab})</script>
 </div></div>{% endif %}
 {% if v.estado == 'instalada' %}<div class="aviso ok">Instalada el {{ v.instalado.strftime('%d/%m/%Y %H:%M') if v.instalado }}.</div>{% endif %}
 </div>
@@ -71,7 +84,7 @@
 .tk-res>div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f4;font-size:13px;flex-wrap:wrap;align-items:center}.tk-res>div>span:first-child{width:80px;flex:none;color:#8a96a3}
 .tk-grande{width:100%;padding:12px;font-size:15px;margin:0 0 14px}.tk-ay{font-size:12px;color:#555;display:block;margin:4px 0 8px;font-weight:400}
 .tk-f{display:flex;flex-direction:column;gap:10px}.tk-f label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600}.tk-f .f{width:100%}
-.tk-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tk-gps{display:flex;gap:6px}.tk-det summary{cursor:pointer;font-weight:600;font-size:13px;margin:10px 0}
+.tk-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tk-gps{display:flex;gap:6px}.btn.rojo{background:#e05545;border-color:#e05545;color:#fff}.tk-acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}.tk-acc .btn{padding:10px;font-size:14px}.tk-op{border-top:1px solid #e3e8ef;padding-top:10px}.tk-det summary{cursor:pointer;font-weight:600;font-size:13px;margin:10px 0}
 .tk-log{list-style:none;margin:0;padding:0}.tk-log li{font-size:12.5px;padding:0 0 10px 10px;border-left:2px solid #eef1f4}
 .btn.chico{padding:3px 8px;font-size:12px}
 </style>
@@ -96,4 +109,22 @@
 })();
 </script>
 {% include "_erp_fotos_js.html" %}
+<script>
+(function(){const inp=document.getElementById('onusn');if(!inp)return;const msg=document.getElementById('onumsg'),cam=document.getElementById('onucam');let lector=null;
+const pinta=(t,c)=>{msg.textContent=t;msg.style.color=c||'#555'};
+async function validar(){const sn=inp.value.trim();if(!sn){pinta('Escribe o escanea la serie','#e05545');return}pinta('Validando en InventaOLT…');
+ try{const r=await (await fetch('/erp/tecnico/{{ vid }}/onu.json?sn='+encodeURIComponent(sn))).json();
+  if(!r.ok){pinta(r.error,'#e05545');return}inp.value=r.sn;
+  pinta((r.en_olt?'✓ ':'• ')+r.texto+(r.en_olt?' ('+[r.olt,r.puerto,r.estado,r.senal?r.senal+' dBm':''].filter(Boolean).join(' · ')+')':''),r.en_olt?(r.mio?'#2e7d32':'#e6a23c'):'#1a79fe')}
+ catch(e){pinta('Sin conexión para validar','#e05545')}}
+const cerrar=async()=>{if(lector){try{await lector.stop()}catch(e){}lector=null}cam.hidden=true};
+const cargar=()=>window.Html5Qrcode?Promise.resolve():new Promise((ok,mal)=>{const s=document.createElement('script');s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=mal;document.head.append(s)});
+document.getElementById('onuesc').onclick=async()=>{if(!window.isSecureContext){pinta('La cámara necesita https','#e05545');return}
+ try{await cargar()}catch(e){pinta('No se pudo cargar el lector','#e05545');return}cam.hidden=false;
+ const F=Html5QrcodeSupportedFormats;lector=new Html5Qrcode('onulector',{formatsToSupport:[F.CODE_128,F.CODE_39,F.QR_CODE,F.EAN_13,F.DATA_MATRIX],verbose:false});
+ try{await lector.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:110}},t=>{inp.value=t.replace(/[^A-Za-z0-9]/g,'').toUpperCase();cerrar();validar()},()=>{})}
+ catch(e){pinta('No se pudo abrir la cámara: '+e,'#e05545');cerrar()}};
+document.getElementById('onucerrar').onclick=cerrar;document.getElementById('onuval').onclick=validar;
+})();
+</script>
 {% endblock %}
