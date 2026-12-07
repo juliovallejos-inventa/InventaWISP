@@ -381,12 +381,20 @@ def _lista(request: Request, vista: str):
         ids = equipo_de(int(me["id"])) if me else []
     filtros = {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "equipo": equipo, "vendedor": vend, "q": buscar}
     qs = lambda **k: urlencode({**{a: b for a, b in filtros.items() if b}, **k})  # noqa: E731
+    # navegar por mes (mes anterior / siguiente al de «Desde»)
+    ini = desde.replace(day=1)
+    ant = (ini - timedelta(days=1)).replace(day=1)
+    sig = (ini + timedelta(days=32)).replace(day=1)
+    fin = lambda d: (d + timedelta(days=32)).replace(day=1) - timedelta(days=1)  # noqa: E731
+    MES = ("", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre")
+    nav_mes = {"ant": qs(desde=ant.isoformat(), hasta=fin(ant).isoformat(), tab=pest), "sig": qs(desde=sig.isoformat(), hasta=fin(sig).isoformat(), tab=pest),
+               "txt": f"{MES[ini.month]} {ini.year}", "n_ant": MES[ant.month], "n_sig": MES[sig.month]}
     mi_meta = None
     if vista in ("vendedor", "supervisor", "jefatura"):
         from . import metas
         mi_meta = metas.mi_meta(yo(request))
     return _pagina(request, "erp_campo.html", vista=vista, mi_meta=mi_meta, titulo=titulo, sub=sub, url=url, aviso=aviso, lista=lista, dia=dia,
-                   resumen=resumen, cuenta=cuenta, pest=pest, pestanas=PESTANAS, filtros=filtros, qs=qs, estados=ESTADOS,
+                   resumen=resumen, cuenta=cuenta, pest=pest, pestanas=PESTANAS, filtros=filtros, qs=qs, nav_mes=nav_mes, estados=ESTADOS,
                    equipos=filas("SELECT id, nombre FROM iw_rrhh_grupos WHERE tipo='ventas' AND activo=1 ORDER BY nombre") if vista == "jefatura" else [],
                    vendedores=_vendedores(ids) if vista != "vendedor" else [],
                    puede_nuevo=_puede(request, vista) and (vista != "vendedor" or not aviso),
