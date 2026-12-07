@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded',()=>ogJefes(document.querySelector(
 
 {% if admins %}<div class="panel"><div class="panel-cab azul">Administradores ERP</div><div class="panel-cuerpo og-fila">
 {% for a in admins %}<div class="og-chip"><b>{{ a.nombre }}</b> {{ cifras(a) }}{% if not a.operador_id %} <small class="og-warn">sin usuario del sistema</small>{% endif %}</div>{% endfor %}
-</div></div>{% elif editar %}<div class="aviso err">Aún no hay nadie con rol <b>Administrador ERP</b> en Personal. Ponle ese rol a quien corresponda (ERP › Personal › Rol, equipo y turno).</div>{% endif %}
+</div></div>{% elif editar %}<div class="aviso err">Aún no hay nadie con rol <b>Administrador ERP</b> en Personal. Ponle ese rol a quien corresponda (ERP › Personal › Rol ERP, equipo y turno).</div>{% endif %}
 
 <div class="og-grid">
 {% for j in jefes %}<div class="panel og-jefe" id="p{{ j.id }}"><div class="panel-cab azul"><span><i class="fa-solid fa-user-gear"></i> {{ j.nombre }} <small>· Jefe de ventas</small> {{ vc(j) }}</span><span class="der">{{ cifras(j) }}</span></div>
