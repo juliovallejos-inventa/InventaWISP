@@ -112,9 +112,19 @@ def guardia(request, op) -> RedirectResponse | None:
     ruta = request.url.path
     if e["cambiar_clave"] and not viendo_como(request) and not ruta.startswith(("/erp/mi-clave", "/salir", "/static", "/logo/", "/favicon")):
         return RedirectResponse("/erp/mi-clave", status_code=303)
-    if e["solo_erp"] and not ruta.startswith(LIBRES_SOLO_ERP):
+    if e["solo_erp"] and not ruta.startswith(LIBRES_SOLO_ERP) and not _fuera_permitido(op, request.method, ruta):
         return RedirectResponse(e["inicio"], status_code=303)
     return None
+
+
+def _fuera_permitido(op, metodo: str, ruta: str) -> bool:
+    """Usuario «Solo ERP» fuera de /erp: solo pantallas que tienen permiso propio y que le marcaron
+    (p. ej. Almacén o Carros del almacenero, Instalaciones del coordinador). El Inicio general no."""
+    from . import acceso
+    if ruta in ("", "/"):
+        return False
+    perms = acceso.regla("GET" if metodo == "HEAD" else metodo, ruta)
+    return perms is not None and acceso.puede(op, metodo, ruta)
 
 
 def menu_de(op, menu: list) -> list:
@@ -125,7 +135,20 @@ def menu_de(op, menu: list) -> list:
         e = estado(int(op["id"]))
     except Exception:  # noqa: BLE001
         return menu
-    return [m for m in menu if m["nombre"] == "ERP"] if e and e["solo_erp"] else menu
+    if not (e and e["solo_erp"]):
+        return menu
+    # Solo ERP: la sección ERP y, de las demás, solo las pantallas que sus permisos le abren
+    out = []
+    for m in menu:
+        if m["nombre"] == "ERP":
+            out.append(m)
+        elif m.get("subs"):
+            subs = [s for s in m["subs"] if s[1] and not s[1].startswith("#") and _fuera_permitido(op, "GET", s[1].split("?")[0])]
+            if subs:
+                out.append({**m, "subs": subs})
+        elif m.get("url") and _fuera_permitido(op, "GET", m["url"]):
+            out.append(m)
+    return out
 
 
 # ---------------------------------------------------------------- crear accesos

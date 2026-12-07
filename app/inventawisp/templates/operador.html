@@ -54,12 +54,13 @@ const PRESET={'1':['finanzas/facturas/pagar','finanzas/registrar-pago/pagar','fi
 document.getElementById('priv').addEventListener('change',e=>{const v=e.target.value;if(v.startsWith('erp:'))return;const cs=document.querySelectorAll('.perm-cuerpo input[type=checkbox]');
  cs.forEach(c=>c.checked=v==='0'||(PRESET[v]||[]).includes(c.name.slice(2)));document.querySelectorAll('.perm').forEach(p=>{const i=p.querySelector('.perm-cuerpo input');if(i)permCuenta(i)})});
 
-/* Tipos «Solo ERP»: se ven solo los permisos del ERP (los demás se apagan al guardar) y se cargan los del tipo elegido */
+/* Tipos «Solo ERP»: al elegir el tipo se marcan sus permisos por defecto (de cualquier sección); después se puede sumar o quitar cualquiera */
 const PERF_ERP={{ perfiles_erp|tojson }};
 function alcance(cargar){const v=document.getElementById('priv').value,erp=v.startsWith('erp:');
- document.querySelectorAll('.perm').forEach(p=>{const es=p.dataset.sec==='ERP';p.style.display=(!erp||es)?'':'none';if(erp&&es)p.classList.add('abierto')});
- document.getElementById('alc-ay').textContent=erp?'Solo entra al ERP: ve únicamente ese menú y sus permisos.':'';
- if(erp&&cargar){const ls=PERF_ERP[v.slice(4)]||[];const sec=document.querySelector('.perm[data-sec="ERP"]');
-  sec.querySelectorAll('.perm-cuerpo input').forEach(c=>c.checked=ls.includes(c.name));permCuenta(sec.querySelector('.perm-cuerpo input'))}}
+ document.querySelectorAll('.perm').forEach(p=>{if(erp&&p.dataset.sec==='ERP')p.classList.add('abierto')});
+ document.getElementById('alc-ay').textContent=erp?'Entra al ERP y solo a las demás pantallas que le marques. Al elegir el tipo se cargan sus permisos por defecto; puedes sumar o quitar cualquiera.':'';
+ if(erp&&cargar){const ls=PERF_ERP[v.slice(4)]||[];
+  document.querySelectorAll('.perm-cuerpo input[type=checkbox]').forEach(c=>c.checked=ls.includes(c.name));
+  document.querySelectorAll('.perm').forEach(p=>{const i=p.querySelector('.perm-cuerpo input');if(i)permCuenta(i)})}}
 document.getElementById('priv').addEventListener('change',()=>alcance(true));alcance(false);
 </script>{% endblock %}
