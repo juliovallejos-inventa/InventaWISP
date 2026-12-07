@@ -15,7 +15,8 @@ MENU = [
         ("Ventas", "#grupo"), ("Metas y resultados", "/erp/metas"), ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"),
         ("Vendedor", "/erp/vendedor"), ("Reportes de ventas", "/erp/ventas"),
         ("Técnicos", "#grupo"), ("Técnico", "/erp/tecnico"),
-        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/ordenes?bandeja=planta")]),
+        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/ordenes?bandeja=planta"),
+        ("Almacén", "#grupo"), ("Carros", "/carros")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),
@@ -23,7 +24,7 @@ MENU = [
     ("Almacén", "fa-solid fa-cubes", None, [("Tipos de Productos", "/almacen/tipos"), ("Proveedores", "/almacen/proveedores"), ("Productos", "/almacen")]),
     ("Tickets", "fa-regular fa-life-ring", None, [("Esperando respuesta", "/tickets?action=open"), ("Contestados", "/tickets?action=answered"), ("Cerrados", "/tickets?action=close")]),
     ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", "/mensajeria/enviados"), ("Mensajes recibidos", "/mensajeria/recibidos")]),
-    ("Módulos", "fa-solid fa-puzzle-piece", None, [("Pagos BCP", "/bcp"), ("Carros", "/carros"), ("API", "/modulos/api")]),
+    ("Módulos", "fa-solid fa-puzzle-piece", None, [("Pagos BCP", "/bcp"), ("API", "/modulos/api")]),
     ("Ajustes", "fa-solid fa-gears", "/ajustes", None),
 ]
 

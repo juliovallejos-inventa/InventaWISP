@@ -41,18 +41,23 @@ PERFILES = {
     "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items],
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
     "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/personal/menu"],
+    # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
+    "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")]
+                  + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its
+                     if k not in ("settings.manage", "system.manage", "backups.manage", "system.update", "admin.access", "data.import")],
 }
 ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/supervisor": "Supervisor (su equipo)", "crm/campo/jefatura": "Todas las ventas",
              "crm/campo/validar": "Validar", "crm/campo/tecnico": "Agenda del técnico", "crm/campo/admin": "Administrador ERP", "crm/campo/planta": "Jefatura de planta", "crm/campo/ordenes": "Órdenes de trabajo", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
              "crm/personal/menu": "Ver personal", "clientes/instalaciones/menu": "Clientes › Instalaciones", "clientes/contratos/menu": "Clientes › Contratos", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
-             "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes"}
+             "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes",
+             "almacen/productos/menu": "Almacén", "modulos/carros/dashboard_view": "Carros"}
 # Tipos de operador «Solo ERP» (Ajustes › Gestión personal › Tipo de Operador)
 TIPOS_ERP = [("admin_erp", "Administrador ERP"), ("vendedor", "Vendedor ERP"), ("supervisor", "Supervisor ERP"), ("jefe_ventas", "Jefe de ventas ERP"),
-             ("coordinador", "Coordinación ERP"), ("jefe_planta", "Jefe de planta ERP"), ("tecnico", "Técnico ERP")]
+             ("coordinador", "Coordinación ERP"), ("jefe_planta", "Jefe de planta ERP"), ("tecnico", "Técnico ERP"), ("almacenero", "Almacenero ERP")]
 # pantalla de inicio según rol
-INICIO = {"admin_erp": "/erp/organizacion", "vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/ordenes",
+INICIO = {"admin_erp": "/erp/organizacion", "vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/ordenes", "almacenero": "/almacen",
           "tecnico": "/erp/tecnico", "lider_cuadrilla": "/erp/tecnico", "jefe_planta": "/erp/planta"}
 LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema")
 _cache: dict[int, tuple[float, dict | None]] = {}
