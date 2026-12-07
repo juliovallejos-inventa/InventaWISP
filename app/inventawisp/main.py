@@ -631,7 +631,10 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
             x["fecha_txt"] = x["fechalog"].strftime("%d/%m/%Y %I:%M:%S %p").lower().replace("am", "am").replace("pm", "pm") if hasattr(x["fechalog"], "strftime") else x["fechalog"]
         d["logs"], d["ldesde"], d["lhasta"], d["ltipo"] = logs, ld, lh, lt
     from .clientes import campos_cobro_ficha
-    return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, deuda=deuda, saldo=saldo, zonas=zonas,
+    from . import provision as _pv
+    _pv._tabla()
+    mk_creados = {int(x["servicio_id"]) for x in filas("SELECT servicio_id FROM iw_mk_objetos WHERE servicio_id IN (SELECT id FROM tblservicios WHERE idcliente=:c)", c=cid)}
+    return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
                   prox=prox, tab=tab, sub=sub, d=d, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
                   opc=__import__("inventawisp.clientes", fromlist=["opciones_cobro"]).opciones_cobro() if sub == "configuracion" else {},
                   montos_cargos=__import__("inventawisp.cargos", fromlist=["montos"]).montos(cid) if sub == "configuracion" else {},

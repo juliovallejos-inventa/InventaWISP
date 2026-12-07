@@ -446,6 +446,19 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
     return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio guardado" + (f". {mk_txt}" if mk_txt else ""))
 
 
+@r.post("/clientes/{cid}/servicios/{sid:int}/mikrotik")
+def servicio_mikrotik(request: Request, cid: int, sid: int):
+    """Crear en MikroTik / reintentar (Julio, 07/12): crea el secret si quedó en el aire; si no se puede, dice el motivo."""
+    from . import provision
+    if not valor("SELECT COUNT(*) FROM tblservicios WHERE id=:i AND idcliente=:c", i=sid, c=cid):
+        return _ir(f"/clientes/{cid}?tab=servicios", error="Servicio no encontrado")
+    mk_txt = provision.seguro(provision.alta, sid) or "MikroTik: no se hizo ningún cambio"
+    crud.log(cid, _op(request), f"Crear en MikroTik (servicio {sid}) | {mk_txt}")
+    if provision.fallo(mk_txt) or "no se hizo" in mk_txt:
+        return _ir(f"/clientes/{cid}?tab=servicios", error=mk_txt)
+    return _ir(f"/clientes/{cid}?tab=servicios", ok=mk_txt)
+
+
 @r.post("/clientes/{cid}/servicios/{sid:int}/eliminar")
 def servicio_eliminar(request: Request, cid: int, sid: int):
     from . import provision
