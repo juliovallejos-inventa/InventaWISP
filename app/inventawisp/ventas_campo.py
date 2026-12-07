@@ -266,9 +266,23 @@ def sincronizar(forzar: bool = False):
                  "cel": (i["movil"] or "")[:40], "cel2": (i["telefono"] or "")[:40], "cor": (i["email"] or "")[:120], "dir": (i["direccion"] or "")[:250],
                  "z": int(i["zona"] or 0), "ori": (i["origen"] or "instalaciones")[:40], "est": est, "nota": i["notas"] or "",
                  "fp": fi if fi and fi.year > 1900 else None, "tec": int(i["idtecnico"] or 0), "iid": int(i["id"]), "cli": int(i["userid"] or 0),
-                 "reg": int(i["idvendedor"] or 0), "cr": creado, "ins": datetime.now() if est == "instalada" else None,
+                 "reg": int(i["idvendedor"] or 0), "cr": creado, "ins": (fi if fi and fi.year > 1900 else datetime.now()) if est == "instalada" else None,
                  "anu": datetime.now() if est == "anulada" else None}).lastrowid
             _log(c, vid, int(i["idvendedor"] or 0), est, f"Traída de Clientes › Instalaciones (pre registro Nº {int(i['id'])})")
+        # 4. ventas sin plan con cliente ya creado: toman el plan de su servicio (para el monto)
+        c.execute(text("UPDATE iw_erp_ventas v SET v.perfil_id=COALESCE((SELECT s.idperfil FROM tblservicios s WHERE s.idcliente=v.cliente_id "
+                       "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0"))
+
+
+def reparar_fechas_instalado() -> int:
+    """Una vez (1.0.24): ventas traídas de Instalaciones ya instaladas quedaron con la hora de la migración
+    como fecha de instalación; se ponen con la fecha real del pre registro."""
+    with engine.begin() as c:
+        return c.execute(text(
+            "UPDATE iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id "
+            "JOIN iw_erp_ventas_log l ON l.venta_id=v.id AND l.estado='instalada' AND l.texto LIKE 'Traída de Clientes%' "
+            "SET v.instalado=i.fecha_instalacion WHERE v.estado='instalada' AND i.fecha_instalacion>'1901-01-01' "
+            "AND DATE(v.instalado)<>DATE(i.fecha_instalacion)")).rowcount
 
 
 # ---------------------------------------------------------------- catálogos
@@ -351,7 +365,10 @@ def _lista(request: Request, vista: str):
         cond.append("(v.dni LIKE :b OR v.nombre LIKE :b OR v.celular LIKE :b OR v.direccion LIKE :b)"); p["b"] = f"%{buscar}%"
     base = " AND ".join(cond)
     # lo abierto se ve siempre; lo cerrado (instaladas, anuladas) según el rango de fechas
-    rango = "(v.estado IN ('" + "','".join(ABIERTOS) + "') OR DATE(COALESCE(v.instalado, v.anulado, v.creado)) BETWEEN :d AND :h)"
+    # mes en curso (el rango llega a hoy): lo abierto se ve siempre. Otro mes: lo abierto solo si se registró en ese rango.
+    abiertos = "v.estado IN ('" + "','".join(ABIERTOS) + "')"
+    rango = (f"({abiertos} OR DATE(COALESCE(v.instalado, v.anulado, v.creado)) BETWEEN :d AND :h)" if desde <= hoy <= hasta else
+             f"(DATE(CASE WHEN {abiertos} THEN v.creado ELSE COALESCE(v.instalado, v.anulado, v.creado) END) BETWEEN :d AND :h)")
     p.update(d=desde, h=hasta)
     cuenta = {x["estado"]: int(x["n"]) for x in filas(
         f"SELECT v.estado, COUNT(*) n FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id WHERE {base} AND {rango} GROUP BY v.estado", **p)}
@@ -364,14 +381,18 @@ def _lista(request: Request, vista: str):
     dia = fila(f"SELECT SUM(DATE(v.creado)=CURDATE()) registradas, SUM(DATE(v.validado)=CURDATE()) validadas, "
                f"SUM(v.estado IN ('asignada','en_curso','reprogramada') AND DATE(v.fecha_prog)=CURDATE()) agenda_hoy, "
                f"SUM(v.estado='instalada' AND DATE(v.instalado)=CURDATE()) instaladas, SUM(v.estado='anulada' AND DATE(v.anulado)=CURDATE()) anuladas, "
-               f"SUM(v.estado='instalada' AND v.instalado>=:m) instaladas_mes FROM iw_erp_ventas v "
-               f"LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id WHERE {base}", m=hoy.replace(day=1), **pd) or {}
+               f"SUM(v.estado='instalada' AND DATE(v.instalado) BETWEEN :md AND :mh) instaladas_mes, "
+               f"SUM(IF(v.estado='instalada' AND DATE(v.instalado) BETWEEN :md AND :mh, COALESCE(pf.costo, 0), 0)) monto_mes FROM iw_erp_ventas v "
+               f"LEFT JOIN perfiles pf ON pf.id=v.perfil_id "
+               f"LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id WHERE {base}", md=desde, mh=hasta, **pd) or {}
     resumen = []
     if vista != "vendedor":
         resumen = filas(f"SELECT p.id, COALESCE(p.nombre, CONCAT('Sin ficha (DNI ', MAX(v.vendedor_dni), ')')) nombre, g.nombre equipo, "
                         f"SUM(v.estado='prospecto') prospectos, SUM(v.estado='preventa') preventa, "
                         f"SUM(v.estado IN ('asignada','en_curso','reprogramada')) agenda, SUM(v.estado='instalada') instaladas, "
+                        f"SUM(IF(v.estado='instalada', COALESCE(pf.costo, 0), 0)) monto, "
                         f"SUM(v.estado='anulada') anuladas, COUNT(*) total FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
+                        f"LEFT JOIN perfiles pf ON pf.id=v.perfil_id "
                         f"LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE {base} AND {rango} "
                         f"GROUP BY p.id, CASE WHEN p.id IS NULL THEN v.vendedor_dni END ORDER BY instaladas DESC, total DESC", **p)
     titulo, sub, url = VISTAS[vista]
