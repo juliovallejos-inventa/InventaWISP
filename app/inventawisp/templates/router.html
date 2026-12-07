@@ -23,7 +23,9 @@
 <label>Contraseña (API)</label><span class="grupo" style="width:100%"><input class="f" type="password" name="pass" id="apipass" placeholder="•••••• (sin cambios)" autocomplete="new-password" style="flex:1"><button type="button" class="btn" onclick="const i=document.getElementById('apipass');i.type=i.type=='password'?'text':'password'" style="border-radius:0 3px 3px 0"><i class="fa-regular fa-eye"></i></button></span>
 <label>Registro de tráfico</label><select class="f" name="flow">{% for a,b in FLOW %}<option value="{{ a }}" {{ 'selected' if a == v.flow|string|trim }}>{{ b }}</option>{% endfor %}</select>
 <label>Control Velocidad</label><select class="f" name="velocidad">{% for a,b in VELOCIDAD %}<option value="{{ a }}" {{ 'selected' if a == v.velocidad }}>{{ b }}</option>{% endfor %}</select>
-<label>Guardar IP Visitadas</label><div><input type="checkbox" name="ipvisitadas" {{ 'checked' if ipvisitadas }}></div></div>
+<label>Guardar IP Visitadas</label><div><input type="checkbox" name="ipvisitadas" {{ 'checked' if ipvisitadas }}></div>
+<label>Alta automática PPPoE</label><div><label style="font-weight:normal"><input type="checkbox" name="aprovisionar" {{ 'checked' if aprovisionar }} {{ '' if es_admin else 'disabled' }}> Crear, editar y quitar en este MikroTik los usuarios PPPoE de los clientes que se registran en InventaWISP</label>
+<small class="nota-n">Necesita la conexión API y que el plan tenga su Profile PPPoE. Solo toca los usuarios que creó InventaWISP.</small></div></div>
 <div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar Cambios</button></div></div></div></form>
 
 {% elif tab == 'bloqueo' %}

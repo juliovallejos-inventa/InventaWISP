@@ -259,7 +259,8 @@ def router_ver(request: Request, rid: int, tab: str = "datos"):
     from . import mikrotik as _mk
     _mk.preparar()
     api = fila("SELECT usuario, puerto, usar_ssl ssl_, wan FROM iw_router_api WHERE server_id=:i", i=rid)
-    return _pagina(request, "router.html", v=v, tab=tab, d=d, api=api, ipvisitadas=ipv == "on", SEGURIDAD=SEGURIDAD,
+    from . import provision as _pv
+    return _pagina(request, "router.html", v=v, tab=tab, d=d, api=api, ipvisitadas=ipv == "on", aprovisionar=_pv.habilitado(rid), es_admin=__import__("inventawisp.acceso", fromlist=["x"]).es_libre(request.state.op) or int(request.state.op["id"]) == 1, SEGURIDAD=SEGURIDAD,
                    SEGURIDAD2=SEGURIDAD2, VELOCIDAD=VELOCIDAD, FLOW=FLOW)
 
 
@@ -285,6 +286,12 @@ async def router_guardar(request: Request, rid: int):
         with _e.begin() as c:
             c.execute(_t("REPLACE INTO iw_ajustes (clave, valor) VALUES (:k, :v)"),
                       {"k": f"router_{rid}_ipvisitadas", "v": "on" if form.get("ipvisitadas") else ""})
+            # alta automática de PPPoE (lista de routers en 'aprovisionar_routers')
+            lst = [x.strip() for x in (c.execute(_t("SELECT valor FROM iw_ajustes WHERE clave='aprovisionar_routers'")).scalar() or "").split(",") if x.strip()]
+            from . import acceso as _ac
+            if _ac.es_libre(request.state.op) or int(request.state.op["id"]) == 1:  # solo el administrador cambia la alta automática
+                lst = [x for x in lst if x != str(rid)] + ([str(rid)] if form.get("aprovisionar") else [])
+            c.execute(_t("REPLACE INTO iw_ajustes (clave, valor) VALUES ('aprovisionar_routers', :v)"), {"v": ",".join(lst)})
     except Exception as e:  # noqa: BLE001
         return _msg(f"/red/routers/{rid}", error=str(e))
     return _msg(f"/red/routers/{rid}", ok="Cambios guardados")
