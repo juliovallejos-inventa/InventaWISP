@@ -64,7 +64,9 @@ def tablas():
                     "rol VARCHAR(20) NOT NULL DEFAULT ''", "jefe_id INT NULL", "grupo_id INT NULL", "jornada VARCHAR(10) NOT NULL DEFAULT ''",
                     "turno VARCHAR(10) NOT NULL DEFAULT ''", "horario_estudios VARCHAR(255) NOT NULL DEFAULT ''",
                     # usuario del sistema (login) de la persona: con él ve sus propias ventas en ERP › Vendedor / Supervisor
-                    "operador_id INT NULL"):
+                    "operador_id INT NULL",
+                    # quién la registró (login): un supervisor o jefe ve las fichas que creó y las de su rama
+                    "creado_por INT NULL"):
             c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
             for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
@@ -421,8 +423,10 @@ def _grupo_rem():
         Campo("quincena", "Monto de quincena", "numero", prefijo="S/.", nota="0 = no cobra quincena, todo a fin de mes")])
 
 
-def _grupos_personal(titulo="Datos de identidad", con_pago=False, con_rem=False):
+def _grupos_personal(titulo="Datos de identidad", con_pago=False, con_rem=False, con_rol=True):
     g = _grupos_base()
+    if not con_rol:
+        g = [x for x in g if x[0] != "Rol, equipo y turno"]
     return g[:3] + ([_grupo_pago()] if con_pago else []) + ([_grupo_rem()] if con_rem else []) + g[3:]
 
 
@@ -465,9 +469,40 @@ def _grupo_rrhh():
               tip="Con este usuario la persona entra al sistema y ve sus propias ventas (ERP › Vendedor) o las de su equipo (ERP › Supervisor)")])
 
 
+def _alcance_personal(request):
+    """None = ve todo Personal (Administrador ERP, oficina sin ficha). Si no, (ids de su rama, login) para acotar:
+    un supervisor o jefe ve solo su rama (debajo de su rango) y las fichas que él registró."""
+    from . import acceso, ventas_campo as vc
+    op = request.state.op or {}
+    if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or acceso.puede_permiso(op, "crm/campo/admin"):
+        return None
+    me = vc.yo(request)
+    if not me or me["rol"] in ("", "admin_erp", "administrativo"):
+        return None
+    return set(vc.equipo_de(int(me["id"]))), int(op["id"])
+
+
+def _rol_editable(request) -> bool:
+    """La sección «Rol, equipo y turno» solo la ve y edita el Administrador ERP (y la oficina sin ficha)."""
+    return _alcance_personal(request) is None
+
+
+def _en_alcance(request, pid: int) -> bool:
+    a = _alcance_personal(request)
+    if a is None or not pid:
+        return True
+    rama, lid = a
+    return pid in rama or bool(valor("SELECT COUNT(*) FROM iw_crm_personal WHERE id=:i AND creado_por=:l", i=pid, l=lid))
+
+
 def _filtro_personal(request):
     q = request.query_params
     cond, p = ["p.interno=0"], {}
+    al = _alcance_personal(request)
+    if al is not None:
+        rama, lid = al
+        cond.append(f"(p.id IN ({','.join(str(int(x)) for x in rama) or '0'}) OR p.creado_por=:lid_cre)")
+        p["lid_cre"] = lid
     for k, col in (("dni", "p.dni"), ("nombre", "p.nombre"), ("celular", "p.celular"), ("correo", "p.correo"), ("direccion", "p.direccion")):
         if q.get(k, "").strip():
             cond.append(f"{col} LIKE :{k}"); p[k] = f"%{q[k].strip()}%"
@@ -543,6 +578,8 @@ def personal_csv(request: Request):
 def personal_form(request: Request, pid: int = 0):
     tablas()
     v = fila("SELECT * FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid) if pid else {"activo": "1"}
+    if pid and v and not _en_alcance(request, pid):
+        v = None
     if pid and not v:
         return _ir(BASE + "/personal", error="Personal no encontrado")
     for k in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida", "brevete_emision", "brevete_vence"):
@@ -586,9 +623,13 @@ def personal_form(request: Request, pid: int = 0):
         v.update({"afp_pct": "13.50", "essalud_pct": "9.00", "descuentos_ley": "1"})
     else:
         v["descuentos_ley"] = str(int(v.get("descuentos_ley") or 0))
-    gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem)
+    con_rol = _rol_editable(request)
+    gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol)
     nombres = [n for n, _ in gr]
-    abiertos = [0, 2, nombres.index("Rol, equipo y turno")] + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
+    if not con_rol and not pid:
+        entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-user-plus"></i> Queda como <b>vendedor a tu cargo</b> y en tu equipo. '
+                  'El rol, el equipo y el turno los ajusta el Administrador ERP.</div>')
+    abiertos = [0, 2] + ([nombres.index("Rol, equipo y turno")] if con_rol else []) + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos,
                    extra_js=_JS_DNI.replace("__ID__", str(pid)))
@@ -618,7 +659,10 @@ async def personal_guardar(request: Request, pid: int = 0):
     try:
         con_pago = _puede(request, "personal/pago")
         con_rem = _puede(request, "planilla/editar") and _puede(request, "planilla/montos")
-        d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago, con_rem=con_rem) for c in cs], form)
+        if pid and not _en_alcance(request, pid):
+            raise ValueError("Esa persona no está a tu cargo")
+        con_rol = _rol_editable(request)
+        d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol) for c in cs], form)
         if con_rem:
             from decimal import Decimal, InvalidOperation
             for k in ("bruto", "afp_pct", "essalud_pct", "combo", "quincena"):
@@ -663,6 +707,15 @@ async def personal_guardar(request: Request, pid: int = 0):
             except ValueError:
                 raise ValueError("Fecha no válida") from None
         from . import rrhh
+        if not con_rol:
+            # supervisor / jefe: no toca rol, jefe, equipo, turno ni usuario; lo nuevo queda como vendedor a su cargo
+            from . import ventas_campo as vc
+            if pid:
+                actual = fila("SELECT rol, jefe_id, grupo_id, jornada, turno, horario_estudios, operador_id FROM iw_crm_personal WHERE id=:i", i=pid)
+                d.update({k: actual[k] for k in actual})
+            else:
+                me = vc.yo(request)
+                d.update(rol="vendedor", jefe_id=str(me["id"]), grupo_id=str(me["grupo_id"] or ""), jornada="", turno="", horario_estudios="", operador_id="")
         d["rol"] = d.get("rol") if d.get("rol") in rrhh.ROLES else ""
         d["jornada"] = d.get("jornada") if d.get("jornada") in rrhh.JORNADAS else ""
         d["turno"] = d.get("turno") if d.get("turno") in rrhh.TURNOS else ""
@@ -693,6 +746,8 @@ async def personal_guardar(request: Request, pid: int = 0):
             d["brevete_archivo"] = "brevetes/" + nombre
         d["actualizado"] = datetime.now()
         nuevo = not pid
+        if nuevo:
+            d["creado_por"] = _op(request)
         pid = crud.guardar("iw_crm_personal", "id", pid, d) if pid else crud.guardar("iw_crm_personal", "id", 0, d)
         crud.log(0, _op(request), f"ERP Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
         if not nuevo:
@@ -721,8 +776,8 @@ async def personal_validar_dni(request: Request):
 
 
 @r.get(BASE + "/personal/{pid:int}/brevete")
-def personal_brevete(pid: int):
-    x = fila("SELECT dni, brevete_archivo FROM iw_crm_personal WHERE id=:i", i=pid)
+def personal_brevete(request: Request, pid: int):
+    x = fila("SELECT dni, brevete_archivo FROM iw_crm_personal WHERE id=:i", i=pid) if _en_alcance(request, pid) else None
     p = ""
     # las licencias subidas antes del cambio de CRM a ERP siguen en /archivos/crm: se busca en las dos carpetas
     for b_ in (ARCHIVOS, "/archivos/crm"):
@@ -749,7 +804,7 @@ def personal_eliminar_form(request: Request, pid: int):
 @r.post(BASE + "/personal/{pid:int}/eliminar")
 async def personal_eliminar(request: Request, pid: int):
     motivo = ((await request.form()).get("motivo") or "").strip()
-    x = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid)
+    x = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid) if _en_alcance(request, pid) else None
     if not motivo:
         return _ir(f"{BASE}/personal/{pid}/eliminar", error="Debe indicar motivo")
     if _vehiculos_de().get(pid):
