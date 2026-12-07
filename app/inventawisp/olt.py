@@ -45,6 +45,62 @@ def _get(ruta: str):
         raise ConnectionError(f"No se pudo conectar con InventaOLT ({type(e).__name__})") from None
 
 
+def _post(ruta: str, datos: dict):
+    """POST a InventaOLT (form-urlencoded, como su web). Necesita una API key marcada de escritura."""
+    from urllib.parse import urlencode
+    url = _aj("inventaolt_url", "https://10.240.0.21").rstrip("/") + ruta
+    key = _aj("inventaolt_key")
+    if not key:
+        raise PermissionError("Falta la API key de InventaOLT")
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    rq = urllib.request.Request(url, data=urlencode({k: v for k, v in datos.items() if v not in (None, "")}).encode(), method="POST",
+                                headers={"X-Token": key, "Accept": "application/json", "User-Agent": "InventaWISP",
+                                         "Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(rq, timeout=120, context=ctx) as resp:
+            return json.loads(resp.read().decode("utf-8") or "null")
+    except urllib.error.HTTPError as e:
+        try:
+            det = json.loads(e.read().decode("utf-8") or "{}")
+            msg = det.get("error") or det.get("detail") or det.get("mensaje") or ""
+        except Exception:  # noqa: BLE001
+            msg = ""
+        raise ConnectionError(f"InventaOLT respondió HTTP {e.code}" + (f": {msg}" if msg else "")) from None
+    except Exception as e:  # noqa: BLE001
+        raise ConnectionError(f"No se pudo conectar con InventaOLT ({type(e).__name__})") from None
+
+
+def sugerencia_autorizar(sn: str) -> dict | None:
+    """Si la serie está entre las ONU sin autorizar: OLT, puerto, primer ID libre del puerto y la VLAN/tipo que más
+    usan las ONU de ese mismo puerto (no hay presets de autorización en InventaOLT). None si no está pendiente."""
+    from collections import Counter
+    sn = sn.strip().upper()
+    pend = next((x for x in (_get("/api/v1/sin_configurar") or []) if (x.get("sn") or "").strip().upper() == sn), None)
+    if not pend:
+        return None
+    onus = datos(forzar=True)["onus"]
+    oid, pto = int(pend.get("olt_id") or 0), str(pend.get("puerto") or "")
+    mismas = [o for o in onus if int(o.get("olt_id") or 0) == oid and str(o.get("puerto") or "") == pto]
+    pon = pto.rsplit("/", 1)[0] if "/" in pto else pto
+    vecinas = mismas or [o for o in onus if int(o.get("olt_id") or 0) == oid and str(o.get("puerto") or "").startswith(pon)]
+    usados = {int(o.get("onu_id") or 0) for o in mismas}
+    libre = next((i for i in range(1, 129) if i not in usados), None)
+    vlan = Counter(str(o.get("vlan_servicio") or o.get("vlan") or "") for o in vecinas if (o.get("vlan_servicio") or o.get("vlan"))).most_common(1)
+    tipo = Counter(str(o.get("tipo") or "") for o in vecinas if o.get("tipo")).most_common(1)
+    tipos = sorted({str(t.get("nombre")) for t in (_opcional("/api/v1/tipos_onu") or []) if t.get("nombre")})
+    sids = [int(o["servicio_id"]) for o in vecinas if o.get("servicio_id")]
+    router = Counter(int(x["nodo"]) for x in filas(f"SELECT nodo FROM tblservicios WHERE id IN ({','.join(map(str, sids))})") if x["nodo"]).most_common(1) if sids else []
+    return {"olt_id": oid, "olt": pend.get("olt") or "", "puerto": pto, "onu_id": libre, "router_habitual": router[0][0] if router else 0, "detalle": pend.get("detalle") or "",
+            "vlan": vlan[0][0] if vlan else "", "tipo": tipo[0][0] if tipo else "", "tipos": tipos}
+
+
+def pendientes() -> list[dict]:
+    """ONU vistas por las OLT y aún sin autorizar (último escaneo de InventaOLT)."""
+    return [{"sn": (x.get("sn") or "").strip().upper(), "olt": x.get("olt") or "", "puerto": x.get("puerto") or "", "detalle": x.get("detalle") or ""}
+            for x in (_get("/api/v1/sin_configurar") or []) if x.get("sn")]
+
+
 def _opcional(ruta: str):
     """Endpoints nuevos de InventaOLT: si todavía no existen (404) devuelve None en vez de fallar."""
     try:

@@ -41,11 +41,12 @@
 <button type="button" class="btn verde" id="onuesc" title="Escanear con la cámara"><i class="fa-solid fa-barcode"></i> Escanear</button>
 <button type="button" class="btn" id="onuval" title="Validar en InventaOLT"><i class="fa-solid fa-circle-check"></i></button></span>
 <div id="onucam" hidden style="margin-top:8px"><div id="onulector" style="width:100%;max-width:420px"></div><button type="button" class="btn" id="onucerrar" style="margin-top:6px">Cerrar cámara</button></div>
+<div id="onuaut" hidden class="tk-aut"></div>
 <small id="onumsg" class="tk-ay">Escanea el código de barras de la etiqueta de la ONU (SN / GPON SN) o escríbelo.</small></label>
 <div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
 <label>Clave WiFi<input class="f" name="onu_password_wifi" value="{{ s.onu_password_wifi or '' }}"></label></div>
 <small class="tk-ay">Velocidad, usuario PPPoE y accesos los pone el operador; aquí solo el equipo y su ubicación.</small>
-<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos del servicio</button></form>{% endif %}
+<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos del servicio</button> <small id="autog" class="tk-ay" style="display:inline"></small></form>{% endif %}
 </div></div>
 
 <div class="panel"><div class="panel-cab azul">Cerrar</div><div class="panel-cuerpo">
@@ -84,7 +85,7 @@
 .tk-res>div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f4;font-size:13px;flex-wrap:wrap;align-items:center}.tk-res>div>span:first-child{width:80px;flex:none;color:#8a96a3}
 .tk-grande{width:100%;padding:12px;font-size:15px;margin:0 0 14px}.tk-ay{font-size:12px;color:#555;display:block;margin:4px 0 8px;font-weight:400}
 .tk-f{display:flex;flex-direction:column;gap:10px}.tk-f label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600}.tk-f .f{width:100%}
-.tk-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tk-gps{display:flex;gap:6px}.btn.rojo{background:#e05545;border-color:#e05545;color:#fff}.tk-acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}.tk-acc .btn{padding:10px;font-size:14px}.tk-op{border-top:1px solid #e3e8ef;padding-top:10px}.tk-det summary{cursor:pointer;font-weight:600;font-size:13px;margin:10px 0}
+.tk-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tk-gps{display:flex;gap:6px}.tk-pend{text-align:left;font-size:13px}.tk-aut{border:1px solid #cfe3d4;background:rgba(46,125,50,.05);border-radius:6px;padding:10px;margin:8px 0;display:grid;gap:6px}.btn.rojo{background:#e05545;border-color:#e05545;color:#fff}.tk-acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}.tk-acc .btn{padding:10px;font-size:14px}.tk-op{border-top:1px solid #e3e8ef;padding-top:10px}.tk-det summary{cursor:pointer;font-weight:600;font-size:13px;margin:10px 0}
 .tk-log{list-style:none;margin:0;padding:0}.tk-log li{font-size:12.5px;padding:0 0 10px 10px;border-left:2px solid #eef1f4}
 .btn.chico{padding:3px 8px;font-size:12px}
 </style>
@@ -98,12 +99,17 @@
  const inp=document.getElementById('ubic'),msg=document.getElementById('gpsmsg'),pr=document.getElementById('gpsprec'),OK={{ precision_ok }};
  let w=null,mejor=null,t=null;
  const fin=()=>{if(w!==null){navigator.geolocation.clearWatch(w);w=null}clearTimeout(t);bt.disabled=false;bt.innerHTML='<i class="fa-solid fa-location-crosshairs"></i> Tomar'};
+ const guardar=async()=>{const f=inp.form,fd=new FormData();fd.append('ubicacion',inp.value);fd.append('gps_precision',pr.value);
+  if(f&&f.servicio_id)fd.append('servicio_id',f.servicio_id.value);msg.textContent='Precisión ±'+mejor.a+' m · guardando…';
+  try{const r=await (await fetch('/erp/tecnico/{{ vid }}/gps',{method:'POST',body:fd})).json();
+   msg.textContent=r.ok?'Precisión ±'+mejor.a+' m · ✓ ubicación guardada':'No se guardó: '+r.error;msg.style.color=r.ok?'#2e7d32':'#e05545'}
+  catch(e){msg.textContent='Precisión ±'+mejor.a+' m · sin conexión: pulsa Guardar datos del servicio';msg.style.color='#e6a23c'}};
  bt.onclick=()=>{if(!window.isSecureContext){msg.innerHTML='Para usar el GPS abre el sistema por <a href="https://'+location.host+location.pathname+'">https</a>.';return}
   if(!navigator.geolocation){msg.textContent='Este celular no da la ubicación.';return}
   mejor=null;bt.disabled=true;bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando';msg.textContent='Buscando señal GPS…';
   w=navigator.geolocation.watchPosition(p=>{const a=Math.round(p.coords.accuracy);if(!mejor||a<mejor.a){mejor={a,la:p.coords.latitude,lo:p.coords.longitude};
     inp.value=mejor.la.toFixed(7)+','+mejor.lo.toFixed(7);pr.value=a}
-   msg.textContent='Precisión ±'+mejor.a+' m'+(mejor.a<=OK?' · lista':' · esperando que baje a '+OK+' m…');msg.style.color=mejor.a<=OK?'#00807f':'#e6a23c';if(mejor.a<=OK)fin()},
+   msg.textContent='Precisión ±'+mejor.a+' m'+(mejor.a<=OK?' · lista':' · esperando que baje a '+OK+' m…');msg.style.color=mejor.a<=OK?'#00807f':'#e6a23c';if(mejor.a<=OK){fin();guardar()}},
    e=>{msg.textContent='No se pudo obtener la ubicación: '+e.message;fin()},{enableHighAccuracy:true,maximumAge:0,timeout:60000});
   t=setTimeout(()=>{if(w!==null){fin();msg.textContent=mejor?'Mejor precisión lograda: ±'+mejor.a+' m. Puedes guardar o volver a intentar al aire libre.':'Sin señal GPS. Intenta al aire libre.'}},90000)};
 })();
@@ -114,9 +120,28 @@
 const pinta=(t,c)=>{msg.textContent=t;msg.style.color=c||'#555'};
 async function validar(){const sn=inp.value.trim();if(!sn){pinta('Escribe o escanea la serie','#e05545');return}pinta('Validando en InventaOLT…');
  try{const r=await (await fetch('/erp/tecnico/{{ vid }}/onu.json?sn='+encodeURIComponent(sn))).json();
-  if(!r.ok){pinta(r.error,'#e05545');return}inp.value=r.sn;
-  pinta((r.en_olt?'✓ ':'• ')+r.texto+(r.en_olt?' ('+[r.olt,r.puerto,r.estado,r.senal?r.senal+' dBm':''].filter(Boolean).join(' · ')+')':''),r.en_olt?(r.mio?'#2e7d32':'#e6a23c'):'#1a79fe')}
+  if(!r.ok){pinta(r.error,'#e05545');return}inp.value=r.sn;window.iwAutoguardar&&window.iwAutoguardar();
+  autor(r);pinta((r.en_olt?'✓ ':'• ')+r.texto+(r.en_olt?' ('+[r.olt,r.puerto,r.estado,r.senal?r.senal+' dBm':''].filter(Boolean).join(' · ')+')':''),r.en_olt?(r.mio?'#2e7d32':'#e6a23c'):'#1a79fe')}
  catch(e){pinta('Sin conexión para validar','#e05545')}}
+const box=document.getElementById('onuaut');const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hidden=false;
+  box.innerHTML='<b>ONU pendientes de autorizar en las OLT</b><div class="tk-ay">La serie escaneada no está. Si la tuya es una de estas (serie GPON), elígela:</div>'+
+  r.pendientes.map(p=>'<button type="button" class="btn tk-pend" data-sn="'+esc(p.sn)+'"><b>'+esc(p.sn)+'</b> · '+esc(p.olt)+' '+esc(p.puerto)+'</button>').join('');
+  box.querySelectorAll('.tk-pend').forEach(b=>b.onclick=()=>{inp.value=b.dataset.sn;validar()});return}
+ box.hidden=true;box.innerHTML='';return}const sv=r.servicio||{};box.hidden=false;
+ box.innerHTML='<b><i class="fa-solid fa-satellite-dish"></i> Autorizar en InventaOLT</b>'+
+ '<div class="tk-ay">OLT <b>'+esc(r.olt)+'</b> · puerto <b>'+esc(r.puerto)+'</b> · ID <b>'+esc(r.onu_id||'sin libre')+'</b>'+(r.detalle?' · '+esc(r.detalle):'')+'</div>'+
+ (r.aviso?'<div class="tk-ay" style="color:#e05545"><b>'+esc(r.aviso)+'</b></div>':'')+(sv.pppoe?'<div class="tk-ay">PPPoE <b>'+esc(sv.pppoe)+'</b> · plan '+esc(sv.plan)+' ('+esc(sv.plan_mbps)+' Mbps)</div>':'<div class="tk-ay" style="color:#e05545">El servicio aún no tiene PPPoE: la oficina debe asignar los recursos.</div>')+
+ '<div class="tk-2"><label>Tipo de ONU<select class="f" id="auttipo">'+(r.tipos||[]).map(t=>'<option'+(t===r.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+(r.tipo&&!(r.tipos||[]).includes(r.tipo)?'<option selected>'+esc(r.tipo)+'</option>':'')+'</select></label>'+
+ '<label>VLAN<input class="f" id="autvlan" value="'+esc(r.vlan)+'" inputmode="numeric"></label></div>'+
+ '<button type="button" class="btn verde tk-grande" id="autbt" '+(sv.pppoe&&r.onu_id?'':'disabled')+'><i class="fa-solid fa-bolt"></i> Autorizar en InventaOLT</button>';
+ document.getElementById('autbt').onclick=async()=>{if(!confirm('¿Autorizar la ONU '+r.sn+' en '+r.olt+' '+r.puerto+' con el PPPoE '+(sv.pppoe||'')+'?'))return;
+  const b=document.getElementById('autbt');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Autorizando… (puede tardar un minuto)';
+  const fd=new FormData();fd.append('sn',r.sn);fd.append('tipo',document.getElementById('auttipo').value);fd.append('vlan',document.getElementById('autvlan').value);
+  try{const x=await (await fetch('/erp/tecnico/{{ vid }}/onu/autorizar',{method:'POST',body:fd})).json();
+   if(x.ok){box.innerHTML='<b style="color:#2e7d32">✓ '+esc(x.texto)+'</b>';pinta('Guarda los datos del servicio.','#2e7d32')}
+   else{b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('✗ '+x.error,'#e05545')}}
+  catch(e){b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('Sin conexión con el sistema','#e05545')}}}
 const cerrar=async()=>{if(lector){try{await lector.stop()}catch(e){}lector=null}cam.hidden=true};
 const cargar=()=>window.Html5Qrcode?Promise.resolve():new Promise((ok,mal)=>{const s=document.createElement('script');s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=mal;document.head.append(s)});
 document.getElementById('onuesc').onclick=async()=>{if(!window.isSecureContext){pinta('La cámara necesita https','#e05545');return}
@@ -125,6 +150,20 @@ document.getElementById('onuesc').onclick=async()=>{if(!window.isSecureContext){
  try{await lector.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:110}},t=>{inp.value=t.replace(/[^A-Za-z0-9]/g,'').toUpperCase();cerrar();validar()},()=>{})}
  catch(e){pinta('No se pudo abrir la cámara: '+e,'#e05545');cerrar()}};
 document.getElementById('onucerrar').onclick=cerrar;document.getElementById('onuval').onclick=validar;
+})();
+</script>
+<script>
+/* Autoguardado de los datos del servicio (Julio, 07/12): se guardan solos al llenarlos */
+(function(){const f=document.querySelector('form[action$="/datos"]'),m=document.getElementById('autog');if(!f||!m)return;let t=null,ult='';
+ const enviar=async()=>{if(!f.ubicacion||!f.ubicacion.value.trim()){m.textContent='Se guardará cuando tomes la ubicación GPS';m.style.color='#8a96a3';return}
+  const fd=new FormData(f),firma=new URLSearchParams(fd).toString();if(firma===ult)return;m.textContent='Guardando…';m.style.color='#8a96a3';
+  try{const r=await fetch(f.action,{method:'POST',body:fd});const u=new URL(r.url);const e=u.searchParams.get('error');
+   if(e){m.textContent='No se guardó: '+e;m.style.color='#e05545'}else{ult=firma;m.textContent='Guardado ✓';m.style.color='#2e7d32'}}
+  catch(e){m.textContent='Sin conexión: se guardará al volver la señal';m.style.color='#e6a23c'}};
+ const pronto=(ms)=>{clearTimeout(t);t=setTimeout(enviar,ms)};
+ f.querySelectorAll('select').forEach(x=>x.addEventListener('change',()=>pronto(300)));
+ f.querySelectorAll('input:not([type=hidden])').forEach(x=>{x.addEventListener('input',()=>pronto(1500));x.addEventListener('change',()=>pronto(300))});
+ window.addEventListener('online',()=>pronto(500));window.iwAutoguardar=()=>pronto(300);
 })();
 </script>
 {% endblock %}
