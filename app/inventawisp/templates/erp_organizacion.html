@@ -9,7 +9,7 @@
 <label>A cargo de<br><select class="f" name="jefe_id" id="og-jefe" style="min-width:220px"><option value="">{{ "— Yo —" if jefe_yo else "— Mantener / ninguno —" }}</option>{% for x in a_cargo %}<option value="{{ x.id }}" data-rol="{{ x.rol }}">{{ x.nombre }} ({{ x.rol_txt }})</option>{% endfor %}</select></label>
 <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Asignar</button></form>
 <p class="og-ay" style="margin:8px 0 0">{% if jefe_yo %}Nombra a otros jefes de ventas (quedan a tu mismo nivel) o arma tu equipo con supervisores y vendedores; luego les pones metas en Metas y resultados.{% else %}Aquí decides quién es <b>Jefe de ventas</b>, <b>Supervisor</b> o <b>Vendedor</b> (o Administrador ERP).{% endif %} Si la persona tiene usuario del sistema, se le agregan los permisos del ERP de su nuevo rol. Las personas se registran en ERP › Personal.</p>
-<script>const OG_ARRIBA={jefe_ventas:['admin_erp'],supervisor:['jefe_ventas'],vendedor:['supervisor','jefe_ventas'],jefe_planta:['admin_erp'],tecnico:['jefe_planta'],admin_erp:[]};
+<script>const OG_ARRIBA={jefe_ventas:['admin_erp'],supervisor:['jefe_ventas'],vendedor:['supervisor','jefe_ventas'],jefe_planta:['admin_erp'],tecnico:['jefe_planta'],almacenero:['admin_erp'],admin_erp:[]};
 function ogJefes(s){const ok=OG_ARRIBA[s.value]||[];const j=document.getElementById('og-jefe');j.value='';[...j.options].forEach(o=>{if(o.dataset.rol)o.hidden=!ok.includes(o.dataset.rol)})}
 document.addEventListener('DOMContentLoaded',()=>ogJefes(document.querySelector('select[name=rol]')))</script>
 </div></div>{% endif %}

@@ -18,11 +18,11 @@ r = APIRouter()
 BASE = "/erp/organizacion"
 # quién puede quedar a cargo de cada rol
 ARRIBA = {"jefe_ventas": ("admin_erp",), "supervisor": ("jefe_ventas",), "vendedor": ("supervisor", "jefe_ventas"),
-          "jefe_planta": ("admin_erp",), "tecnico": ("jefe_planta",), "lider_cuadrilla": ("jefe_planta",)}
+          "jefe_planta": ("admin_erp",), "tecnico": ("jefe_planta",), "lider_cuadrilla": ("jefe_planta",), "almacenero": ("admin_erp",)}
 
 
 VENTAS = ("admin_erp", "jefe_ventas", "supervisor", "vendedor")
-ROLES_ASIGNABLES = ("jefe_ventas", "supervisor", "vendedor", "jefe_planta", "tecnico", "admin_erp")
+ROLES_ASIGNABLES = ("jefe_ventas", "supervisor", "vendedor", "jefe_planta", "tecnico", "almacenero", "admin_erp")
 
 
 def _jefe_que_arma(request):
@@ -78,7 +78,7 @@ def ver(request: Request):
         "vend": [x for x in gente if x["rol"] == "vendedor" and not x["jefe_id"] and not x["grupo_id"]],
     }
     opciones = {rol: [x for x in gente if x["rol"] in arriba] for rol, arriba in ARRIBA.items()}
-    roles_venta = [(k, rrhh.ROLES[k]) for k in ("jefe_ventas", "supervisor", "vendedor", "jefe_planta", "tecnico", "admin_erp")]
+    roles_venta = [(k, rrhh.ROLES[k]) for k in ("jefe_ventas", "supervisor", "vendedor", "jefe_planta", "tecnico", "almacenero", "admin_erp")]
     # un jefe de ventas también nombra jefes de ventas y arma su equipo (supervisores y vendedores)
     jefe_yo = None if editar else _jefe_que_arma(request)
     gente_rol, a_cargo = gente, [x for x in gente if x["rol"] in ("admin_erp", "jefe_ventas", "supervisor", "jefe_planta")]
@@ -131,7 +131,7 @@ async def poner_rol(request: Request):
         p = fila("SELECT id, nombre, rol, jefe_id, operador_id FROM iw_crm_personal WHERE id=:i AND interno=0 AND activo=1", i=pid)
         if not p:
             raise ValueError("Elige a la persona")
-        if rol not in ROLES_ASIGNABLES or (rol in ("jefe_planta", "tecnico") and not vc._puede(request, "admin")):
+        if rol not in ROLES_ASIGNABLES or (rol in ("jefe_planta", "tecnico", "almacenero") and not vc._puede(request, "admin")):
             raise ValueError("Elige el rol")
         jefe = int(form.get("jefe_id")) if str(form.get("jefe_id") or "").isdigit() else None
         if jefe_yo:
