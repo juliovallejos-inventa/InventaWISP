@@ -618,6 +618,16 @@ def personal_form(request: Request, pid: int = 0):
                       f'<button class="btn" style="height:22px;margin-left:6px" formaction="{BASE}/personal/{pid}/acceso" formmethod="post" '
                       f'formnovalidate name="accion" value="crear">Crear usuario (DNI)</button> '
                       f'<a href="{BASE}/personal/accesos" target="_top">o vincular a un operador existente</a></div>')
+    if pid and _rol_editable(request):
+        cand = _clientes_por_nombre(pid)
+        if cand:
+            ya = valor("SELECT COUNT(*) FROM usuarios WHERE TRIM(Vendedor)=:d", d=(v.get("dni") or "").strip())
+            entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-link"></i> <b>Clientes con su nombre escrito a mano</b> '
+                      f'(ya tiene {ya} por DNI). Marca los que son suyos y pásalos a su DNI:<div style="margin:6px 0">'
+                      + "".join(f'<label style="display:inline-flex;gap:4px;margin:2px 14px 2px 0;font-weight:400"><input type="checkbox" name="valor" '
+                                f'value="{_h.escape(x["valor"])}"> «{_h.escape(x["valor"])}» · {x["n"]} clientes ({x["activos"]} activos)</label>' for x in cand)
+                      + f'</div><button class="btn" style="height:24px" formaction="{BASE}/personal/{pid}/clientes" formmethod="post" formnovalidate '
+                        f'onclick="return confirm(\'¿Pasar los clientes marcados al DNI de esta persona?\')">Pasar a su DNI</button></div>')
     con_rem = _puede(request, "planilla/editar") and _puede(request, "planilla/montos")
     if not pid:
         v.update({"afp_pct": "13.50", "essalud_pct": "9.00", "descuentos_ley": "1"})
@@ -633,6 +643,65 @@ def personal_form(request: Request, pid: int = 0):
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos,
                    extra_js=_JS_DNI.replace("__ID__", str(pid)))
+
+
+# ---------------------------------------------------------------- cruce con Clientes (usuarios.Vendedor = DNI del vendedor)
+def _norm(s: str) -> list[str]:
+    import unicodedata
+    s = unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().upper()
+    return ["".join(ch for ch in w if ch.isalnum()) for w in s.split() if any(ch.isalnum() for ch in w)]
+
+
+_NO_PERSONA = {"OFICINA", "SIN", "VENDEDOR", "NINGUNO", "WEB", "PAGINA", "FACEBOOK", "PORTAL", "LA", "EL", "DE"}
+
+
+def _clientes_por_nombre(pid: int) -> list[dict]:
+    """Valores de Clientes › Vendedor escritos a mano que parecen el nombre de esta persona
+    (todas sus palabras están en el nombre de la ficha, sin tildes). Se proponen para pasarlos a su DNI."""
+    p = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid)
+    if not p or not (p["dni"] or "").isdigit():
+        return []
+    nom = set(_norm(p["nombre"]))
+    dnis = {str(x["dni"]).strip() for x in filas("SELECT dni FROM iw_crm_personal WHERE interno=0")}
+    out = []
+    for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n, SUM(estado='ACTIVO') act FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' GROUP BY TRIM(Vendedor)"):
+        v = x["v"] or ""
+        if v in dnis or v.isdigit():
+            continue
+        w = [t for t in _norm(v) if len(t) >= 3]
+        if w and not (set(w) & _NO_PERSONA) and set(w) <= nom:
+            out.append({"valor": v, "n": int(x["n"]), "activos": int(x["act"] or 0)})
+    return sorted(out, key=lambda t: -t["n"])
+
+
+def _enlazar_ventas(pid: int):
+    """Ventas del ERP que llegaron con este DNI de vendedor antes de que existiera su ficha: se enlazan."""
+    from . import ventas_campo
+    ventas_campo.tablas()
+    p = fila("SELECT dni FROM iw_crm_personal WHERE id=:i", i=pid)
+    if p and (p["dni"] or "").strip():
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ventas SET vendedor_id=:p WHERE vendedor_id IS NULL AND TRIM(vendedor_dni)=:d"),
+                      {"p": pid, "d": p["dni"].strip()})
+
+
+@r.post(BASE + "/personal/{pid:int}/clientes")
+async def personal_clientes(request: Request, pid: int):
+    """Pasa los clientes marcados (Vendedor escrito a mano) al DNI de la persona."""
+    if not _rol_editable(request) or not _en_alcance(request, pid):
+        return _ir(f"{BASE}/personal/{pid}", error="Solo el Administrador ERP enlaza clientes")
+    form = await request.form()
+    p = fila("SELECT nombre, dni FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid)
+    validos = {x["valor"] for x in _clientes_por_nombre(pid)}
+    elegidos = [v for v in form.getlist("valor") if v in validos]
+    if not p or not elegidos:
+        return _ir(f"{BASE}/personal/{pid}", error="Marca al menos un nombre")
+    total = 0
+    with engine.begin() as c:
+        for v in elegidos:
+            total += c.execute(text("UPDATE usuarios SET Vendedor=:d WHERE TRIM(Vendedor)=:v"), {"d": p["dni"].strip(), "v": v}).rowcount
+    crud.log(0, _op(request), f"ERP Personal: {total} clientes con vendedor «{'», «'.join(elegidos)}» pasan al DNI {p['dni']} ({p['nombre']})")
+    return _ir(f"{BASE}/personal/{pid}", ok=f"{total} clientes quedaron con el DNI de {p['nombre']}")
 
 
 _JS_DNI = r"""
@@ -750,6 +819,7 @@ async def personal_guardar(request: Request, pid: int = 0):
             d["creado_por"] = _op(request)
         pid = crud.guardar("iw_crm_personal", "id", pid, d) if pid else crud.guardar("iw_crm_personal", "id", 0, d)
         crud.log(0, _op(request), f"ERP Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
+        _enlazar_ventas(pid)
         if not nuevo:
             from . import accesos
             accesos.al_guardar_personal(pid, bool(d["activo"]))
