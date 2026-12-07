@@ -328,6 +328,27 @@ def instalada(request: Request, vid: int):
     return vc._ir(BASE, ok=f"Trabajo Nº {vid} confirmado como instalado")
 
 
+
+_AUTORIZANDO: dict = {}  # serie -> hora de inicio (un solo proceso uvicorn)
+
+
+def _autorizada_reciente(sn: str) -> str:
+    """Evita autorizar dos veces la misma serie (Julio 07/12: el 2º intento pidió a la OLT otro ID con la misma serie y cortó):
+    la OLT tarda en listar una ONU recién autorizada y mientras tanto sigue apareciendo como pendiente."""
+    import time
+    if time.time() - _AUTORIZANDO.get(sn, 0) < 180:
+        return "Esa ONU se está autorizando en este momento: espera la respuesta"
+    try:
+        mins = valor("SELECT TIMESTAMPDIFF(SECOND, creado, NOW()) FROM iw_onu_vinculo WHERE sn=:s AND metodo='api' "
+                     "AND creado > NOW() - INTERVAL 10 MINUTE", s=sn)
+    except Exception:  # noqa: BLE001  (tabla aún no creada)
+        mins = None
+    if mins is not None:
+        return (f"Esa ONU ya se autorizó hace {max(1, int(mins) // 60)} min. La OLT tarda un poco en mostrarla: "
+                "espera un minuto y pulsa Validar (no la autorices otra vez)")
+    return ""
+
+
 @r.get(BASE + "/{vid:int}/onu.json")
 def onu_validar(request: Request, vid: int, sn: str = ""):
     """Valida la serie escaneada contra InventaOLT (solo lectura): ¿la ONU ya está en la OLT? ¿a quién está asociada?"""
@@ -351,6 +372,9 @@ def onu_validar(request: Request, vid: int, sn: str = ""):
             sug, err = None, str(e)
         else:
             err = ""
+        rec = _autorizada_reciente(sn) if sug else ""
+        if rec:
+            return JSONResponse({"ok": True, "sn": sn, "en_olt": False, "pendiente": False, "texto": rec})
         if sug:
             sv = _datos_autorizar(v)
             aviso = ""
@@ -412,6 +436,11 @@ async def onu_autorizar(request: Request, vid: int):
         return JSONResponse({"ok": False, "error": "El servicio aún no tiene usuario PPPoE: falta que la oficina asigne los recursos"})
     if not sv["plan_mbps"]:
         return JSONResponse({"ok": False, "error": f"No se pudo leer la velocidad del plan {sv['plan']}"})
+    import time
+    rec = _autorizada_reciente(sn)
+    if rec:
+        return JSONResponse({"ok": False, "error": rec})
+    _AUTORIZANDO[sn] = time.time()
     try:
         sug = olt.sugerencia_autorizar(sn)
         if not sug:
@@ -427,6 +456,8 @@ async def onu_autorizar(request: Request, vid: int):
     except Exception as e:  # noqa: BLE001
         crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: ERROR {e}")
         return JSONResponse({"ok": False, "error": str(e)})
+    finally:
+        _AUTORIZANDO.pop(sn, None)
     if isinstance(r_, dict):  # rechazo por señal baja: InventaOLT autoriza y luego la elimina, pero responde ok=true con un aviso
         aud = r_.get("auditoria") or r_.get("auditorias") or []
         aud = aud if isinstance(aud, list) else [aud]
