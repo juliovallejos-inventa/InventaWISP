@@ -25,6 +25,12 @@
 
 {% if abierto and v.estado != 'en_curso' %}<form method="post" action="/erp/tecnico/{{ vid }}/iniciar"><button class="btn prim tk-grande"><i class="fa-solid fa-play"></i> Iniciar instalación</button></form>{% endif %}
 
+{% if editable and v.estado == 'instalada' and s %}<div class="panel"><div class="panel-cab azul">WiFi del cliente</div><div class="panel-cuerpo">
+<form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f"><input type="hidden" name="servicio_id" value="{{ s.id }}">
+<p class="tk-ay" style="color:#e6a23c">Instalación completada: puedes corregir el WiFi hasta las 11:59 PM de hoy. Caja NAP, ONU y ubicación ya quedaron cerradas; después, solo la oficina.</p>
+<div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
+<label>Clave WiFi<input class="f" name="onu_password_wifi" value="{{ s.onu_password_wifi or '' }}"></label></div>
+<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar WiFi</button></form></div></div>{% endif %}
 {% if abierto %}<div class="panel"><div class="panel-cab azul">Datos del servicio</div><div class="panel-cuerpo">
 {% if not s %}<p class="tk-ay" style="color:#e6a23c">El operador aún no asigna los recursos (Aceptar instalación en Clientes › Instalaciones). Cuando lo haga, aquí anotas la ubicación y el equipo.</p>
 {% else %}<form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f">
