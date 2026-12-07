@@ -44,7 +44,7 @@
 <p class="ec-ay">Crea el cliente con el flujo de siempre (Aceptar instalación): router, IP, caja NAP y PPPoE. El usuario ya viene como <b>{{ v.dni }}@ftth</b> con clave {{ v.dni }}, el plan vendido y las coordenadas. Al guardar vuelve a esta venta con los recursos anotados.</p>
 <a class="btn prim" href="/instalaciones/{{ inst.id }}/aceptar"><i class="fa-solid fa-network-wired"></i> Asignar recursos (crear cliente)</a></div></div>{% endif %}
 
-{% if v.estado in ('preventa','asignada','reprogramada') and p_asignar %}<div class="panel"><div class="panel-cab azul">{{ '2. Asignar técnico y horario' if v.estado == 'preventa' else 'Cambiar técnico o fecha' }}</div><div class="panel-cuerpo">
+{% if v.estado in ('preventa','asignada','reprogramada') and p_asignar %}<div class="panel"><div class="panel-cab azul">{{ '2. Asignar técnico y horario' if v.estado == 'preventa' else 'Cambiar técnico o fecha' }}</div><div class="panel-cuerpo">{% if tec_sin %}<form method="post">{{ tec_sin|safe }}</form>{% endif %}
 <form method="post" action="/erp/campo/{{ vid }}/asignar" class="ec-f">
 <label>Técnico<select class="f" name="tecnico_id" data-buscar><option value="">—</option>{% for t in tecnicos %}<option value="{{ t.id }}" {{ 'selected' if t.id == v.tecnico_id }}>{{ t.nombre }} ({{ t.username }})</option>{% endfor %}</select></label>
 <label>Cuadrilla<select class="f" name="cuadrilla_id"><option value="">—</option>{% for c in cuadrillas %}<option value="{{ c.id }}" {{ 'selected' if c.id == v.cuadrilla_id }}>{{ c.nombre }}{{ (' · ' ~ c.lider) if c.lider }}</option>{% endfor %}</select></label>

@@ -448,10 +448,11 @@ def servicio_eliminar(request: Request, cid: int, sid: int):
 ESTADOS_INST = ["PENDIENTE", "INSTALADO", "NO INSTALADO", "RETIRADO"]
 
 
-def _campos_inst(nuevo: bool = True):
-    """Como «Nuevo Registro» / «Editar Registro» de MikroWISP (etiquetas arriba)."""
-    tecnicos = [("0", "")] + [(str(x["id"]), f"{x['nombre']} ({x['username']})")
-                              for x in filas("SELECT id, nombre, username FROM login WHERE estado=1 ORDER BY nombre")]
+def _campos_inst(nuevo: bool = True, actual: int = 0):
+    """Como «Nuevo Registro» / «Editar Registro» de MikroWISP (etiquetas arriba).
+    Asignar técnico: solo técnicos del ERP con usuario (Julio, 07/12); se conserva el ya asignado."""
+    from . import ventas_campo as vc
+    tecnicos = [("0", "")] + [(str(x["id"]), f"{x['nombre']} ({x['username']})") for x in vc._tecnicos(actual)]
     cs = [Campo("cedula", "Nº Identificación", requerido=True, placeholder="cedula cliente", nota="CEDULA,DNI,RUC,CUIT,NIT,SAT,RUT,RTN,ETC."),
           Campo("cliente", "Nombres y Apellidos", requerido=True, placeholder="nombre del cliente"),
           Campo("direccion", "Dirección", requerido=True, placeholder="domicilio del cliente"),
@@ -544,16 +545,22 @@ def hoja_instalacion(request: Request, iid: int):
 @r.get("/instalaciones/nuevo")
 @r.get("/instalaciones/{iid:int}")
 def instalacion_form(request: Request, iid: int = 0):
+    from . import ventas_campo as vc
     v = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) if iid else {}
     return _pagina(request, "form.html", titulo="Editar Registro" if iid else "Nuevo Registro", valores=v, apilado=True,
-                   volver="/instalaciones", grupos=[("", _campos_inst(not iid))], boton="Guardar" if iid else "Registrar")
+                   volver="/instalaciones", grupos=[("", _campos_inst(not iid, int((v or {}).get("idtecnico") or 0)))], boton="Guardar" if iid else "Registrar",
+                   entre_html=vc.aviso_sin_acceso(request, vc.tecnicos_erp()[1], f"/instalaciones/{iid or 'nuevo'}" + ("?modal=1" if request.query_params.get("modal") == "1" else "")))
 
 
 @r.post("/instalaciones/nuevo")
 @r.post("/instalaciones/{iid:int}")
 async def instalacion_guardar(request: Request, iid: int = 0):
+    from . import ventas_campo as vc
     try:
-        d = crud.valores_form(_campos_inst(not iid), await request.form())
+        prev = int((fila("SELECT idtecnico FROM instalaciones WHERE id=:i", i=iid) or {}).get("idtecnico") or 0) if iid else 0
+        d = crud.valores_form(_campos_inst(not iid, prev), await request.form())
+        if int(d.get("idtecnico") or 0) and int(d["idtecnico"]) not in {x["id"] for x in vc._tecnicos(prev)}:
+            raise ValueError("Elige un técnico del ERP con acceso (ERP › Personal)")
         if not iid:
             d.setdefault("estate", "PENDIENTE")
             d.setdefault("tipo_estrato", "4")
