@@ -336,11 +336,11 @@ def _autorizada_reciente(sn: str) -> str:
     """Evita autorizar dos veces la misma serie (Julio 07/12: el 2º intento pidió a la OLT otro ID con la misma serie y cortó):
     la OLT tarda en listar una ONU recién autorizada y mientras tanto sigue apareciendo como pendiente."""
     import time
-    if time.time() - _AUTORIZANDO.get(sn, 0) < 180:
+    if time.time() - _AUTORIZANDO.get(sn, 0) < 120:
         return "Esa ONU se está autorizando en este momento: espera la respuesta"
     try:
         mins = valor("SELECT TIMESTAMPDIFF(SECOND, creado, NOW()) FROM iw_onu_vinculo WHERE sn=:s AND metodo='api' "
-                     "AND creado > NOW() - INTERVAL 10 MINUTE", s=sn)
+                     "AND creado > NOW() - INTERVAL 2 MINUTE", s=sn)
     except Exception:  # noqa: BLE001  (tabla aún no creada)
         mins = None
     if mins is not None:
