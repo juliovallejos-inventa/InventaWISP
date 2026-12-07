@@ -15,6 +15,7 @@
 <div class="panel"><div class="panel-cab azul">{{ sub }}<span class="der">{% if vista in ("jefatura", "supervisor") %}<a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-bullseye"></i> Metas y resultados</a> {% endif %}{% if puede_nuevo %}<a class="btn" style="height:24px" href="/erp/campo/nuevo"><i class="fa-solid fa-plus"></i> Registrar preventa</a>{% endif %}
 <span class="ec-act" title="La lista se actualiza sola cada minuto"><i class="fa-solid fa-rotate"></i> en vivo</span></span></div><div class="panel-cuerpo">
 <form class="herr" style="align-items:flex-end;flex-wrap:wrap;gap:8px"><input type="hidden" name="tab" value="{{ pest }}">
+<span class="ec-mes"><a class="btn" href="?{{ nav_mes.ant }}" title="{{ nav_mes.n_ant }}"><i class="fa-solid fa-chevron-left"></i> Mes anterior</a><b>{{ nav_mes.txt }}</b><a class="btn" href="?{{ nav_mes.sig }}" title="{{ nav_mes.n_sig }}">Mes siguiente <i class="fa-solid fa-chevron-right"></i></a></span>
 <label>Desde<br><input class="f" type="date" name="desde" value="{{ filtros.desde }}"></label>
 <label>Hasta<br><input class="f" type="date" name="hasta" value="{{ filtros.hasta }}"></label>
 {% if equipos %}<label>Equipo<br><select class="f" name="equipo"><option value="">Todos</option>{% for e in equipos %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == filtros.equipo }}>{{ e.nombre }}</option>{% endfor %}</select></label>{% endif %}
@@ -22,7 +23,7 @@
 <label>Buscar<br><input class="f" name="q" value="{{ filtros.q }}" placeholder="DNI, nombre, celular o dirección"></label>
 <button class="btn prim"><i class="fa-solid fa-filter"></i> Filtrar</button></form>
 <p style="color:#707478;font-size:11.5px;margin:4px 0 10px">Lo que está en proceso se ve siempre; instaladas y anuladas según las fechas elegidas.</p>
-<div class="pestanas">{% for k, n, es in pestanas %}{% set nn = namespace(t=0) %}{% for e in es %}{% set nn.t = nn.t + (cuenta.get(e) or 0) %}{% endfor %}<a href="?{{ qs(tab=k) }}" class="{{ 'act' if k == pest }}">{{ n }} <span class="badge {{ 'b-naranja' if k in ('pendientes','preventa') and nn.t else 'b-teal' }}">{{ nn.t }}</span></a>{% endfor %}</div>
+<div class="pestanas">{% for k, n, es in pestanas %}{% set nn = namespace(t=0) %}{% for e in es %}{% set nn.t = nn.t + (cuenta.get(e) or 0) %}{% endfor %}<a href="?{{ qs(tab=k) }}" class="{{ 'act' if k == pest }}">{{ n }} <span class="badge {{ {'pendientes': 'b-amarillo', 'preventa': 'b-amarillo', 'agenda': 'b-celeste', 'instaladas': 'b-verde', 'anuladas': 'b-rojo'}.get(k, 'b-azul') }}">{{ nn.t }}</span></a>{% endfor %}</div>
 <div style="overflow-x:auto"><table class="t no-dt ec-t"><tr><th>Nº</th><th>Registro</th><th>Cliente</th><th>Celular</th><th>Zona / dirección</th><th>Venta</th>{% if vista != 'vendedor' %}<th>Vendedor</th>{% endif %}<th>Instalación</th><th class="c">Estado</th></tr>
 {% for x in lista %}<tr onclick="if(!event.target.closest('a'))location='/erp/campo/{{ x.id }}'" style="cursor:pointer">
 <td><a href="/erp/campo/{{ x.id }}"><b>{{ x.id }}</b></a></td>
@@ -54,7 +55,9 @@ Crea un bot con <b>@BotFather</b>, agrégalo al grupo y escribe aquí su token y
 </div></div>{% endif %}
 <style>.ec-meta{display:flex;flex-wrap:wrap;gap:18px;align-items:center;background:#fff;border:1px solid var(--borde);border-left:4px solid #00acac;border-radius:4px;padding:10px 14px;margin:0 0 14px;font-size:13px}.ec-meta small{color:#8a96a3}.ec-mb{flex:1 1 260px}.ec-bar{position:relative;height:16px;background:#e9edf1;border-radius:8px;overflow:hidden;margin-top:4px}.ec-bar div{height:100%}.ec-bar em{position:absolute;inset:0;text-align:center;font:600 11px/16px inherit;font-style:normal;color:#2d353c}body.tm-oscuro .ec-meta{background:var(--sup)}body.tm-oscuro .ec-bar{background:var(--sup2)}
 .ec-t td{vertical-align:top}.ec-t tr:hover td{background:#f6f8fb}.ec-act{font-size:11px;opacity:.85;margin-left:8px}.ec-w .widget{min-height:96px}
-.pestanas .badge{font-size:10px;padding:1px 6px;margin-left:3px}</style>
+.pestanas .badge{font-size:10px;padding:1px 6px;margin-left:3px}
+.b-amarillo{background:#f5c518;color:#4a3b00}.b-celeste{background:#49b6d6}
+.ec-mes{display:inline-flex;align-items:center;gap:8px;margin-right:10px}.ec-mes b{min-width:110px;text-align:center}.ec-mes .btn{height:30px}</style>
 <script>/* en vivo: se recarga cada minuto si no se está escribiendo */
 setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))return;location.reload()},60000);</script>
 {% endblock %}
