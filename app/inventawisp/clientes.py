@@ -293,6 +293,9 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
         if vta:
             ventas_campo.sincronizar(forzar=True)
             destino = f"/erp/campo/{int(vta['id'])}"
+    from . import acceso as _ac
+    if not _ac.puede(request.state.op, "GET", destino):  # sin permiso para la venta del ERP o la ficha: vuelve a Instalaciones
+        destino = f"/clientes/{cid}" if _ac.puede(request.state.op, "GET", f"/clientes/{cid}") else "/instalaciones"
     msg = "Cliente registrado" + (": recursos asignados a la venta" if destino.startswith("/erp") else "")
     if f.get("__ajax"):
         return JSONResponse({"ok": True, "url": f"{destino}?ok=" + quote(msg)})
