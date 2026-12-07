@@ -272,7 +272,9 @@ def operadores(request: Request):
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("username", "Usuario", ""), ("dni", "DNI", ""),
                              ("correo", "Correo", ""), ("rol", "Rol", ""), ("alcance", "Tipo ERP / acceso", "lbl"), ("est", "Estado", "lbl")],
                    url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}", sin_modal_nuevo=True, sin_modal_editar=True,
-                   url_eliminar="/ajustes/operadores/{id}/eliminar")
+                   # Un operador creado no se elimina (pedido de Julio, 07/12/2026): solo se activa o desactiva y conserva su historial
+                   acciones=[{"post": "/ajustes/operadores/{id}/estado", "titulo": "Activar / desactivar", "icono": "fa-solid fa-power-off",
+                              "confirma": "¿Cambiar el estado de este operador? Desactivado no puede entrar al sistema, pero su historial se conserva."}])
 
 
 @r.get("/ajustes/operadores/{oid:int}")
@@ -342,14 +344,35 @@ async def operador_guardar(request: Request, oid: int = 0):
     return _ir(f"/ajustes/operadores/{oid}", ok="Operador guardado")
 
 
+@r.post("/ajustes/operadores/{oid:int}/estado")
+def operador_estado(request: Request, oid: int):
+    """Activa o desactiva un operador. Desactivado no puede entrar, pero sigue en la lista y su historial
+    (log, instalaciones, tickets, pagos) conserva su nombre."""
+    if oid == request.state.op["id"] or oid == 1:
+        return _ir("/ajustes/operadores", error="No puedes desactivar tu propio usuario ni al administrador principal")
+    x = fila("SELECT id, username, estado FROM login WHERE id=:i", i=oid)
+    if not x:
+        return _ir("/ajustes/operadores", error="Operador no encontrado")
+    nuevo = 0 if int(x["estado"] or 0) == 1 else 1
+    with engine.begin() as c:
+        c.execute(text("UPDATE login SET estado=:e WHERE id=:i"), {"e": nuevo, "i": oid})
+    from . import acceso
+    acceso.olvidar(oid)
+    crud.log(0, int(request.state.op["id"]), f"Operador {x['username']} {'activado' if nuevo else 'desactivado'}")
+    return _ir("/ajustes/operadores", ok=f"Operador {x['username']} {'activado' if nuevo else 'desactivado (ya no puede entrar; su historial se conserva)'}")
+
+
 @r.post("/ajustes/operadores/{oid:int}/eliminar")
 def operador_eliminar(request: Request, oid: int):
-    if oid == request.state.op["id"]:
-        return _ir("/ajustes/operadores", error="No puedes eliminar tu propio usuario")
-    crud.eliminar("login", "id", oid)
+    """Ya no se eliminan operadores: esta ruta antigua solo lo desactiva."""
+    if oid == request.state.op["id"] or oid == 1:
+        return _ir("/ajustes/operadores", error="No puedes desactivar tu propio usuario ni al administrador principal")
     with engine.begin() as c:
-        c.execute(text("DELETE FROM iw_operador_clave WHERE login_id=:i"), {"i": oid})
-    return _ir("/ajustes/operadores", ok="Operador eliminado")
+        c.execute(text("UPDATE login SET estado=0 WHERE id=:i"), {"i": oid})
+    from . import acceso
+    acceso.olvidar(oid)
+    crud.log(0, int(request.state.op["id"]), f"Operador #{oid} desactivado")
+    return _ir("/ajustes/operadores", ok="Operador desactivado (los operadores ya no se eliminan; su historial se conserva)")
 
 
 # ---------------------------------------------------------------- tablas simples (CRUD)
