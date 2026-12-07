@@ -321,7 +321,6 @@ async def operador_guardar(request: Request, oid: int = 0):
         solo_erp = bool(perfil)
         if solo_erp:  # en la tabla login queda un tipo de MikroWISP (Vendedor o Soporte técnico); el tipo ERP va aparte
             datos["privilege"] = "2" if perfil in ("tecnico", "lider_cuadrilla") else "3"
-            datos["acceso"] = accesos.limpiar_fuera_de_erp(datos["acceso"])
         dni = "".join(ch for ch in g("dni") if ch.isalnum())
         if dni and valor("SELECT COUNT(*) FROM iw_erp_acceso WHERE dni=:d AND login_id<>:i", d=dni, i=oid):
             raise ValueError(f"El DNI {dni} ya está puesto en otro operador")
