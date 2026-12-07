@@ -174,6 +174,7 @@ _R = [
     (P, rf"/clientes/{N}/cobro", ["clientes/facturacion/configuracion-factura"]),
     (A, rf"/clientes/{N}/servicios/nuevo", ["clientes/servicios/nuevo-servicio"]),
     (P, rf"/clientes/{N}/servicios/{N}/eliminar", ["clientes/servicios/eliminar-servicio"]),
+    (P, rf"/clientes/{N}/servicios/{N}/mikrotik", ["clientes/servicios/editar-servicio", "clientes/servicios/nuevo-servicio"]),
     (A, rf"/clientes/{N}/servicios/{N}", ["clientes/servicios/editar-servicio"]),
     (A, rf"/clientes/{N}/voip/nuevo", ["clientes/servicios/nuevo-servicio"]),
     (P, rf"/clientes/{N}/voip/{N}/eliminar", ["clientes/servicios/eliminar-servicio"]),

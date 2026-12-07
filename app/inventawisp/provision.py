@@ -52,10 +52,14 @@ def _registro(sid: int):
 def alta(sid: int) -> str:
     _tabla()
     s = _servicio(sid)
-    if not s or not habilitado(s["nodo"]):
+    if not s:
         return ""
+    if not habilitado(s["nodo"]):
+        rt = valor("SELECT nodo FROM server WHERE id=:i", i=int(s["nodo"] or 0)) or f"Nº {s['nodo']}"
+        return (f"MikroTik: el router {rt} no tiene alta automática; el usuario PPPoE {s['pppuser']} NO se creó en el router "
+                "(créalo a mano o pide que se active ese router)")
     if not s["profile"]:
-        return "MikroTik: el plan no tiene perfil PPP; no se creó el secret"
+        return f"MikroTik: el plan {s['plan']} no tiene perfil PPP; el usuario PPPoE {s['pppuser']} NO se creó en el router"
     api = mk.conectar(int(s["nodo"]))
     try:
         if api.leer("/ppp/secret/print", f"?name={s['pppuser']}"):
@@ -158,6 +162,12 @@ def baja(sid: int) -> str:
         return f"MikroTik: secret {reg['pppuser']} eliminado"
     finally:
         api.cerrar()
+
+
+def fallo(txt: str) -> bool:
+    """True si el texto del MikroTik indica que el cambio NO quedó aplicado en el router (para avisarlo en pantalla)."""
+    t = (txt or "").lower()
+    return t.startswith("mikrotik:") and any(x in t for x in ("error", "no se cre", "no tiene", "ya está en uso", "no se encontr", "no se tocó"))
 
 
 def seguro(fn, *a) -> str:

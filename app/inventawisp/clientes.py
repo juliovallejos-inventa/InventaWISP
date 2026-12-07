@@ -297,6 +297,13 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
     if not _ac.puede(request.state.op, "GET", destino):  # sin permiso para la venta del ERP o la ficha: vuelve a Instalaciones
         destino = f"/clientes/{cid}" if _ac.puede(request.state.op, "GET", f"/clientes/{cid}") else "/instalaciones"
     msg = "Cliente registrado" + (": recursos asignados a la venta" if destino.startswith("/erp") else "")
+    if provision.fallo(mk_txt):  # el usuario quedó en el sistema pero no en el router: avisarlo claro
+        err = f"{msg}, PERO {mk_txt}"
+        if f.get("__ajax"):
+            return JSONResponse({"ok": True, "url": f"{destino}?error=" + quote(err)})
+        return _ir(destino, error=err)
+    if mk_txt:
+        msg += f". {mk_txt}"
     if f.get("__ajax"):
         return JSONResponse({"ok": True, "url": f"{destino}?ok=" + quote(msg)})
     return _ir(destino, ok=msg)
@@ -434,7 +441,22 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
                                         date.fromisoformat(ini[:10]) if ini > "1900" else date.today(), _op(request))
     except Exception as e:  # noqa: BLE001
         return _ir(f"/clientes/{cid}/servicios/{sid or 'nuevo'}", error=str(e))
-    return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio guardado")
+    if provision.fallo(mk_txt):
+        return _ir(f"/clientes/{cid}?tab=servicios", error=f"Servicio guardado, PERO {mk_txt}")
+    return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio guardado" + (f". {mk_txt}" if mk_txt else ""))
+
+
+@r.post("/clientes/{cid}/servicios/{sid:int}/mikrotik")
+def servicio_mikrotik(request: Request, cid: int, sid: int):
+    """Crear en MikroTik / reintentar (Julio, 07/12): crea el secret si quedó en el aire; si no se puede, dice el motivo."""
+    from . import provision
+    if not valor("SELECT COUNT(*) FROM tblservicios WHERE id=:i AND idcliente=:c", i=sid, c=cid):
+        return _ir(f"/clientes/{cid}?tab=servicios", error="Servicio no encontrado")
+    mk_txt = provision.seguro(provision.alta, sid) or "MikroTik: no se hizo ningún cambio"
+    crud.log(cid, _op(request), f"Crear en MikroTik (servicio {sid}) | {mk_txt}")
+    if provision.fallo(mk_txt) or "no se hizo" in mk_txt:
+        return _ir(f"/clientes/{cid}?tab=servicios", error=mk_txt)
+    return _ir(f"/clientes/{cid}?tab=servicios", ok=mk_txt)
 
 
 @r.post("/clientes/{cid}/servicios/{sid:int}/eliminar")
