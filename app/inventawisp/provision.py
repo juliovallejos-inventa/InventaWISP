@@ -85,7 +85,17 @@ def alta(sid: int) -> str:
 def actualizar(sid: int, antes: dict) -> str:
     """Tras editar el servicio: aplica cambio de plan/IP/clave en el secret que creó InventaWISP."""
     reg, s = _registro(sid), _servicio(sid)
-    if not s or not habilitado(s["nodo"]):
+    if not s:
+        return ""
+    if reg and int(reg["router"]) != int(s["nodo"] or 0):
+        # cambió de router: quitar el secret del router anterior (si lo creó InventaWISP) y crearlo en el nuevo
+        t1 = baja(sid) if habilitado(reg["router"]) else ""
+        if not habilitado(reg["router"]):
+            with engine.begin() as c:
+                c.execute(text("DELETE FROM iw_mk_objetos WHERE servicio_id=:s"), {"s": sid})
+        t2 = alta(sid)
+        return "; ".join(x for x in (t1, t2) if x)
+    if not habilitado(s["nodo"]):
         return ""
     if not reg:
         # aún no está en el router (alta fallida o pendiente): intentarlo ahora; si ya existe es de MikroWISP y no se toca en silencio
