@@ -95,6 +95,44 @@ def sugerencia_autorizar(sn: str) -> dict | None:
             "vlan": vlan[0][0] if vlan else "", "tipo": tipo[0][0] if tipo else "", "tipos": tipos}
 
 
+def ubicacion(olt_id: int, puerto: str, onu_id: int, coord: str) -> str:
+    """Pone latitud/longitud en la ficha de la ONU en InventaOLT (POST /api/v1/onu/ubicacion: solo su BD, no toca la OLT).
+    Devuelve "" si salió bien, o el motivo."""
+    try:
+        la, lo = (float(x) for x in str(coord or "").split(",")[:2])
+    except (ValueError, TypeError):
+        return "sin coordenadas"
+    try:
+        r = _post("/api/v1/onu/ubicacion", {"olt_id": int(olt_id), "puerto": puerto, "onu_id": int(onu_id),
+                                             "latitud": f"{la:.7f}", "longitud": f"{lo:.7f}"})
+    except Exception as e:  # noqa: BLE001
+        return str(e)
+    if isinstance(r, dict) and (r.get("ok") is False or r.get("resultado") == "error" or r.get("error")):
+        return str(r.get("error") or r.get("aviso") or "InventaOLT no aceptó la ubicación")
+    return ""
+
+
+def ubicacion_servicio(servicio_id: int, coord: str) -> str:
+    """Si el servicio tiene ONU vinculada, le actualiza la ubicación en InventaOLT. "" = nada que hacer o bien."""
+    try:
+        sns = {str(x["sn"]).upper() for x in filas("SELECT sn FROM iw_onu_vinculo WHERE servicio_id=:s", s=int(servicio_id))}
+    except Exception:  # noqa: BLE001
+        return ""
+    if not sns:
+        return ""
+    try:
+        onus = datos(forzar=True)["onus"]
+    except Exception as e:  # noqa: BLE001
+        return str(e)
+    errs = []
+    for o in onus:
+        if (o.get("sn") or "").strip().upper().replace("-", "") in sns:
+            e = ubicacion(int(o.get("olt_id") or 0), str(o.get("puerto") or ""), int(o.get("onu_id") or 0), coord)
+            if e:
+                errs.append(e)
+    return "; ".join(errs)
+
+
 def pendientes() -> list[dict]:
     """ONU vistas por las OLT y aún sin autorizar (último escaneo de InventaOLT)."""
     return [{"sn": (x.get("sn") or "").strip().upper(), "olt": x.get("olt") or "", "puerto": x.get("puerto") or "", "detalle": x.get("detalle") or ""}
