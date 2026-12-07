@@ -313,8 +313,57 @@ def _perfiles():
     return filas("SELECT id, plan, costo FROM perfiles WHERE is_disabled=0 ORDER BY plan")
 
 
-def _tecnicos():
-    return filas("SELECT id, nombre, username FROM login WHERE estado=1 ORDER BY nombre")
+def tecnicos_erp() -> tuple[list[dict], list[dict]]:
+    """Técnicos del ERP (rol técnico o líder de cuadrilla, activos) para asignar instalaciones (Julio, 07/12).
+    Devuelve (con usuario: {id=login, nombre, username, personal_id}, sin usuario: {id=personal, nombre, rol})."""
+    gente = filas("SELECT p.id, p.nombre, p.rol, COALESCE(l1.id, l2.id) lid, COALESCE(l1.username, l2.username) username "
+                  "FROM iw_crm_personal p LEFT JOIN login l1 ON l1.id=p.operador_id AND l1.estado=1 "
+                  "LEFT JOIN iw_erp_acceso a ON a.personal_id=p.id AND l1.id IS NULL "
+                  "LEFT JOIN login l2 ON l2.id=a.login_id AND l2.estado=1 "
+                  "WHERE p.interno=0 AND p.activo=1 AND p.rol IN ('tecnico','lider_cuadrilla') ORDER BY p.nombre")
+    con, sin, vistos = [], [], set()
+    for g in gente:
+        if g["lid"]:
+            if int(g["lid"]) not in vistos:
+                vistos.add(int(g["lid"]))
+                con.append({"id": int(g["lid"]), "nombre": g["nombre"], "username": g["username"], "personal_id": int(g["id"])})
+        elif int(g["id"]) not in {x["id"] for x in sin}:
+            sin.append({"id": int(g["id"]), "nombre": g["nombre"], "rol": g["rol"]})
+    return con, sin
+
+
+def aviso_sin_acceso(request, sin: list[dict], volver: str) -> str:
+    """Aviso con los técnicos sin usuario: botón Crear acceso si quien mira puede crearlo, si no, a quién pedírselo."""
+    import html as _h
+    from . import acceso as _ac, crm
+    if not sin:
+        return ""
+    op = request.state.op
+    puede = _ac.puede_permiso(op, "crm/personal/editar") or _ac.puede_permiso(op, "crm/personal/accesos")
+    lis = []
+    for g in sin:
+        n = _h.escape(g["nombre"])
+        bt = ""
+        if puede and crm._en_alcance(request, int(g["id"])):
+            bt = (f' <button class="btn chico" formaction="/erp/personal/{int(g["id"])}/acceso-equipo" formmethod="post" formnovalidate '
+                  f'name="volver_acc" value="{_h.escape(volver)}" onclick="return confirm(\'¿Crear acceso para {n}? '
+                  f'Usuario y contraseña inicial: su DNI.\')"><i class="fa-solid fa-user-plus"></i> Crear acceso</button>')
+        lis.append(f"<li>{n}{bt}</li>")
+    pie = "" if puede else ('<div style="margin-top:6px">Pide al Administrador ERP o al jefe de planta que les cree el acceso en '
+                            '<b>ERP › Personal</b>.</div>')
+    return ('<div class="aviso" style="margin:0 0 10px"><i class="fa-solid fa-circle-info"></i> Solo se asigna a técnicos del ERP. '
+            'Estos técnicos aún <b>no tienen acceso</b> y no se les puede asignar la instalación hasta crearlo:'
+            f'<ul style="margin:6px 0 0 18px;display:grid;gap:4px">{"".join(lis)}</ul>{pie}</div>')
+
+
+def _tecnicos(actual: int = 0):
+    """Técnicos del ERP con usuario (login) para asignar; conserva al ya asignado aunque no sea técnico."""
+    con = tecnicos_erp()[0]
+    if actual and actual not in {x["id"] for x in con}:
+        x = fila("SELECT id, nombre, username FROM login WHERE id=:i", i=actual)
+        if x:
+            con.append({"id": int(x["id"]), "nombre": x["nombre"] + " (no es técnico ERP)", "username": x["username"]})
+    return con
 
 
 def _cuadrillas():
@@ -564,7 +613,7 @@ def ver(request: Request, vid: int):
                    f_subir=fotos.permitido(request, "venta", vid, subir=True), ppp=ppp, titulo=f"Venta Nº {vid}", inst=inst, cliente=cliente, log=log,
                    editar=_puede_editar(request, v), p_validar=_puede(request, "validar"), p_asignar=_puede(request, "asignar"),
                    p_anular=_puede(request, "anular"), p_aceptar=acceso.puede_permiso(request.state.op, "clientes/instalaciones/aceptar-instalacion"),
-                   tecnicos=_tecnicos(), hoy=date.today().isoformat(), cuadrillas=_cuadrillas(), agenda=AGENDA, tg=bool(_tg_conf()["activo"]),
+                   tecnicos=_tecnicos(int(v["tecnico_id"] or 0)), tec_sin=aviso_sin_acceso(request, tecnicos_erp()[1], f"{BASE}/{vid}") if _puede(request, "asignar") else "", hoy=date.today().isoformat(), cuadrillas=_cuadrillas(), agenda=AGENDA, tg=bool(_tg_conf()["activo"]),
                    **_ctx_form(request, v, vid))
 
 
@@ -705,8 +754,8 @@ async def asignar(request: Request, vid: int):
         fp, franja = _programa(form)
         if not tec and not cua:
             raise ValueError("Elige el técnico o la cuadrilla")
-        if tec and not valor("SELECT COUNT(*) FROM login WHERE id=:i AND estado=1", i=tec):
-            raise ValueError("Técnico no válido")
+        if tec and tec not in {x["id"] for x in _tecnicos(int((_venta(vid) or {}).get("tecnico_id") or 0))}:
+            raise ValueError("Elige un técnico del ERP con acceso")
         if cua and not valor("SELECT COUNT(*) FROM iw_rrhh_grupos WHERE id=:i AND tipo='cuadrilla'", i=cua):
             raise ValueError("Cuadrilla no válida")
         quien = ", ".join(x for x in (valor("SELECT nombre FROM login WHERE id=:i", i=tec) if tec else "",
