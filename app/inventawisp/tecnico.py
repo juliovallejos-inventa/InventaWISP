@@ -441,8 +441,10 @@ async def onu_autorizar(request: Request, vid: int):
     olt.registrar(sn, sv["id"], "INTERNET", vc._op(request), "api")
     crud.log(int(v["cliente_id"]), vc._op(request),
              f"ONU {sn} autorizada en InventaOLT ({sug['olt']} {sug['puerto']}:{sug['onu_id']}, tipo {tipo}, VLAN {vlan}, PPPoE {sv['pppoe']})")
+    av = str(r_.get("aviso") or "") if isinstance(r_, dict) else ""  # p. ej. señal bajo el límite pero no se pudo eliminar
     return JSONResponse({"ok": True, "texto": f"ONU autorizada en {sug['olt']} {sug['puerto']}:{sug['onu_id']} con PPPoE {sv['pppoe']}. "
-                                              "Espera un minuto y pulsa validar para ver que esté en línea con señal."})
+                                              + (f"ATENCIÓN: {av} " if av else "") + "Espera un minuto y pulsa validar para ver que esté en línea con señal.",
+                         "aviso": av})
 
 
 @r.post(BASE + "/{vid:int}/cancelar")
