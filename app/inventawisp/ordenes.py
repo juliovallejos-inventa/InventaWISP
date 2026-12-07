@@ -131,8 +131,9 @@ def sincronizar_tareas(forzar: bool = False):
     deps = {int(x["id"]): t for t, n in DEPTOS.items() for x in filas("SELECT id FROM departamentos WHERE dp=:n", n=n)}
     if not deps:
         return
-    por_login = {int(x["operador_id"]): int(x["id"]) for x in filas(
-        "SELECT id, operador_id FROM iw_crm_personal WHERE operador_id IS NOT NULL AND interno=0")}
+    gente = filas("SELECT id, operador_id, jefe_id FROM iw_crm_personal WHERE operador_id IS NOT NULL AND interno=0")
+    por_login = {int(x["operador_id"]): int(x["id"]) for x in gente}
+    jefe_de = {int(x["id"]): x["jefe_id"] for x in gente}
     jefes = [int(x["id"]) for x in filas("SELECT id FROM iw_crm_personal WHERE rol='jefe_planta' AND activo=1 AND interno=0")]
     lista_dep = ",".join(str(k) for k in deps)
     with engine.begin() as c:
@@ -146,7 +147,8 @@ def sincronizar_tareas(forzar: bool = False):
                            "NOW(), :asig, :ini, :cer, :nota, :tid, :gps)"),
                       {"tipo": deps[int(t["departamento"])], "cli": int(t["cliente"] or 0), "nom": (t["ncli"] or t["titulo"] or "")[:180],
                        "dir": (t["direccion"] or "")[:250], "det": ((t["titulo"] or "") + "\n" + (t["descripcion"] or "")).strip()[:3000],
-                       "jefe": jefes[0] if len(jefes) == 1 else None, "tec": tec, "est": est, "fp": t["fecha_inicio"],
+                       "jefe": (jefe_de.get(tec) if jefe_de.get(tec) in jefes else None) or (jefes[0] if len(jefes) == 1 else None),
+                       "tec": tec, "est": est, "fp": t["fecha_inicio"],
                        "asig": datetime.now() if tec else None, "ini": datetime.now() if est in ("en_curso", "cerrada") else None,
                        "cer": (t["fecha_fin"] or datetime.now()) if est == "cerrada" else None,
                        "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"]),
