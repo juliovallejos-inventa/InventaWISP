@@ -22,8 +22,8 @@ from .db import engine, fila, filas, valor
 r = APIRouter()
 _LISTO = False
 
-_VENTAS = ["crm/campo/vendedor", "crm/personal/menu", "crm/personal/nuevo"]
-_SUPERVISOR = _VENTAS + ["crm/campo/supervisor", "crm/personal/editar", "crm/equipos/menu", "crm/zonas/menu", "crm/rutas/menu",
+_VENTAS = ["crm/campo/vendedor"]  # el vendedor no ve Personal (Administración); su equipo lo llena el supervisor
+_SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/supervisor", "crm/personal/editar", "crm/equipos/menu", "crm/zonas/menu", "crm/rutas/menu",
                          "crm/rutas/editar", "crm/asistencia/menu", "crm/asistencia/marcar"]
 PERFILES = {
     "vendedor": _VENTAS,
@@ -38,7 +38,7 @@ PERFILES = {
                     "clientes/contrato/nuevo", "clientes/contrato/editar"],
     "administrativo": ["crm/personal/menu"],
     # Administrador ERP: todo el ERP (todas las llaves de la sección ERP de Gestión personal)
-    "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items],
+    "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items if ruta[0] == "crm"],
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
     "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/personal/menu"],
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
@@ -310,6 +310,38 @@ def sumar_permisos(lid: int, rol: str):
         c.execute(text("UPDATE login SET acceso=:a WHERE id=:i"), {"a": phpser.dumps(d), "i": lid})
     from . import acceso
     acceso.olvidar(lid)
+
+
+def quitar_permisos(lid: int, perms: list[str]):
+    """Apaga permisos puntuales de un operador (sin tocar los demás)."""
+    from . import phpser
+    d = phpser.loads(valor("SELECT acceso FROM login WHERE id=:i", i=lid) or "") or {}
+    if not isinstance(d, dict):
+        return
+    for perm in perms:
+        cur = d
+        ks = perm.split("/")
+        for k in ks[:-1]:
+            cur = cur.get(k) if isinstance(cur, dict) else None
+            if cur is None:
+                break
+        if isinstance(cur, dict) and ks[-1] in cur:
+            cur[ks[-1]] = ""
+    with engine.begin() as c:
+        c.execute(text("UPDATE login SET acceso=:a WHERE id=:i"), {"a": phpser.dumps(d), "i": lid})
+    from . import acceso
+    acceso.olvidar(lid)
+
+
+def limpiar_personal_vendedores() -> list[int]:
+    """Una vez (1.0.20): a los vendedores se les quita Ver/Registrar personal que traía el perfil anterior."""
+    lids = [int(x["lid"]) for x in filas(
+        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
+        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol)='vendedor'")]
+    for lid in lids:
+        quitar_permisos(lid, ["crm/personal/menu", "crm/personal/nuevo"])
+    return lids
 
 
 @r.get("/erp/personal/accesos")

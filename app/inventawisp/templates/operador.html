@@ -31,7 +31,7 @@
 <div><h3 class="subt">Permisos</h3>
 {% for s in permisos %}<div class="perm{{ ' abierto' if s.titulo == 'ERP' and erp.solo_erp }}" data-sec="{{ s.titulo }}"><div class="perm-cab" onclick="this.parentNode.classList.toggle('abierto')">{{ s.titulo }}<span class="perm-n">Activos <b>{{ s.activos }} de {{ s.total }}</b></span></div>
 <div class="perm-cuerpo"><div class="perm-todos"><a href="javascript:;" onclick="permTodos(this,false)"><i class="fa-solid fa-xmark"></i> Quitar todos</a><a href="javascript:;" onclick="permTodos(this,true)"><i class="fa-solid fa-check"></i> Seleccionar todos</a></div>
-<div class="perm-cols">{% for c in s.columnas %}<div class="perm-col"><b>{{ c.titulo }}</b>{% for i in c.permisos %}<label><span class="sw az"><input type="checkbox" name="{{ i.campo }}" {{ 'checked' if i.on }} onchange="permCuenta(this)"><span></span></span> {{ i.etiqueta }}</label>{% endfor %}</div>{% endfor %}</div></div></div>{% endfor %}
+<div class="perm-cols">{% for c in s.columnas %}{% if c.titulo.startswith("#") %}<div class="perm-grp">{{ c.titulo[1:] }}</div>{% else %}<div class="perm-col"><b>{{ c.titulo }}</b>{% for i in c.permisos %}<label><span class="sw az"><input type="checkbox" name="{{ i.campo }}" {{ 'checked' if i.on }} onchange="permCuenta(this)"><span></span></span> {{ i.etiqueta }}</label>{% endfor %}</div>{% endif %}{% endfor %}</div></div></div>{% endfor %}
 </div></div>
 <div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button> <a class="btn" href="/ajustes/operadores">Volver</a></div></form>
 </div></div>
@@ -41,6 +41,7 @@
 .perm{margin-bottom:4px;border-radius:3px;overflow:hidden}.perm-cab{background:#10203a;color:#fff;padding:12px 16px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}.perm-n{color:#e69a28;font-size:12px}
 .perm-cuerpo{display:none;background:#fff;border:1px solid var(--borde);border-top:0;padding:12px 16px}.perm.abierto .perm-cuerpo{display:block}
 .perm-todos{text-align:center;margin-bottom:10px}.perm-todos a{margin:0 16px;color:#2f6fd6}.perm-cols{display:flex;flex-wrap:wrap;gap:14px 26px}
+.perm-grp{flex-basis:100%;font-weight:600;color:#2f6fd6;text-transform:uppercase;font-size:12px;letter-spacing:.5px;border-bottom:1px solid var(--borde);padding:6px 0 4px;margin-top:4px}
 .perm-col{border-left:1px dotted #b6c2c9;padding-left:10px;min-width:150px}.perm-col b{display:block;color:#6c7a89;margin:0 0 6px -10px;background:#fff}.perm-col label{display:flex;align-items:center;gap:6px;font-weight:400;color:#556;margin:5px 0}</style>
 <script>
 function permCuenta(el){const p=el.closest('.perm'),cs=p.querySelectorAll('.perm-cuerpo input');p.querySelector('.perm-n b').textContent=[...cs].filter(c=>c.checked).length+' de '+cs.length}
