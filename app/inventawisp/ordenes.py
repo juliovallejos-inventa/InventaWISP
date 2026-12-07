@@ -211,8 +211,22 @@ SELECT = ("SELECT o.*, t.nombre ntecnico, j.nombre njefe, l.username ncreador FR
           "LEFT JOIN login l ON l.id=o.creado_por ")
 
 
+BANDEJA = "/erp/planta/bandeja"
+
+
+def _base(request) -> str:
+    """A dónde vuelve: coordinación a Órdenes de trabajo; el jefe de planta a su bandeja (cada pestaña con su propio permiso)."""
+    coord, _jefe, _me = _quien(request)
+    return BASE if coord else BANDEJA
+
+
+@r.get(BANDEJA)
+def bandeja_planta(request: Request):
+    return lista(request, solo_planta=True)
+
+
 @r.get(BASE)
-def lista(request: Request):
+def lista(request: Request, solo_planta: bool = False):
     tablas()
     sincronizar_tareas()
     coord, jefe, _me = _quien(request)
@@ -230,7 +244,7 @@ def lista(request: Request):
         cond.append("o.estado IN ('cerrada','anulada')")
     tipo = q.get("tipo", "")
     p = {}
-    bandeja = q.get("bandeja") == "planta"
+    bandeja = solo_planta or q.get("bandeja") == "planta"
     if bandeja:
         cond.append("o.tipo IN ('planta_externa','planta_interna')")
     if tipo in TIPOS:
@@ -345,8 +359,8 @@ async def asignar(request: Request, oid: int):
         from . import crud
         crud.log(o["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} asignada a {nt}")
     except ValueError as e:
-        return vc._ir(BASE, error=str(e))
-    return vc._ir(BASE, ok=f"Orden Nº {oid} asignada a {nt}")
+        return vc._ir(_base(request), error=str(e))
+    return vc._ir(_base(request), ok=f"Orden Nº {oid} asignada a {nt}")
 
 
 @r.post(BASE + "/{oid:int}/anular")
@@ -409,7 +423,7 @@ async def ubicacion(request: Request, oid: int):
     """El técnico (o coordinación) guarda dónde está el trabajo: GPS del celular o coordenadas pegadas."""
     tablas()
     form = await request.form()
-    volver = "/erp/tecnico" if str(form.get("volver") or "") != "ordenes" else BASE
+    volver = "/erp/tecnico" if str(form.get("volver") or "") != "ordenes" else _base(request)
     try:
         if not _quien(request)[1]:  # el jefe de planta también puede marcarla
             _mia(request, oid)

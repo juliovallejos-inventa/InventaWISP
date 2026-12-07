@@ -15,7 +15,7 @@ MENU = [
         ("Ventas", "#grupo"), ("Metas y resultados", "/erp/metas"), ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"),
         ("Vendedor", "/erp/vendedor"), ("Reportes de ventas", "/erp/ventas"),
         ("Técnicos", "#grupo"), ("Técnico", "/erp/tecnico"),
-        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/ordenes?bandeja=planta"),
+        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
         ("Almacén", "#grupo"), ("Carros", "/carros")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
