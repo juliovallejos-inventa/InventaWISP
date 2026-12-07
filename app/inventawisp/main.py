@@ -120,6 +120,18 @@ async def _sesion(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def _cookies_seguras(request: Request, call_next):
+    """Detrás del proxy inverso externo con HTTPS (sistema.inventa.red): si el navegador entró por https
+    (X-Forwarded-Proto, que Caddy y uvicorn aceptan del proxy), las cookies de sesión salen con Secure.
+    Por http directo a la IP (red local) siguen como siempre, para no romper el acceso local."""
+    resp = await call_next(request)
+    if request.url.scheme == "https":
+        resp.raw_headers[:] = [(k, v + b"; Secure") if k.lower() == b"set-cookie" and b"secure" not in v.lower() else (k, v)
+                               for k, v in resp.raw_headers]
+    return resp
+
+
 def _ver_como(request):
     from .accesos import viendo_como
     try:

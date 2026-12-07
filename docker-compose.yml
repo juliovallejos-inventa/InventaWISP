@@ -32,6 +32,8 @@ services:
       DB_URL: mysql+pymysql://inventawisp:${MARIADB_PASSWORD}@db:3306/Mikrowisp6?charset=utf8mb4
       APP_SECRET: ${APP_SECRET}
       RADIUS_SECRET: ${RADIUS_SECRET:-}
+      # uvicorn --proxy-headers: acepta X-Forwarded-Proto/For de Caddy (la app solo escucha en 127.0.0.1 y en la red de docker)
+      FORWARDED_ALLOW_IPS: "*"
     volumes:
       - /opt/inventawisp/backups:/backups
       - /opt/inventawisp/actualizaciones:/actualizaciones
@@ -80,6 +82,7 @@ services:
     command: ["caddy", "run", "--config", "/etc/caddy/interno.caddy", "--adapter", "caddyfile"]
     environment:
       DOMINIO_WEB: ${DOMINIO_WEB:-10.240.0.29}
+      PROXY_EXTERNO: ${PROXY_EXTERNO:-}
     depends_on:
       - app
     volumes:
