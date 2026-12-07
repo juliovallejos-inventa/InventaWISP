@@ -352,3 +352,7 @@ body.en-modal .fg-ac{max-width:none}
 .mu2 .mu-seg button:hover{background:rgba(26,121,254,.08)}
 .mu2 .mu-seg button.on{background:linear-gradient(90deg,#1a79fe,#1b4797);color:#fff;font-weight:600}
 .mu2 .mu-salir{color:#e05545!important;border-top:1px solid var(--borde);margin-top:6px}
+/* campos de solo lectura (ERP: venta que ya no edita la vendedora) */
+.solo-lectura .f[readonly],.solo-lectura .f:disabled,.sb-cab.dis{background:rgba(127,127,127,.09)!important;color:inherit;cursor:default;opacity:.9}
+.sb-cab.dis{pointer-events:none}
+.sl-aviso{grid-column:1/-1;font-size:12px;color:#8a96a3;margin-bottom:6px}
