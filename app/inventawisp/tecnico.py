@@ -192,7 +192,16 @@ def trabajo(request: Request, vid: int):
     return vc._pagina(request, "erp_tecnico_ver.html", titulo=f"Trabajo Nº {vid}", v=v, vid=vid, s=s, servicios=servicios, naps=naps,
                       ocupados=ocupados, obs=obs, adicional=adicional, log=log, falta=falta, hoy=date.today().isoformat(),
                       franjas=vc.FRANJAS, precision_ok=PRECISION_OK, oficina=_puede(request, "asignar"),
-                      fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS)
+                      fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS, editable=_editable(v))
+
+
+def _editable(v) -> bool:
+    """Datos del servicio editables por el técnico mientras el trabajo está abierto; ya completado, solo el WiFi
+    hasta el fin del mismo día (Julio 07/12: a veces se cambia); NAP, ONU y GPS quedan cerrados. Después solo la oficina."""
+    if v["estado"] in ("en_curso", "asignada", "reprogramada"):
+        return True
+    ins = v.get("instalado")
+    return v["estado"] == "instalada" and bool(ins) and ins.date() == date.today()
 
 
 @r.post(BASE + "/{vid:int}/iniciar")
@@ -228,13 +237,23 @@ async def datos(request: Request, vid: int):
     if not v or not _es_mia(request, v):
         return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
     try:
-        if v["estado"] not in ("en_curso", "asignada", "reprogramada"):
-            raise ValueError("Este trabajo ya no está abierto")
+        if not _editable(v):
+            raise ValueError("Este trabajo ya se cerró: el WiFi solo se corrige el mismo día en que se completó; después, la oficina")
         servicios = _servicios(int(v["cliente_id"] or 0))
         if not servicios:
             raise ValueError("Aún no hay servicio: el operador primero asigna los recursos (Aceptar instalación)")
         sid = int(form.get("servicio_id") or 0)
         s = next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
+        if v["estado"] == "instalada":  # ya completada (mismo día): solo se corrige el WiFi; NAP, ONU y GPS quedan cerrados
+            w = {k: (form.get(k) or "").strip()[:100] for k in ("onu_ssid_wifi", "onu_password_wifi")}
+            w = {k: x for k, x in w.items() if x and x != str(s.get(k) or "")}
+            if w:
+                with engine.begin() as c:
+                    c.execute(text("UPDATE tblservicios SET " + ", ".join(f"{k}=:{k}" for k in w) + " WHERE id=:__s AND idcliente=:__c"),
+                              {**w, "__s": s["id"], "__c": v["cliente_id"]})
+                    vc._log(c, vid, vc._op(request), "", f"Servicio Nº {s['id']}: corrigió " +
+                            ", ".join({"onu_ssid_wifi": "WiFi", "onu_password_wifi": "clave WiFi"}[k] for k in w) + " después de completar")
+            return vc._ir(f"{BASE}/{vid}", ok="WiFi guardado." if w else "Sin cambios en el WiFi.")
         coord = _coord(form.get("ubicacion"))
         prec = int(float(form.get("gps_precision") or 0)) or None
         nap = int(form.get("idnap") or 0)
