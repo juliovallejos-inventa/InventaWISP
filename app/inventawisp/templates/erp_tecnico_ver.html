@@ -38,7 +38,7 @@
 <label>Ubicación del equipo (GPS)
 <span class="tk-gps"><input class="f" name="ubicacion" id="ubic" required value="{{ s.coordenadas or '' }}" placeholder="-6.7714000,-79.8409000">
 <button type="button" class="btn verde" id="gpsbt"><i class="fa-solid fa-location-crosshairs"></i> Tomar</button></span>
-<small id="gpsmsg" class="tk-ay">Párate junto al equipo y pulsa Tomar: espera a que la precisión baje a {{ precision_ok }} m o menos.</small>
+<small id="gpsmsg" class="tk-ay"{% if not v.gps_precision %} style="color:#e6a23c"{% endif %}>{% if not v.gps_precision and s.coordenadas %}La ubicación que figura es la del vendedor. {% endif %}Párate junto al equipo y pulsa Tomar: espera a que la precisión baje a {{ precision_ok }} m o menos.</small>
 <input type="hidden" name="gps_precision" id="gpsprec" value="{{ v.gps_precision or '' }}"></label>
 <div class="tk-2"><label>Caja NAP<select class="f" name="idnap" id="nap"><option value="0">Sin caja</option>{% for n in naps %}<option value="{{ n.id }}" data-p="{{ n.puertos }}" {{ 'selected' if n.id == s.idnap }}>{{ n.descripcion }}</option>{% endfor %}</select></label>
 <label>Puerto<select class="f" name="portnap" id="puerto" data-v="{{ s.portnap or '' }}" data-oc="{{ ocupados.keys()|list|join(',') }}"></select></label></div>

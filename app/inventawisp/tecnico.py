@@ -204,6 +204,15 @@ def _editable(v) -> bool:
     return v["estado"] == "instalada" and bool(ins) and ins.date() == date.today()
 
 
+def _ubicacion_olt(request, v, s, coord: str) -> str:
+    """Lleva la ubicación nueva a la ONU vinculada en InventaOLT (Julio 07/12). Nunca bloquea el guardado."""
+    from . import olt
+    e = olt.ubicacion_servicio(int(s["id"]), coord)
+    if e:
+        crud.log(int(v["cliente_id"]), vc._op(request), f"Ubicación a InventaOLT (servicio {s['id']}): {e[:150]}")
+    return e
+
+
 @r.post(BASE + "/{vid:int}/iniciar")
 def iniciar(request: Request, vid: int):
     _listo()
@@ -291,6 +300,9 @@ async def datos(request: Request, vid: int):
     except ValueError as e:
         return vc._ir(f"{BASE}/{vid}", error=str(e))
     aviso = f" Ojo: el GPS marcó ±{prec} m; si puedes, vuelve a tomarlo." if prec and prec > PRECISION_OK else ""
+    if "coordenadas" in cambios:
+        e_ub = _ubicacion_olt(request, v, s, coord)
+        aviso += f" InventaOLT: no se actualizó la ubicación de la ONU ({e_ub})." if e_ub else ""
     return vc._ir(f"{BASE}/{vid}", ok="Datos del servicio guardados." + aviso)
 
 
@@ -322,7 +334,8 @@ async def gps(request: Request, vid: int):
                   {"s": s["id"], "co": coord, "p": prec, "i": vid})
         if str(s.get("coordenadas") or "") != coord:
             vc._log(c, vid, vc._op(request), "", f"Servicio Nº {s['id']}: ubicación GPS guardada sola" + (f" (±{prec} m)" if prec else ""))
-    return JSONResponse({"ok": True})
+    e_ub = _ubicacion_olt(request, v, s, coord)
+    return JSONResponse({"ok": True, "olt": e_ub})
 
 
 @r.post(BASE + "/{vid:int}/instalada")
@@ -337,6 +350,8 @@ def instalada(request: Request, vid: int):
         s = _servicio_de(v, _servicios(int(v["cliente_id"])))
         if not s or "," not in (s["coordenadas"] or ""):
             raise ValueError("Guarda primero la ubicación GPS del servicio")
+        if not v.get("gps_precision"):  # la del vendedor viene precargada: exigir que el técnico la tome en el sitio (Julio 07/12)
+            raise ValueError("Toma la ubicación GPS junto al equipo con el botón «Tomar»: la que figura es la del vendedor")
         vc._paso(vid, ("en_curso",), vc._op(request), "instalada", "Instalación confirmada por el técnico",
                  {"instalado": datetime.now(), "motivo": "", "servicio_id": int(s["id"])})
         with engine.begin() as c:
@@ -426,7 +441,7 @@ def _datos_autorizar(v) -> dict | None:
     s = _servicio_de(v, _servicios(int(v["cliente_id"])))
     if not s:
         return None
-    x = fila("SELECT s.id, s.nodo, s.pppuser, s.ppppass, p.plan, p.velocidad, u.nombre FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
+    x = fila("SELECT s.id, s.nodo, s.pppuser, s.ppppass, s.coordenadas, p.plan, p.velocidad, u.nombre FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
              "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.id=:i", i=int(s["id"])) or {}
     baja = str(x.get("velocidad") or "0/0").split("/")[-1].strip().upper()
     try:
@@ -434,7 +449,7 @@ def _datos_autorizar(v) -> dict | None:
     except ValueError:
         mbps = 0
     return {"id": int(x["id"]), "nodo": int(x.get("nodo") or 0), "pppoe": x.get("pppuser") or "", "plan": x.get("plan") or "", "plan_mbps": mbps, "nombre": x.get("nombre") or "",
-            "_clave": x.get("ppppass") or ""}
+            "coordenadas": x.get("coordenadas") or "", "_clave": x.get("ppppass") or ""}
 
 
 @r.post(BASE + "/{vid:int}/onu/autorizar")
@@ -489,6 +504,10 @@ async def onu_autorizar(request: Request, vid: int):
         crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: rechazada {r_.get('error') or r_}")
         return JSONResponse({"ok": False, "error": str(r_.get("error") or r_.get("aviso") or r_.get("mensaje") or "InventaOLT rechazó la autorización")})
     olt.registrar(sn, sv["id"], "INTERNET", vc._op(request), "api")
+    # ubicación del servicio a la ficha de la ONU en InventaOLT (no toca la OLT; así no cambia la descripción escrita en la OLT)
+    e_ub = olt.ubicacion(sug["olt_id"], sug["puerto"], sug["onu_id"], sv.get("coordenadas")) if "," in (sv.get("coordenadas") or "") else ""
+    if e_ub:
+        crud.log(int(v["cliente_id"]), vc._op(request), f"ONU {sn}: no se pudo poner la ubicación en InventaOLT ({e_ub[:150]})")
     crud.log(int(v["cliente_id"]), vc._op(request),
              f"ONU {sn} autorizada en InventaOLT ({sug['olt']} {sug['puerto']}:{sug['onu_id']}, tipo {tipo}, VLAN {vlan}, PPPoE {sv['pppoe']})")
     av = str(r_.get("aviso") or "") if isinstance(r_, dict) else ""  # p. ej. señal bajo el límite pero no se pudo eliminar
