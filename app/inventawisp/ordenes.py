@@ -12,6 +12,7 @@
 Permisos: crm/campo/ordenes (coordinación: crear, asignar), crm/campo/planta (jefe de planta: su bandeja),
 crm/campo/tecnico (el técnico: iniciar y cerrar las suyas), crm/campo/admin (todo).
 """
+import re
 import time
 from datetime import datetime
 
@@ -45,6 +46,31 @@ def tablas():
             "iniciado DATETIME NULL, cerrado DATETIME NULL, cerrado_por INT NULL, nota_cierre TEXT, "
             "KEY k_tec (tecnico_id, estado), KEY k_est (estado)) DEFAULT CHARSET=utf8mb4"))
         c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS tarea_id BIGINT NULL"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS coordenadas VARCHAR(60) NOT NULL DEFAULT ''"))
+
+
+def gps_txt(s) -> str:
+    """«lat,lng» normalizado desde lo que pegue la persona (coordenadas o enlace de Google Maps); '' si no hay."""
+    s = str(s or "").strip()
+    if not s:
+        return ""
+    m = re.search(r"(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)", s)
+    if not m:
+        raise ValueError("Coordenadas no válidas: pon «latitud,longitud» o pega el enlace de Google Maps")
+    la, lo = float(m.group(1)), float(m.group(2))
+    if not (-90 <= la <= 90 and -180 <= lo <= 180):
+        raise ValueError("Coordenadas fuera de rango")
+    return f"{la:.7f},{lo:.7f}"
+
+
+def _gps_cliente(cid: int) -> str:
+    if not cid:
+        return ""
+    g = valor("SELECT coordenadas FROM tblservicios WHERE idcliente=:c AND coordenadas LIKE '%,%' ORDER BY id DESC LIMIT 1", c=int(cid))
+    try:
+        return gps_txt(g)
+    except ValueError:
+        return ""
 
 
 # ---------------------------------------------------------------- enlace con Tareas (MikroWISP)
@@ -75,16 +101,24 @@ def _a_tarea(oid: int):
          "fecha_inicio": o["fecha_prog"] or o["creado"] or datetime.now(), "cliente": int(o["cliente_id"] or 0),
          "operador": int(o["operador_id"] or 0), "direccion": o["direccion"] or "", "descripcion": desc,
          "departamento": _depto(o["tipo"]), "fecha_fin": o["cerrado"] if o["estado"] in ("cerrada", "anulada") else None}
+    if o["coordenadas"]:
+        d["gps"] = o["coordenadas"]
     tid = o.get("tarea_id")
     with engine.begin() as c:
         if tid and c.execute(text("SELECT COUNT(*) FROM tareas WHERE id=:i"), {"i": tid}).scalar():
             c.execute(text("UPDATE tareas SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:i"), {**d, "i": tid})
         else:
-            gps = c.execute(text("SELECT coordenadas FROM tblservicios WHERE idcliente=:c AND COALESCE(coordenadas,'')<>'' ORDER BY id DESC LIMIT 1"),
-                            {"c": d["cliente"]}).scalar() if d["cliente"] else ""
-            d.update(horas=1, minutos=0, gps=gps or "", tareas=phpser.dumps({}), idproyecto=1)
+            d.setdefault("gps", "")
+            d.update(horas=1, minutos=0, tareas=phpser.dumps({}), idproyecto=1)
             tid = c.execute(text(f"INSERT INTO tareas ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
             c.execute(text("UPDATE iw_erp_ordenes SET tarea_id=:t WHERE id=:i"), {"t": tid, "i": oid})
+
+
+def _gps_ok(g) -> str:
+    try:
+        return gps_txt(g)
+    except ValueError:
+        return ""
 
 
 def sincronizar_tareas(forzar: bool = False):
@@ -108,22 +142,27 @@ def sincronizar_tareas(forzar: bool = False):
             tec = por_login.get(int(t["operador"] or 0))
             est = {1: "cerrada", 2: "en_curso"}.get(int(t["estado"] or 0)) or ("asignada" if tec else "pendiente")
             c.execute(text("INSERT INTO iw_erp_ordenes (tipo, cliente_id, nombre, direccion, detalle, jefe_planta_id, tecnico_id, estado, fecha_prog, "
-                           "creado, asignado, iniciado, cerrado, nota_cierre, tarea_id) VALUES (:tipo, :cli, :nom, :dir, :det, :jefe, :tec, :est, :fp, "
-                           "NOW(), :asig, :ini, :cer, :nota, :tid)"),
+                           "creado, asignado, iniciado, cerrado, nota_cierre, tarea_id, coordenadas) VALUES (:tipo, :cli, :nom, :dir, :det, :jefe, :tec, :est, :fp, "
+                           "NOW(), :asig, :ini, :cer, :nota, :tid, :gps)"),
                       {"tipo": deps[int(t["departamento"])], "cli": int(t["cliente"] or 0), "nom": (t["ncli"] or t["titulo"] or "")[:180],
                        "dir": (t["direccion"] or "")[:250], "det": ((t["titulo"] or "") + "\n" + (t["descripcion"] or "")).strip()[:3000],
                        "jefe": jefes[0] if len(jefes) == 1 else None, "tec": tec, "est": est, "fp": t["fecha_inicio"],
                        "asig": datetime.now() if tec else None, "ini": datetime.now() if est in ("en_curso", "cerrada") else None,
                        "cer": (t["fecha_fin"] or datetime.now()) if est == "cerrada" else None,
-                       "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"])})
+                       "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"]),
+                       "gps": _gps_ok(t["gps"]) or _gps_cliente(int(t["cliente"] or 0))})
         # 2. órdenes abiertas con tarea: operador, en curso, cerrado o tarea eliminada
-        for o in c.execute(text("SELECT o.id, o.estado, o.tecnico_id, t.id tid, t.estado test, t.operador, t.fecha_fin FROM iw_erp_ordenes o "
+        for o in c.execute(text("SELECT o.id, o.estado, o.tecnico_id, o.coordenadas, t.id tid, t.estado test, t.operador, t.fecha_fin, t.gps "
+                                "FROM iw_erp_ordenes o "
                                 "LEFT JOIN tareas t ON t.id=o.tarea_id WHERE o.tarea_id IS NOT NULL "
                                 "AND o.estado IN ('pendiente','asignada','en_curso')")).mappings().all():
             if o["tid"] is None:
                 c.execute(text("UPDATE iw_erp_ordenes SET estado='anulada', cerrado=NOW(), nota_cierre='Tarea eliminada en Tareas' WHERE id=:i"), {"i": o["id"]})
                 continue
             sets = {}
+            g = _gps_ok(o["gps"])
+            if g and g != o["coordenadas"]:
+                sets["coordenadas"] = g
             tec = por_login.get(int(o["operador"] or 0))
             if tec and tec != int(o["tecnico_id"] or 0):
                 sets.update(tecnico_id=tec, asignado=datetime.now())
@@ -228,7 +267,8 @@ async def nueva(request: Request):
             raise ValueError("Elige el tipo de trabajo")
         d = {"tipo": tipo, "prioridad": g("prioridad") if g("prioridad") in PRIORIDADES else "normal", "detalle": (form.get("detalle") or "").strip()[:3000],
              "nombre": g("nombre")[:180], "direccion": g("direccion")[:250], "telefono": g("telefono")[:60], "cliente_id": 0,
-             "fecha_prog": _fecha(form.get("fecha_prog")), "creado_por": vc._op(request), "estado": "pendiente"}
+             "fecha_prog": _fecha(form.get("fecha_prog")), "creado_por": vc._op(request), "estado": "pendiente",
+             "coordenadas": gps_txt(form.get("coordenadas"))}
         cli = g("cliente")
         if cli:
             u = fila("SELECT id, nombre, direccion_principal, movil, telefono FROM usuarios WHERE id=:i OR cedula=:c ORDER BY id=:i DESC LIMIT 1",
@@ -239,6 +279,7 @@ async def nueva(request: Request):
             d["nombre"] = d["nombre"] or (u["nombre"] or "")[:180]
             d["direccion"] = d["direccion"] or (u["direccion_principal"] or "")[:250]
             d["telefono"] = d["telefono"] or (u["movil"] or u["telefono"] or "")[:60]
+            d["coordenadas"] = d["coordenadas"] or _gps_cliente(int(u["id"]))
         if not d["nombre"] and not d["direccion"]:
             raise ValueError("Pon el cliente (Nº o DNI) o al menos el nombre y la dirección del trabajo")
         if not d["detalle"]:
@@ -357,6 +398,26 @@ def iniciar(request: Request, oid: int):
     except ValueError as e:
         return vc._ir("/erp/tecnico", error=str(e))
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} en curso")
+
+
+@r.post(BASE + "/{oid:int}/ubicacion")
+async def ubicacion(request: Request, oid: int):
+    """El técnico (o coordinación) guarda dónde está el trabajo: GPS del celular o coordenadas pegadas."""
+    tablas()
+    form = await request.form()
+    volver = "/erp/tecnico" if str(form.get("volver") or "") != "ordenes" else BASE
+    try:
+        if not _quien(request)[1]:  # el jefe de planta también puede marcarla
+            _mia(request, oid)
+        g = gps_txt(form.get("coordenadas"))
+        if not g:
+            raise ValueError("Toma la ubicación con el GPS o pega las coordenadas")
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ordenes SET coordenadas=:g WHERE id=:i"), {"g": g, "i": oid})
+        _a_tarea(oid)
+    except ValueError as e:
+        return vc._ir(volver, error=str(e))
+    return vc._ir(volver, ok=f"Ubicación de la orden Nº {oid} guardada")
 
 
 @r.post(BASE + "/{oid:int}/cerrar")

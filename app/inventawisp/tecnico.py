@@ -97,10 +97,14 @@ def _listo():
 # ---------------------------------------------------------------- agenda
 @r.get(BASE)
 def agenda(request: Request, tec: int = 0):
+    """Agenda del técnico: sirve a los 3 tipos (instalador, planta externa, planta interna). Instalaciones de ventas
+    y órdenes de trabajo (averías, mantenimientos, trabajos de planta), cada una con «Cómo llegar» y la ruta del día."""
     _listo()
     vc.sincronizar()
+    from . import ordenes, planta
     lid = vc._op(request)
-    ver_otros = _puede(request, "asignar")
+    jefe_pl = _puede(request, "planta")
+    ver_otros = _puede(request, "asignar") or _puede(request, "ordenes") or jefe_pl
     if tec and ver_otros:
         lid = tec
     rows = filas(vc.SELECT + f"WHERE {_filtro(lid)} AND v.estado IN ('asignada','en_curso','reprogramada') "
@@ -111,6 +115,7 @@ def agenda(request: Request, tec: int = 0):
         vc._decorar(x)
         fp = x["fecha_prog"]
         x["adicional"] = bool(x["cliente_id"]) and (valor("SELECT COUNT(*) FROM tblservicios WHERE idcliente=:c", c=x["cliente_id"]) or 0) > 1
+        x["dest"] = ordenes._gps_ok(x.get("coordenadas")) or ordenes._gps_cliente(int(x["cliente_id"] or 0))
         k = ("curso" if x["estado"] == "en_curso" else "sin_fecha" if not fp else "atrasadas" if fp.date() < hoy
              else "hoy" if fp.date() == hoy else "proximas")
         grupos[k].append(x)
@@ -118,15 +123,42 @@ def agenda(request: Request, tec: int = 0):
                    d=datetime.combine(hoy - timedelta(days=7), datetime.min.time()))
     for x in hechas:
         vc._decorar(x)
-    tecnicos = filas("SELECT DISTINCT l.id, l.nombre FROM iw_erp_ventas v JOIN login l ON l.id=v.tecnico_id "
-                     "WHERE v.estado IN ('asignada','en_curso','reprogramada') ORDER BY l.nombre") if ver_otros else []
+    tecnicos = []
+    if ver_otros:
+        vistos = {}
+        for t in filas("SELECT DISTINCT l.id, l.nombre FROM iw_erp_ventas v JOIN login l ON l.id=v.tecnico_id "
+                       "WHERE v.estado IN ('asignada','en_curso','reprogramada')"):
+            vistos[int(t["id"])] = t["nombre"]
+        me = vc.yo(request)
+        cond = " AND p.jefe_id=:j" if jefe_pl and me and me["rol"] == "jefe_planta" and not _puede(request, "asignar") else ""
+        for t in filas("SELECT DISTINCT p.operador_id id, COALESCE(l.nombre, p.nombre) nombre FROM iw_crm_personal p JOIN login l ON l.id=p.operador_id "
+                       f"WHERE p.activo=1 AND p.interno=0 AND p.rol IN ('tecnico','lider_cuadrilla'){cond}", **({"j": me["id"]} if cond else {})):
+            vistos.setdefault(int(t["id"]), t["nombre"])
+        tecnicos = [{"id": k, "nombre": n} for k, n in sorted(vistos.items(), key=lambda z: (z[1] or "").lower())]
     nombre = valor("SELECT nombre FROM login WHERE id=:i", i=lid) or ""
-    from . import planta
     pid = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=lid) or 0
     mi_meta = planta.mi_meta_tecnico(int(pid), lid) if pid else None
-    from . import ordenes
+    funciones = []
+    if pid:
+        planta.tablas()
+        funciones = [planta.FUNCIONES.get(f["funcion"], f["funcion"]).replace("Técnico de ", "").replace("Técnico ", "").capitalize()
+                     for f in filas("SELECT funcion FROM iw_erp_tecnico_funciones WHERE personal_id=:p ORDER BY funcion", p=pid)]
     ords = ordenes.del_tecnico(lid)
-    return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta, ords=ords,
+    for o in ords:
+        o["dest"] = o.get("coordenadas") or ""
+    ords_planta = [o for o in ords if o["de_planta"]]
+    ords_otras = [o for o in ords if not o["de_planta"]]
+    # ruta del día: lo que está en curso, atrasado o es de hoy y tiene coordenadas (Google Maps admite 9 paradas intermedias)
+    paradas = [x["dest"] for k in ("curso", "atrasadas", "hoy") for x in grupos[k] if x["dest"]]
+    paradas += [o["dest"] for o in ords if o["dest"] and (o["estado"] == "en_curso" or not o["fecha_prog"] or o["fecha_prog"].date() <= hoy)]
+    paradas = list(dict.fromkeys(paradas))[:10]
+    ruta = ""
+    if paradas:
+        ruta = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + paradas[-1]
+        if len(paradas) > 1:
+            ruta += "&waypoints=" + "%7C".join(paradas[:-1])
+    return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
+                      ords=ords, ords_planta=ords_planta, ords_otras=ords_otras, funciones=funciones, ruta=ruta, nparadas=len(paradas),
                       tec=lid if ver_otros else 0, ntec=nombre, total=len(rows))
 
 
