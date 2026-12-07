@@ -21,6 +21,60 @@ def _pagina(request, nombre, **ctx):
     return pagina(request, nombre, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""), **ctx)
 
 
+# ---------------------------------------------------------------- alcance de un jefe (Julio, 07/12)
+def _alcance(request):
+    """None = ve y asigna todo (como MikroWISP). Para un jefe del ERP (jefe de planta, supervisor, jefe de ventas):
+    {"ops": operadores a los que puede asignar (él y su equipo con usuario), "sin": su gente sin usuario,
+     "deps": departamentos permitidos (jefe de planta: Planta externa / interna) o None}."""
+    from . import crm
+    from . import ventas_campo as vc
+    al = crm._alcance_personal(request)
+    if al is None:
+        return None
+    rama, lid = al
+    gente = filas("SELECT p.id, p.nombre, p.rol, p.operador_id, l.estado FROM iw_crm_personal p LEFT JOIN login l ON l.id=p.operador_id "
+                  "WHERE p.interno=0 AND p.activo=1 AND (p.creado_por=:l" + (f" OR p.id IN ({','.join(map(str, rama))})" if rama else "") + ") "
+                  "ORDER BY p.nombre", l=lid)
+    ops = {lid: (fila("SELECT nombre FROM login WHERE id=:i", i=lid) or {}).get("nombre") or "Yo"}
+    sin = []
+    for g in gente:
+        if g["operador_id"] and int(g["operador_id"]) == lid:
+            continue
+        if g["operador_id"] and g["estado"] is not None:
+            if int(g["estado"] or 0) == 1:
+                ops[int(g["operador_id"])] = g["nombre"]
+        else:
+            sin.append(g)
+    me = vc.yo(request)
+    rol = (me or {}).get("rol") or (fila("SELECT perfil FROM iw_erp_acceso WHERE login_id=:i", i=lid) or {}).get("perfil") or ""
+    deps = None
+    if rol == "jefe_planta":
+        from . import ordenes
+        ordenes.tablas()
+        deps = [ordenes._depto(t) for t in ordenes.DEPTOS]
+    return {"ops": ops, "sin": sin, "deps": deps}
+
+
+def _en_alcance(alc, t) -> bool:
+    if alc is None or not t:
+        return True
+    return int(t.get("operador") or 0) in alc["ops"] or (alc["deps"] is not None and int(t.get("departamento") or 0) in alc["deps"])
+
+
+def _aviso_sin(alc, volver: str) -> str:
+    """Aviso con su gente sin usuario y botón para crearle el acceso (así puede recibir trabajo)."""
+    import html as _h
+    if not alc or not alc["sin"]:
+        return ""
+    filas_ = "".join(
+        f'<li>{_h.escape(g["nombre"])} <button class="btn chico" formaction="/erp/personal/{int(g["id"])}/acceso-equipo" formmethod="post" '
+        f'formnovalidate name="volver_acc" value="{_h.escape(volver)}" onclick="return confirm(\'¿Crear acceso para {_h.escape(g["nombre"])}? '
+        f'Usuario y contraseña inicial: su DNI.\')"><i class="fa-solid fa-user-plus"></i> Crear acceso</button></li>' for g in alc["sin"])
+    return ('<div class="aviso" style="margin:0 0 10px"><i class="fa-solid fa-circle-info"></i> Solo puedes asignar a tu equipo. '
+            f'Estas personas aún <b>no tienen acceso</b> al sistema y no se les puede asignar trabajo hasta que se lo crees:'
+            f'<ul style="margin:6px 0 0 18px;display:grid;gap:4px">{filas_}</ul></div>')
+
+
 @r.get("/tareas")
 def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vista: str = ""):
     from datetime import date as _d
@@ -33,6 +87,10 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vi
         cond.append("t.estado=:e"); p["e"] = estado
     if mias:
         cond.append("t.operador=:o"); p["o"] = request.state.op["id"]
+    alc = _alcance(request)
+    if alc is not None:  # un jefe ve las tareas de su equipo (y, el de planta, las de sus departamentos)
+        cond.append("(t.operador IN (" + ",".join(map(str, alc["ops"])) + ")"
+                    + (" OR t.departamento IN (" + ",".join(map(str, alc["deps"])) + ")" if alc["deps"] else "") + ")")
     filas_ = filas(f"SELECT t.id, t.titulo, t.estado, t.fecha_inicio, t.horas, t.minutos, l.nombre operador, d.dp departamento, "
                    f"u.nombre cliente FROM tareas t LEFT JOIN login l ON l.id=t.operador LEFT JOIN departamentos d ON d.id=t.departamento "
                    f"LEFT JOIN usuarios u ON u.id=t.cliente WHERE {' AND '.join(cond)} ORDER BY t.fecha_inicio DESC LIMIT 300", **p)
@@ -72,9 +130,14 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vi
                    url_editar="/tareas/{id}", url_eliminar="/tareas/{id}/eliminar")
 
 
-def _grupos():
-    ops = [("0", "Ninguno")] + [(str(x["id"]), x["nombre"]) for x in filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")]
-    dps = [("0", "Ninguno")] + [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
+def _grupos(alc=None):
+    if alc is None:
+        ops = [("0", "Ninguno")] + [(str(x["id"]), x["nombre"]) for x in filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")]
+        dps = [("0", "Ninguno")] + [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
+    else:
+        ops = [("0", "Ninguno")] + sorted(((str(k), n) for k, n in alc["ops"].items()), key=lambda z: (z[1] or "").lower())
+        dps = ([] if alc["deps"] else [("0", "Ninguno")]) + [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")
+                                                              if alc["deps"] is None or int(x["id"]) in alc["deps"]]
     return [("Nueva Tarea", [
         Campo("titulo", "Título", requerido=True), Campo("estado", "Estado", "select", ESTADOS),
         Campo("fecha_inicio", "Fecha", ayuda="AAAA-MM-DD HH:MM", requerido=True), Campo("departamento", "Departamento", "select", dps),
@@ -90,18 +153,30 @@ def _grupos():
 def form(request: Request, tid: int = 0):
     v = dict(fila("SELECT * FROM tareas WHERE id=:i", i=tid) or {}) if tid else {
         "estado": "0", "fecha_inicio": datetime.now().strftime("%Y-%m-%d %H:%M"), "horas": "1", "minutos": "0", "cliente": "0"}
+    alc = _alcance(request)
+    if tid and not _en_alcance(alc, v):
+        return RedirectResponse("/tareas?error=" + quote("Esa tarea no es de tu equipo"), status_code=303)
     if tid and v:
         subs = phpser.loads(v.get("tareas") or "") or {}
         v["subtareas"] = "\n".join(("[x] " if str(s.get("estado")) == "1" else "") + str(s.get("tarea", "")) for s in subs.values())
         v["cliente"] = int(v.get("cliente") or 0)
-    return _pagina(request, "form.html", titulo="Editar Tarea" if tid else "Nueva Tarea", grupos=_grupos(), valores=v, volver="/tareas")
+    return _pagina(request, "form.html", titulo="Editar Tarea" if tid else "Nueva Tarea", grupos=_grupos(alc), valores=v, volver="/tareas",
+                   entre_html=_aviso_sin(alc, f"/tareas/{tid or 'nueva'}"))
 
 
 @r.post("/tareas/nueva")
 @r.post("/tareas/{tid:int}")
 async def guardar(request: Request, tid: int = 0):
     try:
-        d = crud.valores_form([c for _, cs in _grupos() for c in cs], await request.form())
+        alc = _alcance(request)
+        if tid and not _en_alcance(alc, fila("SELECT operador, departamento FROM tareas WHERE id=:i", i=tid)):
+            raise ValueError("Esa tarea no es de tu equipo")
+        d = crud.valores_form([c for _, cs in _grupos(alc) for c in cs], await request.form())
+        if alc is not None:
+            if int(d.get("operador") or 0) and int(d["operador"]) not in alc["ops"]:
+                raise ValueError("Solo puedes asignar a personas de tu equipo")
+            if alc["deps"] and int(d.get("departamento") or 0) not in alc["deps"]:
+                raise ValueError("Elige el departamento Planta externa o Planta interna")
         subs = {}
         for i, linea in enumerate([x.strip() for x in (d.pop("subtareas", "") or "").splitlines() if x.strip()]):
             hecho = linea.lower().startswith("[x]")
@@ -118,6 +193,8 @@ async def guardar(request: Request, tid: int = 0):
 
 
 @r.post("/tareas/{tid:int}/eliminar")
-def eliminar(tid: int):
+def eliminar(request: Request, tid: int):
+    if not _en_alcance(_alcance(request), fila("SELECT operador, departamento FROM tareas WHERE id=:i", i=tid)):
+        return RedirectResponse("/tareas?error=" + quote("Esa tarea no es de tu equipo"), status_code=303)
     crud.eliminar("tareas", "id", tid)
     return RedirectResponse("/tareas?ok=" + quote("Tarea eliminada"), status_code=303)

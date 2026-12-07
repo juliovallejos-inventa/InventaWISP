@@ -263,6 +263,29 @@ async def acceso_persona(request: Request, pid: int):
     return _ir(f"/erp/personal/{pid}", ok=f"Acceso creado. {msg}, contraseña inicial: su DNI (la cambia al entrar)")
 
 
+@r.post("/erp/personal/{pid:int}/acceso-equipo")
+async def acceso_equipo(request: Request, pid: int):
+    """Un jefe (de planta o de ventas) crea el acceso de alguien de su equipo que aún no tiene usuario, para poder
+    asignarle trabajo (Julio, 07/12). Solo técnicos, líderes de cuadrilla y vendedores a su cargo."""
+    from . import crm
+    form = await request.form()
+    volver = str(form.get("volver_acc") or "/erp/personal")
+    volver = volver if volver.startswith("/") and "//" not in volver else "/erp/personal"
+    sep = "&" if "?" in volver else "?"
+    p = fila("SELECT id, nombre, rol, operador_id FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid)
+    al = crm._alcance_personal(request)
+    if not p or not crm._en_alcance(request, pid) or (al is not None and p["operador_id"] == int(request.state.op["id"])):
+        return RedirectResponse(volver + sep + "error=" + quote("Esa persona no está a tu cargo"), status_code=303)
+    if p["rol"] not in ("tecnico", "lider_cuadrilla", "vendedor"):
+        return RedirectResponse(volver + sep + "error=" + quote(f"{p['nombre']} no es técnico ni vendedor: su acceso lo crea el Administrador ERP"),
+                                status_code=303)
+    ok, msg = crear(pid, int(request.state.op["id"]))
+    if not ok:
+        return RedirectResponse(volver + sep + "error=" + quote(msg), status_code=303)
+    return RedirectResponse(volver + sep + "ok=" + quote(f"Acceso creado. {msg}, contraseña inicial: su DNI (la cambia al entrar)"),
+                            status_code=303)
+
+
 def _norm(t: str) -> list[str]:
     import unicodedata
     t = unicodedata.normalize("NFD", (t or "").upper())
