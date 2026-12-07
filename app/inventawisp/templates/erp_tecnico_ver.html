@@ -57,7 +57,10 @@
 </div></div>{% endif %}
 {% if v.estado == 'instalada' %}<div class="aviso ok">Instalada el {{ v.instalado.strftime('%d/%m/%Y %H:%M') if v.instalado }}.</div>{% endif %}
 </div>
-<div><div class="panel"><div class="panel-cab azul">Historial</div><div class="panel-cuerpo">
+<div><div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-camera"></i> Fotos y actas{% if fs %} ({{ fs|length }}){% endif %}</div><div class="panel-cuerpo">
+<small class="tk-ay">Acta firmada, contrato, DNI, equipo instalado… Se optimizan solas antes de subir.</small>
+{% set f_tipo, f_ref, f_subir, f_volver = 'venta', vid, True, '/erp/tecnico/' ~ vid %}{% include "_erp_fotos.html" %}</div></div>
+<div class="panel"><div class="panel-cab azul">Historial</div><div class="panel-cuerpo">
 <ul class="tk-log">{% for x in log %}<li><b>{{ x.fecha.strftime('%d/%m %H:%M') }}</b> · {{ x.nop or 'Sistema' }}<br>{{ x.texto }}</li>{% endfor %}</ul>
 </div></div></div></div>
 <style>
@@ -92,4 +95,5 @@
   t=setTimeout(()=>{if(w!==null){fin();msg.textContent=mejor?'Mejor precisión lograda: ±'+mejor.a+' m. Puedes guardar o volver a intentar al aire libre.':'Sin señal GPS. Intenta al aire libre.'}},90000)};
 })();
 </script>
+{% include "_erp_fotos_js.html" %}
 {% endblock %}

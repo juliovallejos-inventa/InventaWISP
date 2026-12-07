@@ -18,6 +18,8 @@
 <div class="tk-acc">{% if o.dest %}<a class="btn" target="_blank" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination={{ o.dest }}"><i class="fa-solid fa-route"></i> Cómo llegar</a>{% endif %}
 <form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="tk-gps-f"><input type="hidden" name="coordenadas"><button type="button" class="btn" onclick="tkGps(this)" title="Guarda dónde estás ahora como ubicación de este trabajo (poste, caja, nodo…)"><i class="fa-solid fa-crosshairs"></i> {{ 'Corregir ubicación' if o.dest else 'Marcar ubicación aquí' }}</button></form>
 {% if o.estado == 'asignada' %}<form method="post" action="/erp/ordenes/{{ o.id }}/iniciar" style="display:inline"><button class="btn"><i class="fa-solid fa-play"></i> Iniciar</button></form>{% endif %}</div>
+<details class="tk-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos y actas{% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
+{% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, '/erp/tecnico' ~ ('?tec=' ~ tec if tec else '') %}{% include "_erp_fotos.html" %}</details>
 <form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="display:flex;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="flex:1"><button class="btn prim"><i class="fa-solid fa-check"></i> Cerrar</button></form>
 </div>{% endmacro %}
 {% if ruta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
@@ -49,15 +51,17 @@
 .tk-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
 .tk-card{display:block;background:#fff;border:1px solid #e2e7eb;border-left:5px solid;border-radius:4px;padding:10px 12px;color:#333;text-decoration:none}
 .tk-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}.tk-l1{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;font-size:14px}
+.tk-fot{margin-top:8px;font-size:12.5px}.tk-fot summary{cursor:pointer;color:#348fe2;font-weight:600}
 .tk-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tk-gps-f{display:inline}
 .tk-l2{font-size:12.5px;color:#555;margin:2px 0}.tk-l2 i{width:14px;color:#8a96a3}.tk-l3{font-size:12px;color:#8a96a3;margin-top:4px}
 </style>
 <script>
-let tkOcupado=false;setTimeout(function re(){tkOcupado?setTimeout(re,30000):location.reload()},120000);
+window.tkOcupado=false;setTimeout(function re(){window.tkOcupado||document.querySelector('.ft-n:not(:empty)')?setTimeout(re,30000):location.reload()},120000);
 function tkGps(b){if(!navigator.geolocation){alert('Este navegador no da la ubicación');return}
-tkOcupado=true;const t=b.innerHTML;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando GPS…';
+window.tkOcupado=true;const t=b.innerHTML;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando GPS…';
 navigator.geolocation.getCurrentPosition(p=>{const f=b.form;f.coordenadas.value=p.coords.latitude.toFixed(7)+','+p.coords.longitude.toFixed(7);
-if(p.coords.accuracy>30&&!confirm('El GPS da ±'+Math.round(p.coords.accuracy)+' m. ¿Guardar igual?')){b.disabled=false;b.innerHTML=t;tkOcupado=false;return}f.submit()},
-e=>{alert('No se pudo leer el GPS: '+e.message);b.disabled=false;b.innerHTML=t;tkOcupado=false},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
+if(p.coords.accuracy>30&&!confirm('El GPS da ±'+Math.round(p.coords.accuracy)+' m. ¿Guardar igual?')){b.disabled=false;b.innerHTML=t;window.tkOcupado=false;return}f.submit()},
+e=>{alert('No se pudo leer el GPS: '+e.message);b.disabled=false;b.innerHTML=t;window.tkOcupado=false},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
 </script>
+{% include "_erp_fotos_js.html" %}
 {% endblock %}

@@ -545,8 +545,9 @@ def ver(request: Request, vid: int):
         inst["obs"] = obs_operador(inst["notas"])
     cliente = fila("SELECT id, nombre, estado FROM usuarios WHERE id=:i", i=v["cliente_id"]) if v["cliente_id"] else None
     ppp = valor("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=v["cliente_id"]) if cliente else ""
-    from . import acceso
-    return _pagina(request, "erp_campo_ver.html", ppp=ppp, titulo=f"Venta Nº {vid}", inst=inst, cliente=cliente, log=log,
+    from . import acceso, fotos
+    return _pagina(request, "erp_campo_ver.html", fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS,
+                   f_subir=fotos.permitido(request, "venta", vid, subir=True), ppp=ppp, titulo=f"Venta Nº {vid}", inst=inst, cliente=cliente, log=log,
                    editar=_puede_editar(request, v), p_validar=_puede(request, "validar"), p_asignar=_puede(request, "asignar"),
                    p_anular=_puede(request, "anular"), p_aceptar=acceso.puede_permiso(request.state.op, "clientes/instalaciones/aceptar-instalacion"),
                    tecnicos=_tecnicos(), hoy=date.today().isoformat(), cuadrillas=_cuadrillas(), agenda=AGENDA, tg=bool(_tg_conf()["activo"]),

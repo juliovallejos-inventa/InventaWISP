@@ -238,7 +238,11 @@ def lista(request: Request):
     ordenes = [_decorar(x) for x in filas(SELECT + "WHERE " + " AND ".join(cond) + " ORDER BY o.estado='pendiente' DESC, "
                                           "FIELD(o.prioridad,'urgente','alta','normal'), o.fecha_prog IS NULL, o.fecha_prog, o.id DESC LIMIT 500", **p)]
     jefes = filas("SELECT id, nombre FROM iw_crm_personal WHERE rol='jefe_planta' AND activo=1 AND interno=0 ORDER BY nombre")
-    return vc._pagina(request, "erp_ordenes.html", titulo="Órdenes de trabajo" if coord else "Bandeja de planta", ordenes=ordenes,
+    from . import fotos
+    fts = fotos.de("orden", [o["id"] for o in ordenes])
+    for o in ordenes:
+        o["fotos"] = fts.get(int(o["id"]), [])
+    return vc._pagina(request, "erp_ordenes.html", f_cats=fotos.CATEGORIAS, volver_url=str(request.url.path) + ("?" + request.url.query if request.url.query else ""), titulo="Órdenes de trabajo" if coord else "Bandeja de planta", ordenes=ordenes,
                       ver=ver, tipo=tipo, tipos=TIPOS, bandeja=bandeja, de_planta=DE_PLANTA, prioridades=PRIORIDADES, coord=coord, jefe=jefe,
                       jefes=jefes, tec_todos=_tecnicos() if coord else [], tec_jefe=_tecnicos(int(jefe["id"])) if jefe else [])
 
