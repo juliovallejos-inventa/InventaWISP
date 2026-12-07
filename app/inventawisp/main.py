@@ -780,7 +780,7 @@ def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", err
             cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=o.idcliente AND a.zona=:z)"); pr["z"] = fh["zona"]
         ctx["fh"] = fh
         ctx["f_formas"] = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
-        ctx["f_ops"] = filas("SELECT id, COALESCE(NULLIF(nombre,''), username) username FROM login ORDER BY 2")
+        ctx["f_ops"] = filas("SELECT id, CONCAT(COALESCE(NULLIF(nombre,''), username), IF(estado=1, '', ' (desactivado)')) username FROM login ORDER BY estado<>1, 2")  # filtros de historial: los desactivados al final
         ctx["f_pops"] = filas("SELECT id, nodo FROM server ORDER BY id")
         ctx["f_zonas"] = filas("SELECT id, zona FROM zonas ORDER BY zona")
         ctx["hoy"] = filas("SELECT o.id, o.idcliente, u.nombre, o.nfactura, f.legal, f.tipo ftipo, o.transaccion, o.forma_pago, o.fecha_pago, o.cobrado, o.comision "
@@ -919,7 +919,7 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
         f"LEFT JOIN login l ON l.id=o.operador WHERE {where} ORDER BY {orden_sql}, o.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     formas = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
-    operadores = filas("SELECT id, COALESCE(NULLIF(nombre,''), username) username FROM login ORDER BY 2")
+    operadores = filas("SELECT id, CONCAT(COALESCE(NULLIF(nombre,''), username), IF(estado=1, '', ' (desactivado)')) username FROM login ORDER BY estado<>1, 2")
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
     zonas = filas("SELECT id, zona FROM zonas ORDER BY zona")
     return pagina(request, "transacciones.html", zonas=zonas, zona=zona, hdesde=hdesde, hhasta=hhasta, lista=lista, tot=tot, total_filas=tot["n"], por_forma=por_forma, desde=desde,

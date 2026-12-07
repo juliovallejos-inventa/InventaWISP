@@ -271,7 +271,7 @@ def ticket_ver(request: Request, tid: int):
                               "so.operador abierto, so.lastdate FROM soporte so LEFT JOIN login lt ON lt.id=so.idsoporte "
                               "WHERE so.idcliente=:c AND so.id<>:i ORDER BY so.id DESC", c=s["idcliente"], i=tid),
                   dps=filas("SELECT id, dp FROM departamentos ORDER BY id"),
-                  tecnicos=filas("SELECT id, username, nombre FROM login ORDER BY nombre"),
+                  tecnicos=filas("SELECT id, username, nombre FROM login WHERE estado=1 OR id=:t ORDER BY nombre", t=s.get("idsoporte") or 0),  # sin desactivados (salvo el ya asignado)
                   servicios=filas("SELECT p.plan, s.costo, s.ip, sv.nodo FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
                                   "LEFT JOIN server sv ON sv.id=s.nodo WHERE s.idcliente=:c", c=s["idcliente"]),
                   deuda=valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:c AND estado='No pagado'", c=s["idcliente"]))

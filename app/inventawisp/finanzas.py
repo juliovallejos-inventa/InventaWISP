@@ -135,7 +135,7 @@ def gastos(request: Request, tipo: str = "", operador: int = 0, router: int = 0,
                "</select></label>" +
                '<label>Operador <select class="f" name="operador"><option value="0">Cualquiera</option>' +
                "".join(f'<option value="{x["id"]}" {"selected" if int(x["id"]) == operador else ""}>{x["username"]}</option>'
-                       for x in filas("SELECT id, username FROM login ORDER BY username")) + "</select></label>" +
+                       for x in filas("SELECT id, CONCAT(username, IF(estado=1, '', ' (desactivado)')) username FROM login ORDER BY estado<>1, username")) + "</select></label>" +
                '<label>Router <select class="f" name="router"><option value="0">Cualquiera</option>' +
                "".join(f'<option value="{x["id"]}" {"selected" if int(x["id"]) == router else ""}>{x["nodo"]}</option>'
                        for x in filas("SELECT id, nodo FROM server ORDER BY id")) + "</select></label>")

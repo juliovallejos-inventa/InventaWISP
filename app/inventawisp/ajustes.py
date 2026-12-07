@@ -257,18 +257,24 @@ def _campos_op():
 
 
 @r.get("/ajustes/operadores")
-def operadores(request: Request):
+def operadores(request: Request, ver: str = "activos"):
     from . import accesos
     accesos.tablas()
+    ver = ver if ver in ("activos", "desactivados", "todos") else "activos"
+    cond = {"activos": "l.estado=1", "desactivados": "l.estado<>1", "todos": "1=1"}[ver]
     lista = filas("SELECT l.id, l.nombre, l.username, l.correo, l.privilege, l.estado, COALESCE(a.dni, '') dni, COALESCE(a.solo_erp, 0) solo_erp, COALESCE(a.perfil, '') perfil "
-                  "FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id ORDER BY l.id")
+                  f"FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id WHERE {cond} ORDER BY l.id")
+    n = {k: valor(f"SELECT COUNT(*) FROM login l WHERE {c}") for k, c in (("activos", "l.estado=1"), ("desactivados", "l.estado<>1"), ("todos", "1=1"))}
+    filtros = ('<select class="f" name="ver" onchange="this.form.submit()">' + "".join(
+        f'<option value="{k}" {"selected" if k == ver else ""}>{t} ({n[k]})</option>'
+        for k, t in (("activos", "Activos"), ("desactivados", "Desactivados"), ("todos", "Todos"))) + "</select>")
     for x in lista:
         x["alcance"] = (dict(accesos.TIPOS_ERP).get(x["perfil"], "Solo ERP") if x["solo_erp"] else "Todo el sistema")
         x["alcance_color"] = "#727cb6" if x["solo_erp"] else "#348fe2"
         x["rol"] = dict(ROLES).get(str(x["privilege"]), str(x["privilege"]))
         x["est"] = "HABILITADO" if int(x["estado"] or 0) == 1 else "DESHABILITADO"
         x["est_color"] = "#00acac" if x["est"] == "HABILITADO" else "#b6c2c9"
-    return _pagina(request, "lista.html", titulo="Gestión personal", pk="id", filas=lista,
+    return _pagina(request, "lista.html", titulo="Gestión personal", pk="id", filas=lista, filtros=filtros,
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("username", "Usuario", ""), ("dni", "DNI", ""),
                              ("correo", "Correo", ""), ("rol", "Rol", ""), ("alcance", "Tipo ERP / acceso", "lbl"), ("est", "Estado", "lbl")],
                    url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}", sin_modal_nuevo=True, sin_modal_editar=True,
