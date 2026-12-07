@@ -12,7 +12,7 @@
 <div class="widget bg-indigo"><div class="t">Agenda de hoy</div><div class="v">{{ (dia.agenda_hoy or 0)|int }}</div><div class="d">Instalaciones programadas para hoy</div><i class="fondo fa-solid fa-calendar-day"></i></div>
 <div class="widget bg-teal"><div class="t">Instaladas hoy</div><div class="v">{{ (dia.instaladas or 0)|int }}</div><div class="d">{{ (dia.instaladas_mes or 0)|int }} en {{ nav_mes.txt|lower if filtros.desde[8:] == '01' else 'el rango' }} · S/ {{ '%.2f'|format((dia.monto_mes or 0)|float) }}{% if dia.anuladas %} · {{ dia.anuladas|int }} anulada{{ 's' if dia.anuladas|int != 1 }} hoy{% endif %}</div><i class="fondo fa-solid fa-house-signal"></i></div>
 </div>
-<div class="panel"><div class="panel-cab azul">{{ sub }}<span class="der">{% if vista in ("jefatura", "supervisor") %}<a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-bullseye"></i> Metas y resultados</a> {% endif %}{% if puede_nuevo %}<a class="btn" style="height:24px" href="/erp/campo/nuevo"><i class="fa-solid fa-plus"></i> Registrar preventa</a>{% endif %}
+<div class="panel"><div class="panel-cab azul">{{ sub }}<span class="der">{% if vista in ("jefatura", "supervisor") %}<a class="btn" style="height:24px" href="/erp/metas"><i class="fa-solid fa-bullseye"></i> Metas y resultados</a> {% endif %}{% if puede_nuevo %}<a class="btn ec-nueva" href="/erp/campo/nuevo"><i class="fa-solid fa-circle-plus"></i> Registrar preventa</a>{% endif %}
 <span class="ec-act" title="La lista se actualiza sola cada minuto"><i class="fa-solid fa-rotate"></i> en vivo</span></span></div><div class="panel-cuerpo">
 <form class="herr" style="align-items:flex-end;flex-wrap:wrap;gap:8px"><input type="hidden" name="tab" value="{{ pest }}">
 <span class="ec-mes"><a class="btn" href="?{{ nav_mes.ant }}" title="{{ nav_mes.n_ant }}"><i class="fa-solid fa-chevron-left"></i> Mes anterior</a><b>{{ nav_mes.txt }}</b><a class="btn" href="?{{ nav_mes.sig }}" title="{{ nav_mes.n_sig }}">Mes siguiente <i class="fa-solid fa-chevron-right"></i></a></span>
@@ -60,4 +60,7 @@ Crea un bot con <b>@BotFather</b>, agrégalo al grupo y escribe aquí su token y
 .ec-mes{display:inline-flex;align-items:center;gap:8px;margin-right:10px}.ec-mes b{min-width:110px;text-align:center}.ec-mes .btn{height:30px}</style>
 <script>/* en vivo: se recarga cada minuto si no se está escribiendo */
 setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))return;location.reload()},60000);</script>
+<style>.ec-nueva{background:#00acac!important;border-color:#00acac!important;color:#fff!important;font-weight:700;height:32px!important;padding:0 16px!important;
+font-size:13.5px;border-radius:6px;box-shadow:0 2px 8px rgba(0,172,172,.45);display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.ec-nueva:hover{background:#008a8a!important;box-shadow:0 3px 12px rgba(0,172,172,.6)}.ec-nueva i{font-size:15px}</style>
 {% endblock %}
