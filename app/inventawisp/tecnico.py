@@ -149,11 +149,13 @@ def agenda(request: Request, tec: int = 0):
     for o in ords:
         o["dest"] = o.get("coordenadas") or ""
         o["fotos"] = fts.get(int(o["id"]), [])
+    tks = tickets_de(lid)
     ords_planta = [o for o in ords if o["de_planta"]]
     ords_otras = [o for o in ords if not o["de_planta"]]
     # ruta del día: lo que está en curso, atrasado o es de hoy y tiene coordenadas (Google Maps admite 9 paradas intermedias)
     paradas = [x["dest"] for k in ("curso", "atrasadas", "hoy") for x in grupos[k] if x["dest"]]
     paradas += [o["dest"] for o in ords if o["dest"] and (o["estado"] == "en_curso" or not o["fecha_prog"] or o["fecha_prog"].date() <= hoy)]
+    paradas += [k["dest"] for k in tks if k["dest"] and k["cuando"] in ("atrasado", "hoy")]
     paradas = list(dict.fromkeys(paradas))[:10]
     ruta = ""
     if paradas:
@@ -162,7 +164,7 @@ def agenda(request: Request, tec: int = 0):
             ruta += "&waypoints=" + "%7C".join(paradas[:-1])
     return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
                       ords=ords, ords_planta=ords_planta, ords_otras=ords_otras, funciones=funciones, ruta=ruta, nparadas=len(paradas),
-                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS)
+                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS, tks=tks)
 
 
 # ---------------------------------------------------------------- trabajo
@@ -556,3 +558,74 @@ async def reprogramar(request: Request, vid: int):
     except ValueError as e:
         return vc._ir(f"{BASE}/{vid}", error=str(e))
     return vc._ir(BASE, ok="Reprogramada")
+
+
+# ---------------------------------------------------------------- tickets de soporte (Julio 07/12)
+TURNOS = {" (MAÑANA)": "mañana", " (TARDE)": "tarde"}
+
+
+def tickets_de(lid: int) -> list[dict]:
+    """Tickets de soporte abiertos asignados a este técnico (soporte.idsoporte = su usuario), con lo que necesita en campo."""
+    from . import ordenes
+    lista = filas("SELECT s.id, s.asunto, s.estado, s.prioridad, s.fechavisita, s.turno, s.fecha_soporte, s.idcliente cliente_id, "
+                  "u.nombre, u.direccion_principal direccion, u.movil, u.telefono, d.dp departamento, d.color "
+                  "FROM soporte s LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN departamentos d ON d.id=s.dp "
+                  "WHERE s.idsoporte=:l AND s.estado<>'cerrado' ORDER BY s.fechavisita='0000-00-00', s.fechavisita, s.id", l=int(lid))
+    if not lista:
+        return []
+    ids = ",".join(str(int(x["id"])) for x in lista)
+    msgs = {}
+    for m in filas(f"SELECT t.idticket, t.contenido, t.fecha_hora, t.nota, t.adjunto, COALESCE(NULLIF(l.nombre,''), l.username, 'Cliente') autor "
+                   f"FROM ticket t LEFT JOIN login l ON l.id=t.idtecnico WHERE t.idticket IN ({ids}) ORDER BY t.id"):
+        msgs.setdefault(int(m["idticket"]), []).append(m)
+    hoy = date.today()
+    for x in lista:
+        x["msgs"] = msgs.get(int(x["id"]), [])
+        x["dest"] = ordenes._gps_cliente(int(x["cliente_id"] or 0))
+        fv = str(x["fechavisita"] or "")
+        x["visita"] = None if not fv or fv.startswith("0000") else x["fechavisita"]
+        try:
+            fvd = x["visita"] if isinstance(x["visita"], date) else (datetime.strptime(fv[:10], "%Y-%m-%d").date() if x["visita"] else None)
+        except ValueError:
+            fvd = None
+        x["visita_d"] = fvd
+        x["turno_txt"] = TURNOS.get(x["turno"] or "", (x["turno"] or "").strip(" ()").lower())
+        x["cuando"] = "sin_fecha" if not fvd else "atrasado" if fvd < hoy else "hoy" if fvd == hoy else "proximo"
+        x["prio_txt"] = {1: "Baja", 2: "Media", 3: "Alta"}.get(int(x["prioridad"] or 0), "")
+    return lista
+
+
+def _mi_ticket(request, tid: int):
+    s = fila("SELECT id, idcliente, idsoporte, estado FROM soporte WHERE id=:i", i=int(tid))
+    if not s:
+        return None
+    if _puede(request, "asignar") or int(s["idsoporte"] or 0) == vc._op(request):
+        return s
+    return None
+
+
+@r.post(BASE + "/ticket/{tid:int}")
+async def ticket_responder(request: Request, tid: int):
+    """El técnico anota en el ticket lo que hizo; con «cerrar» lo da por resuelto (la nota es obligatoria)."""
+    import html as _h
+    form = await request.form()
+    volver = BASE + (f"?tec={int(form.get('tec'))}" if str(form.get("tec") or "").isdigit() else "")
+    s = _mi_ticket(request, tid)
+    if not s:
+        return vc._ir(volver, error="Ese ticket no está asignado a ti")
+    if s["estado"] == "cerrado":
+        return vc._ir(volver, error=f"El ticket #{tid} ya está cerrado")
+    txt = " ".join((form.get("mensaje") or "").split())[:2000]
+    cerrar = bool(form.get("cerrar"))
+    if not txt:
+        return vc._ir(volver, error="Escribe qué se hizo" if cerrar else "Escribe la respuesta")
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, '', NOW(), :o, 1, 0)"),
+                  {"t": tid, "c": _h.escape(txt), "o": vc._op(request)})
+        if cerrar:
+            c.execute(text("UPDATE soporte SET estado='cerrado', fecha_cerrado=NOW(), lastdate=NOW() WHERE id=:i"), {"i": tid})
+        else:
+            c.execute(text("UPDATE soporte SET estado='respondido', lastdate=NOW() WHERE id=:i"), {"i": tid})
+    crud.log(int(s["idcliente"] or 0), vc._op(request), f"Ticket de soporte #{tid} " + ("cerrado por el técnico" if cerrar else "respondido por el técnico")
+             + f": {txt[:200]}")
+    return vc._ir(volver, ok=f"Ticket #{tid} cerrado" if cerrar else f"Respuesta registrada en el ticket #{tid}")
