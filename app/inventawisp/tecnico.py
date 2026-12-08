@@ -511,7 +511,7 @@ async def onu_autorizar(request: Request, vid: int):
         return JSONResponse({"ok": False, "error": str(r_.get("error") or r_.get("aviso") or r_.get("mensaje") or "InventaOLT rechazó la autorización")})
     olt.registrar(sn, sv["id"], "INTERNET", vc._op(request), "api")
     # ubicación del servicio a la ficha de la ONU en InventaOLT (no toca la OLT; así no cambia la descripción escrita en la OLT)
-    e_ub = olt.ubicacion(sug["olt_id"], sug["puerto"], sug["onu_id"], sv.get("coordenadas")) if "," in (sv.get("coordenadas") or "") else ""
+    e_ub = olt.ubicacion(sug["olt_id"], sug["puerto"], sug["onu_id"], sv.get("coordenadas"), olt.direccion_servicio(sv["id"])) if "," in (sv.get("coordenadas") or "") else ""
     if e_ub:
         crud.log(int(v["cliente_id"]), vc._op(request), f"ONU {sn}: no se pudo poner la ubicación en InventaOLT ({e_ub[:150]})")
     crud.log(int(v["cliente_id"]), vc._op(request),

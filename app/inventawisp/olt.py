@@ -95,7 +95,13 @@ def sugerencia_autorizar(sn: str) -> dict | None:
             "vlan": vlan[0][0] if vlan else "", "tipo": tipo[0][0] if tipo else "", "tipos": tipos}
 
 
-def ubicacion(olt_id: int, puerto: str, onu_id: int, coord: str) -> str:
+def direccion_servicio(servicio_id: int) -> str:
+    """Dirección del servicio (o la principal del cliente) para la ficha de la ONU en InventaOLT."""
+    x = fila("SELECT s.direccion, u.direccion_principal FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.id=:i", i=int(servicio_id or 0))
+    return " ".join(str((x or {}).get("direccion") or (x or {}).get("direccion_principal") or "").split())[:200]
+
+
+def ubicacion(olt_id: int, puerto: str, onu_id: int, coord: str, direccion: str = "") -> str:
     """Pone latitud/longitud en la ficha de la ONU en InventaOLT (POST /api/v1/onu/ubicacion: solo su BD, no toca la OLT).
     Devuelve "" si salió bien, o el motivo."""
     try:
@@ -104,7 +110,7 @@ def ubicacion(olt_id: int, puerto: str, onu_id: int, coord: str) -> str:
         return "sin coordenadas"
     try:
         r = _post("/api/v1/onu/ubicacion", {"olt_id": int(olt_id), "puerto": puerto, "onu_id": int(onu_id),
-                                             "latitud": f"{la:.7f}", "longitud": f"{lo:.7f}"})
+                                             "latitud": f"{la:.7f}", "longitud": f"{lo:.7f}", "direccion": direccion})
     except Exception as e:  # noqa: BLE001
         return str(e)
     if isinstance(r, dict) and (r.get("ok") is False or r.get("resultado") == "error" or r.get("error")):
@@ -127,7 +133,7 @@ def ubicacion_servicio(servicio_id: int, coord: str) -> str:
     errs = []
     for o in onus:
         if (o.get("sn") or "").strip().upper().replace("-", "") in sns:
-            e = ubicacion(int(o.get("olt_id") or 0), str(o.get("puerto") or ""), int(o.get("onu_id") or 0), coord)
+            e = ubicacion(int(o.get("olt_id") or 0), str(o.get("puerto") or ""), int(o.get("onu_id") or 0), coord, direccion_servicio(servicio_id))
             if e:
                 errs.append(e)
     return "; ".join(errs)
