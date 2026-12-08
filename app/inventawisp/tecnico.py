@@ -562,3 +562,14 @@ async def reprogramar(request: Request, vid: int):
     except ValueError as e:
         return vc._ir(f"{BASE}/{vid}", error=str(e))
     return vc._ir(BASE, ok="Reprogramada")
+
+
+@r.get(BASE + "/pendientes.json")
+def pendientes_json(request: Request):
+    """Series de ONU pendientes de autorizar en las OLT, para marcar en el escáner cuál está esperando: {SN: "OLT puerto"}."""
+    from fastapi.responses import JSONResponse
+    from . import olt
+    try:
+        return JSONResponse({p["sn"]: f"{p['olt']} {p['puerto']}".strip() for p in olt.pendientes()})
+    except Exception:  # noqa: BLE001
+        return JSONResponse({})

@@ -46,7 +46,7 @@
 <span class="tk-gps"><input class="f" name="onu_sn" id="onusn" value="{{ s.onu_sn or '' }}" placeholder="Ej. HWTC1234ABCD" autocapitalize="characters">
 <button type="button" class="btn verde" id="onuesc" title="Escanear con la cámara"><i class="fa-solid fa-barcode"></i> Escanear</button>
 <button type="button" class="btn" id="onuval" title="Validar en InventaOLT"><i class="fa-solid fa-circle-check"></i></button></span>
-<div id="onucam" hidden style="margin-top:8px"><div id="onulector" style="width:100%;max-width:420px"></div><button type="button" class="btn" id="onucerrar" style="margin-top:6px">Cerrar cámara</button></div>
+<div id="onucam" hidden style="margin-top:8px"></div>
 <div id="onuaut" hidden class="tk-aut"></div>
 <small id="onumsg" class="tk-ay">Escanea el código de barras de la etiqueta de la ONU (SN / GPON SN) o escríbelo.</small></label>
 <div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
@@ -121,6 +121,7 @@
 })();
 </script>
 {% include "_erp_fotos_js.html" %}
+{% include "_escaner_js.html" %}
 <script>
 (function(){const inp=document.getElementById('onusn');if(!inp)return;const msg=document.getElementById('onumsg'),cam=document.getElementById('onucam');let lector=null;
 const pinta=(t,c)=>{msg.textContent=t;msg.style.color=c||'#555'};
@@ -154,14 +155,10 @@ function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hid
    if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+esc(x.texto)+'</b>';pinta('✓ Autorizada en '+Math.round((Date.now()-t0)/1000)+' s. Espera un minuto y pulsa Validar para ver la señal.','#2e7d32')}
    else{b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('✗ '+x.error,'#e05545')}}
   catch(e){suelta();b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('Se perdió la conexión mientras se autorizaba. NO vuelvas a autorizar: espera un minuto y pulsa Validar para ver si quedó.','#e05545')}}}
-const cerrar=async()=>{if(lector){try{await lector.stop()}catch(e){}lector=null}cam.hidden=true};
-const cargar=()=>window.Html5Qrcode?Promise.resolve():new Promise((ok,mal)=>{const s=document.createElement('script');s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=mal;document.head.append(s)});
-document.getElementById('onuesc').onclick=async()=>{if(!window.isSecureContext){pinta('La cámara necesita https','#e05545');return}
- try{await cargar()}catch(e){pinta('No se pudo cargar el lector','#e05545');return}cam.hidden=false;
- const F=Html5QrcodeSupportedFormats;lector=new Html5Qrcode('onulector',{formatsToSupport:[F.CODE_128,F.CODE_39,F.QR_CODE,F.EAN_13,F.DATA_MATRIX],verbose:false});
- try{await lector.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:110}},t=>{inp.value=t.replace(/[^A-Za-z0-9]/g,'').toUpperCase();cerrar();validar()},()=>{})}
- catch(e){pinta('No se pudo abrir la cámara: '+e,'#e05545');cerrar()}};
-document.getElementById('onucerrar').onclick=cerrar;document.getElementById('onuval').onclick=validar;
+document.getElementById('onuesc').onclick=()=>{if(lector)lector.cerrar();const op={pendientes:{}};
+ lector=iwEscaner.abrir(cam,s=>{lector=null;inp.value=s;validar()},pinta,op);
+ fetch('/erp/tecnico/pendientes.json').then(r=>r.json()).then(p=>{Object.assign(op.pendientes,p||{});lector&&lector.refrescar()}).catch(()=>{})};
+document.getElementById('onuval').onclick=validar;
 })();
 </script>
 <script>
