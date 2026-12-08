@@ -87,6 +87,7 @@ navigator.geolocation.getCurrentPosition(p=>{const f=b.form;f.coordenadas.value=
 if(p.coords.accuracy>30&&!confirm('El GPS da ±'+Math.round(p.coords.accuracy)+' m. ¿Guardar igual?')){b.disabled=false;b.innerHTML=t;window.tkOcupado=false;return}f.submit()},
 e=>{alert('No se pudo leer el GPS: '+e.message);b.disabled=false;b.innerHTML=t;window.tkOcupado=false},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
 </script>
+{% include "_escaner_js.html" %}
 <script>
 /* Cambio de equipo (Julio 07/12): ONU nueva en el lugar de la vieja con el mismo PPPoE (reemplazo de InventaOLT) */
 const tkE=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -105,11 +106,8 @@ async function tkRem(b,oid){const w=b.closest('.tk-rem'),box=w.querySelector('.t
   '<input class="f tk-nota" placeholder="Nota (obligatoria si el motivo es Otro)">'+
   '<button type="button" class="btn verde tk-go" style="margin-top:6px"><i class="fa-solid fa-bolt"></i> Reemplazar en InventaOLT</button>';
  const sn=box.querySelector('.tk-sn'),go=box.querySelector('.tk-go'),cam=box.querySelector('.tk-cam');
- box.querySelector('.tk-esc').onclick=async()=>{if(!window.isSecureContext){m.textContent='La cámara necesita https';return}
-  if(!window.Html5Qrcode){await new Promise((ok,mal)=>{const s=document.createElement('script');s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=mal;document.head.append(s)}).catch(()=>{})}
-  if(!window.Html5Qrcode){m.textContent='No se pudo cargar el lector';return}
-  cam.hidden=false;cam.id='cam'+oid;const L=new Html5Qrcode(cam.id);
-  try{await L.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:110}},t=>{sn.value=t.replace(/[^A-Za-z0-9]/g,'').toUpperCase();L.stop();cam.hidden=true},()=>{})}catch(e){m.textContent='No se pudo abrir la cámara';cam.hidden=true}};
+ box.querySelector('.tk-esc').onclick=()=>{const op={pendientes:{}};const L=iwEscaner.abrir(cam,s=>{sn.value=s},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},op);
+  fetch('/erp/tecnico/pendientes.json').then(r=>r.json()).then(p=>{Object.assign(op.pendientes,p||{});L.refrescar()}).catch(()=>{})};
  go.onclick=async()=>{const v=sn.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),mo=box.querySelector('.tk-mot').value,no=box.querySelector('.tk-nota').value;
   if(v.length<8){m.textContent='Escanea o escribe la serie de la ONU nueva';m.style.color='#e05545';return}
   if(!mo){m.textContent='Elige el motivo';m.style.color='#e05545';return}
