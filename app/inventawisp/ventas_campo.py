@@ -609,7 +609,8 @@ def ver(request: Request, vid: int):
     cliente = fila("SELECT id, nombre, estado FROM usuarios WHERE id=:i", i=v["cliente_id"]) if v["cliente_id"] else None
     ppp = valor("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=v["cliente_id"]) if cliente else ""
     from . import acceso, fotos
-    return _pagina(request, "erp_campo_ver.html", fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS,
+    onu_olt = _onu_para_eliminar(v) if v["estado"] == "anulada" and _puede(request, "anular") else None
+    return _pagina(request, "erp_campo_ver.html", onu_olt=onu_olt, fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS,
                    f_subir=fotos.permitido(request, "venta", vid, subir=True), ppp=ppp, titulo=f"Venta Nº {vid}", inst=inst, cliente=cliente, log=log,
                    editar=_puede_editar(request, v), p_validar=_puede(request, "validar"), p_asignar=_puede(request, "asignar"),
                    p_anular=_puede(request, "anular"), p_aceptar=acceso.puede_permiso(request.state.op, "clientes/instalaciones/aceptar-instalacion"),
@@ -840,6 +841,63 @@ async def anular(request: Request, vid: int):
     except ValueError as e:
         return _ir(f"{BASE}/{vid}", error=str(e))
     return _ir(f"{BASE}/{vid}", ok="Venta anulada")
+
+
+def _onu_para_eliminar(v, forzar: bool = False):
+    """ONU del servicio de una venta anulada que sigue autorizada en InventaOLT (para «Eliminar ONU en la OLT»)."""
+    from . import olt
+    if not v["cliente_id"]:
+        return None
+    sv = fila("SELECT id, onu_sn FROM tblservicios WHERE id=:s", s=int(v["servicio_id"] or 0)) if v.get("servicio_id") else None
+    sv = sv or fila("SELECT id, onu_sn FROM tblservicios WHERE idcliente=:c AND onu_sn<>'' ORDER BY id LIMIT 1", c=int(v["cliente_id"]))
+    sn = "".join(ch for ch in str((sv or {}).get("onu_sn") or "").upper() if ch.isalnum())
+    if not sn:
+        return None
+    try:
+        onus = olt.datos(forzar=forzar)["onus"]
+    except Exception:  # noqa: BLE001
+        return None
+    o = next((x for x in onus if (x.get("sn") or "").strip().upper().replace("-", "") == sn), None)
+    return {**dict(o), "sn": sn, "servicio_id": int(sv["id"])} if o and o.get("puerto") else None
+
+
+@r.post(BASE + "/{vid:int}/eliminar-onu")
+def eliminar_onu(request: Request, vid: int):
+    """Julio 08/12: al anular una venta con la ONU ya autorizada, la oficina la elimina de la OLT con este botón
+    (POST /api/v1/onu/eliminar de InventaOLT: «no onu», borra su ficha y no deja respaldo; para volver, autorizar de nuevo)."""
+    from . import olt
+    v = _venta(vid)
+    if not v or v["estado"] != "anulada":
+        return _ir(f"{BASE}/{vid}", error="Solo se elimina la ONU de una venta anulada")
+    o = _onu_para_eliminar(v, forzar=True)
+    if not o:
+        return _ir(f"{BASE}/{vid}", error="La ONU de esta venta ya no aparece en InventaOLT")
+    lugar = f"{o.get('olt') or ''} {o['puerto']}:{o['onu_id']}".strip()
+    try:
+        r_ = olt._post("/api/v1/onu/eliminar", {"olt": o["olt_id"], "olt_id": o["olt_id"], "onu": f"{o['puerto']}:{o['onu_id']}",
+                                                "puerto": o["puerto"], "onu_id": o["onu_id"], "motivo": "Cliente dio de baja",
+                                                "detalle": f"Venta ERP Nº {vid} anulada: {v.get('motivo') or ''}"[:200]})
+    except Exception as e:  # noqa: BLE001
+        r_ = {"ok": False, "error": str(e)}
+    res = str(r_.get("resultado") or "") if isinstance(r_, dict) else ""
+    if not isinstance(r_, dict) or r_.get("ok") is False or res == "error" or r_.get("error"):
+        err = str((r_ or {}).get("error") or (r_ or {}).get("aviso") or "InventaOLT no eliminó la ONU")
+        with engine.begin() as c:
+            _log(c, vid, _op(request), "", f"Eliminar ONU {o['sn']} en {lugar} falló: {err}"[:500])
+        return _ir(f"{BASE}/{vid}", error=f"No se eliminó: {err}"[:300])
+    if res == "simulado":
+        return _ir(f"{BASE}/{vid}", error="InventaOLT tiene la escritura desactivada: solo simuló la eliminación")
+    txt = f"ONU {o['sn']} eliminada de la OLT ({lugar}) por la oficina"
+    try:
+        olt.datos(forzar=True)  # refresca la lista guardada para que el botón ya no aparezca
+    except Exception:  # noqa: BLE001
+        pass
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:s"), {"s": o["sn"]})
+        _log(c, vid, _op(request), "", txt)
+    if v["cliente_id"]:
+        crud.log(int(v["cliente_id"]), _op(request), f"Venta ERP Nº {vid}: {txt}")
+    return _ir(f"{BASE}/{vid}", ok=txt + ". Falta dar de baja el servicio y el PPPoE en Clientes.")
 
 
 # ================================================================ TELEGRAM

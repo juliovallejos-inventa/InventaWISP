@@ -65,7 +65,7 @@ _R = [
     (A, r"/erp/campo/nuevo", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura"]),
     (P, rf"/erp/campo/{N}/validar", ["crm/campo/validar"]),
     (P, rf"/erp/campo/{N}/(asignar|iniciar|reprogramar|instalada)", ["crm/campo/asignar"]),
-    (P, rf"/erp/campo/{N}/anular", ["crm/campo/anular"]),
+    (P, rf"/erp/campo/{N}/(anular|eliminar-onu)", ["crm/campo/anular"]),
     (A, rf"/erp/campo/{N}", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular"]),
     (A, rf"/erp/tecnico/{N}(/(iniciar|datos|instalada|reprogramar|cancelar|solicitar|onu\.json|equipo\.json|onu/autorizar|onu/reemplazar|gps))?", ["crm/campo/tecnico", "crm/campo/asignar"]),
     (G, r"/erp/tecnico/pendientes\.json", ["crm/campo/tecnico", "crm/campo/asignar"]),
