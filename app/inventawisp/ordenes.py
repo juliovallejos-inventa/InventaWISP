@@ -25,14 +25,18 @@ from .db import engine, fila, filas, valor
 r = APIRouter()
 BASE = "/erp/ordenes"
 TIPOS = {"averia": "Avería", "mantenimiento": "Mantenimiento", "instalacion": "Instalación", "planta_externa": "Trabajo de planta externa",
-         "planta_interna": "Trabajo de planta interna", "otro": "Otro trabajo"}
+         "planta_interna": "Trabajo de planta interna", "cambio_equipo": "Cambio de equipo / ONU", "otro": "Otro trabajo"}
 DE_PLANTA = ("planta_externa", "planta_interna")
 ESTADOS = {"pendiente": ("Por asignar", "#f59c1a"), "asignada": ("Asignada", "#348fe2"), "en_curso": ("En curso", "#727cb6"),
            "cerrada": ("Cerrada", "#00acac"), "anulada": ("Anulada", "#8a96a3")}
 PRIORIDADES = {"normal": "Normal", "alta": "Alta", "urgente": "Urgente"}
 # a qué meta del técnico suma cada tipo (ERP › Jefatura de planta)
 ACTIVIDAD = {"averia": "averias", "instalacion": "instalaciones", "mantenimiento": "otras", "planta_externa": "otras",
-             "planta_interna": "otras", "otro": "otras"}
+             "planta_interna": "otras", "cambio_equipo": "averias", "otro": "otras"}
+# tipos que se piden desde un ticket de soporte (Julio 07/12)
+TIPOS_TICKET = ("averia", "mantenimiento", "cambio_equipo", "otro")
+MOTIVOS_CAMBIO = {"malograda": "Malograda / no enciende", "senal": "Sin señal / LOS", "mejora": "Mejora de equipo",
+                  "cliente": "El cliente pidió el cambio", "otro": "Otro motivo"}
 
 
 def tablas():
@@ -47,6 +51,12 @@ def tablas():
             "KEY k_tec (tecnico_id, estado), KEY k_est (estado)) DEFAULT CHARSET=utf8mb4"))
         c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS tarea_id BIGINT NULL"))
         c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS coordenadas VARCHAR(60) NOT NULL DEFAULT ''"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS ticket_id INT NULL"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS onu_vieja VARCHAR(40) NOT NULL DEFAULT ''"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS onu_nueva VARCHAR(40) NOT NULL DEFAULT ''"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS reemplazado DATETIME NULL"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS tipo_viejo VARCHAR(40) NOT NULL DEFAULT ''"))
+        c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS tipo_nuevo VARCHAR(40) NOT NULL DEFAULT ''"))
 
 
 def gps_txt(s) -> str:
@@ -378,6 +388,7 @@ async def anular(request: Request, oid: int):
                            "WHERE id=:i AND estado IN ('pendiente','asignada','en_curso')"), {"o": vc._op(request), "m": motivo, "i": oid}).rowcount
     if n:
         _a_tarea(oid)
+        _al_ticket(oid, vc._op(request), f"Orden de trabajo Nº {oid} anulada por coordinación" + (f": {motivo}" if motivo else ""))
     return vc._ir(BASE, ok=f"Orden Nº {oid} anulada") if n else vc._ir(BASE, error="La orden ya estaba cerrada")
 
 
@@ -386,7 +397,7 @@ def del_tecnico(lid: int) -> list[dict]:
     """Órdenes abiertas del técnico (por su usuario) para su agenda."""
     tablas()
     sincronizar_tareas()
-    pid = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=lid)
+    pid = personal_de_login(lid)
     if not pid:
         return []
     return [_decorar(x) for x in filas(SELECT + "WHERE o.tecnico_id=:p AND o.estado IN ('asignada','en_curso') "
@@ -398,7 +409,7 @@ def _mia(request, oid):
     o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i", i=oid)
     if not o:
         raise ValueError("La orden no existe")
-    pid = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=vc._op(request))
+    pid = personal_de_login(vc._op(request))
     coord, _j, _m = _quien(request)
     if not coord and (not pid or int(o["tecnico_id"] or 0) != int(pid)):
         raise ValueError("Esta orden no está asignada a ti")
@@ -415,6 +426,7 @@ def iniciar(request: Request, oid: int):
         if not n:
             raise ValueError("La orden no está asignada (o ya se inició)")
         _a_tarea(oid)
+        _al_ticket(oid, vc._op(request), "Técnico en camino: inició el trabajo.")
     except ValueError as e:
         return vc._ir("/erp/tecnico", error=str(e))
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} en curso")
@@ -449,6 +461,20 @@ async def cerrar(request: Request, oid: int):
         nota = (form.get("nota") or "").strip()[:3000]
         if not nota:
             raise ValueError("Escribe qué se hizo para cerrar la orden")
+        wifi = _wifi_form(form)
+        if o["tipo"] == "cambio_equipo":  # lo cierra el técnico con el WiFi nuevo; el estado de la ONU queda solo como dato (Julio 07/12)
+            if not wifi.get("onu_ssid_wifi") or not wifi.get("onu_password_wifi"):
+                raise ValueError("Anota el WiFi nuevo (nombre y clave) para cerrar el cambio de equipo")
+            if o.get("onu_nueva"):
+                est = estado_onu(o["onu_nueva"])
+                nota += f" · ONU {o['onu_nueva']}: {est.get('texto') or 'sin datos'}"
+        if wifi:
+            sid = _servicio_orden(o)
+            if not sid:
+                raise ValueError("El cliente no tiene servicio donde guardar el WiFi")
+            with engine.begin() as c:
+                c.execute(text("UPDATE tblservicios SET " + ", ".join(f"{k}=:{k}" for k in wifi) + " WHERE id=:s"), {**wifi, "s": sid})
+            nota += " · WiFi anotado: " + (wifi.get("onu_ssid_wifi") or "(mismo nombre)")
         with engine.begin() as c:
             n = c.execute(text("UPDATE iw_erp_ordenes SET estado='cerrada', cerrado=NOW(), cerrado_por=:u, nota_cierre=:n, "
                                "iniciado=COALESCE(iniciado, NOW()) WHERE id=:i AND estado IN ('asignada','en_curso')"),
@@ -458,6 +484,7 @@ async def cerrar(request: Request, oid: int):
         _a_tarea(oid)
         from . import crud
         crud.log(o["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} cerrada ({TIPOS.get(o['tipo'], o['tipo'])}): {nota[:200]}")
+        _al_ticket(oid, vc._op(request), f"Trabajo terminado: {nota}", cerrar=True)
     except ValueError as e:
         return vc._ir("/erp/tecnico", error=str(e))
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} cerrada")
@@ -474,3 +501,319 @@ def hechas_por_tecnico(desde, hasta) -> dict[int, dict]:
         out.setdefault(int(x["p"]), {}).setdefault(a, 0)
         out[int(x["p"])][a] += int(x["n"])
     return out
+
+
+# ---------------------------------------------------------------- tickets de soporte → órdenes (Julio 07/12)
+def _al_ticket(oid: int, op: int, txt: str, cerrar: bool = False):
+    """Anota en el ticket de soporte vinculado (si hay) lo que pasa con la orden; al cerrar la orden se cierra el ticket."""
+    import html as _h
+    tid = valor("SELECT ticket_id FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    if not tid:
+        return
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO ticket (idticket, contenido, adjunto, fecha_hora, idtecnico, state, nota) VALUES (:t, :c, '', NOW(), :o, 1, 0)"),
+                  {"t": int(tid), "c": _h.escape(f"[Orden ERP Nº {oid}] {txt}").replace("\n", "<br>"), "o": int(op or 0)})
+        c.execute(text("UPDATE soporte SET " + ("estado='cerrado', fecha_cerrado=NOW(), " if cerrar else "estado='respondido', ")
+                       + "lastdate=NOW() WHERE id=:i AND estado<>'cerrado'"), {"i": int(tid)})
+
+
+def personal_de_login(lid: int) -> int:
+    """Ficha (iw_crm_personal) del usuario técnico: por operador_id o por el acceso ERP."""
+    return int(valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 LIMIT 1", o=int(lid))
+               or valor("SELECT personal_id FROM iw_erp_acceso WHERE login_id=:o AND personal_id IS NOT NULL LIMIT 1", o=int(lid)) or 0)
+
+
+def desde_ticket(tid: int, tipo: str, op: int) -> str:
+    """Crea (o reasigna) la orden de trabajo del ticket cuando tiene técnico ERP. Devuelve un texto para el aviso."""
+    tablas()
+    s = fila("SELECT s.*, u.nombre unombre, u.direccion_principal, u.movil, u.telefono utel FROM soporte s "
+             "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE s.id=:i", i=int(tid))
+    if not s or not int(s["idsoporte"] or 0) or s["estado"] == "cerrado":
+        return ""
+    pid = personal_de_login(int(s["idsoporte"]))
+    if not pid:
+        return "el técnico elegido no es técnico del ERP: no se creó orden"
+    tipo = tipo if tipo in TIPOS_TICKET else "averia"
+    fv = str(s["fechavisita"] or "")
+    fecha = None
+    if fv and not fv.startswith("0000"):
+        try:
+            fecha = datetime.fromisoformat(fv[:10] + (" 14:00" if "TARDE" in (s["turno"] or "").upper() else " 09:00"))
+        except ValueError:
+            fecha = None
+    ya = fila("SELECT id, tecnico_id, estado FROM iw_erp_ordenes WHERE ticket_id=:t AND estado IN ('pendiente','asignada','en_curso') "
+              "ORDER BY id DESC LIMIT 1", t=int(tid))
+    if ya:
+        sets = {"tecnico_id": pid, "fecha_prog": fecha, "tipo": tipo}
+        if int(ya["tecnico_id"] or 0) != pid and ya["estado"] != "en_curso":
+            sets.update(estado="asignada", asignado=datetime.now(), asignado_por=int(op))
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ordenes SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:i"), {**sets, "i": ya["id"]})
+        return f"orden de trabajo Nº {ya['id']} actualizada"
+    import html as _h
+    import re as _re
+    primero = valor("SELECT contenido FROM ticket WHERE idticket=:t ORDER BY id LIMIT 1", t=int(tid)) or ""
+    detalle = (s["asunto"] or "") + "\n" + _h.unescape(_re.sub(r"<br\s*/?>", "\n", _re.sub(r"</p>", "\n", primero)))
+    detalle = _re.sub(r"<[^>]+>", "", detalle).strip()
+    d = {"tipo": tipo, "cliente_id": int(s["idcliente"] or 0), "nombre": (s["unombre"] or "")[:180], "direccion": (s["direccion_principal"] or "")[:250],
+         "telefono": (s["movil"] or s["utel"] or "")[:60], "detalle": f"Ticket #{tid}: {detalle}"[:3000],
+         "prioridad": "alta" if int(s["prioridad"] or 0) >= 3 else "normal", "tecnico_id": pid, "estado": "asignada",
+         "fecha_prog": fecha, "creado_por": int(op), "asignado": datetime.now(), "asignado_por": int(op),
+         "coordenadas": _gps_cliente(int(s["idcliente"] or 0)), "ticket_id": int(tid)}
+    with engine.begin() as c:
+        oid = c.execute(text(f"INSERT INTO iw_erp_ordenes ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+    from . import crud
+    crud.log(d["cliente_id"], int(op), f"Orden de trabajo Nº {oid} creada desde el ticket #{tid}: {TIPOS[tipo]}")
+    return f"orden de trabajo Nº {oid} creada para el técnico"
+
+
+# ---------------------------------------------------------------- cambio de equipo (reemplazo en InventaOLT)
+def estado_onu(sn: str) -> dict:
+    """Estado actual de una ONU en InventaOLT por su serie: {en_linea, texto, olt, puerto, onu_id, tipo, ...}."""
+    from . import olt
+    sn = "".join(ch for ch in str(sn or "").upper() if ch.isalnum())
+    try:
+        onus = olt.datos(forzar=True)["onus"]
+    except Exception as e:  # noqa: BLE001
+        return {"en_linea": False, "texto": f"no se pudo consultar InventaOLT: {e}"}
+    o = next((x for x in onus if (x.get("sn") or "").strip().upper().replace("-", "") == sn), None)
+    if not o:
+        return {"en_linea": False, "texto": "no aparece en InventaOLT"}
+    est = str(o.get("estado") or "")
+    ok = est.lower() in ("working", "online", "en línea", "en linea", "activa", "ok")
+    return {"en_linea": ok, "texto": est + (f", señal {o.get('senal')} dBm" if o.get("senal") not in (None, "") else ""), **dict(o)}
+
+
+def _onu_actual(o) -> dict | None:
+    """ONU vinculada al servicio del cliente de la orden (la del primer servicio que tenga una en InventaOLT)."""
+    from . import olt
+    if not o["cliente_id"]:
+        return None
+    sns = filas("SELECT v.sn, v.servicio_id FROM iw_onu_vinculo v WHERE v.idcliente=:c", c=int(o["cliente_id"]))
+    sns += [{"sn": x["onu_sn"], "servicio_id": x["id"]} for x in
+            filas("SELECT id, onu_sn FROM tblservicios WHERE idcliente=:c AND onu_sn<>''", c=int(o["cliente_id"]))]
+    if not sns:
+        return None
+    onus = {(x.get("sn") or "").strip().upper().replace("-", ""): x for x in olt.datos(forzar=True)["onus"]}
+    for x in sns:
+        k = "".join(ch for ch in str(x["sn"] or "").upper() if ch.isalnum())
+        if k in onus:
+            return {**dict(onus[k]), "sn": k, "servicio_id": int(x["servicio_id"])}
+    return None
+
+
+@r.get(BASE + "/{oid:int}/equipo.json")
+def equipo(request: Request, oid: int, sn: str = ""):
+    """Para «Reemplazar equipo»: ONU actual del cliente y, si se pasa la serie nueva, si está lista para usarse."""
+    from fastapi.responses import JSONResponse
+    from . import olt
+    tablas()
+    try:
+        o = _mia(request, oid)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)})
+    try:
+        act = _onu_actual(o)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"No se pudo consultar InventaOLT: {e}"})
+    r_ = {"ok": True, "actual": None, "reemplazado": bool(o.get("onu_nueva")), "onu_nueva": o.get("onu_nueva") or "",
+          "onu_vieja": o.get("onu_vieja") or ""}
+    if o.get("onu_nueva"):
+        r_["nueva_estado"] = estado_onu(o["onu_nueva"])
+    if act:
+        r_["actual"] = {k: act.get(k) for k in ("sn", "olt", "olt_id", "puerto", "onu_id", "tipo", "estado", "senal", "servicio_id")}
+        r_["actual"]["pppoe_olt"] = act.get("pppoe_olt")
+        try:
+            r_["tipos"] = sorted({str(x.get("nombre")) for x in (olt._get("/api/v1/tipos_onu") or []) if x.get("nombre")})
+        except Exception:  # noqa: BLE001
+            r_["tipos"] = []
+    sn = "".join(ch for ch in (sn or "").upper() if ch.isalnum())
+    if sn:
+        ya = estado_onu(sn)
+        pend = [p for p in olt.pendientes() if p["sn"] == sn]
+        r_["nueva"] = {"sn": sn, "autorizada": ya.get("texto") != "no aparece en InventaOLT" and "no se pudo" not in (ya.get("texto") or ""),
+                       "pendiente": pend[0] if pend else None}
+    return JSONResponse(r_)
+
+
+_REEMPLAZANDO: dict = {}
+
+
+@r.post(BASE + "/{oid:int}/reemplazar")
+async def reemplazar(request: Request, oid: int):
+    """Pone la ONU nueva en el lugar de la vieja (misma OLT/puerto/ID, mismo PPPoE y configuración) con
+    POST /api/v1/onu/cambio accion=reemplazar de InventaOLT; deja anotado el cambio y el motivo en la orden, el ticket y el cliente."""
+    import time as _t
+    from fastapi.responses import JSONResponse
+    from . import crud, olt
+    tablas()
+    form = await request.form()
+    try:
+        o = _mia(request, oid)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)})
+    if o["tipo"] != "cambio_equipo":
+        return JSONResponse({"ok": False, "error": "Esta orden no es de cambio de equipo"})
+    if o["estado"] != "en_curso":
+        return JSONResponse({"ok": False, "error": "Primero pulsa Iniciar"})
+    if o.get("onu_nueva"):
+        return JSONResponse({"ok": False, "error": f"El equipo ya se reemplazó por {o['onu_nueva']}"})
+    sn = "".join(ch for ch in str(form.get("sn") or "").upper() if ch.isalnum())
+    motivo = str(form.get("motivo") or "")
+    nota = " ".join(str(form.get("nota") or "").split())[:500]
+    if len(sn) < 8:
+        return JSONResponse({"ok": False, "error": "Escanea o escribe la serie de la ONU nueva"})
+    if motivo not in MOTIVOS_CAMBIO:
+        return JSONResponse({"ok": False, "error": "Elige el motivo del cambio"})
+    if motivo == "otro" and not nota:
+        return JSONResponse({"ok": False, "error": "Escribe el motivo del cambio"})
+    if _t.time() - _REEMPLAZANDO.get(oid, 0) < 120:
+        return JSONResponse({"ok": False, "error": "El reemplazo ya se está haciendo: espera la respuesta"})
+    _REEMPLAZANDO[oid] = _t.time()
+    try:
+        act = _onu_actual(o)
+        if not act:
+            return JSONResponse({"ok": False, "error": "No encuentro la ONU actual del cliente en InventaOLT: pide a la oficina que la vincule"})
+        if act["sn"] == sn:
+            return JSONResponse({"ok": False, "error": "Esa es la serie de la ONU actual: escanea la nueva"})
+        if act.get("pppoe_olt") is False:  # lo de PIMENTEL: sin PPPoE en la OLT, la nueva quedaría sin internet
+            return JSONResponse({"ok": False, "error": "La ONU actual no tiene el PPPoE guardado en la OLT: el reemplazo la dejaría sin internet. "
+                                                       "Pide a la oficina que lo revise en InventaOLT antes de cambiar"})
+        tipo = str(form.get("tipo") or act.get("tipo") or "").strip()
+        r_ = olt._post("/api/v1/onu/cambio", {"olt": act["olt_id"], "olt_id": act["olt_id"], "puerto": act["puerto"], "onu_id": act["onu_id"],
+                                              "onu": f"{act['puerto']}:{act['onu_id']}", "accion": "reemplazar", "sn": sn, "tipo": tipo})
+    except Exception as e:  # noqa: BLE001
+        crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: reemplazo de ONU por {sn} con ERROR {e}")
+        return JSONResponse({"ok": False, "error": str(e)})
+    finally:
+        _REEMPLAZANDO.pop(oid, None)
+    if isinstance(r_, dict) and (r_.get("ok") is False or r_.get("resultado") == "error" or r_.get("error")):
+        err = str(r_.get("error") or r_.get("aviso") or "InventaOLT no hizo el reemplazo")
+        crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: reemplazo de ONU por {sn} rechazado: {err[:200]}")
+        return JSONResponse({"ok": False, "error": err})
+    aviso = str(r_.get("aviso") or "") if isinstance(r_, dict) else ""
+    lugar = f"{act.get('olt') or ''} {act['puerto']}:{act['onu_id']}".strip()
+    txt = (f"Equipo reemplazado: {act['sn']} ({act.get('tipo') or '?'}) -> {sn} ({tipo or '?'}) en {lugar}. "
+           f"Motivo: {MOTIVOS_CAMBIO[motivo]}" + (f". Nota: {nota}" if nota else "") + (f". Aviso InventaOLT: {aviso}" if aviso else ""))
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_erp_ordenes SET onu_vieja=:v, onu_nueva=:n, tipo_viejo=:tv, tipo_nuevo=:tn, reemplazado=NOW(), "
+                       "detalle=CONCAT(COALESCE(detalle,''), :d) WHERE id=:i"),
+                  {"v": act["sn"], "n": sn, "tv": str(act.get("tipo") or ""), "tn": tipo, "d": "\n— " + txt, "i": oid})
+        c.execute(text("UPDATE tblservicios SET onu_sn=:n WHERE id=:s"), {"n": sn, "s": act["servicio_id"]})
+        c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:v"), {"v": act["sn"]})
+    olt.registrar(sn, act["servicio_id"], "INTERNET", vc._op(request), "api")
+    crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: {txt}"[:500])
+    _al_ticket(oid, vc._op(request), txt)
+    return JSONResponse({"ok": True, "texto": txt + " Espera un minuto y pulsa «Verificar». Luego anota el WiFi nuevo y cierra la orden: eso cierra el ticket.",
+                         "aviso": aviso})
+
+
+# ---------------------------------------------------------------- WiFi del cliente al cerrar (Julio 07/12)
+def _wifi_form(form) -> dict:
+    w = {k: " ".join(str(form.get(k) or "").split())[:100] for k in ("onu_ssid_wifi", "onu_password_wifi")}
+    return {k: v for k, v in w.items() if v}
+
+
+def _servicio_orden(o) -> int:
+    """Servicio del cliente de la orden: el de la ONU nueva/vieja si hubo cambio, si no el primero."""
+    if not o.get("cliente_id"):
+        return 0
+    for sn in (o.get("onu_nueva"), o.get("onu_vieja")):
+        if sn:
+            s = valor("SELECT id FROM tblservicios WHERE idcliente=:c AND onu_sn=:n LIMIT 1", c=int(o["cliente_id"]), n=sn)
+            if s:
+                return int(s)
+    return int(valor("SELECT id FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=int(o["cliente_id"])) or 0)
+
+
+def wifi_de(o) -> dict:
+    sid = _servicio_orden(o)
+    return (fila("SELECT id, onu_ssid_wifi, onu_password_wifi FROM tblservicios WHERE id=:i", i=sid) or {}) if sid else {}
+
+
+def cerradas_hoy(lid: int) -> list[dict]:
+    """Órdenes con cliente que el técnico cerró hoy: puede corregir el WiFi hasta las 11:59 PM."""
+    tablas()
+    pid = personal_de_login(lid)
+    if not pid:
+        return []
+    out = []
+    for x in filas(SELECT + "WHERE o.tecnico_id=:p AND o.estado='cerrada' AND o.cliente_id>0 AND DATE(o.cerrado)=CURDATE() ORDER BY o.cerrado DESC", p=pid):
+        x = _decorar(x)
+        x["wifi"] = wifi_de(x)
+        out.append(x)
+    return out
+
+
+@r.post(BASE + "/{oid:int}/wifi")
+async def wifi(request: Request, oid: int):
+    """Corregir el WiFi del cliente el mismo día en que se cerró la orden; después, solo la oficina."""
+    from . import crud
+    tablas()
+    form = await request.form()
+    try:
+        o = _mia(request, oid)
+        if o["estado"] != "cerrada" or not o["cerrado"] or o["cerrado"].date() != datetime.now().date():
+            raise ValueError("El WiFi solo se corrige el mismo día en que se cerró la orden; después, la oficina")
+        w = _wifi_form(form)
+        sid = _servicio_orden(o)
+        if not w or not sid:
+            raise ValueError("Escribe el nombre o la clave del WiFi")
+        with engine.begin() as c:
+            c.execute(text("UPDATE tblservicios SET " + ", ".join(f"{k}=:{k}" for k in w) + " WHERE id=:s"), {**w, "s": sid})
+        crud.log(int(o["cliente_id"]), vc._op(request), f"Orden Nº {oid}: WiFi corregido después de cerrar")
+        _al_ticket(oid, vc._op(request), "WiFi del cliente corregido por el técnico.")
+    except ValueError as e:
+        return vc._ir("/erp/tecnico", error=str(e))
+    return vc._ir("/erp/tecnico", ok=f"WiFi guardado (orden Nº {oid})")
+
+
+@r.post(BASE + "/{oid:int}/revertir")
+async def revertir(request: Request, oid: int):
+    """Volver al equipo anterior el mismo día (Julio 07/12: si se validó mal): reemplaza otra vez, ahora la nueva por la vieja."""
+    import time as _t
+    from . import crud, olt
+    tablas()
+    form = await request.form()
+    o = None
+    try:
+        o = _mia(request, oid)
+        if not o.get("onu_nueva") or not o.get("onu_vieja") or not o.get("reemplazado"):
+            raise ValueError("Esta orden no tiene un cambio de equipo que revertir")
+        if o["reemplazado"].date() != datetime.now().date():
+            raise ValueError("Solo se puede volver al equipo anterior el mismo día del cambio; después, la oficina en InventaOLT")
+        motivo = " ".join(str(form.get("motivo") or "").split())[:300]
+        if not motivo:
+            raise ValueError("Escribe por qué vuelves al equipo anterior")
+        if _t.time() - _REEMPLAZANDO.get(oid, 0) < 120:
+            raise ValueError("Ya se está haciendo un cambio en esta orden: espera la respuesta")
+        _REEMPLAZANDO[oid] = _t.time()
+        try:
+            nueva = estado_onu(o["onu_nueva"])
+            if not nueva.get("puerto"):
+                raise ValueError(f"No encuentro la ONU {o['onu_nueva']} en InventaOLT")
+            if nueva.get("pppoe_olt") is False:
+                raise ValueError("La ONU actual no tiene el PPPoE guardado en la OLT: pide a la oficina que lo revise antes de volver")
+            r_ = olt._post("/api/v1/onu/cambio", {"olt": nueva["olt_id"], "olt_id": nueva["olt_id"], "puerto": nueva["puerto"], "onu_id": nueva["onu_id"],
+                                                  "onu": f"{nueva['puerto']}:{nueva['onu_id']}", "accion": "reemplazar", "sn": o["onu_vieja"],
+                                                  "tipo": o.get("tipo_viejo") or nueva.get("tipo") or ""})
+        finally:
+            _REEMPLAZANDO.pop(oid, None)
+        if isinstance(r_, dict) and (r_.get("ok") is False or r_.get("resultado") == "error" or r_.get("error")):
+            raise ValueError("InventaOLT no hizo el cambio: " + str(r_.get("error") or r_.get("aviso") or ""))
+    except (ValueError, ConnectionError, PermissionError) as e:
+        crud.log(int(o["cliente_id"] or 0) if o else 0, vc._op(request), f"Orden Nº {oid}: volver al equipo anterior falló: {str(e)[:200]}")
+        return vc._ir("/erp/tecnico", error=str(e))
+    sid = int(valor("SELECT id FROM tblservicios WHERE idcliente=:c AND onu_sn=:n LIMIT 1", c=int(o["cliente_id"]), n=o["onu_nueva"]) or 0)
+    txt = f"Vuelta al equipo anterior: {o['onu_nueva']} -> {o['onu_vieja']} ({o.get('tipo_viejo') or '?'}). Motivo: {motivo}"
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_erp_ordenes SET onu_nueva='', onu_vieja='', tipo_nuevo='', reemplazado=NULL, detalle=CONCAT(COALESCE(detalle,''), :d) WHERE id=:i"),
+                  {"d": "\n— " + txt, "i": oid})
+        if sid:
+            c.execute(text("UPDATE tblservicios SET onu_sn=:v WHERE id=:s"), {"v": o["onu_vieja"], "s": sid})
+        c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:n"), {"n": o["onu_nueva"]})
+    if sid:
+        olt.registrar(o["onu_vieja"], sid, "INTERNET", vc._op(request), "api")
+    crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: {txt}"[:500])
+    _al_ticket(oid, vc._op(request), txt)
+    return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid}: se volvió a la ONU {o['onu_vieja']}. Verifica que conecte.")

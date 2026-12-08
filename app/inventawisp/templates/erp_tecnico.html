@@ -7,6 +7,9 @@
 {% if mi_meta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center"><b><i class="fa-solid fa-bullseye"></i> Mis metas de {{ mi_meta.mes }}</b>
 {% for a in mi_meta.acts %}<span style="background:#f4f6f8;border-radius:4px;padding:6px 10px;font-size:13px">{{ a.n }}: {% if a.logro is not none %}<b>{{ a.logro }}</b> de {{ a.meta }}{% if a.avance is not none %} <span style="display:inline-block;color:#fff;border-radius:8px;padding:0 6px;font-size:11px;background:{{ '#00acac' if a.avance >= 100 else '#f59c1a' if a.avance >= 70 else '#ff5b57' }}">{{ a.avance }}%</span>{% endif %}{% else %}meta <b>{{ a.meta }}</b>{% endif %}</span>{% endfor %}</div></div>{% endif %}
 {% set titulos = [('curso','En curso','#f59c1a'),('atrasadas','Atrasadas','#ff5b57'),('hoy','Hoy','#00acac'),('proximas','Próximas','#348fe2'),('sin_fecha','Sin fecha','#8a96a3')] %}
+{% macro revertir(o) %}{% if o.onu_nueva and o.reemplazado and o.reemplazado.date() == hoy_d %}<details class="tk-fot"><summary style="color:#e05545"><i class="fa-solid fa-rotate-left"></i> Volver al equipo anterior ({{ o.onu_vieja }})</summary>
+<form method="post" action="/erp/ordenes/{{ o.id }}/revertir" onsubmit="if(!confirm('¿Volver a poner la ONU {{ o.onu_vieja }} en lugar de {{ o.onu_nueva }}? Mantiene el mismo PPPoE.'))return false;this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='Volviendo… espera la respuesta de la OLT';window.tkOcupado=true" style="display:flex;gap:6px;margin-top:4px">
+<input class="f" name="motivo" placeholder="Por qué vuelves (obligatorio)" required style="flex:1"><button class="btn rojo"><i class="fa-solid fa-rotate-left"></i> Volver</button></form></details>{% endif %}{% endmacro %}
 {% macro orden(o) %}<div class="tk-card" style="border-left-color:{{ o.estado_color }}">
 <div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
 {% if o.prioridad != 'normal' %}<div class="tk-l2" style="color:#ff5b57;font-weight:600"><i class="fa-solid fa-triangle-exclamation"></i> Prioridad {{ o.prioridad }}</div>{% endif %}
@@ -15,12 +18,22 @@
 <div class="tk-l2"><i class="fa-solid fa-map-pin"></i> {% if o.dest %}<a href="https://www.google.com/maps/search/?api=1&query={{ o.dest }}" target="_blank">{{ o.dest }}</a>{% else %}<span style="color:#e6a23c">Sin coordenadas</span>{% endif %}</div>
 {% if o.fecha_prog %}<div class="tk-l2"><i class="fa-regular fa-clock"></i> {{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
 <div class="tk-l3" style="color:#333;white-space:pre-line">{{ o.detalle }}</div>
+{% if o.ticket_id %}<div class="tk-l2"><i class="fa-solid fa-ticket"></i> Ticket de soporte #{{ o.ticket_id }}: lo que hagas aquí queda anotado en el ticket y al cerrar la orden se cierra.</div>{% endif %}
+{% if o.tipo == 'cambio_equipo' %}<div class="tk-rem" data-oid="{{ o.id }}">
+{% if o.onu_nueva %}<div class="tk-l2" style="color:#2e7d32"><i class="fa-solid fa-right-left"></i> Equipo cambiado: {{ o.onu_vieja }} → <b>{{ o.onu_nueva }}</b></div>
+<button type="button" class="btn" onclick="tkVerif(this,{{ o.id }})"><i class="fa-solid fa-circle-check"></i> Verificar ONU nueva</button>{{ revertir(o) }}
+{% elif o.estado == 'en_curso' %}<button type="button" class="btn naranja" onclick="tkRem(this,{{ o.id }})"><i class="fa-solid fa-right-left"></i> Reemplazar equipo</button>
+{% else %}<div class="tk-l2" style="color:#8a96a3">Pulsa Iniciar para poder reemplazar el equipo.</div>{% endif %}
+<div class="tk-remb" hidden></div><small class="tk-remm"></small></div>{% endif %}
 <div class="tk-acc">{% if o.dest %}<a class="btn" target="_blank" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination={{ o.dest }}"><i class="fa-solid fa-route"></i> Cómo llegar</a>{% endif %}
 <form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="tk-gps-f"><input type="hidden" name="coordenadas"><button type="button" class="btn" onclick="tkGps(this)" title="Guarda dónde estás ahora como ubicación de este trabajo (poste, caja, nodo…)"><i class="fa-solid fa-crosshairs"></i> {{ 'Corregir ubicación' if o.dest else 'Marcar ubicación aquí' }}</button></form>
 {% if o.estado == 'asignada' %}<form method="post" action="/erp/ordenes/{{ o.id }}/iniciar" style="display:inline"><button class="btn"><i class="fa-solid fa-play"></i> Iniciar</button></form>{% endif %}</div>
 <details class="tk-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos y actas{% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
 {% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, '/erp/tecnico' ~ ('?tec=' ~ tec if tec else '') %}{% include "_erp_fotos.html" %}</details>
-<form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="display:flex;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="flex:1"><button class="btn prim"><i class="fa-solid fa-check"></i> Cerrar</button></form>
+<form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="margin-top:6px">
+{% if o.cliente_id %}<div style="display:flex;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre){{ '' if o.tipo == 'cambio_equipo' else ' si cambió' }}" value="{{ o.wifi.onu_ssid_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="flex:1">
+<input class="f" name="onu_password_wifi" placeholder="Clave WiFi" value="{{ o.wifi.onu_password_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="flex:1"></div>{% endif %}
+<div style="display:flex;gap:6px;margin-top:4px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="flex:1"><button class="btn prim"><i class="fa-solid fa-check"></i> Cerrar{{ ' y cerrar ticket' if o.ticket_id }}</button></div></form>
 </div>{% endmacro %}
 {% if ruta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
 <span><i class="fa-solid fa-map-location-dot" style="color:#348fe2"></i> <b>Ruta del día:</b> {{ nparadas }} {{ 'parada' if nparadas == 1 else 'paradas' }} con coordenadas (en curso, atrasadas y de hoy), desde donde estás.</span>
@@ -29,6 +42,16 @@
 <div class="tk-lista">{% for o in ords_planta %}{{ orden(o) }}{% endfor %}</div>{% endif %}
 {% if ords_otras %}<h3 class="tk-h" style="border-color:#727cb6">Averías, mantenimientos y otros trabajos <span>{{ ords_otras|length }}</span></h3>
 <div class="tk-lista">{% for o in ords_otras %}{{ orden(o) }}{% endfor %}</div>{% endif %}
+{% if ords_hoy %}<h3 class="tk-h" style="border-color:#00acac">Cerradas hoy <span>{{ ords_hoy|length }}</span></h3>
+<div class="tk-lista">{% for o in ords_hoy %}<div class="tk-card" style="border-left-color:#00acac">
+<div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:#00acac">Cerrada {{ o.cerrado.strftime('%H:%M') }}</span></div>
+<div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre }}{% if o.onu_nueva %} · ONU {{ o.onu_nueva }}{% endif %}</div>
+<form method="post" action="/erp/ordenes/{{ o.id }}/wifi"><div class="tk-l2">Puedes corregir el WiFi hasta las 11:59 PM de hoy:</div>
+<div style="display:flex;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre)" value="{{ o.wifi.onu_ssid_wifi or '' }}" style="flex:1"><input class="f" name="onu_password_wifi" placeholder="Clave" value="{{ o.wifi.onu_password_wifi or '' }}" style="flex:1"><button class="btn"><i class="fa-regular fa-floppy-disk"></i></button></div></form>
+{% if o.tipo == 'cambio_equipo' %}<div class="tk-rem">{{ revertir(o) }}</div>{% endif %}
+<details class="tk-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos y actas (hasta las 11:59 PM){% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
+{% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, '/erp/tecnico' ~ ('?tec=' ~ tec if tec else '') %}{% include "_erp_fotos.html" %}</details>
+</div>{% endfor %}</div>{% endif %}
 {% if not total and not ords %}<div class="panel"><div class="panel-cuerpo">No tienes trabajos pendientes. Aquí aparecen las instalaciones que te asignen en Clientes › Instalaciones y las órdenes de trabajo (averías, mantenimientos y trabajos de planta externa o interna).</div></div>{% endif %}
 {% for k, n, col in titulos %}{% if grupos[k] %}
 <h3 class="tk-h" style="border-color:{{ col }}">{{ n }} <span>{{ grupos[k]|length }}</span></h3>
@@ -52,6 +75,7 @@
 .tk-card{display:block;background:#fff;border:1px solid #e2e7eb;border-left:5px solid;border-radius:4px;padding:10px 12px;color:#333;text-decoration:none}
 .tk-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}.tk-l1{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;font-size:14px}
 .tk-fot{margin-top:8px;font-size:12.5px}.tk-fot summary{cursor:pointer;color:#348fe2;font-weight:600}
+.tk-rem{margin-top:8px;padding:8px;background:#f8f9fb;border-radius:4px}.tk-rem .f{width:100%;margin:3px 0}.btn.rojo{background:#e05545;color:#fff;border-color:#e05545}.btn.naranja{background:#f59c1a;color:#fff;border-color:#f59c1a}
 .tk-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tk-gps-f{display:inline}
 .tk-l2{font-size:12.5px;color:#555;margin:2px 0}.tk-l2 i{width:14px;color:#8a96a3}.tk-l3{font-size:12px;color:#8a96a3;margin-top:4px}
 </style>
@@ -62,6 +86,45 @@ window.tkOcupado=true;const t=b.innerHTML;b.disabled=true;b.innerHTML='<i class=
 navigator.geolocation.getCurrentPosition(p=>{const f=b.form;f.coordenadas.value=p.coords.latitude.toFixed(7)+','+p.coords.longitude.toFixed(7);
 if(p.coords.accuracy>30&&!confirm('El GPS da ±'+Math.round(p.coords.accuracy)+' m. ¿Guardar igual?')){b.disabled=false;b.innerHTML=t;window.tkOcupado=false;return}f.submit()},
 e=>{alert('No se pudo leer el GPS: '+e.message);b.disabled=false;b.innerHTML=t;window.tkOcupado=false},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
+</script>
+<script>
+/* Cambio de equipo (Julio 07/12): ONU nueva en el lugar de la vieja con el mismo PPPoE (reemplazo de InventaOLT) */
+const tkE=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MOT={{ motivos|tojson }};
+async function tkRem(b,oid){const w=b.closest('.tk-rem'),box=w.querySelector('.tk-remb'),m=w.querySelector('.tk-remm');window.tkOcupado=true;
+ m.textContent='Buscando la ONU actual del cliente en InventaOLT…';m.style.color='#555';
+ let r;try{r=await (await fetch('/erp/ordenes/'+oid+'/equipo.json')).json()}catch(e){m.textContent='Sin conexión';m.style.color='#e05545';return}
+ if(!r.ok){m.textContent=r.error;m.style.color='#e05545';return}
+ if(!r.actual){m.textContent='No encuentro la ONU actual del cliente en InventaOLT: pide a la oficina que la vincule.';m.style.color='#e05545';return}
+ const a=r.actual;b.hidden=true;box.hidden=false;m.textContent='';
+ box.innerHTML='<div class="tk-l2"><b>ONU actual:</b> '+tkE(a.sn)+' · '+tkE(a.tipo)+' · '+tkE(a.olt)+' '+tkE(a.puerto)+':'+tkE(a.onu_id)+' · '+tkE(a.estado)+(a.senal?' '+tkE(a.senal)+' dBm':'')+'</div>'+
+  (a.pppoe_olt===false?'<div class="tk-l2" style="color:#e05545"><b>Ojo:</b> no tiene el PPPoE guardado en la OLT; el reemplazo no se permitirá.</div>':'')+
+  '<label class="tk-l2">Serie de la ONU nueva<span style="display:flex;gap:6px"><input class="f tk-sn" placeholder="GPON SN, ej. XPON23830A10" autocapitalize="characters" style="flex:1"><button type="button" class="btn verde tk-esc"><i class="fa-solid fa-barcode"></i></button></span></label><div class="tk-cam" hidden></div>'+
+  '<label class="tk-l2">Tipo de ONU<select class="f tk-tipo">'+(r.tipos||[]).map(x=>'<option'+(x===a.tipo?' selected':'')+'>'+tkE(x)+'</option>').join('')+(a.tipo&&!(r.tipos||[]).includes(a.tipo)?'<option selected>'+tkE(a.tipo)+'</option>':'')+'</select></label>'+
+  '<label class="tk-l2">Motivo<select class="f tk-mot"><option value="">Elige el motivo…</option>'+Object.entries(MOT).map(([k,v])=>'<option value="'+k+'">'+tkE(v)+'</option>').join('')+'</select></label>'+
+  '<input class="f tk-nota" placeholder="Nota (obligatoria si el motivo es Otro)">'+
+  '<button type="button" class="btn verde tk-go" style="margin-top:6px"><i class="fa-solid fa-bolt"></i> Reemplazar en InventaOLT</button>';
+ const sn=box.querySelector('.tk-sn'),go=box.querySelector('.tk-go'),cam=box.querySelector('.tk-cam');
+ box.querySelector('.tk-esc').onclick=async()=>{if(!window.isSecureContext){m.textContent='La cámara necesita https';return}
+  if(!window.Html5Qrcode){await new Promise((ok,mal)=>{const s=document.createElement('script');s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=mal;document.head.append(s)}).catch(()=>{})}
+  if(!window.Html5Qrcode){m.textContent='No se pudo cargar el lector';return}
+  cam.hidden=false;cam.id='cam'+oid;const L=new Html5Qrcode(cam.id);
+  try{await L.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:110}},t=>{sn.value=t.replace(/[^A-Za-z0-9]/g,'').toUpperCase();L.stop();cam.hidden=true},()=>{})}catch(e){m.textContent='No se pudo abrir la cámara';cam.hidden=true}};
+ go.onclick=async()=>{const v=sn.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),mo=box.querySelector('.tk-mot').value,no=box.querySelector('.tk-nota').value;
+  if(v.length<8){m.textContent='Escanea o escribe la serie de la ONU nueva';m.style.color='#e05545';return}
+  if(!mo){m.textContent='Elige el motivo';m.style.color='#e05545';return}
+  if(!confirm('¿Reemplazar la ONU '+a.sn+' por '+v+' en '+a.olt+' '+a.puerto+':'+a.onu_id+'? Mantiene el mismo PPPoE y configuración.'))return;
+  box.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);go.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Reemplazando… espera la respuesta de la OLT';
+  const t0=Date.now(),rel=setInterval(()=>{m.textContent='⏳ Reemplazando en la OLT… '+Math.round((Date.now()-t0)/1000)+' s. No cierres ni vuelvas a pulsar.';m.style.color='#1a79fe'},1000);
+  const fd=new FormData();fd.append('sn',v);fd.append('tipo',box.querySelector('.tk-tipo').value);fd.append('motivo',mo);fd.append('nota',no);
+  try{const x=await (await fetch('/erp/ordenes/'+oid+'/reemplazar',{method:'POST',body:fd})).json();clearInterval(rel);
+   if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+tkE(x.texto)+'</b><br><button type="button" class="btn" onclick="tkVerif(this,'+oid+')"><i class="fa-solid fa-circle-check"></i> Verificar ONU nueva</button>';m.textContent=''}
+   else{box.querySelectorAll('input,select,button').forEach(x=>x.disabled=false);go.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar';m.textContent='✗ '+x.error;m.style.color='#e05545'}}
+  catch(e){clearInterval(rel);m.textContent='Se perdió la conexión mientras se reemplazaba. NO vuelvas a pulsar: espera un minuto y recarga para ver si quedó.';m.style.color='#e05545'}}}
+async function tkVerif(b,oid){const m=b.closest('.tk-rem').querySelector('.tk-remm');m.textContent='Consultando InventaOLT…';m.style.color='#555';
+ try{const r=await (await fetch('/erp/ordenes/'+oid+'/equipo.json')).json();const e=r.nueva_estado||{};
+  m.textContent=r.ok?(e.en_linea?'✓ ONU '+r.onu_nueva+' en línea ('+e.texto+'). Anota el WiFi nuevo y cierra la orden (eso cierra el ticket).':'ONU '+r.onu_nueva+': '+(e.texto||'sin datos')+'. Espera un poco y vuelve a verificar.'):r.error;
+  m.style.color=r.ok&&e.en_linea?'#2e7d32':'#e6a23c'}catch(e){m.textContent='Sin conexión';m.style.color='#e05545'}}
 </script>
 {% include "_erp_fotos_js.html" %}
 {% endblock %}

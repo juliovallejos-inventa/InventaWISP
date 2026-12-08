@@ -65,7 +65,7 @@ def optimizar(datos: bytes) -> tuple[bytes, int, int]:
 # ---------------------------------------------------------------- quién puede
 def _orden_ok(request, oid: int, subir: bool) -> bool:
     from . import acceso, ordenes
-    o = fila("SELECT tecnico_id, tipo, jefe_planta_id FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    o = fila("SELECT tecnico_id, tipo, jefe_planta_id, estado, cerrado FROM iw_erp_ordenes WHERE id=:i", i=oid)
     if not o:
         return False
     if acceso.es_libre(request.state.op) or vc._puede(request, "admin") or vc._puede(request, "ordenes"):
@@ -73,7 +73,12 @@ def _orden_ok(request, oid: int, subir: bool) -> bool:
     coord, jefe, me = ordenes._quien(request)
     if jefe and o["tipo"] in ordenes.DE_PLANTA:
         return True
-    return bool(me) and int(o["tecnico_id"] or 0) == int(me["id"])
+    if not (bool(me) and int(o["tecnico_id"] or 0) == int(me["id"])):
+        return False
+    if subir and o["estado"] in ("cerrada", "anulada"):  # el técnico sube fotos de lo cerrado solo el mismo día (Julio 07/12)
+        from datetime import date as _d
+        return bool(o["cerrado"]) and o["cerrado"].date() == _d.today()
+    return True
 
 
 def _venta_ok(request, vid: int, subir: bool) -> bool:

@@ -271,7 +271,7 @@ def ticket_ver(request: Request, tid: int):
                               "so.operador abierto, so.lastdate FROM soporte so LEFT JOIN login lt ON lt.id=so.idsoporte "
                               "WHERE so.idcliente=:c AND so.id<>:i ORDER BY so.id DESC", c=s["idcliente"], i=tid),
                   dps=filas("SELECT id, dp FROM departamentos ORDER BY id"),
-                  tecnicos=filas("SELECT id, username, nombre FROM login WHERE estado=1 OR id=:t ORDER BY nombre", t=s.get("idsoporte") or 0),  # sin desactivados (salvo el ya asignado)
+                  tecnicos=_tecnicos_ticket(int(s.get("idsoporte") or 0)), tipos_trabajo=_tipos_trabajo(), orden=_orden_ticket(tid),
                   servicios=filas("SELECT p.plan, s.costo, s.ip, sv.nodo FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
                                   "LEFT JOIN server sv ON sv.id=s.nodo WHERE s.idcliente=:c", c=s["idcliente"]),
                   deuda=valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:c AND estado='No pagado'", c=s["idcliente"]))
@@ -292,7 +292,8 @@ async def ticket_opciones(request: Request, tid: int):
     crud.guardar("soporte", "id", tid, d)
     cid = valor("SELECT idcliente FROM soporte WHERE id=:i", i=tid)
     crud.log(int(cid or 0), _op(request), f"Ticket de soporte #{tid} actualizado")
-    return _ir(f"/tickets/{tid}", ok="Cambios guardados")
+    ord_txt = _a_orden(request, tid, str(f.get("tipo_trabajo") or "")) if d["idsoporte"] and d["estado"] != "cerrado" else ""
+    return _ir(f"/tickets/{tid}", ok="Cambios guardados" + (f": {ord_txt}" if ord_txt else ""))
 
 
 @r.post("/tickets/{tid:int}/mensaje/{mid:int}/eliminar")
@@ -397,13 +398,46 @@ def ticket_eliminar(request: Request, tid: int):
     return _ir(_volver_tickets(request), ok=f"Ticket #{tid} eliminado")
 
 
+def _tecnicos_ticket(actual: int = 0) -> list[dict]:
+    """Técnicos del ERP con usuario (Julio 07/12: el ticket con técnico le llega a su agenda); se conserva el ya asignado."""
+    from . import ventas_campo as vc
+    con, _sin = vc.tecnicos_erp()
+    lst = [{"id": x["id"], "nombre": x["nombre"], "username": x["username"]} for x in con]
+    if actual and actual not in {x["id"] for x in lst}:
+        x = fila("SELECT id, username, nombre FROM login WHERE id=:i", i=actual)
+        if x:
+            lst.append({"id": int(x["id"]), "nombre": f'{x["nombre"] or x["username"]} (no es técnico ERP)', "username": x["username"]})
+    return lst
+
+
+def _tipos_trabajo():
+    from . import ordenes
+    return [(k, ordenes.TIPOS[k]) for k in ordenes.TIPOS_TICKET]
+
+
+def _orden_ticket(tid: int):
+    from . import ordenes
+    ordenes.tablas()
+    o = fila("SELECT * FROM iw_erp_ordenes WHERE ticket_id=:t ORDER BY id DESC LIMIT 1", t=int(tid))
+    return ordenes._decorar(o) if o else None
+
+
+def _a_orden(request, tid: int, tipo: str) -> str:
+    from . import ordenes
+    try:
+        return ordenes.desde_ticket(tid, tipo, _op(request))
+    except Exception as e:  # noqa: BLE001
+        return f"no se pudo crear la orden de trabajo ({e})"
+
+
 def _campos_ticket():
     dps = [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
-    tecs = [("0", "Sin asignar")] + [(str(x["id"]), x["nombre"] or x["username"]) for x in filas("SELECT id, username, nombre FROM login WHERE estado=1 ORDER BY nombre")]
+    tecs = [("0", "Sin asignar")] + [(str(x["id"]), x["nombre"] or x["username"]) for x in _tecnicos_ticket()]
     clis = [("", "seleccionar cliente")] + [(str(x["id"]), f'{x["nombre"]} ({x["id"]})')
                                              for x in filas("SELECT id, nombre FROM usuarios WHERE estado<>'RETIRADO' ORDER BY nombre")]
     return [("", [Campo("idcliente", "Cliente", "select", clis, requerido=True),
                   Campo("dp", "Departamento", "select", dps), Campo("idsoporte", "Técnico", "select", tecs),
+                  Campo("tipo_trabajo", "Tipo de trabajo (si hay técnico)", "select", _tipos_trabajo()),
                   Campo("asunto", "Asunto del ticket", requerido=True), Campo("solicitante", "Nombre solicitante"),
                   Campo("fechavisita", "Fecha visita", "fechaturno", [(" (MAÑANA)", "Turno mañana"), (" (TARDE)", "Turno tarde")]),
                   Campo("agendado", "Agendado desde", "select", [("oficina", "Oficina"), ("cliente", "Cliente"), ("VIA TELEFONICA", "Vía telefónica"),
@@ -449,6 +483,7 @@ async def ticket_crear(request: Request):
                       {"t": tid, "c": (form.get("mensaje") or "") if "<" in (form.get("mensaje") or "") else _html.escape(form.get("mensaje") or "").replace("\n", "<br>"),
                        "a": adj, "o": _op(request)})
         crud.log(cid, _op(request), f"Nuevo Ticket de soporte Agregado #{tid}")
+        ord_txt = _a_orden(request, tid, str(form.get("tipo_trabajo") or "")) if int(form.get("idsoporte") or 0) else ""
         correo = (valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or "").split(",")[0].strip()
         if form.get("email") and "@" in correo:  # «Enviar email al cliente»: queda en cola (envío real desactivado)
             with engine.begin() as c:
@@ -458,7 +493,7 @@ async def ticket_crear(request: Request):
                            "b": form.get("mensaje") or "", "r": valor("SELECT value FROM tblconfiguration WHERE setting='correo_soporte'") or "", "d": correo})
     except Exception as e:  # noqa: BLE001
         return _ir("/tickets/nuevo", error=str(e))
-    return _ir(f"/tickets/{tid}", ok="Ticket creado")
+    return _ir(f"/tickets/{tid}", ok="Ticket creado" + (f": {ord_txt}" if ord_txt else ""))
 
 
 # ================================================================ MENSAJERÍA
