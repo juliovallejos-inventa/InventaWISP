@@ -58,13 +58,29 @@ window.iwEscaner = (function () {
       '<label class="esc-lat" title="Cámara del celular"><i class="fa-solid fa-image"></i><input type="file" accept="image/*" capture="environment" hidden></label>' +
       '<button type="button" class="esc-disparo" title="Tomar foto"></button>' +
       '<button type="button" class="esc-lat esc-otra" title="Repetir foto" hidden><i class="fa-solid fa-rotate-right"></i></button></div></div>';
+    // quita el zoom mientras la cámara está abierta (se restaura al cerrar)
+    const meta = document.querySelector('meta[name=viewport]'), metaAntes = meta && meta.getAttribute('content');
+    if (meta) meta.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1');
     document.body.append(ov);
+    // iPhone: si la página quedó con zoom (al tocar un campo), "fixed" se mide sobre la página y no sobre la pantalla.
+    // Se ajusta a lo que realmente se ve (visualViewport) y se compensa el zoom para que los botones tengan su tamaño normal.
+    const vv = window.visualViewport;
+    const ajusta = () => {
+      if (!vv) return;
+      const k = vv.scale || 1;
+      Object.assign(ov.style, { inset: 'auto', left: vv.offsetLeft + 'px', top: vv.offsetTop + 'px', width: (vv.width * k) + 'px', height: (vv.height * k) + 'px',
+        transform: 'scale(' + (1 / k) + ')', transformOrigin: '0 0' });
+    };
+    ajusta(); setTimeout(ajusta, 300);
+    if (vv) { vv.addEventListener('resize', ajusta); vv.addEventListener('scroll', ajusta); }
     const $ = q => ov.querySelector(q), video = $('video'), cv = $('canvas'), lista = $('.esc-lista'), msg = $('.esc-msg'),
       disparo = $('.esc-disparo'), otra = $('.esc-otra'), luz = $('.esc-luz');
     const decir = (t, c) => { msg.textContent = t; msg.style.color = c && c !== '#1a79fe' ? c : '#fff'; };
     const fin = () => {
       if (!vivo) return; vivo = false;
       if (stream) stream.getTracks().forEach(t => t.stop());
+      if (vv) { vv.removeEventListener('resize', ajusta); vv.removeEventListener('scroll', ajusta); }
+      if (meta) meta.setAttribute('content', metaAntes);
       ov.remove(); document.body.style.overflow = ovB; document.documentElement.style.overflow = ovH; window.scrollTo(sx, sy);
     };
     const usar = s => { pita(); fin(); alLeer(s); };
@@ -153,6 +169,9 @@ window.iwEscaner = (function () {
 })();
 </script>
 <style>
+/* iPhone acerca la página si un campo tiene letra < 16px: se evita en el celular */
+@media (max-width:760px){input.f,select.f,textarea.f{font-size:16px}}
+.esc-ov *{box-sizing:border-box}
 .esc-ov{position:fixed;inset:0;z-index:99999;background:#000;overscroll-behavior:contain;touch-action:none;display:flex;flex-direction:column}
 .esc-ov video,.esc-ov canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .esc-ov canvas{object-fit:contain;background:#000}
@@ -161,7 +180,7 @@ window.iwEscaner = (function () {
 .esc-arriba{position:relative;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:linear-gradient(#000c,#0000)}
 .esc-msg{flex:1;color:#fff;font-size:15px;font-weight:600;text-shadow:0 1px 2px #000}
 .esc-ico{width:44px;height:44px;border-radius:50%;border:0;background:#0008;color:#fff;font-size:20px}
-.esc-abajo{position:relative;margin-top:auto;padding:10px 12px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(#0000,#000d 30%)}
+.esc-abajo{position:relative;margin-top:auto;padding:10px 12px calc(max(env(safe-area-inset-bottom), 16px) + 12px);background:linear-gradient(#0000,#000d 30%)}
 .esc-lista{max-height:46vh;overflow:auto;touch-action:pan-y;margin-bottom:10px;background:#000c;border-radius:12px;padding:10px}
 .esc-t{color:#fff;font-size:14px;font-weight:600;margin-bottom:6px}
 .esc-op{display:flex;flex-direction:column;align-items:flex-start;width:100%;margin:0 0 8px;text-align:left;padding:12px 14px;border-radius:10px;border:2px solid #ccc;background:#fff;font-size:17px}
