@@ -662,7 +662,8 @@ async def onu_reemplazar(request: Request, vid: int):
 
 # ---------------------------------------------------------------- solicitudes con la instalación ya completada (Julio 07/12)
 # El técnico pide reemplazar la ONU o cancelar la instalación (eliminar la ONU); queda en la bandeja de la oficina
-# (ERP › Coordinación › Solicitudes del técnico), que la autoriza (recién ahí se ejecuta) o la rechaza.
+# (ERP › Coordinación › Solicitudes del técnico), que la autoriza (la instalación vuelve a En curso y el técnico
+# rehace el paso) o la rechaza con una respuesta.
 SOL_TIPOS = {"reemplazar": "Reemplazar ONU", "cancelar": "Cancelar instalación / eliminar ONU"}
 SOL_ESTADOS = {"pendiente": ("Por autorizar", "#f59c1a"), "aprobada": ("Autorizada", "#00acac"),
                "rechazada": ("Rechazada", "#ff5b57"), "error": ("Autorizada con error", "#e05545")}
@@ -768,19 +769,26 @@ def aprobar_sol(request: Request, sid: int):
     op = vc._op(request)
     if not v or v["estado"] != "instalada":
         return vc._ir(SOL, error="La venta ya no está instalada: rechaza la solicitud")
-    with engine.begin() as c:  # se toma la solicitud para que no se ejecute dos veces
+    with engine.begin() as c:  # se toma la solicitud para que no se atienda dos veces
         if not c.execute(text("UPDATE iw_erp_solicitudes SET estado='aprobada', resuelto_por=:o, resuelto=NOW() WHERE id=:i AND estado='pendiente'"),
                          {"o": op, "i": sid}).rowcount:
             return vc._ir(SOL, error="Esa solicitud ya fue atendida")
-    if sol["tipo"] == "reemplazar":
-        ok, t = _reemplazo(v, sol["sn_nueva"], sol["tipo_onu"], sol["motivo"], sol["nota"], op, " (autorizado por la oficina)")
-    else:
-        ok, t = _cancelar_instalada(v, sol["nota"], bool(sol["retirada"]), op)
+    # Julio 07/12: autorizar = la instalación vuelve a «En curso» y el técnico rehace el paso él mismo
+    # (reemplaza la ONU y vuelve a completar, o la cancela y pasa a la bandeja del operador)
+    que = ("reemplazar la ONU" + (f" por {sol['sn_nueva']}" if sol["sn_nueva"] else "") + " y volver a completar"
+           if sol["tipo"] == "reemplazar" else "cancelarla con «Cancelar instalación» (vuelve a la bandeja del operador)")
+    t = f"Solicitud autorizada por la oficina: la instalación vuelve a En curso para que el técnico pueda {que}"
+    try:
+        vc._paso(int(v["id"]), ("instalada",), op, "en_curso", t[:500])
+    except ValueError as e:
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_solicitudes SET estado='error', respuesta=:r WHERE id=:i"), {"r": str(e)[:600], "i": sid})
+        return vc._ir(SOL, error=f"Solicitud Nº {sid}: {e}")
     with engine.begin() as c:
-        c.execute(text("UPDATE iw_erp_solicitudes SET estado=:e, respuesta=:r WHERE id=:i"), {"e": "aprobada" if ok else "error", "r": t[:600], "i": sid})
-        if not ok:
-            vc._log(c, int(v["id"]), op, "", f"Solicitud autorizada pero falló: {t}"[:500])
-    return vc._ir(SOL, ok=f"Solicitud Nº {sid} autorizada. {t}"[:400]) if ok else vc._ir(SOL, error=f"Solicitud Nº {sid}: {t}"[:400])
+        c.execute(text("UPDATE iw_erp_solicitudes SET respuesta=:r WHERE id=:i"), {"r": t[:600], "i": sid})
+    if v["cliente_id"]:
+        crud.log(int(v["cliente_id"]), op, f"Venta ERP Nº {v['id']}: {t}"[:500])
+    return vc._ir(SOL, ok=f"Solicitud Nº {sid} autorizada: la venta Nº {v['id']} volvió a En curso para el técnico")
 
 
 @r.post(SOL + "/{sid:int}/rechazar")
@@ -798,30 +806,6 @@ async def rechazar_sol(request: Request, sid: int):
                   {"o": vc._op(request), "r": resp, "i": sid})
         vc._log(c, int(sol["venta_id"]), vc._op(request), "", f"Solicitud rechazada por la oficina ({SOL_TIPOS.get(sol['tipo'])}): {resp}"[:500])
     return vc._ir(SOL, ok=f"Solicitud Nº {sid} rechazada")
-
-
-def _cancelar_instalada(v, motivo: str, retirada: bool, op: int) -> tuple[bool, str]:
-    """Cliente desistió después de instalar (autorizado por la oficina): la venta queda Anulada (no cuenta en metas).
-    La ONU queda anotada para eliminarla en InventaOLT y la oficina da de baja el servicio y el PPPoE."""
-    vid = int(v["id"])
-    try:
-        _s, act = _onu_de_venta(v)
-    except Exception:  # noqa: BLE001
-        act = None
-    onu = f" ONU por eliminar en InventaOLT: {act['sn']} en {act.get('olt') or ''} {act['puerto']}:{act['onu_id']}." if act else ""
-    txt = (f"Instalación cancelada después de instalar (autorizado por la oficina): {motivo}. Equipo retirado: {'sí' if retirada else 'no'}."
-           f"{onu} Falta dar de baja el servicio y el PPPoE")
-    try:
-        vc._paso(vid, ("instalada",), op, "anulada", txt[:500], {"motivo": f"Cancelada después de instalar: {motivo}"[:255], "anulado": datetime.now()})
-    except ValueError as e:
-        return False, str(e)
-    if v["instalacion_id"]:
-        with engine.begin() as c:
-            c.execute(text("UPDATE instalaciones SET notas=CONCAT(COALESCE(notas,''), :n) WHERE id=:i"),
-                      {"n": "\n" + vc._latin(txt), "i": int(v["instalacion_id"])})
-    if v["cliente_id"]:
-        crud.log(int(v["cliente_id"]), op, f"Venta ERP Nº {vid}: {txt}"[:500])
-    return True, txt
 
 
 @r.post(BASE + "/{vid:int}/reprogramar")

@@ -79,7 +79,7 @@
 {% for x in sols %}<div class="tk-ay" style="border-left:3px solid {{ x.color }};padding-left:8px;margin-bottom:6px"><b>{{ x.tipo_txt }}</b>{% if x.sn_nueva %} por {{ x.sn_nueva }}{% endif %} · <span style="color:{{ x.color }}">{{ x.estado_txt }}</span> · {{ x.creado.strftime('%d/%m %H:%M') }}{% if x.respuesta %}<br>{{ x.respuesta }}{% endif %}{% if x.nres %} <small>({{ x.nres }})</small>{% endif %}</div>{% endfor %}
 {% set pend = sols|selectattr('estado', 'equalto', 'pendiente')|list %}
 {% if v.estado == 'en_curso' and s.onu_sn %}<div class="tk-acc"><button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Reemplazar ONU</button></div>
-{% elif mismo_dia and not pend %}<p class="tk-ay" style="color:#e6a23c">Instalación completada: si hay que reemplazar la ONU o el cliente desiste, solicítalo hoy. La oficina lo autoriza y recién ahí se hace.</p>
+{% elif mismo_dia and not pend %}<p class="tk-ay" style="color:#e6a23c">Instalación completada: si hay que reemplazar la ONU o el cliente desiste, solicítalo hoy. Cuando la oficina lo autorice, la instalación vuelve a En curso y lo haces tú.</p>
 <div class="tk-acc">{% if s.onu_sn %}<button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Solicitar reemplazo de ONU</button>{% endif %}
 <button type="button" class="btn rojo tk-ab2" data-f="tk-cin"><i class="fa-solid fa-ban"></i> Solicitar cancelación</button></div>{% endif %}
 {% if (v.estado == 'en_curso' and s.onu_sn) or (mismo_dia and not pend) %}
@@ -88,7 +88,7 @@
 <input type="hidden" name="tipo" value="cancelar">
 <label>Motivo<input class="f" name="nota" required maxlength="300" placeholder="El cliente desistió, no le gustó la señal…"></label>
 <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="retirada" value="1"> Retiré el equipo (ONU) del domicilio</label>
-<small class="tk-ay">Al autorizar, la venta queda anulada (no cuenta en metas) y la oficina elimina la ONU y da de baja el servicio.</small>
+<small class="tk-ay">Cuando la oficina lo autorice, la instalación vuelve a En curso y la cancelas con «Cancelar instalación».</small>
 <button class="btn rojo">Enviar solicitud</button></form>{% endif %}
 <script>
 (function(){const MOT={{ motivos_cambio|tojson }},SOLO={{ 'true' if v.estado == 'instalada' else 'false' }};const box=document.getElementById('reebox'),m=document.getElementById('reemsg');let cargado=false;
