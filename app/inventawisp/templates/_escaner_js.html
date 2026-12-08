@@ -1,7 +1,8 @@
 <script>
 /* Escáner de series de ONU (Julio 07/12, optimizado):
    - Usa el lector nativo del celular (BarcodeDetector, Android/Chrome); si no hay (iPhone), zxing-cpp WebAssembly local (/static/vendor/zxing).
-   - Botón «Tomar foto de la etiqueta» (cámara normal del celular) para cuando el video no enfoca.
+   - Se abre a PANTALLA COMPLETA (la página no se mueve); botón grande toma la foto, la congela y lista los códigos; «Repetir foto».
+   - Botón lateral: cámara normal del celular (input capture) como alternativa.
    - Reconoce la serie GPON (4 letras + 8 hex, p. ej. XPON23830A10; también la forma hex de 16 dígitos 48575443…).
    - Lista TODOS los códigos de la etiqueta (PON S/N recomendado, MAC, S/N de fábrica) y el técnico toca la serie; marca las pendientes en la OLT.
    - Vibra/pita, linterna si el celular la tiene.
@@ -42,98 +43,132 @@ window.iwEscaner = (function () {
     })().catch(e => { _det = null; throw e; }));
   }
 
+  // Julio 07/12: pantalla completa (la página de atrás no se mueve) → foto → elegir el código
   function abrir(cont, alLeer, avisar, opts) {
     avisar = avisar || (() => {}); opts = opts || {};
-    if (!window.isSecureContext) { avisar('La cámara necesita https', '#e05545'); return { cerrar() {} }; }
-    let vivo = true, stream = null;
-    cont.hidden = false;
-    cont.innerHTML = '<div class="esc-v"><video playsinline muted></video><div class="esc-marco"></div></div>' +
-      '<div class="esc-bar"><button type="button" class="btn esc-luz" hidden><i class="fa-solid fa-lightbulb"></i> Linterna</button>' +
-      '<button type="button" class="btn esc-x"><i class="fa-solid fa-xmark"></i> Cerrar cámara</button></div><div class="esc-otro"></div>';
-    const video = cont.querySelector('video'), luz = cont.querySelector('.esc-luz'), otro = cont.querySelector('.esc-otro');
-    const fin = async () => {
-      vivo = false;
+    if (!window.isSecureContext) { avisar('La cámara necesita https', '#e05545'); return { cerrar() {}, refrescar() {} }; }
+    let vivo = true, stream = null, congelado = false;
+    const sx = window.scrollX, sy = window.scrollY, ovB = document.body.style.overflow, ovH = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden'; document.documentElement.style.overflow = 'hidden';
+    const ov = document.createElement('div'); ov.className = 'esc-ov';
+    ov.innerHTML = '<video playsinline muted autoplay></video><canvas hidden></canvas><div class="esc-marco"></div>' +
+      '<div class="esc-arriba"><span class="esc-msg">Abriendo cámara…</span><button type="button" class="esc-ico esc-luz" hidden title="Linterna"><i class="fa-solid fa-lightbulb"></i></button>' +
+      '<button type="button" class="esc-ico esc-x" title="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>' +
+      '<div class="esc-abajo"><div class="esc-lista" hidden></div><div class="esc-botones">' +
+      '<label class="esc-lat" title="Cámara del celular"><i class="fa-solid fa-image"></i><input type="file" accept="image/*" capture="environment" hidden></label>' +
+      '<button type="button" class="esc-disparo" title="Tomar foto"></button>' +
+      '<button type="button" class="esc-lat esc-otra" title="Repetir foto" hidden><i class="fa-solid fa-rotate-right"></i></button></div></div>';
+    document.body.append(ov);
+    const $ = q => ov.querySelector(q), video = $('video'), cv = $('canvas'), lista = $('.esc-lista'), msg = $('.esc-msg'),
+      disparo = $('.esc-disparo'), otra = $('.esc-otra'), luz = $('.esc-luz');
+    const decir = (t, c) => { msg.textContent = t; msg.style.color = c && c !== '#1a79fe' ? c : '#fff'; };
+    const fin = () => {
+      if (!vivo) return; vivo = false;
       if (stream) stream.getTracks().forEach(t => t.stop());
-      cont.hidden = true; cont.innerHTML = '';
+      ov.remove(); document.body.style.overflow = ovB; document.documentElement.style.overflow = ovH; window.scrollTo(sx, sy);
     };
     const usar = s => { pita(); fin(); alLeer(s); };
-    // Julio 07/12: la etiqueta trae varios códigos (MAC, PON S/N, S/N de fábrica): se listan todos y el técnico elige
     const tipo = s => GPON.test(s) ? 'pon' : /^[0-9A-F]{12}$/.test(s) ? 'mac' : 'otro';
     const NOM = { pon: 'PON S/N (recomendado)', mac: 'MAC (no es la serie)', otro: 'S/N de fábrica u otro código' };
     const RANGO = { pon: 0, otro: 1, mac: 2 };
-    const vistos = [];
+    let vistos = [];
     const pinta = () => {
       const pend = opts.pendientes || {};
+      lista.hidden = !vistos.length; lista.innerHTML = '';
+      if (!vistos.length) return;
       const orden = vistos.slice().sort((a, b) => (pend[b] ? 1 : 0) - (pend[a] ? 1 : 0) || RANGO[tipo(a)] - RANGO[tipo(b)]);
-      otro.innerHTML = '<div class="esc-t">Encontré ' + orden.length + ' código' + (orden.length > 1 ? 's' : '') + '. ¿Cuál es la serie PON? Toca uno' +
-        ' (sigue apuntando si falta alguno):</div>';
+      lista.innerHTML = '<div class="esc-t">Encontré ' + orden.length + ' código' + (orden.length > 1 ? 's' : '') + '. ¿Cuál es la serie PON? Toca uno:</div>';
       orden.forEach(s => {
         const k = tipo(s), b = document.createElement('button');
-        b.type = 'button'; b.className = 'btn esc-op ' + k + (pend[s] ? ' pend' : '');
+        b.type = 'button'; b.className = 'esc-op ' + k + (pend[s] ? ' pend' : '');
         b.innerHTML = '<b>' + s + '</b><small>' + NOM[k] + (pend[s] ? ' · ✓ pendiente en ' + pend[s] : '') + '</small>';
-        b.onclick = () => usar(s); otro.append(b);
+        b.onclick = () => usar(s); lista.append(b);
       });
     };
     const leido = raw => {
-      if (!vivo) return;
+      if (!vivo) return false;
       const s = normaliza(raw);
-      if (s.length < 6 || vistos.includes(s)) return;
-      vistos.push(s);
+      if (s.length < 6 || vistos.includes(s)) return false;
+      vistos.push(s); pinta();
       try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
-      pinta();
-      avisar(vistos.length + ' código(s) leído(s): elige la serie PON de la lista.', '#1a79fe');
+      return true;
     };
-    cont.querySelector('.esc-x').onclick = fin;
-    avisar('Apunta a la etiqueta de la ONU. Si no lee, aleja un poco el celular (15-20 cm) hasta que las barras se vean nítidas, o usa «Tomar foto».', '#1a79fe');
-
-    // Foto de la etiqueta (Julio 07/12): la cámara normal del celular enfoca mejor; sirve en iPhone y Android
-    const foto = document.createElement('label');
-    foto.className = 'btn esc-foto'; foto.innerHTML = '<i class="fa-solid fa-camera"></i> Tomar foto de la etiqueta' +
-      '<input type="file" accept="image/*" capture="environment" hidden>';
-    cont.querySelector('.esc-bar').prepend(foto);
-    const leerFoto = async f => {
-      avisar('Leyendo la foto…', '#1a79fe');
+    const reanudar = () => {
+      congelado = false; vistos = []; pinta(); cv.hidden = true; video.hidden = false; otra.hidden = true; disparo.hidden = false;
+      video.play().catch(() => {}); decir('Acerca la etiqueta (15-20 cm) y pulsa el botón');
+    };
+    // decodifica una imagen (foto del video o de la cámara del celular) y muestra la lista
+    const analizar = async fuente => {
+      decir('Leyendo los códigos…');
       try {
-        const det = await detector();
-        const bm = await createImageBitmap(f), k = Math.min(1, 2600 / Math.max(bm.width, bm.height));
-        const cv = document.createElement('canvas'); cv.width = Math.round(bm.width * k); cv.height = Math.round(bm.height * k);
-        cv.getContext('2d').drawImage(bm, 0, 0, cv.width, cv.height);
-        const r = await det.detect(cv);
+        const det = await detector(), r = await det.detect(fuente);
         r.forEach(c => leido(c.rawValue));
-        if (!r.length) avisar('No encontré códigos en la foto. Tómala de nuevo más cerca, recta y sin reflejo.', '#e05545');
-      } catch (e) { avisar('No se pudo leer la foto: ' + e.message, '#e05545'); }
+        if (!vistos.length) decir('No se leyó ningún código: acerca o aleja un poco y repite la foto.', '#ffb4a8');
+        else decir('Elige la serie PON de la lista.');
+      } catch (e) { decir('No se pudo leer: ' + e.message, '#ffb4a8'); }
     };
-    foto.querySelector('input').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) leerFoto(f); };
+    const congelar = () => { congelado = true; video.pause(); disparo.hidden = true; otra.hidden = false; };
+    disparo.onclick = async () => {
+      if (!video.videoWidth) return;
+      cv.width = video.videoWidth; cv.height = video.videoHeight; cv.getContext('2d').drawImage(video, 0, 0);
+      congelar(); cv.hidden = false; video.hidden = true; pita();
+      await analizar(cv);
+    };
+    otra.onclick = reanudar;
+    $('.esc-x').onclick = fin;
+    $('.esc-lat input').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      try {
+        const bm = await createImageBitmap(f), k = Math.min(1, 2600 / Math.max(bm.width, bm.height));
+        cv.width = Math.round(bm.width * k); cv.height = Math.round(bm.height * k); cv.getContext('2d').drawImage(bm, 0, 0, cv.width, cv.height);
+        congelar(); vistos = []; pinta(); cv.hidden = false; video.hidden = true;
+        await analizar(cv);
+      } catch (err) { decir('No se pudo abrir la foto: ' + err.message, '#ffb4a8'); }
+    };
 
     (async () => {
-      let det;
-      try { det = await detector(); } catch (e) { det = null; }
-      if (!det) { avisar('No se pudo cargar el lector. Usa «Tomar foto» o escribe la serie.', '#e05545'); return; }
+      let det = null;
+      try { det = await detector(); } catch (e) {}
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' },
           width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] } });
-      } catch (e) { avisar('No se pudo abrir la cámara: ' + e.message + '. Usa «Tomar foto».', '#e05545'); return; }
+      } catch (e) { decir('No se pudo abrir la cámara. Usa el botón de la izquierda (cámara del celular).', '#ffb4a8'); return; }
       if (!vivo) { stream.getTracks().forEach(t => t.stop()); return; }
       video.srcObject = stream; await video.play().catch(() => {});
+      decir(det ? 'Acerca la etiqueta (15-20 cm) y pulsa el botón' : 'Toma la foto (el lector aún carga)');
       const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
       if (cap.torch) { let on = false; luz.hidden = false; luz.onclick = () => { on = !on; tr.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}); }; }
+      // mientras apunta, también lee solo; la elección siempre la hace el técnico
       const ciclo = async () => {
         if (!vivo) return;
-        try { if (video.readyState >= 2) for (const c of await det.detect(video)) leido(c.rawValue); } catch (e) {}
-        if (vivo) setTimeout(ciclo, det.nativo ? 80 : 120);
+        try { if (det && !congelado && video.readyState >= 2) { let n = false; for (const c of await det.detect(video)) n = leido(c.rawValue) || n; if (n) decir('Elige la serie PON, o toma la foto si falta alguno.'); } } catch (e) {}
+        if (vivo) setTimeout(ciclo, det && det.nativo ? 100 : 200);
       };
       ciclo();
     })();
+    avisar('Cámara abierta a pantalla completa.', '#1a79fe');
     return { cerrar: fin, refrescar: () => vistos.length && pinta() };
   }
   return { abrir, normaliza, GPON };
 })();
 </script>
 <style>
-.esc-v{position:relative;width:100%;max-width:480px;border-radius:6px;overflow:hidden;background:#000}
-.esc-v video{width:100%;display:block}
-.esc-marco{position:absolute;left:5%;right:5%;top:32%;bottom:32%;border:2px solid #00e676;border-radius:6px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
-.esc-bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.esc-foto{cursor:pointer;margin:0}.esc-otro{margin-top:6px}.esc-t{font-size:12.5px;font-weight:600;margin-bottom:4px}
-.esc-op{display:flex;flex-direction:column;align-items:flex-start;width:100%;max-width:480px;margin:0 0 6px;text-align:left;padding:8px 10px}
-.esc-op small{font-size:11px;color:#707478}.esc-op.pon{border:2px solid #00acac;background:#e8f8f6}.esc-op.mac{opacity:.7}.esc-op.pend{border-color:#2e7d32}
+.esc-ov{position:fixed;inset:0;z-index:99999;background:#000;overscroll-behavior:contain;touch-action:none;display:flex;flex-direction:column}
+.esc-ov video,.esc-ov canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.esc-ov canvas{object-fit:contain;background:#000}
+.esc-marco{position:absolute;left:6%;right:6%;top:30%;height:26%;border:3px solid #00e676;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+.esc-ov canvas:not([hidden])~.esc-marco{display:none}
+.esc-arriba{position:relative;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:linear-gradient(#000c,#0000)}
+.esc-msg{flex:1;color:#fff;font-size:15px;font-weight:600;text-shadow:0 1px 2px #000}
+.esc-ico{width:44px;height:44px;border-radius:50%;border:0;background:#0008;color:#fff;font-size:20px}
+.esc-abajo{position:relative;margin-top:auto;padding:10px 12px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(#0000,#000d 30%)}
+.esc-lista{max-height:46vh;overflow:auto;touch-action:pan-y;margin-bottom:10px;background:#000c;border-radius:12px;padding:10px}
+.esc-t{color:#fff;font-size:14px;font-weight:600;margin-bottom:6px}
+.esc-op{display:flex;flex-direction:column;align-items:flex-start;width:100%;margin:0 0 8px;text-align:left;padding:12px 14px;border-radius:10px;border:2px solid #ccc;background:#fff;font-size:17px}
+.esc-op small{font-size:12px;color:#707478}.esc-op.pon{border-color:#00acac;background:#e8f8f6}.esc-op.mac{opacity:.75}.esc-op.pend{border-color:#2e7d32;box-shadow:0 0 0 2px #2e7d32}
+.esc-botones{display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.esc-disparo{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;margin:0 auto}
+.esc-disparo:active{background:#ddd}
+.esc-lat{width:52px;height:52px;border-radius:50%;background:#fff3;color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;border:0;cursor:pointer;margin:0}
+.esc-otra{margin:0 auto}
 </style>
