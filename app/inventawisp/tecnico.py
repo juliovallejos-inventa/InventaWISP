@@ -174,6 +174,7 @@ def agenda(request: Request, tec: int = 0):
 # ---------------------------------------------------------------- trabajo
 @r.get(BASE + "/{vid:int}")
 def trabajo(request: Request, vid: int):
+    from . import ordenes
     _listo()
     vc.sincronizar()
     v = vc._venta(vid)
@@ -198,7 +199,8 @@ def trabajo(request: Request, vid: int):
     return vc._pagina(request, "erp_tecnico_ver.html", titulo=f"Trabajo Nº {vid}", v=v, vid=vid, s=s, servicios=servicios, naps=naps,
                       ocupados=ocupados, obs=obs, adicional=adicional, log=log, falta=falta, hoy=date.today().isoformat(),
                       franjas=vc.FRANJAS, precision_ok=PRECISION_OK, oficina=_puede(request, "asignar"),
-                      fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS, editable=_editable(v))
+                      fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS, editable=_editable(v), mismo_dia=_mismo_dia(v), sols=solicitudes_de(vid),
+                      motivos_cambio=ordenes.MOTIVOS_CAMBIO)
 
 
 def _editable(v) -> bool:
@@ -538,9 +540,272 @@ async def cancelar(request: Request, vid: int):
         vc._paso(vid, vc.AGENDA, vc._op(request), "preventa", f"Instalación cancelada por el técnico: {motivo}. Vuelve a la bandeja del operador",
                  {"motivo": f"Cancelada por el técnico: {motivo}"},
                  inst={"notas": vc._latin(f"Cancelada por el técnico: {motivo}")})
+        if v["instalacion_id"]:  # sin esto, la sincronización la devolvía al mismo técnico (preventa + técnico en Instalaciones = asignada)
+            with engine.begin() as c:
+                c.execute(text("UPDATE instalaciones SET idtecnico=0 WHERE id=:i"), {"i": int(v["instalacion_id"])})
     except ValueError as e:
         return vc._ir(f"{BASE}/{vid}", error=str(e))
     return vc._ir(BASE, ok="Instalación cancelada: vuelve a la bandeja del operador")
+
+
+# ---------------------------------------------------------------- cambios el mismo día (Julio 07/12)
+def _mismo_dia(v) -> bool:
+    ins = v.get("instalado")
+    return v["estado"] == "instalada" and bool(ins) and ins.date() == date.today()
+
+
+def _onu_de_venta(v):
+    """Servicio de la venta y su ONU actual en InventaOLT (por la serie anotada en el servicio)."""
+    from . import ordenes
+    if not v["cliente_id"]:
+        return None, None
+    s = _servicio_de(v, _servicios(int(v["cliente_id"])))
+    if not s or not (s.get("onu_sn") or "").strip():
+        return s, None
+    act = ordenes.estado_onu(s["onu_sn"])
+    return s, (act if act.get("puerto") else None)
+
+
+@r.get(BASE + "/{vid:int}/equipo.json")
+def equipo_json(request: Request, vid: int):
+    """Para «Reemplazar ONU» en la instalación: la ONU actual del servicio y los tipos de ONU de InventaOLT."""
+    from fastapi.responses import JSONResponse
+    from . import olt
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return JSONResponse({"ok": False, "error": "Ese trabajo no está asignado a ti"})
+    try:
+        s, act = _onu_de_venta(v)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"No se pudo consultar InventaOLT: {e}"})
+    if not act:
+        return JSONResponse({"ok": False, "error": "La ONU de este servicio no aparece autorizada en InventaOLT: autorízala primero"})
+    try:
+        tipos = sorted({str(x.get("nombre")) for x in (olt._get("/api/v1/tipos_onu") or []) if x.get("nombre")})
+    except Exception:  # noqa: BLE001
+        tipos = []
+    return JSONResponse({"ok": True, "tipos": tipos,
+                         "actual": {**{k: act.get(k) for k in ("sn", "olt", "puerto", "onu_id", "tipo", "estado", "senal")}, "pppoe_olt": act.get("pppoe_olt")}})
+
+
+_REEMPLAZANDO: dict = {}
+
+
+def _reemplazo(v, sn: str, tipo: str, motivo: str, nota: str, op: int, por: str = "") -> tuple[bool, str]:
+    """Pone la ONU nueva en el lugar de la del servicio de la venta (misma OLT/puerto/ID, mismo PPPoE y configuración)
+    con POST /api/v1/onu/cambio accion=reemplazar de InventaOLT. Devuelve (ok, texto o error)."""
+    import time as _t
+    from . import olt, ordenes
+    vid, cid = int(v["id"]), int(v["cliente_id"] or 0)
+    if len(sn) < 8:
+        return False, "Escanea o escribe la serie de la ONU nueva"
+    if motivo not in ordenes.MOTIVOS_CAMBIO:
+        return False, "Elige el motivo del cambio"
+    if motivo == "otro" and not nota:
+        return False, "Escribe el motivo del cambio"
+    if _t.time() - _REEMPLAZANDO.get(vid, 0) < 120:
+        return False, "El reemplazo ya se está haciendo: espera la respuesta"
+    _REEMPLAZANDO[vid] = _t.time()
+    try:
+        s, act = _onu_de_venta(v)
+        if not act:
+            return False, "La ONU de este servicio no aparece autorizada en InventaOLT"
+        if act["sn"].upper().replace("-", "") == sn:
+            return False, "Esa es la serie de la ONU actual: escanea la nueva"
+        if act.get("pppoe_olt") is False:  # lo de PIMENTEL: sin PPPoE en la OLT, la nueva quedaría sin internet
+            return False, ("La ONU actual no tiene el PPPoE guardado en la OLT: el reemplazo la dejaría sin internet. "
+                           "Revísalo en InventaOLT antes de cambiar")
+        tipo = (tipo or act.get("tipo") or "").strip()
+        r_ = olt._post("/api/v1/onu/cambio", {"olt": act["olt_id"], "olt_id": act["olt_id"], "puerto": act["puerto"], "onu_id": act["onu_id"],
+                                              "onu": f"{act['puerto']}:{act['onu_id']}", "accion": "reemplazar", "sn": sn, "tipo": tipo})
+    except Exception as e:  # noqa: BLE001
+        crud.log(cid, op, f"Venta ERP Nº {vid}: reemplazo de ONU por {sn} con ERROR {str(e)[:200]}")
+        return False, str(e)
+    finally:
+        _REEMPLAZANDO.pop(vid, None)
+    if isinstance(r_, dict) and (r_.get("ok") is False or r_.get("resultado") == "error" or r_.get("error")):
+        err = str(r_.get("error") or r_.get("aviso") or "InventaOLT no hizo el reemplazo")
+        crud.log(cid, op, f"Venta ERP Nº {vid}: reemplazo de ONU por {sn} rechazado: {err[:200]}")
+        return False, err
+    aviso = str(r_.get("aviso") or "") if isinstance(r_, dict) else ""
+    viejo = act["sn"].upper().replace("-", "")
+    lugar = f"{act.get('olt') or ''} {act['puerto']}:{act['onu_id']}".strip()
+    txt = (f"ONU reemplazada{por}: {viejo} ({act.get('tipo') or '?'}) -> {sn} ({tipo or '?'}) en {lugar}. "
+           f"Motivo: {ordenes.MOTIVOS_CAMBIO[motivo]}" + (f". Nota: {nota}" if nota else "") + (f". Aviso InventaOLT: {aviso}" if aviso else ""))
+    with engine.begin() as c:
+        c.execute(text("UPDATE tblservicios SET onu_sn=:n WHERE id=:s"), {"n": sn, "s": s["id"]})
+        c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:v"), {"v": viejo})
+        vc._log(c, vid, op, "", txt[:500])
+    olt.registrar(sn, int(s["id"]), "INTERNET", op, "api")
+    crud.log(cid, op, f"Venta ERP Nº {vid}: {txt}"[:500])
+    return True, txt
+
+
+@r.post(BASE + "/{vid:int}/onu/reemplazar")
+async def onu_reemplazar(request: Request, vid: int):
+    """Reemplazar la ONU durante la instalación (vino malograda, etc.), con la venta en curso.
+    Ya instalada, el técnico solo lo SOLICITA y la oficina lo autoriza (Julio 07/12)."""
+    from fastapi.responses import JSONResponse
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return JSONResponse({"ok": False, "error": "Ese trabajo no está asignado a ti"})
+    if v["estado"] != "en_curso":
+        return JSONResponse({"ok": False, "error": "Con la instalación completada, el cambio de ONU se solicita y lo autoriza la oficina"})
+    sn = "".join(ch for ch in str(form.get("sn") or "").upper() if ch.isalnum())
+    ok, t = _reemplazo(v, sn, str(form.get("tipo") or ""), str(form.get("motivo") or ""),
+                       " ".join(str(form.get("nota") or "").split())[:300], vc._op(request), " en la instalación")
+    if not ok:
+        return JSONResponse({"ok": False, "error": t})
+    return JSONResponse({"ok": True, "sn": sn, "texto": t + ". Espera un minuto y pulsa Validar para ver que esté en línea; si cambió el WiFi, corrígelo."})
+
+
+# ---------------------------------------------------------------- solicitudes con la instalación ya completada (Julio 07/12)
+# El técnico pide reemplazar la ONU o cancelar la instalación (eliminar la ONU); queda en la bandeja de la oficina
+# (ERP › Coordinación › Solicitudes del técnico), que la autoriza (la instalación vuelve a En curso y el técnico
+# rehace el paso) o la rechaza con una respuesta.
+SOL_TIPOS = {"reemplazar": "Reemplazar ONU", "cancelar": "Cancelar instalación / eliminar ONU"}
+SOL_ESTADOS = {"pendiente": ("Por autorizar", "#f59c1a"), "aprobada": ("Autorizada", "#00acac"),
+               "rechazada": ("Rechazada", "#ff5b57"), "error": ("Autorizada con error", "#e05545")}
+
+
+def tablas_sol():
+    with engine.begin() as c:
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_erp_solicitudes (id INT AUTO_INCREMENT PRIMARY KEY, venta_id INT NOT NULL, "
+            "tipo VARCHAR(20) NOT NULL, sn_nueva VARCHAR(40) NOT NULL DEFAULT '', tipo_onu VARCHAR(60) NOT NULL DEFAULT '', "
+            "motivo VARCHAR(20) NOT NULL DEFAULT '', nota VARCHAR(300) NOT NULL DEFAULT '', retirada TINYINT NOT NULL DEFAULT 0, "
+            "onu_actual VARCHAR(120) NOT NULL DEFAULT '', estado VARCHAR(12) NOT NULL DEFAULT 'pendiente', "
+            "solicitado_por INT NOT NULL DEFAULT 0, creado DATETIME NOT NULL, resuelto_por INT NOT NULL DEFAULT 0, resuelto DATETIME NULL, "
+            "respuesta VARCHAR(600) NOT NULL DEFAULT '', KEY (venta_id), KEY (estado)) DEFAULT CHARSET=utf8mb4"))
+
+
+def solicitudes_de(vid: int) -> list[dict]:
+    tablas_sol()
+    out = []
+    for x in filas("SELECT s.*, l.nombre nres FROM iw_erp_solicitudes s LEFT JOIN login l ON l.id=s.resuelto_por WHERE s.venta_id=:v ORDER BY s.id DESC", v=vid):
+        x["tipo_txt"] = SOL_TIPOS.get(x["tipo"], x["tipo"])
+        x["estado_txt"], x["color"] = SOL_ESTADOS.get(x["estado"], (x["estado"], "#8a96a3"))
+        out.append(x)
+    return out
+
+
+@r.post(BASE + "/{vid:int}/solicitar")
+async def solicitar(request: Request, vid: int):
+    from . import ordenes
+    tablas_sol()
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    try:
+        if not _mismo_dia(v):
+            raise ValueError("Con la instalación completada solo se solicita el mismo día; después, la oficina")
+        tipo = str(form.get("tipo") or "")
+        if tipo not in SOL_TIPOS:
+            raise ValueError("Elige qué solicitas")
+        if valor("SELECT COUNT(*) FROM iw_erp_solicitudes WHERE venta_id=:v AND estado='pendiente'", v=vid):
+            raise ValueError("Ya hay una solicitud esperando autorización de la oficina")
+        nota = " ".join(str(form.get("nota") or "").split())[:300]
+        d = {"venta_id": vid, "tipo": tipo, "nota": nota, "solicitado_por": vc._op(request), "creado": datetime.now(), "estado": "pendiente"}
+        try:
+            _s, act = _onu_de_venta(v)
+        except Exception:  # noqa: BLE001
+            act = None
+        if act:
+            d["onu_actual"] = f"{act['sn']} · {act.get('tipo') or ''} · {act.get('olt') or ''} {act['puerto']}:{act['onu_id']}"[:120]
+        if tipo == "reemplazar":
+            d["sn_nueva"] = "".join(ch for ch in str(form.get("sn") or "").upper() if ch.isalnum())[:40]
+            d["tipo_onu"] = str(form.get("tipo_onu") or "")[:60]
+            d["motivo"] = str(form.get("motivo") or "")
+            if len(d["sn_nueva"]) < 8:
+                raise ValueError("Escanea o escribe la serie de la ONU nueva")
+            if d["motivo"] not in ordenes.MOTIVOS_CAMBIO:
+                raise ValueError("Elige el motivo del cambio")
+            if d["motivo"] == "otro" and not nota:
+                raise ValueError("Escribe el motivo del cambio")
+            if not act:
+                raise ValueError("La ONU de este servicio no aparece autorizada en InventaOLT")
+            txt = f"Solicitud a la oficina: reemplazar la ONU {act['sn']} por {d['sn_nueva']} ({ordenes.MOTIVOS_CAMBIO[d['motivo']]})"
+        else:
+            if not nota:
+                raise ValueError("Escribe el motivo de la cancelación")
+            d["retirada"] = 1 if form.get("retirada") else 0
+            txt = f"Solicitud a la oficina: cancelar la instalación y eliminar la ONU. Motivo: {nota}. Equipo retirado: {'sí' if d['retirada'] else 'no'}"
+        with engine.begin() as c:
+            c.execute(text(f"INSERT INTO iw_erp_solicitudes ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d)
+            vc._log(c, vid, vc._op(request), "", txt[:500])
+    except ValueError as e:
+        return vc._ir(f"{BASE}/{vid}", error=str(e))
+    return vc._ir(f"{BASE}/{vid}", ok="Solicitud enviada: la oficina la autoriza en ERP › Solicitudes del técnico")
+
+
+SOL = "/erp/solicitudes"
+
+
+@r.get(SOL)
+def bandeja_sol(request: Request, ver: str = "pendientes"):
+    tablas_sol()
+    w = "s.estado='pendiente'" if ver == "pendientes" else "s.creado >= DATE_SUB(NOW(), INTERVAL 60 DAY)"
+    rows = filas("SELECT s.*, v.nombre, v.cliente_id, v.estado vestado, ls.nombre nsol, lr.nombre nres FROM iw_erp_solicitudes s "
+                 "JOIN iw_erp_ventas v ON v.id=s.venta_id LEFT JOIN login ls ON ls.id=s.solicitado_por LEFT JOIN login lr ON lr.id=s.resuelto_por "
+                 f"WHERE {w} ORDER BY s.estado='pendiente' DESC, s.id DESC LIMIT 300")
+    from . import ordenes
+    for x in rows:
+        x["tipo_txt"] = SOL_TIPOS.get(x["tipo"], x["tipo"])
+        x["estado_txt"], x["color"] = SOL_ESTADOS.get(x["estado"], (x["estado"], "#8a96a3"))
+        x["motivo_txt"] = ordenes.MOTIVOS_CAMBIO.get(x["motivo"], "")
+    npend = valor("SELECT COUNT(*) FROM iw_erp_solicitudes WHERE estado='pendiente'") or 0
+    return vc._pagina(request, "erp_solicitudes.html", titulo="Solicitudes del técnico", rows=rows, ver=ver, npend=npend)
+
+
+@r.post(SOL + "/{sid:int}/aprobar")
+def aprobar_sol(request: Request, sid: int):
+    tablas_sol()
+    sol = fila("SELECT * FROM iw_erp_solicitudes WHERE id=:i", i=sid)
+    if not sol or sol["estado"] != "pendiente":
+        return vc._ir(SOL, error="Esa solicitud ya fue atendida")
+    v = vc._venta(int(sol["venta_id"]))
+    op = vc._op(request)
+    if not v or v["estado"] != "instalada":
+        return vc._ir(SOL, error="La venta ya no está instalada: rechaza la solicitud")
+    with engine.begin() as c:  # se toma la solicitud para que no se atienda dos veces
+        if not c.execute(text("UPDATE iw_erp_solicitudes SET estado='aprobada', resuelto_por=:o, resuelto=NOW() WHERE id=:i AND estado='pendiente'"),
+                         {"o": op, "i": sid}).rowcount:
+            return vc._ir(SOL, error="Esa solicitud ya fue atendida")
+    # Julio 07/12: autorizar = la instalación vuelve a «En curso» y el técnico rehace el paso él mismo
+    # (reemplaza la ONU y vuelve a completar, o la cancela y pasa a la bandeja del operador)
+    que = ("reemplazar la ONU" + (f" por {sol['sn_nueva']}" if sol["sn_nueva"] else "") + " y volver a completar"
+           if sol["tipo"] == "reemplazar" else "cancelarla con «Cancelar instalación» (vuelve a la bandeja del operador)")
+    t = f"Solicitud autorizada por la oficina: la instalación vuelve a En curso para que el técnico pueda {que}"
+    try:
+        vc._paso(int(v["id"]), ("instalada",), op, "en_curso", t[:500])
+    except ValueError as e:
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_solicitudes SET estado='error', respuesta=:r WHERE id=:i"), {"r": str(e)[:600], "i": sid})
+        return vc._ir(SOL, error=f"Solicitud Nº {sid}: {e}")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_erp_solicitudes SET respuesta=:r WHERE id=:i"), {"r": t[:600], "i": sid})
+    if v["cliente_id"]:
+        crud.log(int(v["cliente_id"]), op, f"Venta ERP Nº {v['id']}: {t}"[:500])
+    return vc._ir(SOL, ok=f"Solicitud Nº {sid} autorizada: la venta Nº {v['id']} volvió a En curso para el técnico")
+
+
+@r.post(SOL + "/{sid:int}/rechazar")
+async def rechazar_sol(request: Request, sid: int):
+    tablas_sol()
+    form = await request.form()
+    resp = " ".join(str(form.get("respuesta") or "").split())[:300]
+    sol = fila("SELECT * FROM iw_erp_solicitudes WHERE id=:i", i=sid)
+    if not sol or sol["estado"] != "pendiente":
+        return vc._ir(SOL, error="Esa solicitud ya fue atendida")
+    if not resp:
+        return vc._ir(SOL, error="Escribe por qué la rechazas")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_erp_solicitudes SET estado='rechazada', resuelto_por=:o, resuelto=NOW(), respuesta=:r WHERE id=:i AND estado='pendiente'"),
+                  {"o": vc._op(request), "r": resp, "i": sid})
+        vc._log(c, int(sol["venta_id"]), vc._op(request), "", f"Solicitud rechazada por la oficina ({SOL_TIPOS.get(sol['tipo'])}): {resp}"[:500])
+    return vc._ir(SOL, ok=f"Solicitud Nº {sid} rechazada")
 
 
 @r.post(BASE + "/{vid:int}/reprogramar")

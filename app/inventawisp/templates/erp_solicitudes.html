@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / Coordinación / {{ titulo }}</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="panel"><div class="panel-cab azul">Cambios pedidos por el técnico en instalaciones ya completadas</div><div class="panel-cuerpo">
+<p style="font-size:12.5px;color:#707478;margin:0 0 8px">Con la instalación completada, el técnico no reemplaza la ONU ni cancela por su cuenta: lo solicita aquí. Al <b>Autorizar</b>, la instalación vuelve a <b>En curso</b> y el técnico rehace el paso: reemplaza la ONU y vuelve a completar, o la cancela (pasa a la bandeja de Instalaciones). Al <b>Rechazar</b> se le avisa con tu respuesta.</p>
+<div class="pestanas">{% for k, n in [('pendientes', 'Por autorizar (' ~ npend ~ ')'), ('todas', 'Últimos 60 días')] %}<a href="?ver={{ k }}" class="{{ 'act' if k == ver }}">{{ n }}</a>{% endfor %}</div>
+<div style="overflow-x:auto"><table class="t no-dt"><tr><th>Nº</th><th>Solicitud</th><th>Cliente / venta</th><th>Detalle</th><th>Técnico</th><th class="c">Estado</th></tr>
+{% for x in rows %}<tr><td><b>{{ x.id }}</b><br><small style="color:#8a96a3">{{ x.creado.strftime('%d/%m %H:%M') }}</small></td>
+<td><b>{{ x.tipo_txt }}</b>{% if x.sn_nueva %}<br>Nueva: <b>{{ x.sn_nueva }}</b>{% if x.tipo_onu %} ({{ x.tipo_onu }}){% endif %}{% endif %}</td>
+<td>{% if x.cliente_id %}<a href="/clientes/{{ x.cliente_id }}">{{ x.nombre }}</a> <small>Nº {{ x.cliente_id }}</small>{% else %}{{ x.nombre }}{% endif %}<br><a href="/erp/campo/{{ x.venta_id }}"><small>Venta Nº {{ x.venta_id }}</small></a></td>
+<td style="max-width:320px;font-size:12.5px">{% if x.onu_actual %}ONU actual: {{ x.onu_actual }}<br>{% endif %}{% if x.motivo_txt %}Motivo: {{ x.motivo_txt }}<br>{% endif %}{% if x.nota %}{{ x.nota }}<br>{% endif %}{% if x.tipo == 'cancelar' %}Equipo retirado: {{ 'sí' if x.retirada else 'no' }}{% endif %}
+{% if x.respuesta %}<div style="color:#00807f;margin-top:4px">{{ x.respuesta }}</div>{% endif %}</td>
+<td>{{ x.nsol or '' }}</td>
+<td class="c"><span class="lbl" style="background:{{ x.color }}">{{ x.estado_txt }}</span>{% if x.nres %}<br><small>{{ x.nres }}</small>{% endif %}
+{% if x.estado == 'pendiente' %}<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">
+<form method="post" action="/erp/solicitudes/{{ x.id }}/aprobar" onsubmit="return confirm('¿Autorizar? La instalación vuelve a En curso para que el técnico {{ 'reemplace la ONU y vuelva a completar' if x.tipo == 'reemplazar' else 'la cancele' }}.')"><button class="btn verde chico"><i class="fa-solid fa-check"></i> Autorizar</button></form>
+<form method="post" action="/erp/solicitudes/{{ x.id }}/rechazar" onsubmit="const r=prompt('¿Por qué la rechazas?');if(!r)return false;this.respuesta.value=r"><input type="hidden" name="respuesta"><button class="btn rojo chico"><i class="fa-solid fa-xmark"></i> Rechazar</button></form></div>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="c" style="color:#8a96a3">No hay solicitudes{{ ' por autorizar' if ver == 'pendientes' }}.</td></tr>{% endfor %}
+</table></div></div></div>
+{% endblock %}
