@@ -67,6 +67,11 @@
 <button class="btn prim">Reprogramar</button></form></details>
 </div></div>{% endif %}
 
+{% if onu_olt %}<div class="panel"><div class="panel-cab" style="background:#ff5b57;color:#fff">ONU todavía en la OLT</div><div class="panel-cuerpo">
+<p class="ec-ay" style="margin-top:0">La venta está anulada pero su ONU <b>{{ onu_olt.sn }}</b> sigue autorizada en <b>{{ onu_olt.olt }} {{ onu_olt.puerto }}:{{ onu_olt.onu_id }}</b>{% if onu_olt.estado %} ({{ onu_olt.estado }}){% endif %}.</p>
+<form method="post" action="/erp/campo/{{ vid }}/eliminar-onu" onsubmit="return confirm('¿Eliminar la ONU {{ onu_olt.sn }} de la OLT {{ onu_olt.olt }} {{ onu_olt.puerto }}:{{ onu_olt.onu_id }}? Se borra su configuración y su ficha en InventaOLT, sin respaldo; para volver a usarla hay que autorizarla de nuevo.')">
+<button class="btn" style="background:#ff5b57;color:#fff;border-color:#ff5b57"><i class="fa-solid fa-trash"></i> Eliminar ONU en la OLT</button></form>
+<small class="ec-ay">Después da de baja el servicio y el PPPoE en Clientes.</small></div></div>{% endif %}
 {% if v.estado not in ('instalada','anulada') and p_anular %}<div class="panel"><div class="panel-cab" style="background:#ff5b57;color:#fff">Anular</div><div class="panel-cuerpo">
 <details class="ec-det"><summary><i class="fa-solid fa-ban"></i> Anular esta venta</summary><form method="post" action="/erp/campo/{{ vid }}/anular" class="ec-f" onsubmit="return confirm('¿Anular la venta Nº {{ vid }}?')">
 <label>Motivo<input class="f" name="motivo" required placeholder="Cliente desistió, sin cobertura, datos falsos…" maxlength="255"></label>
