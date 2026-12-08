@@ -75,19 +75,23 @@
 <button class="btn rojo">Cancelar instalación</button></form>
 <script>document.querySelectorAll('.tk-ab').forEach(b=>b.onclick=()=>{const f=document.getElementById(b.dataset.f),ab=f.hidden;document.querySelectorAll('.tk-op').forEach(x=>x.hidden=true);f.hidden=!ab})</script>
 </div></div>{% endif %}
-{% if s and s.onu_sn and (v.estado == 'en_curso' or mismo_dia) %}<div class="panel"><div class="panel-cab azul">{{ 'Cambios del mismo día' if mismo_dia else 'Reemplazar ONU' }}</div><div class="panel-cuerpo">
-{% if mismo_dia %}<p class="tk-ay" style="color:#e6a23c">Hasta las 11:59 PM de hoy puedes reemplazar la ONU o cancelar la instalación; después, la oficina.</p>{% endif %}
-<div class="tk-acc"><button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Reemplazar ONU</button>
-{% if mismo_dia %}<button type="button" class="btn rojo tk-ab2" data-f="tk-cin"><i class="fa-solid fa-ban"></i> Cancelar instalación</button>{% endif %}</div>
+{% if s and ((v.estado == 'en_curso' and s.onu_sn) or mismo_dia or sols) %}<div class="panel"><div class="panel-cab azul">{{ 'Solicitar a la oficina' if v.estado == 'instalada' else 'Reemplazar ONU' }}</div><div class="panel-cuerpo">
+{% for x in sols %}<div class="tk-ay" style="border-left:3px solid {{ x.color }};padding-left:8px;margin-bottom:6px"><b>{{ x.tipo_txt }}</b>{% if x.sn_nueva %} por {{ x.sn_nueva }}{% endif %} · <span style="color:{{ x.color }}">{{ x.estado_txt }}</span> · {{ x.creado.strftime('%d/%m %H:%M') }}{% if x.respuesta %}<br>{{ x.respuesta }}{% endif %}{% if x.nres %} <small>({{ x.nres }})</small>{% endif %}</div>{% endfor %}
+{% set pend = sols|selectattr('estado', 'equalto', 'pendiente')|list %}
+{% if v.estado == 'en_curso' and s.onu_sn %}<div class="tk-acc"><button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Reemplazar ONU</button></div>
+{% elif mismo_dia and not pend %}<p class="tk-ay" style="color:#e6a23c">Instalación completada: si hay que reemplazar la ONU o el cliente desiste, solicítalo hoy. La oficina lo autoriza y recién ahí se hace.</p>
+<div class="tk-acc">{% if s.onu_sn %}<button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Solicitar reemplazo de ONU</button>{% endif %}
+<button type="button" class="btn rojo tk-ab2" data-f="tk-cin"><i class="fa-solid fa-ban"></i> Solicitar cancelación</button></div>{% endif %}
+{% if (v.estado == 'en_curso' and s.onu_sn) or (mismo_dia and not pend) %}
 <div class="tk-op2" id="tk-ree" hidden><div id="reebox" class="tk-f"><small class="tk-ay">Consultando la ONU actual en InventaOLT…</small></div><small id="reemsg" class="tk-ay"></small></div>
-{% if mismo_dia %}<form method="post" action="/erp/tecnico/{{ vid }}/cancelar-instalada" class="tk-f tk-op2" id="tk-cin" hidden onsubmit="return confirm('¿Cancelar esta instalación ya completada? La venta queda anulada y la oficina dará de baja el servicio.')">
-<label>Motivo<input class="f" name="motivo" required maxlength="200" placeholder="El cliente desistió, no le gustó la señal…"></label>
+{% if mismo_dia %}<form method="post" action="/erp/tecnico/{{ vid }}/solicitar" class="tk-f tk-op2" id="tk-cin" hidden onsubmit="return confirm('¿Solicitar a la oficina cancelar esta instalación y eliminar la ONU?')">
+<input type="hidden" name="tipo" value="cancelar">
+<label>Motivo<input class="f" name="nota" required maxlength="300" placeholder="El cliente desistió, no le gustó la señal…"></label>
 <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="retirada" value="1"> Retiré el equipo (ONU) del domicilio</label>
-<small class="tk-ay">La venta queda anulada y no cuenta en metas. La oficina da de baja el servicio y el PPPoE.</small>
-<button class="btn rojo">Cancelar instalación</button></form>{% endif %}
-</div></div>
+<small class="tk-ay">Al autorizar, la venta queda anulada (no cuenta en metas) y la oficina elimina la ONU y da de baja el servicio.</small>
+<button class="btn rojo">Enviar solicitud</button></form>{% endif %}
 <script>
-(function(){const MOT={{ motivos_cambio|tojson }};const box=document.getElementById('reebox'),m=document.getElementById('reemsg');let cargado=false;
+(function(){const MOT={{ motivos_cambio|tojson }},SOLO={{ 'true' if v.estado == 'instalada' else 'false' }};const box=document.getElementById('reebox'),m=document.getElementById('reemsg');let cargado=false;
 const E=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pin=(t,c)=>{m.textContent=t;m.style.color=c||'#555'};
 document.querySelectorAll('.tk-ab2').forEach(b=>b.onclick=()=>{const f=document.getElementById(b.dataset.f),ab=f.hidden;document.querySelectorAll('.tk-op2').forEach(x=>x.hidden=true);f.hidden=!ab;if(b.dataset.f==='tk-ree'&&ab&&!cargado)cargar()});
@@ -99,12 +103,16 @@ async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnic
   '<div class="tk-2"><label>Tipo de ONU<select class="f" id="reetipo">'+(r.tipos||[]).map(x=>'<option'+(x===a.tipo?' selected':'')+'>'+E(x)+'</option>').join('')+(a.tipo&&!(r.tipos||[]).includes(a.tipo)?'<option selected>'+E(a.tipo)+'</option>':'')+'</select></label>'+
   '<label>Motivo<select class="f" id="reemot"><option value="">Elige…</option>'+Object.entries(MOT).map(([k,v])=>'<option value="'+k+'">'+E(v)+'</option>').join('')+'</select></label></div>'+
   '<input class="f" id="reenota" placeholder="Nota (obligatoria si el motivo es Otro)">'+
-  '<button type="button" class="btn verde tk-grande" id="reego"><i class="fa-solid fa-bolt"></i> Reemplazar en InventaOLT</button>';
+  '<button type="button" class="btn verde tk-grande" id="reego"><i class="fa-solid fa-'+(SOLO?'paper-plane':'bolt')+'"></i> '+(SOLO?'Enviar solicitud a la oficina':'Reemplazar en InventaOLT')+'</button>';
  const sn=document.getElementById('reesn'),go=document.getElementById('reego');
  document.getElementById('reeesc').onclick=()=>{const op={pendientes:{}};const L=iwEscaner.abrir(document.getElementById('reecam'),s=>{sn.value=s},pin,op);
   fetch('/erp/tecnico/pendientes.json').then(x=>x.json()).then(p=>{Object.assign(op.pendientes,p||{});L.refrescar()}).catch(()=>{})};
  go.onclick=async()=>{const v=sn.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),mo=document.getElementById('reemot').value,no=document.getElementById('reenota').value;
   if(v.length<8){pin('Escanea o escribe la serie de la ONU nueva','#e05545');return}if(!mo){pin('Elige el motivo','#e05545');return}
+  if(SOLO){if(!confirm('¿Solicitar a la oficina reemplazar la ONU '+a.sn+' por '+v+'?'))return;
+   const f=document.createElement('form');f.method='post';f.action='/erp/tecnico/{{ vid }}/solicitar';
+   Object.entries({tipo:'reemplazar',sn:v,tipo_onu:document.getElementById('reetipo').value,motivo:mo,nota:no}).forEach(([k,x])=>{const i=document.createElement('input');i.type='hidden';i.name=k;i.value=x;f.append(i)});
+   document.body.append(f);f.submit();return}
   if(!confirm('¿Reemplazar la ONU '+a.sn+' por '+v+' en '+a.olt+' '+a.puerto+':'+a.onu_id+'? Mantiene el mismo PPPoE y configuración.'))return;
   box.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);go.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Reemplazando… espera la respuesta de la OLT';
   const t0=Date.now(),reloj=setInterval(()=>pin('⏳ Reemplazando en la OLT… '+Math.round((Date.now()-t0)/1000)+' s. No cierres ni vuelvas a pulsar.','#1a79fe'),1000);
@@ -115,6 +123,7 @@ async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnic
   catch(e){clearInterval(reloj);pin('Se perdió la conexión durante el reemplazo. NO lo repitas: espera un minuto y recarga para ver la ONU actual.','#e05545')}}}
 })();
 </script>{% endif %}
+</div></div>{% endif %}
 {% if v.estado == 'instalada' %}<div class="aviso ok">Instalada el {{ v.instalado.strftime('%d/%m/%Y %H:%M') if v.instalado }}.</div>{% endif %}
 </div>
 <div><div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-camera"></i> Fotos y actas{% if fs %} ({{ fs|length }}){% endif %}</div><div class="panel-cuerpo">
