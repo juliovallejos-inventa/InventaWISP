@@ -174,6 +174,7 @@ def agenda(request: Request, tec: int = 0):
 # ---------------------------------------------------------------- trabajo
 @r.get(BASE + "/{vid:int}")
 def trabajo(request: Request, vid: int):
+    from . import ordenes
     _listo()
     vc.sincronizar()
     v = vc._venta(vid)
@@ -198,7 +199,8 @@ def trabajo(request: Request, vid: int):
     return vc._pagina(request, "erp_tecnico_ver.html", titulo=f"Trabajo Nº {vid}", v=v, vid=vid, s=s, servicios=servicios, naps=naps,
                       ocupados=ocupados, obs=obs, adicional=adicional, log=log, falta=falta, hoy=date.today().isoformat(),
                       franjas=vc.FRANJAS, precision_ok=PRECISION_OK, oficina=_puede(request, "asignar"),
-                      fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS, editable=_editable(v))
+                      fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS, editable=_editable(v), mismo_dia=_mismo_dia(v),
+                      motivos_cambio=ordenes.MOTIVOS_CAMBIO)
 
 
 def _editable(v) -> bool:
@@ -538,9 +540,144 @@ async def cancelar(request: Request, vid: int):
         vc._paso(vid, vc.AGENDA, vc._op(request), "preventa", f"Instalación cancelada por el técnico: {motivo}. Vuelve a la bandeja del operador",
                  {"motivo": f"Cancelada por el técnico: {motivo}"},
                  inst={"notas": vc._latin(f"Cancelada por el técnico: {motivo}")})
+        if v["instalacion_id"]:  # sin esto, la sincronización la devolvía al mismo técnico (preventa + técnico en Instalaciones = asignada)
+            with engine.begin() as c:
+                c.execute(text("UPDATE instalaciones SET idtecnico=0 WHERE id=:i"), {"i": int(v["instalacion_id"])})
     except ValueError as e:
         return vc._ir(f"{BASE}/{vid}", error=str(e))
     return vc._ir(BASE, ok="Instalación cancelada: vuelve a la bandeja del operador")
+
+
+# ---------------------------------------------------------------- cambios el mismo día (Julio 07/12)
+def _mismo_dia(v) -> bool:
+    ins = v.get("instalado")
+    return v["estado"] == "instalada" and bool(ins) and ins.date() == date.today()
+
+
+def _onu_de_venta(v):
+    """Servicio de la venta y su ONU actual en InventaOLT (por la serie anotada en el servicio)."""
+    from . import ordenes
+    if not v["cliente_id"]:
+        return None, None
+    s = _servicio_de(v, _servicios(int(v["cliente_id"])))
+    if not s or not (s.get("onu_sn") or "").strip():
+        return s, None
+    act = ordenes.estado_onu(s["onu_sn"])
+    return s, (act if act.get("puerto") else None)
+
+
+@r.get(BASE + "/{vid:int}/equipo.json")
+def equipo_json(request: Request, vid: int):
+    """Para «Reemplazar ONU» en la instalación: la ONU actual del servicio y los tipos de ONU de InventaOLT."""
+    from fastapi.responses import JSONResponse
+    from . import olt
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return JSONResponse({"ok": False, "error": "Ese trabajo no está asignado a ti"})
+    try:
+        s, act = _onu_de_venta(v)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"No se pudo consultar InventaOLT: {e}"})
+    if not act:
+        return JSONResponse({"ok": False, "error": "La ONU de este servicio no aparece autorizada en InventaOLT: autorízala primero"})
+    try:
+        tipos = sorted({str(x.get("nombre")) for x in (olt._get("/api/v1/tipos_onu") or []) if x.get("nombre")})
+    except Exception:  # noqa: BLE001
+        tipos = []
+    return JSONResponse({"ok": True, "tipos": tipos,
+                         "actual": {**{k: act.get(k) for k in ("sn", "olt", "puerto", "onu_id", "tipo", "estado", "senal")}, "pppoe_olt": act.get("pppoe_olt")}})
+
+
+_REEMPLAZANDO: dict = {}
+
+
+@r.post(BASE + "/{vid:int}/onu/reemplazar")
+async def onu_reemplazar(request: Request, vid: int):
+    """Reemplazar la ONU de la instalación (vino malograda, etc.): en curso o ya completada el mismo día.
+    Misma OLT/puerto/ID, mismo PPPoE y configuración (POST /api/v1/onu/cambio accion=reemplazar de InventaOLT)."""
+    import time as _t
+    from fastapi.responses import JSONResponse
+    from . import olt, ordenes
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return JSONResponse({"ok": False, "error": "Ese trabajo no está asignado a ti"})
+    if not (v["estado"] == "en_curso" or _mismo_dia(v)):
+        return JSONResponse({"ok": False, "error": "La ONU solo se reemplaza con la instalación en curso o el mismo día en que se completó; después, la oficina"})
+    sn = "".join(ch for ch in str(form.get("sn") or "").upper() if ch.isalnum())
+    motivo = str(form.get("motivo") or "")
+    nota = " ".join(str(form.get("nota") or "").split())[:300]
+    if len(sn) < 8:
+        return JSONResponse({"ok": False, "error": "Escanea o escribe la serie de la ONU nueva"})
+    if motivo not in ordenes.MOTIVOS_CAMBIO:
+        return JSONResponse({"ok": False, "error": "Elige el motivo del cambio"})
+    if motivo == "otro" and not nota:
+        return JSONResponse({"ok": False, "error": "Escribe el motivo del cambio"})
+    if _t.time() - _REEMPLAZANDO.get(vid, 0) < 120:
+        return JSONResponse({"ok": False, "error": "El reemplazo ya se está haciendo: espera la respuesta"})
+    _REEMPLAZANDO[vid] = _t.time()
+    cid = int(v["cliente_id"] or 0)
+    try:
+        s, act = _onu_de_venta(v)
+        if not act:
+            return JSONResponse({"ok": False, "error": "La ONU de este servicio no aparece autorizada en InventaOLT"})
+        if act["sn"].upper().replace("-", "") == sn:
+            return JSONResponse({"ok": False, "error": "Esa es la serie de la ONU actual: escanea la nueva"})
+        if act.get("pppoe_olt") is False:  # lo de PIMENTEL: sin PPPoE en la OLT, la nueva quedaría sin internet
+            return JSONResponse({"ok": False, "error": "La ONU actual no tiene el PPPoE guardado en la OLT: el reemplazo la dejaría sin internet. "
+                                                       "Pide a la oficina que lo revise en InventaOLT antes de cambiar"})
+        tipo = str(form.get("tipo") or act.get("tipo") or "").strip()
+        r_ = olt._post("/api/v1/onu/cambio", {"olt": act["olt_id"], "olt_id": act["olt_id"], "puerto": act["puerto"], "onu_id": act["onu_id"],
+                                              "onu": f"{act['puerto']}:{act['onu_id']}", "accion": "reemplazar", "sn": sn, "tipo": tipo})
+    except Exception as e:  # noqa: BLE001
+        crud.log(cid, vc._op(request), f"Venta ERP Nº {vid}: reemplazo de ONU por {sn} con ERROR {str(e)[:200]}")
+        return JSONResponse({"ok": False, "error": str(e)})
+    finally:
+        _REEMPLAZANDO.pop(vid, None)
+    if isinstance(r_, dict) and (r_.get("ok") is False or r_.get("resultado") == "error" or r_.get("error")):
+        err = str(r_.get("error") or r_.get("aviso") or "InventaOLT no hizo el reemplazo")
+        crud.log(cid, vc._op(request), f"Venta ERP Nº {vid}: reemplazo de ONU por {sn} rechazado: {err[:200]}")
+        return JSONResponse({"ok": False, "error": err})
+    aviso = str(r_.get("aviso") or "") if isinstance(r_, dict) else ""
+    viejo = act["sn"].upper().replace("-", "")
+    lugar = f"{act.get('olt') or ''} {act['puerto']}:{act['onu_id']}".strip()
+    txt = (f"ONU reemplazada en la instalación: {viejo} ({act.get('tipo') or '?'}) -> {sn} ({tipo or '?'}) en {lugar}. "
+           f"Motivo: {ordenes.MOTIVOS_CAMBIO[motivo]}" + (f". Nota: {nota}" if nota else "") + (f". Aviso InventaOLT: {aviso}" if aviso else ""))
+    with engine.begin() as c:
+        c.execute(text("UPDATE tblservicios SET onu_sn=:n WHERE id=:s"), {"n": sn, "s": s["id"]})
+        c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:v"), {"v": viejo})
+        vc._log(c, vid, vc._op(request), "", txt[:500])
+    olt.registrar(sn, int(s["id"]), "INTERNET", vc._op(request), "api")
+    crud.log(cid, vc._op(request), f"Venta ERP Nº {vid}: {txt}"[:500])
+    return JSONResponse({"ok": True, "sn": sn, "texto": txt + ". Espera un minuto y pulsa Validar para ver que esté en línea; si cambió el WiFi, corrígelo."})
+
+
+@r.post(BASE + "/{vid:int}/cancelar-instalada")
+async def cancelar_instalada(request: Request, vid: int):
+    """El cliente desistió después de instalar (Julio 07/12): el técnico la cancela el mismo día con el motivo.
+    La venta queda Anulada (no cuenta en metas) y la oficina da de baja el servicio y el PPPoE en Clientes."""
+    form = await request.form()
+    v = vc._venta(vid)
+    if not v or not _es_mia(request, v):
+        return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    try:
+        if not _mismo_dia(v):
+            raise ValueError("Una instalación completada solo se cancela el mismo día; después, la oficina")
+        motivo = " ".join((form.get("motivo") or "").split())[:200]
+        if not motivo:
+            raise ValueError("Escribe el motivo de la cancelación")
+        retiro = "sí" if form.get("retirada") else "no"
+        txt = f"Cancelada después de instalar por el técnico: {motivo}. Equipo retirado: {retiro}. La oficina debe dar de baja el servicio y el PPPoE"
+        vc._paso(vid, ("instalada",), vc._op(request), "anulada", txt, {"motivo": f"Cancelada después de instalar: {motivo}"[:255], "anulado": datetime.now()})
+        if v["instalacion_id"]:
+            with engine.begin() as c:
+                c.execute(text("UPDATE instalaciones SET notas=CONCAT(COALESCE(notas,''), :n) WHERE id=:i"),
+                          {"n": "\n" + vc._latin(txt), "i": int(v["instalacion_id"])})
+        if v["cliente_id"]:
+            crud.log(int(v["cliente_id"]), vc._op(request), f"Venta ERP Nº {vid}: {txt}"[:500])
+    except ValueError as e:
+        return vc._ir(f"{BASE}/{vid}", error=str(e))
+    return vc._ir(BASE, ok=f"Instalación Nº {vid} cancelada. La oficina dará de baja el servicio.")
 
 
 @r.post(BASE + "/{vid:int}/reprogramar")

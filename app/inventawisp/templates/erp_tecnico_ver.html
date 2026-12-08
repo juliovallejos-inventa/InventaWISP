@@ -75,6 +75,46 @@
 <button class="btn rojo">Cancelar instalación</button></form>
 <script>document.querySelectorAll('.tk-ab').forEach(b=>b.onclick=()=>{const f=document.getElementById(b.dataset.f),ab=f.hidden;document.querySelectorAll('.tk-op').forEach(x=>x.hidden=true);f.hidden=!ab})</script>
 </div></div>{% endif %}
+{% if s and s.onu_sn and (v.estado == 'en_curso' or mismo_dia) %}<div class="panel"><div class="panel-cab azul">{{ 'Cambios del mismo día' if mismo_dia else 'Reemplazar ONU' }}</div><div class="panel-cuerpo">
+{% if mismo_dia %}<p class="tk-ay" style="color:#e6a23c">Hasta las 11:59 PM de hoy puedes reemplazar la ONU o cancelar la instalación; después, la oficina.</p>{% endif %}
+<div class="tk-acc"><button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Reemplazar ONU</button>
+{% if mismo_dia %}<button type="button" class="btn rojo tk-ab2" data-f="tk-cin"><i class="fa-solid fa-ban"></i> Cancelar instalación</button>{% endif %}</div>
+<div class="tk-op2" id="tk-ree" hidden><div id="reebox" class="tk-f"><small class="tk-ay">Consultando la ONU actual en InventaOLT…</small></div><small id="reemsg" class="tk-ay"></small></div>
+{% if mismo_dia %}<form method="post" action="/erp/tecnico/{{ vid }}/cancelar-instalada" class="tk-f tk-op2" id="tk-cin" hidden onsubmit="return confirm('¿Cancelar esta instalación ya completada? La venta queda anulada y la oficina dará de baja el servicio.')">
+<label>Motivo<input class="f" name="motivo" required maxlength="200" placeholder="El cliente desistió, no le gustó la señal…"></label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="retirada" value="1"> Retiré el equipo (ONU) del domicilio</label>
+<small class="tk-ay">La venta queda anulada y no cuenta en metas. La oficina da de baja el servicio y el PPPoE.</small>
+<button class="btn rojo">Cancelar instalación</button></form>{% endif %}
+</div></div>
+<script>
+(function(){const MOT={{ motivos_cambio|tojson }};const box=document.getElementById('reebox'),m=document.getElementById('reemsg');let cargado=false;
+const E=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pin=(t,c)=>{m.textContent=t;m.style.color=c||'#555'};
+document.querySelectorAll('.tk-ab2').forEach(b=>b.onclick=()=>{const f=document.getElementById(b.dataset.f),ab=f.hidden;document.querySelectorAll('.tk-op2').forEach(x=>x.hidden=true);f.hidden=!ab;if(b.dataset.f==='tk-ree'&&ab&&!cargado)cargar()});
+async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnico/{{ vid }}/equipo.json')).json()}catch(e){box.innerHTML='';pin('Sin conexión','#e05545');cargado=false;return}
+ if(!r.ok){box.innerHTML='';pin(r.error,'#e05545');cargado=false;return}const a=r.actual;
+ box.innerHTML='<div class="tk-ay"><b>ONU actual:</b> '+E(a.sn)+' · '+E(a.tipo)+' · '+E(a.olt)+' '+E(a.puerto)+':'+E(a.onu_id)+' · '+E(a.estado)+(a.senal?' '+E(a.senal)+' dBm':'')+'</div>'+
+  (a.pppoe_olt===false?'<div class="tk-ay" style="color:#e05545"><b>Ojo:</b> no tiene el PPPoE guardado en la OLT; el reemplazo no se permitirá.</div>':'')+
+  '<label>Serie de la ONU nueva<span class="tk-gps"><input class="f" id="reesn" placeholder="GPON SN, ej. XPON23830A10" autocapitalize="characters"><button type="button" class="btn verde" id="reeesc"><i class="fa-solid fa-barcode"></i> Escanear</button></span></label><div id="reecam" hidden></div>'+
+  '<div class="tk-2"><label>Tipo de ONU<select class="f" id="reetipo">'+(r.tipos||[]).map(x=>'<option'+(x===a.tipo?' selected':'')+'>'+E(x)+'</option>').join('')+(a.tipo&&!(r.tipos||[]).includes(a.tipo)?'<option selected>'+E(a.tipo)+'</option>':'')+'</select></label>'+
+  '<label>Motivo<select class="f" id="reemot"><option value="">Elige…</option>'+Object.entries(MOT).map(([k,v])=>'<option value="'+k+'">'+E(v)+'</option>').join('')+'</select></label></div>'+
+  '<input class="f" id="reenota" placeholder="Nota (obligatoria si el motivo es Otro)">'+
+  '<button type="button" class="btn verde tk-grande" id="reego"><i class="fa-solid fa-bolt"></i> Reemplazar en InventaOLT</button>';
+ const sn=document.getElementById('reesn'),go=document.getElementById('reego');
+ document.getElementById('reeesc').onclick=()=>{const op={pendientes:{}};const L=iwEscaner.abrir(document.getElementById('reecam'),s=>{sn.value=s},pin,op);
+  fetch('/erp/tecnico/pendientes.json').then(x=>x.json()).then(p=>{Object.assign(op.pendientes,p||{});L.refrescar()}).catch(()=>{})};
+ go.onclick=async()=>{const v=sn.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),mo=document.getElementById('reemot').value,no=document.getElementById('reenota').value;
+  if(v.length<8){pin('Escanea o escribe la serie de la ONU nueva','#e05545');return}if(!mo){pin('Elige el motivo','#e05545');return}
+  if(!confirm('¿Reemplazar la ONU '+a.sn+' por '+v+' en '+a.olt+' '+a.puerto+':'+a.onu_id+'? Mantiene el mismo PPPoE y configuración.'))return;
+  box.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);go.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Reemplazando… espera la respuesta de la OLT';
+  const t0=Date.now(),reloj=setInterval(()=>pin('⏳ Reemplazando en la OLT… '+Math.round((Date.now()-t0)/1000)+' s. No cierres ni vuelvas a pulsar.','#1a79fe'),1000);
+  const fd=new FormData();fd.append('sn',v);fd.append('tipo',document.getElementById('reetipo').value);fd.append('motivo',mo);fd.append('nota',no);
+  try{const x=await (await fetch('/erp/tecnico/{{ vid }}/onu/reemplazar',{method:'POST',body:fd})).json();clearInterval(reloj);
+   if(x.ok){box.innerHTML='<b style="color:#2e7d32">✓ '+E(x.texto)+'</b>';pin('');const i=document.getElementById('onusn');if(i)i.value=x.sn}
+   else{box.querySelectorAll('input,select,button').forEach(y=>y.disabled=false);go.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar reemplazo';pin('✗ '+x.error,'#e05545')}}
+  catch(e){clearInterval(reloj);pin('Se perdió la conexión durante el reemplazo. NO lo repitas: espera un minuto y recarga para ver la ONU actual.','#e05545')}}}
+})();
+</script>{% endif %}
 {% if v.estado == 'instalada' %}<div class="aviso ok">Instalada el {{ v.instalado.strftime('%d/%m/%Y %H:%M') if v.instalado }}.</div>{% endif %}
 </div>
 <div><div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-camera"></i> Fotos y actas{% if fs %} ({{ fs|length }}){% endif %}</div><div class="panel-cuerpo">
