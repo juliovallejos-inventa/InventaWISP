@@ -836,6 +836,19 @@ async def anular(request: Request, vid: int):
         motivo = " ".join((form.get("motivo") or "").split())[:255]
         if not motivo:
             raise ValueError("Escribe el motivo de la anulación")
+        v0 = _venta(vid)
+        if v0 and v0["estado"] == "instalada":
+            # Julio 08/12: la oficina también anula una venta ya instalada (el cliente desistió después del día de la instalación).
+            # El pre registro ya está INSTALADO en Instalaciones: solo se le anota; el servicio, el PPPoE y la ONU se retiran aparte.
+            _paso(vid, ("instalada",), _op(request), "anulada", f"Anulada después de instalada. Motivo: {motivo}. Falta dar de baja el servicio y el PPPoE",
+                  {"motivo": motivo, "anulado": datetime.now()})
+            if v0["instalacion_id"]:
+                with engine.begin() as c:
+                    c.execute(text("UPDATE instalaciones SET notas=CONCAT(COALESCE(notas,''), :n) WHERE id=:i"),
+                              {"n": "\n" + _latin(f"Anulada en ERP después de instalada: {motivo}"), "i": int(v0["instalacion_id"])})
+            if v0["cliente_id"]:
+                crud.log(int(v0["cliente_id"]), _op(request), f"Venta ERP Nº {vid} anulada después de instalada: {motivo}"[:500])
+            return _ir(f"{BASE}/{vid}", ok="Venta anulada. Si su ONU sigue en la OLT, elimínala abajo; luego da de baja el servicio y el PPPoE en Clientes")
         _paso(vid, ABIERTOS, _op(request), "anulada", f"Anulada. Motivo: {motivo}", {"motivo": motivo, "anulado": datetime.now()},
               {"estate": "NO INSTALADO", "notas": _latin(f"Anulada en ERP: {motivo}")})
     except ValueError as e:
