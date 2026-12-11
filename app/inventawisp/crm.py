@@ -423,10 +423,12 @@ def _grupo_rem():
         Campo("quincena", "Monto de quincena", "numero", prefijo="S/.", nota="0 = no cobra quincena, todo a fin de mes")])
 
 
-def _grupos_personal(titulo="Datos de identidad", con_pago=False, con_rem=False, con_rol=True):
+def _grupos_personal(titulo="Datos de identidad", con_pago=False, con_rem=False, con_rol=True, grupos_mando=None):
     g = _grupos_base()
     if not con_rol:
-        g = [x for x in g if x[0] != "Rol ERP, equipo y turno"]
+        # supervisor / jefe con ficha: solo equipo, jornada, turno y restricciones (de los equipos de su rama)
+        g = [(_grupo_turno(grupos_mando) if x[0] == "Rol ERP, equipo y turno" else x) for x in g
+             if x[0] != "Rol ERP, equipo y turno" or grupos_mando is not None]
     return g[:3] + ([_grupo_pago()] if con_pago else []) + ([_grupo_rem()] if con_rem else []) + g[3:]
 
 
@@ -467,6 +469,30 @@ def _grupo_rrhh():
         Campo("operador_id", "Usuario del sistema", "select", [("", "— Sin usuario —")] + [
             (str(x["id"]), f"{x['nombre']} ({x['username']})") for x in filas("SELECT id, nombre, username FROM login WHERE estado=1 ORDER BY nombre")],
               tip="Con este usuario la persona entra al sistema y ve sus propias ventas (ERP › Vendedor) o las de su equipo (ERP › Supervisor)")])
+
+
+def _grupo_turno(grupos):
+    from . import rrhh
+    return ("Equipo y turno", [
+        Campo("grupo_id", "Equipo de ventas o cuadrilla", "select", [("", "— Ninguno —")] + [
+            (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in grupos]),
+        Campo("jornada", "Jornada", "select", [("", "—")] + [(j, j) for j in rrhh.JORNADAS]),
+        Campo("turno", "Turno habitual", "select", [("", "—")] + [(t, t) for t in rrhh.TURNOS]),
+        Campo("horario_estudios", "Horario de estudios u otras restricciones", placeholder="Ej. estudia lunes a viernes hasta las 12:30")])
+
+
+def _grupos_mando(request):
+    """Equipos/cuadrillas que un supervisor o jefe (con ficha) puede asignar a su gente: los que lidera alguien de su rama
+    o a los que ya pertenece alguien de su rama. None = no es un mando con ficha (no edita equipo ni turno)."""
+    from . import rrhh
+    a = _alcance_personal(request)
+    if a is None or not a[0]:
+        return None
+    rama = sorted(a[0])
+    lista = ",".join(str(int(i)) for i in rama)
+    rrhh.tablas()
+    return filas(f"SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE activo=1 AND (lider_id IN ({lista}) OR id IN "
+                 f"(SELECT grupo_id FROM iw_crm_personal WHERE id IN ({lista}) AND grupo_id IS NOT NULL)) ORDER BY tipo DESC, nombre")
 
 
 def _alcance_personal(request):
@@ -649,12 +675,15 @@ def personal_form(request: Request, pid: int = 0):
     else:
         v["descuentos_ley"] = str(int(v.get("descuentos_ley") or 0))
     con_rol = _rol_editable(request)
-    gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol)
+    gm = None if con_rol else _grupos_mando(request)
+    if gm is not None and v.get("grupo_id") and str(v["grupo_id"]) not in {str(x["id"]) for x in gm}:
+        gm = gm + filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE id=:i", i=int(v["grupo_id"]))
+    gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol, grupos_mando=gm)
     nombres = [n for n, _ in gr]
     if not con_rol and not pid:
-        entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-user-plus"></i> Queda como <b>' + ("técnico" if _rol_nuevo(request) == "tecnico" else "vendedor") + ' a tu cargo</b> y en tu equipo. '
-                  'El rol, el equipo y el turno los ajusta el Administrador ERP.</div>')
-    abiertos = [0, 2] + ([nombres.index("Rol ERP, equipo y turno")] if con_rol else []) + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
+        entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-user-plus"></i> Queda como <b>' + ("técnico" if _rol_nuevo(request) == "tecnico" else "vendedor") + ' a tu cargo</b>. '
+                  'El rol y el usuario los ajusta el Administrador ERP' + ('; el equipo y el turno, tú.' if gm is not None else '.') + '</div>')
+    abiertos = [0, 2] + ([nombres.index("Rol ERP, equipo y turno")] if con_rol else [nombres.index("Equipo y turno")] if gm is not None else []) + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos,
                    extra_js=_JS_DNI.replace("__ID__", str(pid)))
@@ -746,7 +775,8 @@ async def personal_guardar(request: Request, pid: int = 0):
         if pid and not _en_alcance(request, pid):
             raise ValueError("Esa persona no está a tu cargo")
         con_rol = _rol_editable(request)
-        d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol) for c in cs], form)
+        gm = None if con_rol else _grupos_mando(request)
+        d = crud.valores_form([c for _, cs in _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol, grupos_mando=gm) for c in cs], form)
         if con_rem:
             from decimal import Decimal, InvalidOperation
             for k in ("bruto", "afp_pct", "essalud_pct", "combo", "quincena"):
@@ -795,6 +825,7 @@ async def personal_guardar(request: Request, pid: int = 0):
             # supervisor / jefe: no toca rol, jefe, equipo, turno ni usuario; lo nuevo queda a su cargo
             # (vendedor si es de ventas, técnico si es jefe de planta)
             from . import ventas_campo as vc
+            propios = {k: d.get(k) for k in ("grupo_id", "jornada", "turno", "horario_estudios")}
             if pid:
                 actual = fila("SELECT rol, jefe_id, grupo_id, jornada, turno, horario_estudios, operador_id FROM iw_crm_personal WHERE id=:i", i=pid)
                 d.update({k: actual[k] for k in actual})
@@ -802,6 +833,14 @@ async def personal_guardar(request: Request, pid: int = 0):
                 me = vc.yo(request) or {}
                 d.update(rol=_rol_nuevo(request), jefe_id=str(me.get("id") or ""), grupo_id=str(me.get("grupo_id") or ""), jornada="", turno="",
                          horario_estudios="", operador_id="")
+            if gm is not None:
+                # el mando sí decide equipo (de los suyos), jornada, turno y restricciones
+                permitidos = {str(x["id"]) for x in gm}
+                g = str(propios.get("grupo_id") or "")
+                if g and g not in permitidos and g != str(d.get("grupo_id") or ""):
+                    raise ValueError("Ese equipo no es de tu grupo")
+                d.update(grupo_id=g, jornada=propios.get("jornada") or "", turno=propios.get("turno") or "",
+                         horario_estudios=propios.get("horario_estudios") or "")
         d["rol"] = d.get("rol") if d.get("rol") in rrhh.ROLES else ""
         d["jornada"] = d.get("jornada") if d.get("jornada") in rrhh.JORNADAS else ""
         d["turno"] = d.get("turno") if d.get("turno") in rrhh.TURNOS else ""
