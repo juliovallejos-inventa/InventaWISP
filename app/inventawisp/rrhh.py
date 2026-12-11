@@ -13,6 +13,7 @@ crm/asistencia y crm/personal/importar).
 """
 import html
 import io
+import json
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -47,6 +48,9 @@ def tablas():
     with engine.begin() as c:
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_zonas (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(80) NOT NULL, "
                        "referencia VARCHAR(255) NOT NULL DEFAULT '', activo TINYINT NOT NULL DEFAULT 1, creado DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (nombre))"))
+        # zona dibujada (Google Earth / My Maps → KML): polígono [[lat, lng], …] y color para el mapa
+        c.execute(text("ALTER TABLE iw_rrhh_zonas ADD COLUMN IF NOT EXISTS poligono MEDIUMTEXT NULL"))
+        c.execute(text("ALTER TABLE iw_rrhh_zonas ADD COLUMN IF NOT EXISTS color VARCHAR(9) NOT NULL DEFAULT ''"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_grupos (id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(10) NOT NULL DEFAULT 'ventas', "
                        "nombre VARCHAR(80) NOT NULL, lider_id INT NULL, vehiculo_id INT NULL, nota VARCHAR(255) NOT NULL DEFAULT '', "
                        "activo TINYINT NOT NULL DEFAULT 1, creado DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (tipo, nombre))"))
@@ -119,11 +123,105 @@ def zonas(request: Request):
     for x in fs:
         x["estado"], x["estado_color"] = ("Activa", "#00acac") if x["activo"] else ("Inactiva", "#8a96a3")
         x["dias"] = usos.get(int(x["id"]), 0)
-    return _pagina(request, "lista.html", titulo="Zonas", encabezado="Equipos, rutas y asistencia", miga="ERP / Zonas", pestanas=_pestanas(), pestana="zonas",
-                   columnas=[("nombre", "Zona", "link"), ("referencia", "Referencia", ""), ("dias", "Días programados", "num"), ("estado", "Estado", "lbl")],
+    puede_ed = _puede(request, "zonas/editar")
+    mapa = [{"id": int(x["id"]), "n": x["nombre"], "c": x["color"] or _COLORES[i % len(_COLORES)], "p": json.loads(x["poligono"]), "a": int(x["activo"])}
+            for i, x in enumerate(fs) if x.get("poligono")]
+    for x in fs:
+        x["mapa"] = "Sí" if x.get("poligono") else ""
+    from .main import plantillas
+    arriba = plantillas.get_template("_zonas_mapa.html").render(mapa=mapa, puede=puede_ed, base=BASE)
+    return _pagina(request, "lista.html", titulo="Zonas", encabezado="Equipos, rutas y asistencia", miga="ERP / Zonas", pestanas=_pestanas(), pestana="zonas", arriba=arriba,
+                   columnas=[("nombre", "Zona", "link"), ("referencia", "Referencia", ""), ("mapa", "En el mapa", ""), ("dias", "Días programados", "num"), ("estado", "Estado", "lbl")],
                    filas=fs, pk="id", url_nuevo=BASE + "/zonas/nuevo" if _puede(request, "zonas/editar") else "",
                    url_editar=BASE + "/zonas/{id}" if _puede(request, "zonas/editar") else "",
                    nota="Lugares a donde salen los equipos de venta. Se usan en la Ruta semanal.")
+
+
+_COLORES = ["#348fe2", "#00acac", "#f59c1a", "#ff5b57", "#727cb6", "#32a932", "#e83e8c", "#8a6d3b", "#17a2b8", "#6f42c1"]
+
+
+def leer_kml(datos: bytes) -> list[dict]:
+    """Polígonos de un KML o KMZ (Google Earth / My Maps): [{nombre, poligono [[lat, lng]…]}]."""
+    import io
+    import xml.etree.ElementTree as ET
+    import zipfile
+    if datos[:2] == b"PK":  # KMZ = zip con doc.kml
+        with zipfile.ZipFile(io.BytesIO(datos)) as z:
+            kml = next((n for n in z.namelist() if n.lower().endswith(".kml")), None)
+            if not kml:
+                raise ValueError("El KMZ no trae ningún .kml")
+            datos = z.read(kml)
+    if b"<!ENTITY" in datos or b"<!DOCTYPE" in datos:
+        raise ValueError("Archivo KML no válido")
+    try:
+        raiz = ET.fromstring(datos)
+    except ET.ParseError:
+        raise ValueError("No se pudo leer el archivo: ¿es un KML o KMZ?") from None
+    salida = []
+    for pm in raiz.iter():
+        if not pm.tag.endswith("Placemark"):
+            continue
+        nombre = next((e.text or "" for e in pm if e.tag.endswith("}name")), "").strip()
+        for pol in (e for e in pm.iter() if e.tag.endswith("}Polygon")):
+            ext = next((e for e in pol.iter() if e.tag.endswith("}outerBoundaryIs")), pol)
+            coords = next((e.text for e in ext.iter() if e.tag.endswith("}coordinates")), "") or ""
+            pts = []
+            for t in coords.split():
+                partes = t.split(",")
+                try:
+                    lng, lat = float(partes[0]), float(partes[1])
+                except (ValueError, IndexError):
+                    continue
+                pts.append([round(lat, 6), round(lng, 6)])
+            if len(pts) >= 3 and nombre:
+                salida.append({"nombre": nombre, "poligono": pts})
+                break
+    return salida
+
+
+def _nombre_zona(n: str) -> str:
+    """«FTTH PIMENTEL LOMAS» → «Pimentel Lomas» (quita el prefijo FTTH / FTHH)."""
+    n = re.sub(r"^\s*FT[TH]H\s*-?\s*", "", n, flags=re.I)
+    return " ".join(n.split()).title()[:80] or n[:80]
+
+
+@r.get(BASE + "/zonas/importar")
+def zonas_importar_form(request: Request):
+    return _pagina(request, "form.html", titulo="Importar zonas desde Google Earth (KML)", volver=BASE + "/zonas", boton="Importar",
+                   grupos=[("", [Campo("archivo", "Archivo KML o KMZ", "archivo", requerido=True, placeholder=".kml,.kmz")])], valores={},
+                   nota="Cada polígono del archivo queda como una zona con su dibujo en el mapa. El nombre se toma del polígono, sin el «FTTH» del "
+                        "inicio. Si la zona ya existe con ese nombre, solo se actualiza su dibujo.")
+
+
+@r.post(BASE + "/zonas/importar")
+async def zonas_importar(request: Request):
+    tablas()
+    f = await request.form()
+    arch = f.get("archivo")
+    try:
+        if not arch or not getattr(arch, "filename", ""):
+            raise ValueError("Elige el archivo KML o KMZ")
+        datos = await arch.read()
+        if len(datos) > 8 * 1024 * 1024:
+            raise ValueError("El archivo pesa más de 8 MB")
+        pols = leer_kml(datos)
+        if not pols:
+            raise ValueError("El archivo no tiene polígonos (zonas dibujadas)")
+    except ValueError as e:
+        return _ir(BASE + "/zonas/importar", error=str(e))
+    nuevas = act = 0
+    with engine.begin() as c:
+        for i, z in enumerate(pols):
+            nom = _nombre_zona(z["nombre"])
+            pj = json.dumps(z["poligono"], separators=(",", ":"))
+            zid = c.execute(text("SELECT id FROM iw_rrhh_zonas WHERE nombre=:n"), {"n": nom}).scalar()
+            if zid:
+                c.execute(text("UPDATE iw_rrhh_zonas SET poligono=:p WHERE id=:i"), {"p": pj, "i": zid}); act += 1
+            else:
+                c.execute(text("INSERT INTO iw_rrhh_zonas (nombre, referencia, activo, poligono, color) VALUES (:n, :r, 1, :p, :c)"),
+                          {"n": nom, "r": z["nombre"][:255], "p": pj, "c": _COLORES[i % len(_COLORES)]}); nuevas += 1
+    crud.log(0, _op(request), f"ERP Zonas: importadas desde KML ({nuevas} nuevas, {act} actualizadas)")
+    return _ir(BASE + "/zonas", ok=f"Zonas importadas: {nuevas} nuevas, {act} actualizadas")
 
 
 @r.get(BASE + "/zonas/nuevo")

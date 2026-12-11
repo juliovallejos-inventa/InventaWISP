@@ -96,7 +96,7 @@ _R = [
     (G, r"/erp/equipos/asistencia", ["crm/asistencia/menu"]),
     (P, r"/erp/equipos/rutas(/copiar)?", ["crm/rutas/editar"]),
     (G, r"/erp/equipos/rutas", ["crm/rutas/menu"]),
-    (A, rf"/erp/equipos/zonas/(nuevo|{N})", ["crm/zonas/editar"]),
+    (A, rf"/erp/equipos/zonas/(nuevo|importar|{N})", ["crm/zonas/editar"]),
     (G, r"/erp/equipos/zonas", ["crm/zonas/menu"]),
     (A, rf"/erp/equipos/(nuevo|{N})", ["crm/equipos/editar"]),
     (G, r"/erp/equipos", ["crm/equipos/menu"]),
