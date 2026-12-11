@@ -121,7 +121,7 @@ def armar(factura_id: int) -> dict:
         "total_igv": float(igv_total),
         "total_gratuita": "", "total": float(total), "detraccion": "false",
         "enviar_automaticamente_a_la_sunat": "true",
-        # el comprobante NO lo envía Nubefact al cliente: lo envía InventaWISP por su correo, como hoy MikroWISP
+        # el comprobante NO lo envía Nubefact al cliente: lo envía Inventa ISP por su correo, como hoy MikroWISP
         "enviar_automaticamente_al_cliente": False,
         "codigo_unico": f"IW{factura_id}",
         "items": items,
@@ -179,7 +179,7 @@ def _post(cuerpo: dict) -> dict:
 
 
 def siguiente_numero(serie: str) -> int:
-    """Correlativo siguiente de la serie: el mayor entre lo emitido por MikroWISP y por InventaWISP, + 1."""
+    """Correlativo siguiente de la serie: el mayor entre lo emitido por MikroWISP y por Inventa ISP, + 1."""
     mx = 0
     for x in filas("SELECT data FROM factura_electronica_peru WHERE data LIKE :s", s=f'%"{serie}"%'):
         m = re.search(r's:5:"serie";s:\d+:"' + re.escape(serie) + r'";s:6:"numero";i:(\d+)', x["data"] or "")

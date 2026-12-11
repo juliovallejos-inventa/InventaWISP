@@ -1,4 +1,4 @@
-/* InventaWISP · Tema «Inventa»: el acabado del tema moderno con los colores del brandboard de Inventa
+/* Inventa ISP · Tema «Inventa»: el acabado del tema moderno con los colores del brandboard de Inventa
    (azul #1a79fe, amarillo #ffd602, azul marino #1b4797, celeste #e3efff). Va bajo body.tm-inventa (que también lleva tm-moderno). */
 body.tm-inventa{--azul:#1a79fe;--amarillo:#ffd602;--marino:#1b4797;--celeste:#e3efff;--side:#1b4797;--side-act:rgba(255,255,255,.10);--side-txt:#cfe0ff;
  --fondo:#f2f7ff;--borde:#d9e6fb;--texto:#13306b;--gris:#5a6f95;--oscuro:#1b4797}

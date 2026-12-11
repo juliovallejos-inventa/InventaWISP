@@ -320,7 +320,7 @@ def olvidar(op_id: int | None = None) -> None:
         _cache.pop(int(op_id), None)
 
 
-# Permisos propios de InventaWISP (no existen en MikroWISP): mientras el operador no los tenga guardados,
+# Permisos propios de Inventa ISP (no existen en MikroWISP): mientras el operador no los tenga guardados,
 # se heredan del permiso de MikroWISP más parecido (así nadie pierde acceso al sincronizar).
 HEREDA = {"modulos/bcp/menu": "finanzas/registrar-pago-masivo/menu", "modulos/bcp/subir": "finanzas/registrar-pago-masivo/menu",
           "modulos/bcp/procesar": "finanzas/registrar-pago-masivo/menu", "modulos/bcp/editar": "finanzas/registrar-pago-masivo/menu",

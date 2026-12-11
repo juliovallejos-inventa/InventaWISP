@@ -1,4 +1,4 @@
-/* InventaWISP · Tema «Moderno» (opcional). Se activa por usuario en la ruedita (Diseño y Colores) o en el menú del usuario.
+/* Inventa ISP · Tema «Moderno» (opcional). Se activa por usuario en la ruedita (Diseño y Colores) o en el menú del usuario.
    Misma disposición que el tema clásico (cabecera, menú lateral, paneles); cambia el acabado: tipografía Poppins, esquinas
    redondeadas, sombras suaves, tablas y etiquetas tipo «píldora» como los recibos modernos. Todo va bajo body.tm-moderno. */
 body.tm-moderno{--side:#0f1b2e;--side-act:rgba(255,255,255,.06);--side-txt:#a9b8cf;--fondo:#f3f6fb;--borde:#e3e9f2;--texto:#13233f;--gris:#5b6b83;

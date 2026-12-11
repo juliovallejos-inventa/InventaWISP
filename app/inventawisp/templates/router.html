@@ -24,8 +24,8 @@
 <label>Registro de tráfico</label><select class="f" name="flow">{% for a,b in FLOW %}<option value="{{ a }}" {{ 'selected' if a == v.flow|string|trim }}>{{ b }}</option>{% endfor %}</select>
 <label>Control Velocidad</label><select class="f" name="velocidad">{% for a,b in VELOCIDAD %}<option value="{{ a }}" {{ 'selected' if a == v.velocidad }}>{{ b }}</option>{% endfor %}</select>
 <label>Guardar IP Visitadas</label><div><input type="checkbox" name="ipvisitadas" {{ 'checked' if ipvisitadas }}></div>
-<label>Alta automática PPPoE</label><div><label style="font-weight:normal"><input type="checkbox" name="aprovisionar" {{ 'checked' if aprovisionar }} {{ '' if es_admin else 'disabled' }}> Crear, editar y quitar en este MikroTik los usuarios PPPoE de los clientes que se registran en InventaWISP</label>
-<small class="nota-n">Necesita la conexión API y que el plan tenga su Profile PPPoE. Solo toca los usuarios que creó InventaWISP.</small></div></div>
+<label>Alta automática PPPoE</label><div><label style="font-weight:normal"><input type="checkbox" name="aprovisionar" {{ 'checked' if aprovisionar }} {{ '' if es_admin else 'disabled' }}> Crear, editar y quitar en este MikroTik los usuarios PPPoE de los clientes que se registran en Inventa ISP</label>
+<small class="nota-n">Necesita la conexión API y que el plan tenga su Profile PPPoE. Solo toca los usuarios que creó Inventa ISP.</small></div></div>
 <div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar Cambios</button></div></div></div></form>
 
 {% elif tab == 'bloqueo' %}
@@ -43,7 +43,7 @@
 <div class="cols"><div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Información del Router <span id="vivo-est" style="float:right;font-size:11px"></span></div>
 <ul class="lista" id="vivo">{% for k,val in [('identidad',''),('version',v.version),('board-name',v.modelo),('platform','MikroTik'),('IP',v.ip),('serial',''),('ppp_activos','')] %}<li>{{ k }} <span data-k="{{ k }}">{{ val or '' }}</span></li>{% endfor %}
 {% for k in ['uptime','cpu','cpu-count','cpu-load','free-memory','total-memory','free-hdd-space'] %}<li>{{ k }} <span data-k="{{ k }}" style="color:#707478">— sin conexión</span></li>{% endfor %}</ul></div>
-<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Conexión API de InventaWISP (solo lectura)</div><div class="panel-cuerpo">
+<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Conexión API de Inventa ISP (solo lectura)</div><div class="panel-cuerpo">
 <form method="post" action="/red/routers/{{ v.id }}/api" class="form-h" style="grid-template-columns:120px 1fr" autocomplete="off">
 <label>Usuario API</label><input class="f" name="api_usuario" value="{{ api.usuario if api else '' }}" autocomplete="off">
 <label>Contraseña</label><input class="f" type="password" name="api_clave" placeholder="{{ '•••••• (sin cambios)' if api else '' }}" autocomplete="new-password">
@@ -52,9 +52,9 @@
 <label>Interface WAN</label><div><select class="f" name="wan" id="sel-wan" style="width:100%"><option value="">Automática (ruta por defecto)</option>{% if api and api.wan %}<option value="{{ api.wan }}" selected>{{ api.wan }}</option>{% endif %}</select>
 <small style="color:#707478">Salida a internet del router. La usa «Proteger» para bloquear el proxy y el DNS desde afuera. La lista se carga al conectar.</small></div>
 <span></span><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button> <button type="button" class="btn verde" onclick="probarApi()"><i class="fa-solid fa-plug"></i> Probar conexión</button></div></form>
-<div style="margin-top:10px"><button type="button" class="btn" onclick="quitarProteccion()"><i class="fa-solid fa-shield-halved"></i> Quitar protección (reglas InventaWISP)</button> <span id="qp-r"></span></div>
-<script>async function quitarProteccion(){if(!confirm('¿Quitar del MikroTik las reglas de "Proteger" creadas por InventaWISP?'))return;const r=await (await fetch('/red/routers/{{ v.id }}/proteger/quitar',{method:'POST'})).json();document.getElementById('qp-r').textContent=r.salida}</script>
-<div class="aviso" style="margin-top:10px">InventaWISP solo <b>lee</b> datos del router (identidad, versión, CPU, memoria, sesiones PPP). No cambia nada en el MikroTik. Usa un usuario del grupo <b>read</b> (+ api).</div></div></div></div>
+<div style="margin-top:10px"><button type="button" class="btn" onclick="quitarProteccion()"><i class="fa-solid fa-shield-halved"></i> Quitar protección (reglas Inventa ISP)</button> <span id="qp-r"></span></div>
+<script>async function quitarProteccion(){if(!confirm('¿Quitar del MikroTik las reglas de "Proteger" creadas por Inventa ISP?'))return;const r=await (await fetch('/red/routers/{{ v.id }}/proteger/quitar',{method:'POST'})).json();document.getElementById('qp-r').textContent=r.salida}</script>
+<div class="aviso" style="margin-top:10px">Inventa ISP solo <b>lee</b> datos del router (identidad, versión, CPU, memoria, sesiones PPP). No cambia nada en el MikroTik. Usa un usuario del grupo <b>read</b> (+ api).</div></div></div></div>
 <script>async function probarApi(){const e=document.getElementById('vivo-est');e.textContent='Conectando…';e.style.color='#707478';
  try{const r=await (await fetch('/red/routers/{{ v.id }}/vivo.json')).json();if(!r.ok){e.textContent=r.error;e.style.color='#e05545';return}
   e.textContent='Conectado ✓';e.style.color='#43a047';for(const [k,val] of Object.entries(r.datos)){if(typeof val=='object')continue;const s=document.querySelector('#vivo span[data-k="'+k+'"]');if(s){s.textContent=val;s.style.color=''}}

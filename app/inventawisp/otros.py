@@ -310,7 +310,7 @@ def ticket_adjunto(tid: int, mid: int):
     m = fila("SELECT adjunto FROM ticket WHERE id=:m AND idticket=:t", m=mid, t=tid)
     ruta = os.path.join("/archivos/tickets", str(tid), (m or {}).get("adjunto") or "")
     if not m or not m["adjunto"] or not os.path.isfile(ruta):
-        return _ir(f"/tickets/{tid}", error="El adjunto no está en InventaWISP (los de MikroWISP quedan en su servidor)")
+        return _ir(f"/tickets/{tid}", error="El adjunto no está en Inventa ISP (los de MikroWISP quedan en su servidor)")
     return FileResponse(ruta, filename=m["adjunto"])
 
 
@@ -488,7 +488,7 @@ async def ticket_crear(request: Request):
         if form.get("email") and "@" in correo:  # «Enviar email al cliente»: queda en cola (envío real desactivado)
             with engine.begin() as c:
                 c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                               "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', 0)"),
+                               "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', 0)"),
                           {"u": cid, "a": f"Ticket de soporte #{tid:07d} - {(form.get('asunto') or '')[:150]}",
                            "b": form.get("mensaje") or "", "r": valor("SELECT value FROM tblconfiguration WHERE setting='correo_soporte'") or "", "d": correo})
     except Exception as e:  # noqa: BLE001

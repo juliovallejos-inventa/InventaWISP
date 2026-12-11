@@ -1,7 +1,7 @@
 """Gestión de Red › SmartOLT: pantalla integrada con InventaOLT (reemplazó a SmartOLT el 03/12/2026).
 
 Como la integración SmartOLT de MikroWISP: indicadores (autorizadas, en línea, fuera de línea, señal baja) y la lista de
-ONU cruzada con los clientes de InventaWISP por la serie (tblservicios.onu_sn). Los datos salen de la API de InventaOLT
+ONU cruzada con los clientes de Inventa ISP por la serie (tblservicios.onu_sn). Los datos salen de la API de InventaOLT
 (/api/v1/olts y /api/v1/onus, cabecera X-Token). La API key se crea en InventaOLT › Configuración › API (con la IP de
 este servidor permitida) y se pega en esta pantalla; se guarda en iw_ajustes y nunca se muestra.
 """
@@ -164,7 +164,7 @@ METODOS_API = [("/api/v1/olts", "Lista de OLT"), ("/api/v1/onus", "ONU, estado, 
 
 
 def _probar_api() -> list[dict]:
-    """Prueba en vivo cada método de InventaOLT que usa InventaWISP."""
+    """Prueba en vivo cada método de InventaOLT que usa Inventa ISP."""
     out = []
     for ruta, uso in METODOS_API:
         t0 = time.time()
@@ -182,7 +182,7 @@ TABS = [("onus", "ONUs configurados"), ("vlans", "VLANs"), ("zonas", "Zonas"), (
 
 
 def _tab(tab: str, onus: list) -> dict:
-    """Pestañas VLANs, Zonas, Profiles y ODB: la lista editable de InventaWISP (olt_cat) + datos de uso desde InventaOLT."""
+    """Pestañas VLANs, Zonas, Profiles y ODB: la lista editable de Inventa ISP (olt_cat) + datos de uso desde InventaOLT."""
     from collections import Counter, defaultdict
     from . import olt_cat
     cat = olt_cat.lista(tab)
@@ -211,7 +211,7 @@ def _tab(tab: str, onus: list) -> dict:
         x["salidas"], x["usadas"], x["zona"] = e.get("salidas"), e.get("usadas"), e.get("zona")
     d = {"cat": cat, "olts": olt_cat._olts() if tab == "vlans" else []}
     if tab == "perfiles":
-        # uso real: ONU por velocidad y planes de esos clientes en InventaWISP
+        # uso real: ONU por velocidad y planes de esos clientes en Inventa ISP
         planes = {int(x["id"]): x for x in filas("SELECT s.id, p.plan FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil")}
         uso = defaultdict(lambda: {"onus": 0, "con_cliente": 0, "planes": Counter()})
         for o in onus:
@@ -256,7 +256,7 @@ def _tabla():
 
 
 def _vinculos(onus: list):
-    """Cruza cada ONU con un servicio de InventaWISP. Orden: vínculo guardado (manual) › serie ONU del servicio ›
+    """Cruza cada ONU con un servicio de Inventa ISP. Orden: vínculo guardado (manual) › serie ONU del servicio ›
     usuario PPPoE (si la API lo trae) › nombre de la ONU = usuario PPPoE sin @… › nombre = DNI/RUC del cliente.
     Solo se acepta cuando el resultado es único."""
     import re
@@ -367,7 +367,7 @@ def registrar_enlace(request: Request, sn: str = "", pppoe: str = "", nombre: st
 
 @r.post("/red/smartolt/vincular")
 async def vincular(request: Request):
-    """Registrar en InventaWISP («ONU CLIENTE»): asocia la ONU (serie) a un servicio del cliente, o quita el vínculo."""
+    """Registrar en Inventa ISP («ONU CLIENTE»): asocia la ONU (serie) a un servicio del cliente, o quita el vínculo."""
     from . import crud
     fm = await request.form()
     sn = (fm.get("sn") or "").strip().upper()
@@ -385,7 +385,7 @@ async def vincular(request: Request):
         registrar(sn, int(fm.get("servicio_id") or 0), fm.get("modo") or "", int(request.state.op["id"]))
     except ValueError:
         return RedirectResponse("/red/smartolt?error=" + quote("Elige el cliente y el servicio"), status_code=303)
-    return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"ONU {sn} registrada en InventaWISP"), status_code=303)
+    return RedirectResponse(f"/red/smartolt?q={quote(sn)}&ok=" + quote(f"ONU {sn} registrada en Inventa ISP"), status_code=303)
 
 
 @r.get("/red/smartolt/ficha/{cid:int}.json")

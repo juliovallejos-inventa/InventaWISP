@@ -141,7 +141,7 @@ def paid_invoice(d, op):
     if not f:
         return _err("Factura no encontrada")
     if d.get("cantidad") not in (None, "") and Decimal(str(d["cantidad"])) < Decimal(f["total"]):
-        return _err("Pago parcial no disponible todavía en InventaWISP: envía el total de la factura")
+        return _err("Pago parcial no disponible todavía en Inventa ISP: envía el total de la factura")
     fecha = datetime.strptime(d["fecha"], "%Y-%m-%d %H:%M:%S") if d.get("fecha") else datetime.now()
     pagos.registrar(int(f["idcliente"]), [fid], str(d["pasarela"]), str(d.get("idtransaccion", "")), fecha, op,
                     comision=Decimal(str(d.get("comision") or 0)), notas="Pago vía API")

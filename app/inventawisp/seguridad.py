@@ -2,7 +2,7 @@
 
 Los operadores son los de la tabla `login` de MikroWISP (clave en MD5). La primera vez
 que un operador entra, su clave se guarda con bcrypt en `iw_operador_clave`; desde ahí
-se usa solo esa, y cambiarla en InventaWISP no afecta a MikroWISP.
+se usa solo esa, y cambiarla en Inventa ISP no afecta a MikroWISP.
 """
 import hashlib
 import hmac

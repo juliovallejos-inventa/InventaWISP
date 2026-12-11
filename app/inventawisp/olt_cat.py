@@ -1,7 +1,7 @@
 """Catálogos editables de SmartOLT (Profiles, VLANs, Zonas, ODB), como en MikroWISP.
 
 MikroWISP guarda su propia lista con los nombres «tal cual están dados de alta» en SmartOLT. Aquí igual: la lista vive en
-InventaWISP (iw_olt_catalogo), se llena desde InventaOLT con «Sincronizar» y se puede crear, editar y eliminar a mano.
+Inventa ISP (iw_olt_catalogo), se llena desde InventaOLT con «Sincronizar» y se puede crear, editar y eliminar a mano.
 La API (SmartOltGetProfiles/Vlans/Zonas/ODB) lee esta lista.
 """
 from urllib.parse import quote

@@ -486,7 +486,7 @@ def _campos_inst(nuevo: bool = True, actual: int = 0):
           Campo("Telefonos", "Telefonos", placeholder="Telefonos"), Campo("origen", "origen", placeholder="origen"),
           Campo("fecha_instalacion", "Fecha y Hora de instalación", requerido=nuevo, placeholder="AAAA-MM-DD HH:MM"),
           Campo("zona", "Ubicación", "select", _zonas()), Campo("idtecnico", "Asignar técnico", "select", tecnicos)]
-    if not nuevo:  # en InventaWISP se puede cambiar el estado desde aquí
+    if not nuevo:  # en Inventa ISP se puede cambiar el estado desde aquí
         cs.append(Campo("estate", "Estado", "select", [(e, e) for e in ESTADOS_INST]))
     return cs + [Campo("notas", "Observaciones", "area", placeholder="notas ...")]
 
@@ -726,7 +726,7 @@ async def correo_enviar(request: Request):
             for k, v in datos.items():
                 b, a_ = b.replace("{" + k + "}", str(v or "")), a_.replace("{" + k + "}", str(v or ""))
             c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                           "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', 0)"),
+                           "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', 0)"),
                       {"u": u["id"], "a": a_[:250], "b": b, "r": remitente, "d": u["correo"].split(",")[0].strip()})
             hechos += 1
     return _ir("/correos", ok=f"{hechos} correos quedaron en la cola como PENDIENTE (el envío real está desactivado)")
@@ -1090,7 +1090,7 @@ async def nuevo_sms(request: Request, cid: int):
     movil = valor("SELECT movil FROM usuarios WHERE id=:i", i=cid) or ""
     with engine.begin() as c:
         c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
-                       "VALUES (:u, NOW(), :n, 'pendiente', :m, '', 'Envío desactivado en InventaWISP (copia de prueba)', '', NOW(), 0, '')"),
+                       "VALUES (:u, NOW(), :n, 'pendiente', :m, '', 'Envío desactivado en Inventa ISP (copia de prueba)', '', NOW(), 0, '')"),
                   {"u": cid, "n": movil, "m": (form.get("mensaje") or "")[:500]})
     crud.log(cid, _op(request), f"SMS registrado (pendiente de envío) a {movil}")
     return _ir(f"/clientes/{cid}?tab=mensajes", ok="SMS guardado como PENDIENTE. El envío real se activa al pasar a producción.")
@@ -1103,7 +1103,7 @@ async def nuevo_correo(request: Request, cid: int):
     remitente = form.get("remitente") or valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
     with engine.begin() as c:
         c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                       "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', 0)"),
+                       "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', 0)"),
                   {"u": cid, "a": (form.get("asunto") or "")[:250], "b": form.get("cuerpo") or "", "r": remitente, "d": destino})
     crud.log(cid, _op(request), f"Correo registrado (pendiente de envío) a {destino}")
     return _ir(f"/clientes/{cid}?tab=mensajes", ok="Correo guardado como PENDIENTE. El envío real se activa al pasar a producción.")
@@ -1225,7 +1225,7 @@ async def factura_enviar(request: Request, fid: int):
     remitente = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
     with engine.begin() as c:
         c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', :f)"),
+                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', :f)"),
                   {"u": cid, "a": asunto[:250], "b": cuerpo, "adj": tipo, "r": remitente, "d": destino, "f": fid})
     crud.log(cid, _op(request), f"Confirmación de pago ({tipo}) de la factura {fid} registrada para {destino}")
     return JSONResponse({"estado": "ok", "salida": f"Correo con el {tipo} guardado como PENDIENTE para {destino}"})
@@ -1295,7 +1295,7 @@ def ver_archivo(cid: int, nid: int):
     n = fila("SELECT adjuntos FROM notas WHERE id=:i AND idcliente=:c", i=nid, c=cid)
     ruta = _os.path.join(ARCHIVOS, "clientes", str(cid), (n or {}).get("adjuntos") or "")
     if not n or not n["adjuntos"] or not _os.path.isfile(ruta):
-        return _ir(f"/clientes/{cid}?tab=documentos", error="El archivo no está en InventaWISP (los adjuntos de MikroWISP quedan en su servidor)")
+        return _ir(f"/clientes/{cid}?tab=documentos", error="El archivo no está en Inventa ISP (los adjuntos de MikroWISP quedan en su servidor)")
     return FileResponse(ruta, filename=n["adjuntos"])
 
 

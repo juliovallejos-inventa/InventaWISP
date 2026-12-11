@@ -1,5 +1,5 @@
 """Menú lateral: mismas secciones y nombres que el panel actual de MikroWISP.
-Las rutas en None aún no existen en InventaWISP y se muestran atenuadas."""
+Las rutas en None aún no existen en Inventa ISP y se muestran atenuadas."""
 MENU = [
     ("Inicio", "fa-solid fa-house", "/", None),
     ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", "/red/routers"), ("INVENTAOLT", "/red/smartolt"), ("Redes IPv4", "/red/ipv4"),

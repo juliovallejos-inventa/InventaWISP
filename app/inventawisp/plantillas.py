@@ -298,7 +298,7 @@ def lista(request: Request):
             ops = [{"v": "mikrowisp", "nombre": "MikroWISP (original)", "vista": f"/ajustes/plantillas-formatos/{c['id']}/vista",
                     "editor": f"/ajustes/plantillas-formatos/{c['id']}", "usar": f"/ajustes/plantillas-modernas/{clave}/mikrowisp/usar",
                     "en_uso": act == "mikrowisp", "borrar": ""}]
-            vers = ([{"id": 0, "nombre": "Moderno InventaWISP (original)", "motor": "jinja"}] if clave in MODERNAS else []) + diseno.versiones(clave)
+            vers = ([{"id": 0, "nombre": "Moderno Inventa ISP (original)", "motor": "jinja"}] if clave in MODERNAS else []) + diseno.versiones(clave)
             for v in vers:
                 base = f"/ajustes/plantillas-modernas/{clave}/{v['id']}" if v["motor"] == "jinja" else f"/ajustes/plantillas-copias/{v['id']}"
                 ops.append({"v": str(v["id"]), "nombre": v["nombre"], "vista": base + "/vista", "editor": base,
@@ -439,7 +439,7 @@ async def herramientas_email(request: Request):
                 continue
             asunto, cuerpo = correo_html(fid, "factura")
             c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                           "VALUES (:u, :a, :b, 'factura', NOW(), 'pendiente', :r, :d, 'Envío desactivado en InventaWISP (copia de prueba)', '', :f)"),
+                           "VALUES (:u, :a, :b, 'factura', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', :f)"),
                       {"u": u["id"], "a": asunto[:250], "b": cuerpo, "r": remitente.get("value") or "", "d": u["correo"].strip(), "f": fid})
             hechos += 1
     return _pagina(request, "herramientas_facturas.html", titulo="Herramientas Facturas", pops=[], resultado=

@@ -106,8 +106,8 @@ _DIALOGO_ROUTER = """
 .dlg-c{color:#fff;max-width:620px;text-align:center;padding:20px;position:relative}.dlg-c h2{font-weight:400;font-size:22px}.dlg-x{position:absolute;right:0;top:0;color:#fff;font-size:26px}
 .dlg-b .btn{background:transparent;color:#fff;border:1px solid #fff;margin-top:16px}#dlg-r{margin-top:12px;text-align:left;font-size:12px;max-height:40vh;overflow:auto;background:rgba(255,255,255,.08);border-radius:4px}#dlg-r:empty{display:none}#dlg-r div{padding:3px 10px}</style>
 <script>
-const TXT_RT={reparar:['<i class="fa-solid fa-circle-question"></i> REPARAR ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación InventaWISP realizará cambios en su mikrotik según la configuración de sus planes de internet (Crear/editar Colas simples, pppoe, hotspot, etc.)<br><br><b>Esta operación puede tardar un tiempo en terminar, esperar la confirmación de finalizado.</b>','Iniciar'],
- proteger:['<i class="fa-solid fa-circle-question"></i> PROTEGER ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación InventaWISP creará reglas de DROP en su filter para proteger el webproxy y DNS caché de Mikrotik.<br><b>Las reglas instaladas apuntan con IN INTERFACE=ETHER-WAN; si no apuntan a la interface correcta puede editarlas manualmente.</b>','Instalar Reglas']};
+const TXT_RT={reparar:['<i class="fa-solid fa-circle-question"></i> REPARAR ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación Inventa ISP realizará cambios en su mikrotik según la configuración de sus planes de internet (Crear/editar Colas simples, pppoe, hotspot, etc.)<br><br><b>Esta operación puede tardar un tiempo en terminar, esperar la confirmación de finalizado.</b>','Iniciar'],
+ proteger:['<i class="fa-solid fa-circle-question"></i> PROTEGER ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación Inventa ISP creará reglas de DROP en su filter para proteger el webproxy y DNS caché de Mikrotik.<br><b>Las reglas instaladas apuntan con IN INTERFACE=ETHER-WAN; si no apuntan a la interface correcta puede editarlas manualmente.</b>','Instalar Reglas']};
 function accionRouter(acc,id){const d=document.getElementById('dlg-rt'),t=TXT_RT[acc],b=document.getElementById('dlg-ok');document.getElementById('dlg-t').innerHTML=t[0];document.getElementById('dlg-m').innerHTML=t[1];document.getElementById('dlg-r').innerHTML='';
  b.textContent=t[2];b.disabled=false;b.style.display='';d.hidden=false;b.onclick=async()=>{b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
  const r=await (await fetch('/red/routers/'+id+'/'+acc,{method:'POST'})).json();document.getElementById('dlg-m').innerHTML='<b></b>';document.querySelector('#dlg-m b').textContent=r.salida;
@@ -198,7 +198,7 @@ def router_proteger(rid: int):
             api.cerrar()
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"estado": "error", "detalle": info, "salida": f"No se pudo instalar: {e}"})
-    crud.log(0, 0, f"Proteger router {sv['nodo']}: reglas InventaWISP instaladas en {wan}")
+    crud.log(0, 0, f"Proteger router {sv['nodo']}: reglas Inventa ISP instaladas en {wan}")
     return JSONResponse({"estado": "ok", "detalle": info + hechas,
                          "salida": "Reglas instaladas en el MikroTik. Para quitarlas: botón 'Quitar protección' o borrar las reglas con comentario 'InventaWISP:'."})
 
@@ -218,7 +218,7 @@ def router_proteger_quitar(rid: int):
                 quitadas += 1
     finally:
         api.cerrar()
-    return JSONResponse({"estado": "ok", "salida": f"{quitadas} reglas de InventaWISP quitadas"})
+    return JSONResponse({"estado": "ok", "salida": f"{quitadas} reglas de Inventa ISP quitadas"})
 
 
 CAMPOS_NUEVO = [("Nuevo Router", [Campo("nodo", "Nombre", requerido=True, placeholder="Nombre del router"),
@@ -273,7 +273,7 @@ async def router_guardar(request: Request, rid: int):
               Campo("flow", "Registro de tráfico"), Campo("velocidad", "Control Velocidad")]
     try:
         crud.guardar("server", "id", rid, crud.valores_form(campos, form))
-        # Credenciales API: propias de InventaWISP (cifradas); las de MikroWISP (server.user/pass) no se tocan
+        # Credenciales API: propias de Inventa ISP (cifradas); las de MikroWISP (server.user/pass) no se tocan
         usuario = (form.get("api_usuario") or "").strip()
         if usuario:
             from . import mikrotik as _mk

@@ -1,6 +1,6 @@
 """Conexión a los MikroTik por la API de RouterOS, en MODO SOLO LECTURA.
 
-- Las credenciales son propias de InventaWISP (tabla iw_router_api), cifradas con la clave de la app.
+- Las credenciales son propias de Inventa ISP (tabla iw_router_api), cifradas con la clave de la app.
   Las de MikroWISP (server.user/pass) están cifradas por MikroWISP y no se usan.
 - Solo se permiten comandos de lectura (".../print" y "/system/resource/print"); cualquier otro se rechaza
   aquí mismo, aunque el usuario del router tuviera más permisos.
@@ -133,7 +133,7 @@ class Api:
 
     def _cmd(self, palabras, validar=True):
         if validar and not (palabras[0].endswith(self.LECTURA)):
-            raise PermissionError("InventaWISP está en modo solo lectura: comando no permitido")
+            raise PermissionError("Inventa ISP está en modo solo lectura: comando no permitido")
         enc = [_codificar(w) for w in palabras]
         self.s.sendall(b"".join(_len(len(w)) + w for w in enc) + b"\x00")
         resp = []
@@ -163,7 +163,7 @@ class Api:
         return [a for t, a in r if t == "!re"] + ([r[-1][1]] if r and r[-1][1] and "ret" in r[-1][1] else [])
 
     def escribir_regla(self, accion: str, **campos) -> list:
-        """ÚNICA escritura permitida: agregar o quitar reglas del firewall filter creadas por InventaWISP
+        """ÚNICA escritura permitida: agregar o quitar reglas del firewall filter creadas por Inventa ISP
         (comentario "InventaWISP: ..."). Solo para routers autorizados por el administrador."""
         if accion == "add":
             if not str(campos.get("comment", "")).startswith("InventaWISP:"):
@@ -190,7 +190,7 @@ def conectar(server_id: int) -> Api:
     sv = fila("SELECT ip FROM server WHERE id=:i", i=server_id)
     cr = credenciales(server_id)
     if not sv or not cr:
-        raise LookupError("Este router no tiene usuario API configurado en InventaWISP")
+        raise LookupError("Este router no tiene usuario API configurado en Inventa ISP")
     host = (sv["ip"] or "").split(":")[0]
     return Api(host, cr["puerto"], cr["usuario"], cr["clave"], cr["ssl"])
 

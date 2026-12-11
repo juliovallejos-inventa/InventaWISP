@@ -1,5 +1,5 @@
 """Módulos › API: documentación de la API (compatible con MikroWISP v1, mikrowisp.docs.apiary.io) tal como la implementa
-InventaWISP (api.py). Cada método: POST {URL}/api/v1/<Método> con cuerpo JSON que incluye "token"."""
+Inventa ISP (api.py). Cada método: POST {URL}/api/v1/<Método> con cuerpo JSON que incluye "token"."""
 from fastapi import APIRouter, Request
 
 from .db import filas, valor
@@ -112,8 +112,8 @@ DOC = [
         ("BaseFacturas", "Facturas de un rango de fechas con datos del cliente.", [T, ("estado", "int", True, "0 pagadas, 1 no pagadas, 2 anuladas"), ("fecha_inicio", "string", True, "AAAA-MM-DD"),
           ("fecha_fin", "string", True, "AAAA-MM-DD"), ("tipo_fecha", "string", True, "vencimiento | emitido"), ("limit", "int", False, "25")],
          {"token": "TU_TOKEN", "estado": 1, "fecha_inicio": "2026-12-01", "fecha_fin": "2026-12-31", "tipo_fecha": "vencimiento"}, {"estado": "exito", "facturas": ["..."]}),
-        ("GetPaymentLink", "Link de pago de una pasarela (MercadoPago, Siro, CobroDigital, OxxoPay, Toku). No hay pasarelas configuradas en InventaWISP.",
-         [T, ("pasarela", "string", True, ""), ("idfactura", "int", True, "")], {"token": "TU_TOKEN", "pasarela": "MercadoPago", "idfactura": 130}, {"code": "400", "mensaje": "La pasarela MercadoPago no está configurada en InventaWISP"}),
+        ("GetPaymentLink", "Link de pago de una pasarela (MercadoPago, Siro, CobroDigital, OxxoPay, Toku). No hay pasarelas configuradas en Inventa ISP.",
+         [T, ("pasarela", "string", True, ""), ("idfactura", "int", True, "")], {"token": "TU_TOKEN", "pasarela": "MercadoPago", "idfactura": 130}, {"code": "400", "mensaje": "La pasarela MercadoPago no está configurada en Inventa ISP"}),
     ]),
     ("Clientes (más)", [
         ("GetAllClients", "Lista de clientes por estado.", [T, ("estado", "int", False, "0 activos, 1 suspendidos, 2 retirados"), ("limit", "int", False, "25"), ("pagina", "int", False, "1")],

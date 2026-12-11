@@ -33,7 +33,7 @@ def _v(s: str) -> tuple:
 
 
 def verificar(datos: bytes) -> dict:
-    """Comprueba que el .iwp sea de InventaWISP, esté firmado por Inventa y sea más nuevo. Devuelve el manifest."""
+    """Comprueba que el .iwp sea de Inventa ISP, esté firmado por Inventa y sea más nuevo. Devuelve el manifest."""
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.serialization import load_pem_public_key
     try:
@@ -42,9 +42,9 @@ def verificar(datos: bytes) -> dict:
             paq = t.extractfile("paquete.tar.gz").read()
             firma = t.extractfile("paquete.firma").read()
     except (tarfile.TarError, KeyError, AttributeError, ValueError):
-        raise ValueError("El archivo no es un paquete de InventaWISP (.iwp).")
+        raise ValueError("El archivo no es un paquete de Inventa ISP (.iwp).")
     if man.get("producto") != "InventaWISP":
-        raise ValueError("El paquete no es de InventaWISP.")
+        raise ValueError("El paquete no es de Inventa ISP.")
     try:
         load_pem_public_key((AQUI / "firma_publica.pem").read_bytes()).verify(firma, paq)
     except InvalidSignature:

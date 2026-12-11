@@ -1,9 +1,9 @@
-"""Ajustes › Freeradius › Routers (BRAS): ver y administrar la configuración RADIUS de cada MikroTik desde InventaWISP,
+"""Ajustes › Freeradius › Routers (BRAS): ver y administrar la configuración RADIUS de cada MikroTik desde Inventa ISP,
 en una ventana (modal) por router: lista de servidores (/radius), agregar / editar / eliminar, y los interruptores de
 PPP › Secrets › PPP Authentication&Accounting (/ppp/aaa) y de RADIUS › Incoming (CoA).
 
 Leer funciona en cualquier router con usuario API. Escribir solo en los routers autorizados por el administrador
-(iw_ajustes 'escritura_routers', igual que el resto de escrituras de InventaWISP) y cada cambio queda en el log.
+(iw_ajustes 'escritura_routers', igual que el resto de escrituras de Inventa ISP) y cada cambio queda en el log.
 """
 import os
 from urllib.parse import quote
@@ -111,7 +111,7 @@ async def guardar(request: Request, sid: int):
     if secreto:
         campos["secret"] = secreto
     elif not rid:
-        return _volver(sid, error="Falta el secreto (o marca «Usar el secreto de InventaWISP»)")
+        return _volver(sid, error="Falta el secreto (o marca «Usar el secreto de Inventa ISP»)")
     rma = f.get("require-message-auth") or ""
     palabras = (["/radius/set", f"=.id={rid}"] if rid else ["/radius/add"]) + [f"={k}={v}" for k, v in campos.items()]
     if rma:
@@ -218,7 +218,7 @@ def prueba_quitar(request: Request, sid: int):
     from . import radius
     radius.quitar_prueba(sid)
     crud.log(0, int(request.state.op["id"]), f"RADIUS modo prueba router {sid}: desactivado")
-    return _volver(sid, ok="Modo prueba desactivado: RADIUS vuelve a usar los datos de InventaWISP para este router")
+    return _volver(sid, ok="Modo prueba desactivado: RADIUS vuelve a usar los datos de Inventa ISP para este router")
 
 
 # ---------------------------------------------------------------- Proteger (respaldo) y Reparar
@@ -249,7 +249,7 @@ def reglas_proteger(sid: int, request: Request) -> list[str]:
 def reglas_reparar(sid: int, request: Request) -> list[str]:
     ip = _ip_servidor(request) or "IP del servidor RADIUS"
     sv = fila("SELECT ip FROM server WHERE id=:i", i=sid) or {}
-    return [f"RADIUS › servidor {ip} para PPP: lo crea o corrige (secreto de InventaWISP, puertos 1812/1813, timeout 300ms, "
+    return [f"RADIUS › servidor {ip} para PPP: lo crea o corrige (secreto de Inventa ISP, puertos 1812/1813, timeout 300ms, "
             f"Src. Address {(sv.get('ip') or '').split(':')[0]}, Require Message Auth).",
             "PPP › Authentication & Accounting: Use RADIUS = sí, Accounting = sí, Interim Update = 5m.",
             "RADIUS › Incoming: acepta cortes/desconexiones (CoA) en el puerto 3799.",

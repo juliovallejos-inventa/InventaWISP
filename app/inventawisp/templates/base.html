@@ -11,7 +11,7 @@ function iwCapa(m){const OSM='&copy; <a href="https://www.openstreetmap.org/copy
  const capas={'Calles':mapa,'Satélite':sat,'Satélite con nombres':satn,'Claro':L.layerGroup([carto('light_all')]),'Oscuro':L.layerGroup([carto('dark_all')])};let sel='Calles';try{sel=localStorage.getItem('iw_capa')||'Calles'}catch(e){}
  (capas[sel]||mapa).addTo(m);L.control.layers(capas,null,{position:'topright'}).addTo(m);
  m.on('baselayerchange',e=>{try{localStorage.setItem('iw_capa',e.name)}catch(x){}});return capas[sel]||mapa}</script>
-<title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" type="image/png" href="/static/favicon.png?v=2"><link rel="shortcut icon" href="/static/favicon.ico?v=2"><link rel="apple-touch-icon" href="/static/favicon.png?v=2">
+<title>{% block titulo %}Inicio{% endblock %} · Inventa ISP</title><link rel="icon" type="image/png" href="/static/favicon.png?v=2"><link rel="shortcut icon" href="/static/favicon.ico?v=2"><link rel="apple-touch-icon" href="/static/favicon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="/static/estilo.css?v=54"><link rel="stylesheet" href="/static/moderno.css?v=2"><link rel="stylesheet" href="/static/inventa.css?v=2"><link rel="stylesheet" href="/static/oscuro.css?v=3">{% if (tema or {}).estilo in ('moderno', 'inventa') %}<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">{% endif %}</head>{% set tm = tema or {} %}<body class="{{ 'en-modal' if request.query_params.get('modal') == '1' }}{{ ' tm-barra-libre' if tm.barra_fija == 0 }}{{ ' tm-barra-oscura' if tm.barra_oscura }}{{ ' tm-menu-libre' if tm.menu_fijo == 0 }}{{ ' tm-menu-grid' if tm.menu_grid }}{{ ' tm-menu-degradado' if tm.menu_degradado }}{{ ' tm-moderno' if tm.estilo in ('moderno', 'inventa') }}{{ ' tm-inventa' if tm.estilo == 'inventa' }}{{ ' tm-oscuro' if tm.modo == 'oscuro' }}" data-modo="{{ tm.modo or 'claro' }}" style="--azul:{{ '#1a79fe' if tm.estilo == 'inventa' else (tm.color or '#2f6fd6') }}"><script>(function(){const b=document.body,q=matchMedia('(prefers-color-scheme: dark)'),ap=()=>{if(b.dataset.modo==='auto')b.classList.toggle('tm-oscuro',q.matches)};ap();q.addEventListener('change',ap)})()</script>
@@ -43,7 +43,7 @@ function iwCapa(m){const OSM='&copy; <a href="https://www.openstreetmap.org/copy
 <div id="lat"><div class="perfil"><div class="av"><i class="fa-solid fa-user"></i></div><b>{{ op.nombre }}</b><small>{{ 'Administrador' if op.nivel == 0 else 'Operador' }}</small></div>
 <div class="tit">Menú</div><ul>
 {% for m in menu %}{% if m.subs %}<li class="{{ 'activo abierto' if m.activo }}"><span onclick="menuAbrir(this.parentNode)" title="{{ m.nombre }}"><i class="ic {{ m.icono }}"></i>{{ m.nombre }}<i class="flecha fa-solid fa-chevron-right"></i></span><ul>
-{% for n,u,a in m.subs %}{% if u and u.startswith('#') %}<li class="mn-grp">{{ n }}</li>{% elif u %}<li><a href="{{ u }}" class="{{ 'activo' if a }}">{{ n }}</a></li>{% else %}<li><a class="pronto" title="Aún no disponible en InventaWISP">{{ n }}</a></li>{% endif %}{% endfor %}</ul></li>
+{% for n,u,a in m.subs %}{% if u and u.startswith('#') %}<li class="mn-grp">{{ n }}</li>{% elif u %}<li><a href="{{ u }}" class="{{ 'activo' if a }}">{{ n }}</a></li>{% else %}<li><a class="pronto" title="Aún no disponible en Inventa ISP">{{ n }}</a></li>{% endif %}{% endfor %}</ul></li>
 {% else %}<li class="{{ 'activo' if m.activo }}"><a {% if m.url %}href="{{ m.url }}" title="{{ m.nombre }}"{% else %}class="pronto" title="Aún no disponible"{% endif %}><i class="ic {{ m.icono }}"></i>{{ m.nombre }}</a></li>{% endif %}{% endfor %}
 </ul><a href="javascript:;" id="lat-min" title="Contraer / expandir menú" onclick="menuMin()"><i class="fa-solid fa-angles-left"></i></a></div>
 <script>
@@ -275,7 +275,7 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
   if(!enModal){window.parent.iwModalFin(location.href)}
   else{document.querySelectorAll('a').forEach(a=>{if(/^(Volver|Cancelar|Cerrar)$/i.test(a.textContent.trim()))a.onclick=e=>{e.preventDefault();window.parent.iwModalCerrar()}});
    const hs=document.querySelectorAll('#cont h3.subt'),h=hs[0],nv=/\/nuev[oa]$/.test(location.pathname),ht=h?h.textContent.trim():'';
-   window.parent.iwModalTitulo(h&&!/^\d/.test(ht)?(/^(Nuev|Editar|Registrar|Agregar)/i.test(ht)?ht:(nv?(/(a|ión|ad)$/i.test(ht.split(' ')[0])?'Nueva ':'Nuevo '):'Editar ')+(/^[A-Z][a-z]/.test(ht)?ht[0].toLowerCase()+ht.slice(1):ht)):(document.title||'').replace(/ · InventaWISP$/,''));
+   window.parent.iwModalTitulo(h&&!/^\d/.test(ht)?(/^(Nuev|Editar|Registrar|Agregar)/i.test(ht)?ht:(nv?(/(a|ión|ad)$/i.test(ht.split(' ')[0])?'Nueva ':'Nuevo '):'Editar ')+(/^[A-Z][a-z]/.test(ht)?ht[0].toLowerCase()+ht.slice(1):ht)):(document.title||'').replace(/ · Inventa ISP$/,''));
    if(hs.length===1&&h.closest('form'))h.style.display='none'; /* como MikroWISP: un solo grupo no lleva subtítulo */
    const cont=document.getElementById('cont')||document.body;
    const bordes=()=>document.querySelectorAll('.modal-pie').forEach(p=>{const r=p.parentElement.getBoundingClientRect(),W=document.documentElement.clientWidth;p.style.setProperty('margin-left',(-r.left)+'px','important');p.style.setProperty('margin-right',(-(W-r.right))+'px','important')});bordes();addEventListener('resize',bordes);
@@ -291,7 +291,7 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
  function abrir(url,tam){orig=new URL(url,location.href).pathname;if(!m){m=document.createElement('div');m.id='iw-modal';m.className='mod';
    m.innerHTML='<div class="mod-c"><div class="mod-h"><span></span><a href="javascript:;" onclick="iwModalCerrar()"><i class="fa-solid fa-xmark"></i></a></div><iframe></iframe></div>';document.body.append(m)}
   const u=new URL(url,location.href);u.searchParams.set('modal','1');m.querySelector('.mod-c').className='mod-c mod-'+(tam||'md');m.querySelector('.mod-c').style.width='';m.querySelector('.mod-h span').textContent='Cargando…';
-  const fr=m.querySelector('iframe');fr.onload=()=>{try{const s=m.querySelector('.mod-h span');if(s.textContent==='Cargando…')s.textContent=(fr.contentDocument.title||'').replace(/ · InventaWISP$/,'')}catch(e){}};
+  const fr=m.querySelector('iframe');fr.onload=()=>{try{const s=m.querySelector('.mod-h span');if(s.textContent==='Cargando…')s.textContent=(fr.contentDocument.title||'').replace(/ · Inventa ISP$/,'')}catch(e){}};
   fr.src=u.toString();m.classList.add('on')}
  window.iwModalCerrar=()=>{if(m){m.classList.remove('on');m.querySelector('iframe').src='about:blank'}};
  window.iwModalTitulo=t=>{if(m)m.querySelector('.mod-h span').textContent=t};

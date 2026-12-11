@@ -19,7 +19,7 @@
 <label>Preferencias Tablas</label><div><button type="button" class="btn" onclick="Object.keys(localStorage).filter(k=>k.startsWith('iw_')).forEach(k=>localStorage.removeItem(k));alert('Preferencias de tablas eliminadas')"><i class="fa-regular fa-trash-can"></i> Eliminar preferencias</button></div>
 <div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div></form></div>
 <div class="mc-pane" id="t-tema" {% if tab != 'tema' %}style="display:none"{% endif %}>
-<p style="margin-top:0;color:#707478">Elige cómo ves InventaWISP. Se guarda solo para tu usuario; los demás siguen con el suyo.</p>
+<p style="margin-top:0;color:#707478">Elige cómo ves Inventa ISP. Se guarda solo para tu usuario; los demás siguen con el suyo.</p>
 <div class="mc-temas">{% for k, n, d in [('clasico', 'Clásico', 'El de siempre, como MikroWISP'), ('moderno', 'Moderno', 'Esquinas redondeadas y tipografía Poppins'), ('inventa', 'Inventa', 'Colores de la marca: azul, amarillo y azul marino')] %}
 <a href="javascript:;" onclick="iwEstilo('{{ k }}')" class="mc-tm {{ 'on' if tema.estilo == k }}"><div class="mc-tm-m {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong><small>{{ d }}</small>{% if tema.estilo == k %}<em><i class="fa-solid fa-check"></i> En uso</em>{% endif %}</a>{% endfor %}</div></div>
 </div></div>
