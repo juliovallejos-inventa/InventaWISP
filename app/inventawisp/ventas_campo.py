@@ -66,6 +66,7 @@ def tablas():
     rrhh.tablas()
     crm.tablas()
     with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_ajustes (clave VARCHAR(60) PRIMARY KEY, valor TEXT NOT NULL)"))
         c.execute(text(
             "CREATE TABLE IF NOT EXISTS iw_erp_ventas (id INT AUTO_INCREMENT PRIMARY KEY, vendedor_id INT NULL, vendedor_dni VARCHAR(30) NOT NULL DEFAULT '', "
             "dni VARCHAR(20) NOT NULL DEFAULT '', nombre VARCHAR(180) NOT NULL DEFAULT '', celular VARCHAR(40) NOT NULL DEFAULT '', "
@@ -262,11 +263,14 @@ def sincronizar(forzar: bool = False):
             c.execute(text("UPDATE iw_erp_ventas SET estado='anulada', motivo=:m, anulado=NOW(), actualizado=NOW() WHERE id=:i"), {"m": motivo, "i": x["id"]})
             _log(c, x["id"], 0, "anulada", motivo)
         # 3. pre registros escritos directo en Instalaciones → aparecen aquí
+        #    (solo los posteriores al último reinicio del ERP: ajuste erp_inst_desde_id)
+        desde = int(c.execute(text("SELECT valor FROM iw_ajustes WHERE clave='erp_inst_desde_id'")).scalar() or 0)
         nuevos = c.execute(text(
             "SELECT i.id, i.cedula, i.cliente, i.direccion, i.movil, i.telefono, i.email, i.zona, i.Vendedor, i.origen, i.estate, "
             "i.idtecnico, i.fecha_instalacion, i.fecha_ingreso, i.idvendedor, i.userid, i.notas FROM instalaciones i "
-            "LEFT JOIN iw_erp_ventas v ON v.instalacion_id=i.id WHERE v.id IS NULL AND i.fecha_ingreso>=:d "
-            "AND i.estate IN ('PENDIENTE','INSTALADO','NO INSTALADO')"), {"d": date.today() - timedelta(days=DIAS_TRAER)}).mappings().all()
+            "LEFT JOIN iw_erp_ventas v ON v.instalacion_id=i.id WHERE v.id IS NULL AND i.fecha_ingreso>=:d AND i.id>:desde "
+            "AND i.estate IN ('PENDIENTE','INSTALADO','NO INSTALADO')"),
+            {"d": date.today() - timedelta(days=DIAS_TRAER), "desde": desde}).mappings().all()
         if nuevos:
             por_dni = {str(x["dni"]).strip(): int(x["id"]) for x in c.execute(text("SELECT id, dni FROM iw_crm_personal WHERE interno=0")).mappings()}
         for i in nuevos:
