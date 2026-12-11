@@ -309,8 +309,15 @@ def _gente_mes(ini, fin, grupo: str, rol: str):
         cond.append("p.grupo_id=:g"); p["g"] = int(grupo)
     if rol in ROLES:
         cond.append("p.rol=:r"); p["r"] = rol
-    return filas(f"SELECT p.id, p.nombre, p.dni, p.rol, p.turno, p.jornada, p.bruto, p.fecha_ingreso, p.fecha_salida, g.nombre grupo FROM iw_crm_personal p "
-                 f"LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE {' AND '.join(cond)} ORDER BY g.nombre IS NULL, g.nombre, p.nombre", **p)
+    gente = filas(f"SELECT p.id, p.nombre, p.dni, p.rol, p.turno, p.jornada, p.bruto, p.fecha_ingreso, p.fecha_salida, p.activo, g.nombre grupo "
+                  f"FROM iw_crm_personal p LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE {' AND '.join(cond)} "
+                  f"ORDER BY p.activo DESC, g.nombre IS NULL, g.nombre, p.nombre", **p)
+    # activos agrupados por equipo; los inactivos (salieron en el mes) van aparte al final
+    for x in gente:
+        x["seccion"] = "Activos" if x["activo"] else "Inactivos"
+        if not x["activo"]:
+            x["grupo"] = "Inactivos · salieron en este mes"
+    return gente
 
 
 @r.get(BASE + "/asistencia")
