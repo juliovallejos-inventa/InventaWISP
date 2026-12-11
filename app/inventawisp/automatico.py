@@ -1,4 +1,4 @@
-"""Facturación automática de InventaWISP (reemplaza al cron de MikroWISP).
+"""Facturación automática de Inventa ISP (reemplaza al cron de MikroWISP).
 
 Todos los días, a la hora de Ajustes › Crontab:
 - «Crear Facturas/Aplicar mora» (cron_factura): crea las facturas del ciclo (ciclo.facturas_a_crear: postpago, día de pago,

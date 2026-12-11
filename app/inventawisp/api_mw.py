@@ -155,7 +155,7 @@ def base_facturas(d, op):
 
 
 def get_payment_link(d, op):
-    return _e(f"La pasarela {d.get('pasarela')} no está configurada en InventaWISP")
+    return _e(f"La pasarela {d.get('pasarela')} no está configurada en Inventa ISP")
 
 
 # ---------------------------------------------------------------- clientes

@@ -84,7 +84,7 @@ def guardar_ajuste(clave: str, v: str):
 
 # ---------------------------------------------------------------- migración desde el sistema PHP (SQLite + storage/uploads)
 def migrar(sqlite_path: str, uploads_dir: str, usuarios: dict[int, int]) -> dict:
-    """Copia todo desde la base SQLite del sistema anterior. `usuarios` = {id usuario carros: id operador InventaWISP}.
+    """Copia todo desde la base SQLite del sistema anterior. `usuarios` = {id usuario carros: id operador Inventa ISP}.
     Conserva los mismos id. Solo corre sobre tablas vacías (no duplica)."""
     tablas()
     if valor("SELECT COUNT(*) FROM iw_car_vehiculos"):

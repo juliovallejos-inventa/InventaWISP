@@ -1,4 +1,4 @@
-/* InventaWISP · Modo oscuro (Tema › Oscuro, o Auto cuando el sistema operativo está en oscuro). Va bajo body.tm-oscuro
+/* Inventa ISP · Modo oscuro (Tema › Oscuro, o Auto cuando el sistema operativo está en oscuro). Va bajo body.tm-oscuro
    y funciona con cualquier aspecto (Clásico, Moderno, Inventa). Los colores fuertes (tarjetas, etiquetas, botones primarios) se mantienen. */
 body.tm-oscuro{--fondo:#0e1520;--borde:#263346;--texto:#dbe4f0;--gris:#93a3b8;--sup:#162131;--sup2:#1c2a3d;color-scheme:dark;background:var(--fondo)!important;color:var(--texto)}
 body.tm-oscuro #cont,body.tm-oscuro #contenido{color:var(--texto)}

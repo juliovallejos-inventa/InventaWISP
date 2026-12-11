@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block titulo %}Actualizar sistema{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">Actualizar sistema</div><div class="panel-cuerpo">
 <div class="act-g">
-<div class="act-ver"><small>Versión instalada</small><b>InventaWISP {{ est.version }}</b>
+<div class="act-ver"><small>Versión instalada</small><b>Inventa ISP {{ est.version }}</b>
 <div id="act-est" class="act-est {{ est.estado }}">{% if est.estado %}<i class="fa-solid {{ 'fa-spinner fa-spin' if est.estado == 'en_proceso' else ('fa-circle-check' if est.estado == 'ok' else 'fa-triangle-exclamation') }}"></i> {{ est.mensaje }} <small>{{ est.fecha }}</small>{% else %}Sin actualizaciones aplicadas todavía.{% endif %}</div></div>
 <form class="act-sub" method="post" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button');b.disabled=true;b.innerHTML='<i class=&quot;fa-solid fa-spinner fa-spin&quot;></i> Verificando…'">
 <b>Subir paquete de actualización (.iwp)</b>

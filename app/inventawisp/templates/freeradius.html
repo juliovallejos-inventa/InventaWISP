@@ -25,7 +25,7 @@
 {% if not r.secreto %}<div class="aviso err">Falta el secreto RADIUS (RADIUS_SECRET) en el .env del servidor.</div>{% endif %}
 <div class="cols" style="align-items:start"><div>
 <h3 class="subt"><i class="fa-solid fa-angles-right"></i> Sincronizar y probar</h3>
-<p style="margin-top:0">InventaWISP escribe los usuarios en RADIUS. FreeRADIUS solo los valida. <b>Fase 1:</b> ningún router lo usa todavía.</p>
+<p style="margin-top:0">Inventa ISP escribe los usuarios en RADIUS. FreeRADIUS solo los valida. <b>Fase 1:</b> ningún router lo usa todavía.</p>
 <form method="post" action="/ajustes/freeradius/sincronizar" style="margin-bottom:14px"><button class="btn prim"><i class="fa-solid fa-rotate"></i> Sincronizar ahora</button></form>
 <form method="post" action="/ajustes/freeradius/probar" class="herr"><input class="f" name="q" placeholder="Nº de cliente o usuario PPPoE" required style="flex:1;min-width:200px"><button class="btn"><i class="fa-solid fa-vial"></i> Probar autenticación</button></form>
 <small style="color:#707478">Hace un Access-Request real con el usuario y la contraseña PPPoE del cliente y muestra lo que respondería al router.</small>

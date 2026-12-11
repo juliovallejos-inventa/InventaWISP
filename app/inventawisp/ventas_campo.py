@@ -988,7 +988,7 @@ async def telegram_guardar(request: Request):
         conf = _tg_conf()
         if not conf["activo"]:
             return _ir("/erp/jefatura", error="Falta el token del bot o el chat del grupo")
-        err = _tg_enviar(conf["token"], conf["chat"], "✅ InventaWISP: aviso de instalaciones conectado a este grupo")
+        err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: aviso de instalaciones conectado a este grupo")
         return _ir("/erp/jefatura", error=f"Telegram respondió: {err}") if err else _ir("/erp/jefatura", ok="Mensaje de prueba enviado al grupo")
     return _ir("/erp/jefatura", ok="Aviso por Telegram guardado")
 

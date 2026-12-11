@@ -106,7 +106,7 @@ def cuerpo_correo(op: dict, enlace: str) -> str:
  <tr><td style="padding:22px 40px 0;{f};font-size:14.5px;line-height:1.7;color:#3d4b5c" align="left">
   Recibimos una solicitud para restablecer la contraseña del usuario
   <span style="display:inline-block;background:#eef4fd;color:#1f5fc4;font-weight:700;border-radius:6px;padding:1px 8px">{usuario}</span>
-  en <b>InventaWISP</b>. Pulsa el botón para crear una nueva:</td></tr>
+  en <b>Inventa ISP</b>. Pulsa el botón para crear una nueva:</td></tr>
  <tr><td align="center" style="padding:28px 40px 8px">
   <a href="{enlace}" style="{f};display:inline-block;background:#2a78d8;background-image:linear-gradient(90deg,#348fe2,#1f5fc4);color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;letter-spacing:.3px;padding:15px 34px;border-radius:30px;box-shadow:0 8px 20px rgba(31,95,196,.35)">Crear nueva contraseña</a></td></tr>
  <tr><td align="center" style="padding:10px 40px 0;{f};font-size:12.5px;color:#8a97a6">&#9201; El enlace vence en <b>1 hora</b> y solo se puede usar una vez.</td></tr>
@@ -119,7 +119,7 @@ def cuerpo_correo(op: dict, enlace: str) -> str:
   &#128737; <b>¿No fuiste tú?</b> Ignora este correo: tu contraseña no cambiará. Por seguridad, nunca compartas este enlace.</td></tr></table></td></tr>
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td align="center" style="padding:20px 12px;{f};font-size:11.5px;line-height:1.6;color:#94a1b0">
- <b style="color:#5b6b7c">{empresa}</b><br>{pie}<br>Este es un correo automático de InventaWISP, por favor no lo respondas.</td></tr></table>
+ <b style="color:#5b6b7c">{empresa}</b><br>{pie}<br>Este es un correo automático de Inventa ISP, por favor no lo respondas.</td></tr></table>
 </td></tr></table></body></html>"""
 
 
@@ -141,7 +141,7 @@ async def recuperar(request: Request):
         base = (valor("SELECT valor FROM iw_ajustes WHERE clave='sistema_url'") or "").strip().rstrip("/") or str(request.base_url).rstrip("/")
         enlace = f"{base}/login/restablecer?t={token}"
         cuerpo = cuerpo_correo(op, enlace)
-        estado = _enviar(correo, "Recuperar contraseña - InventaWISP", cuerpo)
+        estado = _enviar(correo, "Recuperar contraseña - Inventa ISP", cuerpo)
         crud.log(0, int(op["id"]), f"Recuperar contraseña solicitado para {op['username']} ({estado})")
     # mismo mensaje exista o no el correo (no revelar qué correos están registrados)
     return JSONResponse({"estado": "exito", "salida": "Si el correo está registrado en una cuenta, te enviamos un enlace para crear una nueva contraseña."})

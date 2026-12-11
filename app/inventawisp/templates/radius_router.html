@@ -40,15 +40,15 @@ function rrMover(dest){const n=[...document.querySelectorAll('#tsec input[name=u
 {% else %}
 {% if d.lista is defined %}
 {% if actual or nuevo %}
-{% set v = actual or {'service': 'ppp', 'address': ip_iw, 'protocol': 'udp', 'authentication-port': '1812', 'accounting-port': '1813', 'timeout': '300ms', 'src-address': sv.ip.split(':')[0], 'require-message-auth': 'yes-for-request-resp', 'comment': 'InventaWISP'} %}
+{% set v = actual or {'service': 'ppp', 'address': ip_iw, 'protocol': 'udp', 'authentication-port': '1812', 'accounting-port': '1813', 'timeout': '300ms', 'src-address': sv.ip.split(':')[0], 'require-message-auth': 'yes-for-request-resp', 'comment': 'Inventa ISP'} %}
 <form method="post" action="/ajustes/freeradius/router/{{ sv.id }}/guardar"><input type="hidden" name="id" value="{{ actual['.id'] if actual else '' }}">
 <div class="rr-h"><h3>{{ 'Editar servidor RADIUS' if actual else 'Nuevo servidor RADIUS' }}</h3></div>
 <div class="rr-f">
 <label>Service</label><div class="rr-sv">{% set act = (v.service or '').split(',') %}{% for s in servicios %}<label><input type="checkbox" name="sv_{{ s }}" {{ 'checked' if s in act }}> {{ s }}</label>{% endfor %}</div>
-<label>Address</label><div><input class="f" name="address" value="{{ v.address }}" placeholder="IP del servidor RADIUS" required>{% if ip_iw %}<small style="color:#707478">InventaWISP: {{ ip_iw }}</small>{% endif %}</div>
+<label>Address</label><div><input class="f" name="address" value="{{ v.address }}" placeholder="IP del servidor RADIUS" required>{% if ip_iw %}<small style="color:#707478">Inventa ISP: {{ ip_iw }}</small>{% endif %}</div>
 <label>Protocol</label><select class="f" name="protocol">{% for p in ['udp','radsec'] %}<option {{ 'selected' if v.protocol == p }}>{{ p }}</option>{% endfor %}</select>
 <label>Secret</label><div><input class="f" type="password" name="secret" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if actual else '' }}">
-{% if hay_secreto %}<label style="font-weight:400;margin-top:4px;display:flex;gap:6px"><input type="checkbox" name="usar_iw" {{ 'checked' if not actual }}> Usar el secreto de InventaWISP (no se muestra)</label>{% endif %}</div>
+{% if hay_secreto %}<label style="font-weight:400;margin-top:4px;display:flex;gap:6px"><input type="checkbox" name="usar_iw" {{ 'checked' if not actual }}> Usar el secreto de Inventa ISP (no se muestra)</label>{% endif %}</div>
 <label>Authentication Port</label><input class="f" name="authentication-port" value="{{ v['authentication-port'] }}">
 <label>Accounting Port</label><input class="f" name="accounting-port" value="{{ v['accounting-port'] }}">
 <label>Timeout</label><input class="f" name="timeout" value="{{ v.timeout }}" placeholder="300ms">

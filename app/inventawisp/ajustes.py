@@ -108,7 +108,7 @@ PAGINAS = {
             Campo("docid_token", "Token API", "clave", ayuda="Regístrate gratis en el proveedor y pega aquí tu token")]),
         ("Direcciones de internet (enlaces)", [
             Campo("sistema_url", "URL del sistema", placeholder="https://wisp.inventa.pe",
-                  ayuda="Dirección con la que se entra a InventaWISP desde internet. Se usa en los enlaces de los correos (recuperar contraseña, avisos al personal)."),
+                  ayuda="Dirección con la que se entra a Inventa ISP desde internet. Se usa en los enlaces de los correos (recuperar contraseña, avisos al personal)."),
             Campo("url_portal", "URL Portal cliente", placeholder="https://portal.inventa.pe",
                   ayuda="La misma de Ajustes › Portal cliente: se usa en los correos, SMS y recibos que llevan al portal del cliente.")]),
         ("Tema del sistema", [Campo("sistema_tema", "Tema por defecto", "select",
@@ -117,7 +117,7 @@ PAGINAS = {
         ("Pantalla de ingreso (login)", [
             Campo("login_saludo", "Saludo", placeholder="BIENVENIDO A"),
             Campo("login_titulo", "Título", placeholder="INVENTA", ayuda="Título grande del panel azul del login"),
-            Campo("login_texto", "Texto", "area", placeholder="InventaWISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar."),
+            Campo("login_texto", "Texto", "area", placeholder="Inventa ISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar."),
             Campo("login_etiquetas", "Etiquetas (slogans)", "tags", placeholder="Clientes, Red, Facturación",
                   ayuda="Las etiquetas redondas bajo el texto del panel azul. Separa cada una con coma"),
             Campo("login_subtitulo", "Texto bajo el logo", placeholder="Ingresa con tu usuario del sistema para gestionar clientes, red y facturación.")]),
@@ -177,7 +177,7 @@ PAGINAS = {
                                  Campo("cron_backup", "Backup", "hora")]),
     ]),
 }
-PROPIOS = ("portal_", "docid_", "login_", "sistema_")  # ajustes propios de InventaWISP (tabla iw_ajustes, no tblconfiguration)
+PROPIOS = ("portal_", "docid_", "login_", "sistema_")  # ajustes propios de Inventa ISP (tabla iw_ajustes, no tblconfiguration)
 PORTAL_DEFECTO = {"sistema_tema": "clasico", "portal_comprobantes": "on", "portal_documentos": "on", "portal_reporte": "on", "portal_notificaciones": "on",
                   "portal_autologin": "on", "portal_widget_trafico": "on", "portal_tema": "moderno"}
 
@@ -842,7 +842,7 @@ def logs(request: Request, desde: str = "", hasta: str = "", tab: str = "sistema
             ("errores", f"/ajustes/logs?tab=errores&desde={d}&hasta={h}", "Errores")]
     barra = _barra_rango(d, h)
     barra = barra.replace('</form>', f'<input type="hidden" name="tab" value="{tab if tab in ("acceso", "errores") else "sistema"}"></form>')
-    if tab == "errores":  # errores inesperados que InventaWISP registra solo (main.error_inesperado)
+    if tab == "errores":  # errores inesperados que Inventa ISP registra solo (main.error_inesperado)
         try:
             lista = filas("SELECT e.id, DATE_FORMAT(e.fecha,'%d/%m/%Y %h:%i:%s %p') fecha, e.metodo, e.ruta, e.error, COALESCE(g.username,'') operador "
                           "FROM iw_errores e LEFT JOIN login g ON g.id=e.operador WHERE e.fecha >= :d AND e.fecha < DATE_ADD(:h, INTERVAL 1 DAY) "
@@ -1012,7 +1012,7 @@ def freeradius(request: Request, tab: str = "resumen", desde: str = "", hasta: s
     elif tab == "auth":
         radius.preparar_tablas()
         ctx["intentos"] = filas("SELECT p.id, p.authdate, p.username, p.reply, p.nasipaddress, s.idcliente, u.nombre, "
-                                "COALESCE(sv.nodo, n.shortname, IF(p.nasipaddress LIKE '172.%%' OR p.nasipaddress='127.0.0.1', 'InventaWISP (prueba)', '')) bras "
+                                "COALESCE(sv.nodo, n.shortname, IF(p.nasipaddress LIKE '172.%%' OR p.nasipaddress='127.0.0.1', 'Inventa ISP (prueba)', '')) bras "
                                 "FROM radpostauth p LEFT JOIN tblservicios s ON s.pppuser=p.username LEFT JOIN usuarios u ON u.id=s.idcliente "
                                 "LEFT JOIN nas n ON n.nasname=p.nasipaddress LEFT JOIN server sv ON sv.id=n.idserver "
                                 "WHERE p.authdate >= :d AND p.authdate < DATE_ADD(:h, INTERVAL 1 DAY) ORDER BY p.id DESC LIMIT 3000", d=d, h=h)
@@ -1117,9 +1117,9 @@ async def correo_probar(request: Request):
     if not host or not usuario:
         return JSONResponse({"estado": "error", "salida": "Completa Host/servidor y Usuario/Correo"})
     msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = "Prueba de configuración - InventaWISP", usuario, usuario
-    msg.set_content("Este es un correo de prueba enviado desde InventaWISP (Ajustes > Servidor de correo).")
-    msg.add_alternative("<p>Este es un correo de prueba enviado desde <b>InventaWISP</b> (Ajustes &gt; Servidor de correo).</p>" +
+    msg["Subject"], msg["From"], msg["To"] = "Prueba de configuración - Inventa ISP", usuario, usuario
+    msg.set_content("Este es un correo de prueba enviado desde Inventa ISP (Ajustes > Servidor de correo).")
+    msg.add_alternative("<p>Este es un correo de prueba enviado desde <b>Inventa ISP</b> (Ajustes &gt; Servidor de correo).</p>" +
                         (f.get("correo_firma") or ""), subtype="html")
     try:
         ctx = ssl.create_default_context()

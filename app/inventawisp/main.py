@@ -15,7 +15,7 @@ from sqlalchemy import text
 from .db import engine, fila, filas, valor
 
 BASE = Path(__file__).parent
-app = FastAPI(title="InventaWISP", docs_url=None, redoc_url=None)
+app = FastAPI(title="Inventa ISP", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 plantillas = Jinja2Templates(directory=BASE / "templates")
 
@@ -259,7 +259,7 @@ def _textos_login() -> dict:
     except Exception:  # noqa: BLE001
         v = {}
     return {"saludo": v.get("login_saludo") or "BIENVENIDO A", "titulo": v.get("login_titulo") or "INVENTA",
-            "texto": v.get("login_texto") or "InventaWISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar.",
+            "texto": v.get("login_texto") or "Inventa ISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar.",
             "etiquetas": [e.strip() for e in (v.get("login_etiquetas") or "Clientes,Red,Facturación").split(",") if e.strip()][:6],
             "subtitulo": v.get("login_subtitulo") or "Ingresa con tu usuario del sistema para gestionar clientes, red y facturación."}
 
@@ -354,7 +354,7 @@ def inicio(request: Request):
 
 
 def _datos_servidor() -> dict:
-    """CPU, memoria, disco y última copia de seguridad de la VM de InventaWISP."""
+    """CPU, memoria, disco y última copia de seguridad de la VM de Inventa ISP."""
     import glob
     import os
     import shutil

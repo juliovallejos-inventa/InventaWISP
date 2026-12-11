@@ -2,7 +2,7 @@
 
 Tomado del Procesador de Pagos 6.1.8 (solo CrepGenerator, CollectionParser y la regla de
 mora); el resto de ese sistema (roles, colas, conectores de otros bancos, auditoría
-propia, actualizaciones) no se usa porque InventaWISP escribe directo en la base.
+propia, actualizaciones) no se usa porque Inventa ISP escribe directo en la base.
 """
 import hashlib
 import re

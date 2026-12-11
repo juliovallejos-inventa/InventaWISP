@@ -1,7 +1,7 @@
-"""Aprovisionamiento en el MikroTik de los clientes creados en InventaWISP (PPPoE como MikroWISP).
+"""Aprovisionamiento en el MikroTik de los clientes creados en Inventa ISP (PPPoE como MikroWISP).
 
 Solo actúa en routers listados en iw_ajustes 'aprovisionar_routers' (ids separados por coma) y SOLO sobre objetos
-que creó InventaWISP (registro en iw_mk_objetos). Los clientes que maneja MikroWISP no se tocan.
+que creó Inventa ISP (registro en iw_mk_objetos). Los clientes que maneja MikroWISP no se tocan.
 - Alta: /ppp/secret (name=pppuser, password, profile=perfiles.profile, remote-address=ip, comment).
 - Cambio de plan / IP: /ppp/secret set + corta la sesión activa para que reconecte con el nuevo perfil.
 - Suspender / activar: IP en la lista 'morosos' (como MikroWISP en Cayaltí).
@@ -83,12 +83,12 @@ def alta(sid: int) -> str:
 
 
 def actualizar(sid: int, antes: dict) -> str:
-    """Tras editar el servicio: aplica cambio de plan/IP/clave en el secret que creó InventaWISP."""
+    """Tras editar el servicio: aplica cambio de plan/IP/clave en el secret que creó Inventa ISP."""
     reg, s = _registro(sid), _servicio(sid)
     if not s:
         return ""
     if reg and int(reg["router"]) != int(s["nodo"] or 0):
-        # cambió de router: quitar el secret del router anterior (si lo creó InventaWISP) y crearlo en el nuevo
+        # cambió de router: quitar el secret del router anterior (si lo creó Inventa ISP) y crearlo en el nuevo
         t1 = baja(sid) if habilitado(reg["router"]) else ""
         if not habilitado(reg["router"]):
             with engine.begin() as c:
@@ -135,7 +135,7 @@ def _corte(api, ip: str, nombre: str, poner: bool):
 
 
 def estado_cliente(cid: int, suspender: bool) -> str:
-    """Suspender/activar: IP de cada servicio de InventaWISP en la lista 'morosos'."""
+    """Suspender/activar: IP de cada servicio de Inventa ISP en la lista 'morosos'."""
     _tabla()
     regs = filas("SELECT o.*, u.nombre FROM iw_mk_objetos o JOIN tblservicios s ON s.id=o.servicio_id JOIN usuarios u ON u.id=s.idcliente "
                  "WHERE s.idcliente=:c", c=cid)
@@ -156,7 +156,7 @@ def estado_cliente(cid: int, suspender: bool) -> str:
 
 
 def baja(sid: int) -> str:
-    """Antes de borrar el servicio: quita su secret, sesión y entrada en 'morosos' (solo si lo creó InventaWISP)."""
+    """Antes de borrar el servicio: quita su secret, sesión y entrada en 'morosos' (solo si lo creó Inventa ISP)."""
     reg = _registro(sid)
     if not reg or not habilitado(reg["router"]):
         return ""

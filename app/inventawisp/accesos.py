@@ -1,7 +1,7 @@
 """ERP › Personal › Acceso al sistema: usuario y contraseña para el personal, con permisos solo del ERP.
 
 - El usuario es un operador más de la tabla `login` (la misma de MikroWISP): usuario = DNI, contraseña inicial = DNI.
-  La contraseña se guarda con bcrypt en iw_operador_clave, como la de cualquier operador de InventaWISP.
+  La contraseña se guarda con bcrypt en iw_operador_clave, como la de cualquier operador de Inventa ISP.
 - Los permisos salen del rol que la persona tiene en Personal (PERFILES); después se ajustan como siempre en
   Ajustes › Gestión personal.
 - «Solo ERP» (iw_erp_acceso.solo_erp): el usuario no puede abrir nada fuera de /erp; al entrar va directo a su pantalla.

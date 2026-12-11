@@ -1,6 +1,6 @@
 """Validar DNI (RENIEC) o RUC (SUNAT) por internet, como el botón de MikroWISP.
 
-MikroWISP usa un servicio propio; InventaWISP usa un proveedor que Inventa elige en
+MikroWISP usa un servicio propio; Inventa ISP usa un proveedor que Inventa elige en
 Ajustes > General (token propio, registro gratuito con límite mensual):
   - decolecta  : https://api.decolecta.com  (antes apis.net.pe)
   - apisperu   : https://dniruc.apisperu.com

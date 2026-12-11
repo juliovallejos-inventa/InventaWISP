@@ -1,4 +1,4 @@
-"""Módulo Carros (control vehicular) nativo de InventaWISP, como Pagos BCP: mismo menú, estilo, usuarios y permisos.
+"""Módulo Carros (control vehicular) nativo de Inventa ISP, como Pagos BCP: mismo menú, estilo, usuarios y permisos.
 
 Reemplaza al sistema PHP «Control Vehicular» (carros.inventa.red). Datos en las tablas iw_car_* (carros_db) y archivos
 en /archivos/carros. Permisos: Ajustes › Gestión de personal › Carros (llaves modulos/carros/*, ver permisos.CARROS).

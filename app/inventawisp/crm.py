@@ -1,6 +1,6 @@
 """ERP (antes CRM) dentro de InventaWISP: KPI clientes, Reportes de ventas y Personal.
 
-Reemplaza al backoffice PHP (crm.inventa.red). Los KPI y los reportes se calculan en vivo sobre la base de InventaWISP
+Reemplaza al backoffice PHP (crm.inventa.red). Los KPI y los reportes se calculan en vivo sobre la base de Inventa ISP
 (tblservicios.instalado, usuarios.Vendedor = DNI del vendedor). Personal es la lista de RRHH: tabla propia identificada
 por DNI, SIN relación con los operadores del sistema (se separará como RRHH: sueldos, descuentos, etc.).
 Permisos: Ajustes › Gestión de personal › ERP (llaves crm/*, se conservan para no perder los permisos ya dados).
@@ -917,7 +917,7 @@ async def personal_guardar(request: Request, pid: int = 0):
 
 @r.post(BASE + "/personal/validar-dni")
 async def personal_validar_dni(request: Request):
-    """Mismo validador que usa InventaWISP para los clientes (Ajustes › General › Validación DNI/RUC)."""
+    """Mismo validador que usa Inventa ISP para los clientes (Ajustes › General › Validación DNI/RUC)."""
     from fastapi.responses import JSONResponse
     from . import docid
     f = await request.form()

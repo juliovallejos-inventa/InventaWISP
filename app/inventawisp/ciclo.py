@@ -38,7 +38,7 @@ def _eventos(cid: int):
 
 def dias_activos(cid: int, ini: date, fin: date) -> int:
     """Días del periodo [ini, fin] en que el servicio estuvo activo, según los logs «Servicio Suspendido» / «Servicio Activado»
-    (los escriben MikroWISP e InventaWISP). Pedido de Julio 2026-12-02: si el cliente se reactiva a mitad de mes
+    (los escriben MikroWISP e Inventa ISP). Pedido de Julio 2026-12-02: si el cliente se reactiva a mitad de mes
     (p. ej. paga el 07/11 tras un corte del 04/10), la factura del mes cobra solo del 07 al fin de mes."""
     evs = [e for e in _eventos(cid) if e["f"] <= fin]
     activo = True

@@ -1,4 +1,4 @@
-"""RADIUS (fase 1, docs/radius.md): InventaWISP escribe los usuarios en las tablas de FreeRADIUS y FreeRADIUS solo valida.
+"""RADIUS (fase 1, docs/radius.md): Inventa ISP escribe los usuarios en las tablas de FreeRADIUS y FreeRADIUS solo valida.
 
 - radcheck      : usuario PPPoE + Cleartext-Password (de tblservicios.pppuser / ppppass), clientes no retirados.
 - radreply      : Mikrotik-Rate-Limit (velocidad del plan) y Framed-IP-Address (IP fija del servicio, si tiene).
@@ -46,7 +46,7 @@ def routers_prueba() -> list[int]:
 
 def importar_router(sid: int) -> dict:
     """Modo prueba: copia los secrets PPP del router (usuario, clave, perfil, IP) y la velocidad de cada perfil
-    (rate-limit del perfil; si no tiene, la del plan en InventaWISP) para que RADIUS responda EXACTAMENTE lo que hoy
+    (rate-limit del perfil; si no tiene, la del plan en Inventa ISP) para que RADIUS responda EXACTAMENTE lo que hoy
     hace el router. Solo lee el router; no cambia nada en él."""
     from . import mikrotik
     _tabla_espejo()
@@ -333,7 +333,7 @@ def desconectar(nas_ip: str, usuario: str, sesion: str = "", puerto: int = 3799)
 
 
 def reiniciar_sesion(idserver, nas_ip: str, usuario: str, sesion: str = "") -> dict:
-    """Corta la sesión PPP abierta para que reconecte con el estado nuevo: por la API del router (si InventaWISP tiene
+    """Corta la sesión PPP abierta para que reconecte con el estado nuevo: por la API del router (si Inventa ISP tiene
     escritura autorizada en ese router) y, si no, con Disconnect-Request de RADIUS."""
     from . import mikrotik
     if idserver and mikrotik.escritura_autorizada(int(idserver)):
