@@ -43,8 +43,8 @@
 {% if request.query_params.get('modal') == '1' %}<div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button><button class="btn prim">{{ 'Guardar cambios' if sid else 'Registrar' }}</button></div>
 {% else %}<div class="pie-c"><a class="btn" href="/clientes/{{ cid }}?tab=servicios">Cerrar</a> <button class="btn prim">{{ 'Guardar cambios' if sid else 'Registrar' }}</button></div>{% endif %}
 </form>
-<style>.sv2{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}.sv-col{grid-template-columns:130px 1fr!important;max-width:none!important;align-content:start}.sv-h{grid-column:1/-1;font-weight:400;font-size:15px;margin:14px 0 4px}.ib2{color:#333;margin-left:4px}.sv-col>label{text-align:right}
-@media(max-width:820px){.sv2{grid-template-columns:1fr}.sv-col{grid-template-columns:1fr!important}.sv-col>label{text-align:left}}</style>
+<style>.sv2{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}.sv-col{grid-template-columns:minmax(95px,130px) minmax(0,1fr)!important;max-width:none!important;align-content:start}.sv-h{grid-column:1/-1;font-weight:400;font-size:15px;margin:14px 0 4px}.ib2{color:#333;margin-left:4px}.sv-col>label{text-align:right}
+@media(max-width:640px){.sv2{grid-template-columns:1fr}.sv-col{grid-template-columns:1fr!important}.sv-col>label{text-align:left}}</style>
 <script>
 const $=id=>document.getElementById(id);
 function verTipo(){const t=$('sv-tipo').value;document.querySelectorAll('.ip4').forEach(e=>e.style.display=t=='0'?'':'none');document.querySelectorAll('.dyn').forEach(e=>e.style.display=t=='0'?'none':'')}
