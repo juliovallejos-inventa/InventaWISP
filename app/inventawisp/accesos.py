@@ -23,12 +23,13 @@ r = APIRouter()
 _LISTO = False
 
 _VENTAS = ["crm/campo/vendedor"]  # el vendedor no ve Personal (Administración); su equipo lo llena el supervisor
-_SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/supervisor", "crm/personal/editar", "crm/equipos/menu", "crm/zonas/menu", "crm/rutas/menu",
+_SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/supervisor", "crm/personal/editar", "crm/equipos/menu",
+                         "crm/equipos/editar", "crm/zonas/menu", "crm/rutas/menu",
                          "crm/rutas/editar", "crm/asistencia/menu", "crm/asistencia/marcar"]
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR,
-    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/equipos/editar", "crm/zonas/editar"],
+    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar"],
     "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu",
                     # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
                     "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
@@ -382,6 +383,17 @@ def personal_jefes_planta() -> list[int]:
         "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol)='jefe_planta'")]
     for lid in lids:
         sumar_permisos(lid, "jefe_planta")
+    return lids
+
+
+def supervisores_equipos() -> list[int]:
+    """Una vez (1.0.61): a los supervisores se les suma Crear equipos (solo los que lideran ellos o su gente)."""
+    lids = [int(x["lid"]) for x in filas(
+        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
+        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol)='supervisor'")]
+    for lid in lids:
+        sumar_permisos(lid, "supervisor")
     return lids
 
 
