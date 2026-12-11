@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>(function(){const Z={{ mapa|tojson }};const m=L.map('zonas-mapa');
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+iwCapa(m);
 const g=L.featureGroup().addTo(m);
 Z.forEach(z=>{const p=L.polygon(z.p,{color:z.c,weight:2,fillOpacity:z.a?0.25:0.08,dashArray:z.a?null:'4 4'}).addTo(g);
  p.bindTooltip(z.n,{sticky:true});{% if puede %}p.on('click',()=>{location.href='{{ base }}/zonas/'+z.id});{% endif %}});

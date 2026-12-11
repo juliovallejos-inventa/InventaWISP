@@ -1,4 +1,10 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
+<script>/* Fondo de mapa: OpenStreetMap según su política (Referer, atribución, sin subdominios); si OSM bloquea (403) pasa solo a CARTO */
+function iwCapa(m){const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',
+ attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});let err=0,ok=0;
+ osm.on('tileload',()=>ok++).on('tileerror',()=>{if(++err>=4&&ok<2&&m.hasLayer(osm)){m.removeLayer(osm);L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+ {maxZoom:20,subdomains:'abcd',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(m)}});
+ return osm.addTo(m)}</script>
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" type="image/png" href="/static/favicon.png?v=2"><link rel="shortcut icon" href="/static/favicon.ico?v=2"><link rel="apple-touch-icon" href="/static/favicon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -306,7 +312,7 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
   const leer=()=>{const p=(inp.value||'').split(',').map(x=>parseFloat(x));return p.length==2&&!isNaN(p[0])&&!isNaN(p[1])?p:null};
   const poner=(la,lo)=>{inp.value=la.toFixed(7)+','+lo.toFixed(7);inp.dispatchEvent(new Event('change',{bubbles:true}))};
   const abrir=async()=>{cont.hidden=false;await leaflet();if(mapa){mapa.invalidateSize();return}const p=leer()||CENTRO;
-   mapa=L.map(cont).setView(p,leer()?17:13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(mapa);
+   mapa=L.map(cont).setView(p,leer()?17:13);iwCapa(mapa);
    marca=L.marker(p,{draggable:!solo}).addTo(mapa);if(solo)return;marca.on('dragend',()=>{const q=marca.getLatLng();poner(q.lat,q.lng)});mapa.on('click',e=>{marca.setLatLng(e.latlng);poner(e.latlng.lat,e.latlng.lng)})};
   const mover=()=>{const p=leer();if(marca&&p){marca.setLatLng(p);mapa.panTo(p)}};
   inp.addEventListener('input',mover);

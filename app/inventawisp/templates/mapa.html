@@ -11,7 +11,7 @@
 @media(max-width:700px){.mp-f{flex-direction:column;left:10px}.mp-f .f{width:100%}}</style>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
 const P={{ puntos|tojson }};const m=L.map('mapa',{zoomControl:true}).setView([-6.77,-79.84],10);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(m);
+iwCapa(m);
 const c={ACTIVO:'#00acac',SUSPENDIDO:'#f59c1a',NAP:'#348fe2'};const g=[];
 const escM=t=>String(t||'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 P.forEach(p=>{const k=L.circleMarker([p.la,p.lo],{radius:7,color:c[p.e]||'#999',fillOpacity:.8}).addTo(m);
