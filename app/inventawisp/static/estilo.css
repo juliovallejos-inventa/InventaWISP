@@ -199,10 +199,7 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
  body.menu-on #lat{transform:none}body.menu-on #lat-fondo{display:block;position:fixed;inset:50px 0 0 0;background:rgba(0,0,0,.4);z-index:55}
  #cont{margin-left:0;padding:62px 10px 16px}
  .widgets{grid-template-columns:1fr 1fr!important;gap:10px}.widget{padding:12px!important}.widget .v{font-size:22px!important}.widget .t{font-size:10px}
- .cols,.cols3,.ini2,.ini-traf,.cfg3,.pg2,.tk2,.sv2,.f2c,.cajas,.kpis,.dos{grid-template-columns:1fr!important}
  .panel{margin-bottom:12px}.panel-cuerpo{padding:10px}
- .form-h,.form-h.g4,.sv-col,.cfg-f{grid-template-columns:1fr!important;gap:4px 0}.form-h label{text-align:left!important;font-weight:600;margin-top:6px}
- .form-h>span:empty{display:none}
  .herr{gap:6px}.herr .f,.herr select{max-width:100%}.herr input[name=q]{width:100%!important;margin-left:0!important}
  table.t{font-size:12px}div[style*="overflow-x"],.panel-cuerpo{overflow-x:auto;-webkit-overflow-scrolling:touch}
  .pestanas{overflow-x:auto;white-space:nowrap;display:flex}.pestanas a{flex:none}
@@ -212,8 +209,14 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
  h1.pagina{font-size:20px}.ficha-cab h1{font-size:18px}.migas{display:none}
  .ig{flex-wrap:nowrap}.pg-bus{flex-direction:column;align-items:stretch}.favz-f{flex-direction:column;align-items:stretch}.favz-f .f{width:100%}
 }
-@media(max-width:900px){.pg-g{grid-template-columns:1fr!important}.pg-g .f,.pg-g select{width:100%}.pg-bus>div{max-width:none!important;width:100%}
+@media(max-width:900px){.pg-g .f,.pg-g select{width:100%}.pg-bus>div{max-width:none!important;width:100%}
  .f{max-width:100%}select.f{min-width:0}.form-h .f,.form-h select,.form-h textarea{width:100%!important}.ptab-c{padding:14px 10px}.ptabs{overflow-x:auto}.ptabs a{white-space:nowrap}}
+/* columnas de formularios y paneles: se apilan solo en celular (a media pantalla o tablet se mantienen) */
+@media(max-width:640px){
+ .cols,.cols3,.ini2,.ini-traf,.cfg3,.pg2,.tk2,.sv2,.f2c,.cajas,.kpis,.dos,.pg-g{grid-template-columns:1fr!important}
+ .form-h,.form-h.g4,.sv-col,.cfg-f{grid-template-columns:1fr!important;gap:4px 0}.form-h label{text-align:left!important;font-weight:600;margin-top:6px}
+ .form-h>span:empty{display:none}
+}
 @media(max-width:480px){#cab .buscar{display:none}.widgets{grid-template-columns:1fr!important}}
 
 /* ventanas modales como MikroWISP: formulario horizontal aunque el iframe sea angosto, pie gris de lado a lado */
