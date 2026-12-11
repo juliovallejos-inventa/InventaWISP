@@ -35,7 +35,7 @@ JORNADAS = ["Part time", "Full time"]
 TURNOS = ["Mañana", "Tarde", "Completo"]
 TIPOS_GRUPO = {"ventas": "Equipo de ventas", "cuadrilla": "Cuadrilla técnica"}
 # marcas de asistencia: (texto, color de fondo)
-MARCAS = {"A": ("Asistió", "#00acac"), "F": ("Falta", "#ff5b57"), "D": ("Descanso", "#8a96a3"), "T": ("Tardanza", "#f59c1a"), "P": ("Permiso", "#727cb6")}
+MARCAS = {"A": ("Asistió", "#00acac"), "F": ("Falta", "#ff5b57"), "D": ("Descanso", "#8a96a3"), "T": ("Tardanza", "#f59c1a"), "P": ("Permiso", "#727cb6"), "V": ("Vacaciones", "#348fe2")}
 DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
 _LISTO = False
