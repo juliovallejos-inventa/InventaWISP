@@ -219,6 +219,10 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
 /* ventanas modales como MikroWISP: formulario horizontal aunque el iframe sea angosto, pie gris de lado a lado */
 @media(min-width:440px){body.en-modal .form-h:not(.g4){grid-template-columns:minmax(110px,34%) 1fr!important;gap:10px 14px}
  body.en-modal .form-h>label{text-align:right!important;font-weight:400!important;margin-top:0!important}}
+/* en ventana modal las 2 columnas (Editar servicio, etc.) se mantienen aunque el navegador esté a media pantalla; solo se apilan en celular */
+@media(min-width:640px){body.en-modal .sv2,body.en-modal .f2c{grid-template-columns:1fr 1fr!important}
+ body.en-modal .sv-col{grid-template-columns:minmax(95px,130px) minmax(0,1fr)!important;gap:10px 12px}
+ body.en-modal .sv-col>label{text-align:right!important;font-weight:400!important;margin-top:0!important}}
 body.en-modal .form-h{max-width:none!important}body.en-modal .modal-pie{margin:20px -14px -14px;padding:12px 14px}body.en-modal .panel-cuerpo>form>.modal-pie{margin:22px -29px -29px;padding:12px 20px}
 
 /* formulario apilado en 2 columnas (ventanas tipo «Nuevo Registro» de MikroWISP) */
