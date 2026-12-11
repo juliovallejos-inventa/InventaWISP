@@ -9,7 +9,7 @@ function iwCapa(m){const OSM='&copy; <a href="https://www.openstreetmap.org/copy
  const img=()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imágenes &copy; Esri, Maxar, Earthstar Geographics'});
  const sat=L.layerGroup([img()]),satn=L.layerGroup([img(),L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:OSM+CA})]);
  const capas={'Calles':mapa,'Satélite':sat,'Satélite con nombres':satn,'Claro':L.layerGroup([carto('light_all')]),'Oscuro':L.layerGroup([carto('dark_all')])};let sel='Calles';try{sel=localStorage.getItem('iw_capa')||'Calles'}catch(e){}
- (capas[sel]||mapa).addTo(m);L.control.layers(capas,null,{position:'topright'}).addTo(m);
+ (capas[sel]||mapa).addTo(m);L.control.layers(capas,null,{position:'topleft'}).addTo(m);
  m.on('baselayerchange',e=>{try{localStorage.setItem('iw_capa',e.name)}catch(x){}});return capas[sel]||mapa}</script>
 <title>{% block titulo %}Inicio{% endblock %} · Inventa ISP</title><link rel="icon" type="image/png" href="/static/favicon.png?v=2"><link rel="shortcut icon" href="/static/favicon.ico?v=2"><link rel="apple-touch-icon" href="/static/favicon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
