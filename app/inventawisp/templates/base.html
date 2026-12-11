@@ -1,10 +1,16 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
-<script>/* Fondo de mapa: OpenStreetMap según su política (Referer, atribución, sin subdominios); si OSM bloquea (403) pasa solo a CARTO */
-function iwCapa(m){const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',
- attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});let err=0,ok=0;
- osm.on('tileload',()=>ok++).on('tileerror',()=>{if(++err>=4&&ok<2&&m.hasLayer(osm)){m.removeLayer(osm);L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
- {maxZoom:20,subdomains:'abcd',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(m)}});
- return osm.addTo(m)}</script>
+<script>/* Fondo de mapa con selector de capa (Calles / Satélite / Satélite con nombres / Claro / Oscuro), recuerda la elegida. OSM según su política (Referer, atribución,
+ sin subdominios); si OSM bloquea (403) la capa «Calles» pasa sola a CARTO */
+function iwCapa(m){const OSM='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',CA=' &copy; <a href="https://carto.com/attributions">CARTO</a>';
+ const carto=t=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/'+t+'/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:OSM+CA});
+ const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:OSM});
+ const mapa=L.layerGroup([osm]);let err=0,ok=0;
+ osm.on('tileload',()=>ok++).on('tileerror',()=>{if(++err>=4&&ok<2&&mapa.hasLayer(osm)){mapa.removeLayer(osm);mapa.addLayer(carto('voyager'))}});
+ const img=()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imágenes &copy; Esri, Maxar, Earthstar Geographics'});
+ const sat=L.layerGroup([img()]),satn=L.layerGroup([img(),L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:OSM+CA})]);
+ const capas={'Calles':mapa,'Satélite':sat,'Satélite con nombres':satn,'Claro':L.layerGroup([carto('light_all')]),'Oscuro':L.layerGroup([carto('dark_all')])};let sel='Calles';try{sel=localStorage.getItem('iw_capa')||'Calles'}catch(e){}
+ (capas[sel]||mapa).addTo(m);L.control.layers(capas,null,{position:'topright'}).addTo(m);
+ m.on('baselayerchange',e=>{try{localStorage.setItem('iw_capa',e.name)}catch(x){}});return capas[sel]||mapa}</script>
 <title>{% block titulo %}Inicio{% endblock %} · InventaWISP</title><link rel="icon" type="image/png" href="/static/favicon.png?v=2"><link rel="shortcut icon" href="/static/favicon.ico?v=2"><link rel="apple-touch-icon" href="/static/favicon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
