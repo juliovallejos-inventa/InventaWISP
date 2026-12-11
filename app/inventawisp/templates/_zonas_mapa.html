@@ -1,0 +1,11 @@
+{% if puede %}<div style="margin:0 0 8px"><a class="btn" href="{{ base }}/zonas/importar" data-modal="md"><i class="fa-solid fa-earth-americas"></i> Importar desde Google Earth (KML)</a></div>{% endif %}
+{% if mapa %}<div id="zonas-mapa" style="height:520px;border:1px solid #dfe3e8;border-radius:4px;margin:0 0 10px"></div>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>(function(){const Z={{ mapa|tojson }};const m=L.map('zonas-mapa');
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+const g=L.featureGroup().addTo(m);
+Z.forEach(z=>{const p=L.polygon(z.p,{color:z.c,weight:2,fillOpacity:z.a?0.25:0.08,dashArray:z.a?null:'4 4'}).addTo(g);
+ p.bindTooltip(z.n,{sticky:true});{% if puede %}p.on('click',()=>{location.href='{{ base }}/zonas/'+z.id});{% endif %}});
+m.fitBounds(g.getBounds(),{padding:[10,10]});})();</script>
+{% else %}<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-map"></i> Aún no hay zonas dibujadas. {% if puede %}Importa tu archivo de Google Earth (KML o KMZ) y se marcarán en el mapa.{% endif %}</div>{% endif %}
