@@ -12,14 +12,24 @@
 </div>
 {% if not grupos %}<div class="aviso">No hay equipos de venta activos. Créalos en <a href="{{ base }}">Equipos y cuadrillas</a> y asigna sus integrantes en Personal.</div>
 {% elif not zonas %}<div class="aviso">Aún no hay zonas. Créalas en <a href="{{ base }}/zonas">Zonas</a>.</div>{% endif %}
+<div class="rr-lay"><div class="rr-main">
 {% if grupos %}<form method="post"><input type="hidden" name="semana" value="{{ ini }}">
 <div style="overflow-x:auto"><table class="t rr-tab no-dt"><tr><th style="min-width:180px">Equipo</th>{% for d in dias %}<th class="c{{ ' rr-hoy' if d == hoy }}">{{ nombres_dias[loop.index0] }}<br><small>{{ d.strftime('%d/%m') }}</small></th>{% endfor %}</tr>
 {% for g in grupos %}{% set gi = loop.index0 %}<tr><td><b>{{ g.nombre }}</b>{% if g.lider %}<br><small style="color:#707478"><i class="fa-solid fa-user-tie"></i> {{ g.lider|title }}</small>{% endif %}
 <br><small style="color:#8a96a3" title="{{ g.gente|join(', ') }}">{{ g.gente|length }} integrante{{ 's' if g.gente|length != 1 }}</small></td>
-{% for d in dias %}{% set x = g.dias[loop.index0] %}<td class="{{ 'rr-hoy' if d == hoy }}">{% if puede %}<select class="f rr-z" name="z_{{ g.id }}_{{ loop.index0 }}" multiple data-tagsel>{% for z in zonas %}<option value="{{ z.id }}" {{ 'selected' if z.id in (x.zl or []) }}>{{ z.nombre }}</option>{% endfor %}</select>
+{% for d in dias %}{% set x = g.dias[loop.index0] %}<td class="{{ 'rr-hoy' if d == hoy }}">{% if puede %}<select class="f rr-z" name="z_{{ g.id }}_{{ loop.index0 }}" multiple data-tagsel>{% for z in zonas %}<option value="{{ z.id }}" {{ 'selected' if z.id in (x.zl or []) }}>{{ z.emoji }} {{ z.nombre }}</option>{% endfor %}</select>
 <input class="f rr-n" name="n_{{ g.id }}_{{ loop.index0 }}" value="{{ x.nota or '' }}" placeholder="nota" maxlength="160">{% else %}<b>{% for z in zonas if z.id in (x.zl or []) %}{{ z.nombre }}{{ ', ' if not loop.last }}{% endfor %}</b>{% if x.nota %}<br><small>{{ x.nota }}</small>{% endif %}{% endif %}</td>{% endfor %}</tr>{% endfor %}</table></div>
 {% if puede %}<div style="text-align:center;margin-top:12px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar ruta de la semana</button></div>{% endif %}</form>{% endif %}
+</div>{% if zonas %}<aside class="rr-sem"><div class="rr-sem-t">Zonas por última visita</div>
+<div class="rr-ley"><span><i style="background:#00acac"></i> +7 días</span><span><i style="background:#f59c1a"></i> 4 a 7</span><span><i style="background:#ff5b57"></i> 3 o menos</span></div>
+{% for z in zonas if z.dias_vis is none %}<div class="rr-z1" title="{{ z.ultima }}"><i style="background:{{ z.semaforo }}"></i>{{ z.nombre }}<small>nunca</small></div>{% endfor %}
+{% for z in zonas|rejectattr('dias_vis', 'none')|sort(attribute='dias_vis', reverse=True) %}<div class="rr-z1" title="{{ z.ultima }}"><i style="background:{{ z.semaforo }}"></i>{{ z.nombre }}<small>{{ 'hoy' if z.dias_vis == 0 else 'hace ' ~ z.dias_vis ~ ' d' }}</small></div>{% endfor %}
+</aside>{% endif %}</div>
 </div></div>
 <style>.rr-tab td,.rr-tab th{vertical-align:top}.rr-z{width:100%;min-width:118px}.rr-n{width:100%;min-width:118px;margin-top:4px;height:24px;font-size:11px}
-.rr-z:not([value=""]){font-weight:600}.rr-hoy{background:rgba(52,143,226,.07)}</style>
+.rr-z:not([value=""]){font-weight:600}.rr-hoy{background:rgba(52,143,226,.07)}
+.rr-lay{display:flex;gap:12px;align-items:flex-start}.rr-main{flex:1;min-width:0}.rr-sem{width:220px;flex:none;border:1px solid #e2e7eb;border-radius:4px;padding:8px;max-height:640px;overflow:auto;font-size:12px}
+.rr-sem-t{font-weight:700;margin-bottom:6px}.rr-ley{display:flex;gap:8px;flex-wrap:wrap;color:#707478;font-size:11px;margin-bottom:6px}.rr-ley i,.rr-z1 i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.rr-z1{display:flex;align-items:center;padding:3px 0;border-bottom:1px solid #f1f3f5}.rr-z1 small{margin-left:auto;color:#8a96a3}
+@media(max-width:900px){.rr-lay{flex-direction:column}.rr-sem{width:auto}}</style>
 {% endblock %}

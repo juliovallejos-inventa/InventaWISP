@@ -405,6 +405,13 @@ def rutas(request: Request, semana: str = ""):
     for x in hechas.values():
         x["zl"] = [int(z) for z in (x["zonas"] or "").split(",") if z.isdigit()]
     zonas = filas("SELECT id, nombre FROM iw_rrhh_zonas WHERE activo=1 ORDER BY nombre")
+    visitas = ultimas_visitas()
+    hoy = date.today()
+    for z in zonas:
+        u = visitas.get(int(z["id"]))
+        z["dias_vis"] = (hoy - u["fecha"]).days if u else None
+        z["semaforo"], z["emoji"] = semaforo(z["dias_vis"])
+        z["ultima"] = f"Última visita: {u['fecha']:%d/%m} ({u['equipo']})" if u else "Nunca visitada"
     apoyos = _apoyos()
     for g in grupos:
         g["gente"] = gente.get(int(g["id"]), []) + [n.title() + " (apoyo)" for n in apoyos.get(int(g["id"]), [])]
@@ -412,6 +419,27 @@ def rutas(request: Request, semana: str = ""):
     return _pagina(request, "rrhh_rutas.html", pestanas=_pestanas(), pestana="rutas", ini=ini, dias=dias, nombres_dias=DIAS, grupos=grupos,
                    zonas=zonas, ant=ini - timedelta(days=7), sig=ini + timedelta(days=7), base=BASE, puede=_puede(request, "rutas/editar"),
                    hoy=date.today())
+
+
+def ultimas_visitas() -> dict:
+    """{zona_id: {fecha, equipo}}: el último día (hasta hoy) en que la zona estuvo en la ruta de algún equipo."""
+    tablas()
+    u = {}
+    for x in filas("SELECT r.fecha, r.zonas, g.nombre equipo FROM iw_rrhh_rutas r LEFT JOIN iw_rrhh_grupos g ON g.id=r.grupo_id "
+                   "WHERE r.zonas<>'' AND r.fecha<=CURDATE() ORDER BY r.fecha"):
+        for z in x["zonas"].split(","):
+            if z.isdigit():
+                u[int(z)] = {"fecha": x["fecha"], "equipo": x["equipo"] or "—"}
+    return u
+
+
+def semaforo(dias) -> tuple[str, str]:
+    """Verde: más de 7 días sin visita (o nunca); amarillo: de 4 a 7; rojo: 3 días o menos."""
+    if dias is None or dias > 7:
+        return "#00acac", "🟢"
+    if dias >= 4:
+        return "#f59c1a", "🟡"
+    return "#ff5b57", "🔴"
 
 
 @r.post(BASE + "/rutas")
