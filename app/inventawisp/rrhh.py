@@ -35,7 +35,45 @@ JORNADAS = ["Part time", "Full time"]
 TURNOS = ["Mañana", "Tarde", "Completo"]
 TIPOS_GRUPO = {"ventas": "Equipo de ventas", "cuadrilla": "Cuadrilla técnica"}
 # marcas de asistencia: (texto, color de fondo)
-MARCAS = {"A": ("Asistió", "#00acac"), "F": ("Falta", "#ff5b57"), "D": ("Descanso", "#8a96a3"), "T": ("Tardanza", "#f59c1a"), "P": ("Permiso", "#727cb6"), "V": ("Vacaciones", "#348fe2")}
+MARCAS = {"A": ("Asistió", "#00acac"), "F": ("Falta", "#ff5b57"), "D": ("Descanso", "#8a96a3"), "T": ("Tardanza", "#f59c1a"), "P": ("Permiso", "#727cb6"), "V": ("Vacaciones", "#348fe2"),
+          "Fe": ("Feriado / no laborable", "#9b6fd0")}
+# domingos y feriados del calendario: sin marca cuentan como «Fe» (no laborable, no es falta ni descuenta)
+
+
+def _pascua(anio: int) -> date:
+    a, b, c = anio % 19, anio // 100, anio % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l_ = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 19 * l_) // 433
+    mes = (h + l_ - 7 * m + 90) // 25
+    return date(anio, mes, (h + l_ - 7 * m + 33 * mes + 19) % 32)
+
+
+def feriados_peru(anio: int) -> list[tuple[date, str]]:
+    """Feriados nacionales de Perú (Ley 31788 y anteriores: 16 días). Los días no laborables por decreto se agregan a mano."""
+    p = _pascua(anio)
+    fijos = [(1, 1, "Año Nuevo"), (5, 1, "Día del Trabajo"), (6, 7, "Batalla de Arica y Día de la Bandera"), (6, 29, "San Pedro y San Pablo"),
+             (7, 23, "Día de la Fuerza Aérea del Perú"), (7, 28, "Fiestas Patrias"), (7, 29, "Fiestas Patrias"), (8, 6, "Batalla de Junín"),
+             (8, 30, "Santa Rosa de Lima"), (10, 8, "Combate de Angamos"), (11, 1, "Día de Todos los Santos"), (12, 8, "Inmaculada Concepción"),
+             (12, 9, "Batalla de Ayacucho"), (12, 25, "Navidad")]
+    out = [(date(anio, m, d), n) for m, d, n in fijos] + [(p - timedelta(days=3), "Jueves Santo"), (p - timedelta(days=2), "Viernes Santo")]
+    return sorted(out)
+
+
+def cargar_feriados(anio: int, conn=None) -> int:
+    sql = text("INSERT IGNORE INTO iw_rrhh_feriados (fecha, nombre) VALUES (:f, :n)")
+    if conn is not None:
+        return sum(conn.execute(sql, {"f": f, "n": n}).rowcount for f, n in feriados_peru(anio))
+    with engine.begin() as c:
+        return sum(c.execute(sql, {"f": f, "n": n}).rowcount for f, n in feriados_peru(anio))
+
+
+def feriados_rango(ini: date, fin: date) -> dict:
+    return {x["fecha"]: x["nombre"] for x in filas("SELECT fecha, nombre FROM iw_rrhh_feriados WHERE fecha BETWEEN :d AND :h", d=ini, h=fin)}
+_CLAVES = {k.upper(): k for k in MARCAS}
 DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
 _LISTO = False
@@ -66,6 +104,11 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_asistencia (id INT AUTO_INCREMENT PRIMARY KEY, personal_id INT NOT NULL, fecha DATE NOT NULL, "
                        "marca CHAR(1) NOT NULL, nota VARCHAR(160) NOT NULL DEFAULT '', marcado DATETIME NULL, marcado_por INT NOT NULL DEFAULT 0, "
                        "UNIQUE KEY u (personal_id, fecha), KEY f (fecha))"))
+        c.execute(text("ALTER TABLE iw_rrhh_asistencia MODIFY marca VARCHAR(2) NOT NULL"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_feriados (fecha DATE PRIMARY KEY, nombre VARCHAR(100) NOT NULL DEFAULT '')"))
+        if not c.execute(text("SELECT COUNT(*) FROM iw_rrhh_feriados")).scalar():  # primera vez: feriados nacionales de este año y el siguiente
+            for a_ in (date.today().year, date.today().year + 1):
+                cargar_feriados(a_, c)
     _LISTO = True
     from . import crm
     crm.tablas()
@@ -545,21 +588,26 @@ def asistencia(request: Request, anio: int = 0, mes: int = 0, grupo: str = "", r
         "WHERE a.fecha BETWEEN :d AND :h", d=ini, h=fin)}
     from . import acceso
     ver_montos = acceso.puede_permiso(request.state.op, "crm/planilla/montos")
+    fer = feriados_rango(ini, fin)
+    libres = {d: (fer.get(d) or "Domingo") for d in dias if d in fer or d.weekday() == 6}
     for p in gente:
         p["celdas"], cuenta = [], defaultdict(int)
         for d in dias:
             m = marcas.get((int(p["id"]), d))
             fuera = (p["fecha_ingreso"] and d < p["fecha_ingreso"]) or (p["fecha_salida"] and d > p["fecha_salida"]) \
                 or (not p["activo"] and not p["fecha_salida"])  # inactivo sin fecha de salida: no se marca
-            p["celdas"].append({"m": m["marca"] if m else "", "fuera": fuera,
+            auto = d in libres and not m  # domingo o feriado sin marca: no laborable
+            p["celdas"].append({"m": m["marca"] if m else ("Fe" if auto else ""), "fuera": fuera, "auto": d in libres,
                                 "t": (f"{MARCAS[m['marca']][0]}{' · ' + m['nota'] if m['nota'] else ''} · marcó {m['quien'] or '—'} {m['marcado']:%d/%m %H:%M}"
-                                      if m and m["marcado"] and m["marca"] in MARCAS else "")})
+                                      if m and m["marcado"] and m["marca"] in MARCAS else (f"No laborable: {libres[d]}" if auto else ""))})
             if m:
                 cuenta[m["marca"]] += 1
+            elif auto and not fuera:
+                cuenta["Fe"] += 1
         p["cuenta"] = cuenta
         p["desc"] = round(float(p["bruto"] or 0) / 30 * cuenta["F"], 2) if ver_montos and p["bruto"] else None
     return _pagina(request, "rrhh_asistencia.html", pestanas=_pestanas(), pestana="asistencia", anio=anio, mes=mes, meses=MESES, dias=dias,
-                   letras=[DIAS[d.weekday()][:2] for d in dias], gente=gente, marcas=MARCAS, roles=ROLES, grupo=grupo, rol=rol, base=BASE,
+                   letras=[DIAS[d.weekday()][:2] for d in dias], gente=gente, marcas=MARCAS, libres=libres, roles=ROLES, grupo=grupo, rol=rol, base=BASE,
                    grupos=_grupos_visibles(request), hoy=date.today(),
                    puede=_puede(request, "asistencia/marcar"), ver_montos=ver_montos, anios=range(date.today().year - 1, date.today().year + 2))
 
@@ -572,15 +620,15 @@ async def asistencia_guardar(request: Request):
     validos = {int(x["id"]) for x in _gente_mes(ini, fin, "", "", request)}
     actuales = {(int(x["personal_id"]), x["fecha"]): x["marca"] for x in filas(
         "SELECT personal_id, fecha, marca FROM iw_rrhh_asistencia WHERE fecha BETWEEN :d AND :h", d=ini, h=fin)}
-    cambios = 0
+    cambios, libres_ = 0, feriados_rango(ini, fin)
     with engine.begin() as c:
         for k, v in f.items():
             m = re.fullmatch(r"c_(\d+)_(\d{1,2})", k)
             if not m or int(m[1]) not in validos or not 1 <= int(m[2]) <= fin.day:
                 continue
-            pid, dia, v = int(m[1]), date(anio, mes, int(m[2])), (v or "").strip().upper()
-            if v not in MARCAS:
-                v = ""
+            pid, dia, v = int(m[1]), date(anio, mes, int(m[2])), _CLAVES.get((v or "").strip().upper(), "")
+            if v == "Fe" and (dia in libres_ or dia.weekday() == 6):
+                v = ""  # en domingo o feriado «Fe» es lo de siempre: no se guarda
             if actuales.get((pid, dia), "") == v:
                 continue
             if v in MARCAS:
@@ -592,6 +640,70 @@ async def asistencia_guardar(request: Request):
             cambios += 1
     q = f"anio={anio}&mes={mes}" + "".join(f"&{k}={quote(f.get(k) or '')}" for k in ("grupo", "rol") if f.get(k))
     return _ir(f"{BASE}/asistencia?{q}", ok=f"Asistencia guardada ({cambios} cambios)")
+
+
+# ---------------------------------------------------------------- feriados (calendario para asistencia)
+def _edita_feriados(request) -> bool:
+    """Calendario de toda la empresa: lo cambia quien marca asistencia y ve a todo el personal (admin ERP / RRHH), no un supervisor."""
+    from . import crm
+    return _puede(request, "asistencia/marcar") and crm._alcance_personal(request) is None
+
+
+@r.get(BASE + "/asistencia/feriados")
+def feriados(request: Request, anio: int = 0):
+    tablas()
+    anio = anio if 2020 <= anio <= 2100 else date.today().year
+    lista = filas("SELECT fecha, nombre FROM iw_rrhh_feriados WHERE YEAR(fecha)=:a ORDER BY fecha", a=anio)
+    for x in lista:
+        x["dia"] = DIAS[x["fecha"].weekday()]
+    return _pagina(request, "rrhh_feriados.html", pestanas=_pestanas(), pestana="asistencia", anio=anio, lista=lista, base=BASE,
+                   puede=_edita_feriados(request), anios=range(date.today().year - 1, date.today().year + 3))
+
+
+@r.post(BASE + "/asistencia/feriados")
+async def feriados_guardar(request: Request):
+    f = await request.form()
+    anio = int(f.get("anio") or 0) or date.today().year
+    volver = f"{BASE}/asistencia/feriados?anio={anio}"
+    if not _edita_feriados(request):
+        return _ir(volver, error="Solo el administrador del ERP cambia el calendario de feriados")
+    try:
+        fecha = date.fromisoformat(f.get("fecha") or "")
+    except ValueError:
+        return _ir(volver, error="Fecha no válida")
+    nombre = " ".join((f.get("nombre") or "").split())[:100] or "Feriado"
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_rrhh_feriados (fecha, nombre) VALUES (:f, :n) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre)"), {"f": fecha, "n": nombre})
+    return _ir(f"{BASE}/asistencia/feriados?anio={fecha.year}", ok=f"Feriado {fecha:%d/%m/%Y} guardado")
+
+
+@r.post(BASE + "/asistencia/feriados/borrar")
+async def feriados_borrar(request: Request):
+    f = await request.form()
+    anio = int(f.get("anio") or 0) or date.today().year
+    volver = f"{BASE}/asistencia/feriados?anio={anio}"
+    if not _edita_feriados(request):
+        return _ir(volver, error="Solo el administrador del ERP cambia el calendario de feriados")
+    try:
+        fecha = date.fromisoformat(f.get("fecha") or "")
+    except ValueError:
+        return _ir(volver, error="Fecha no válida")
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_rrhh_feriados WHERE fecha=:f"), {"f": fecha})
+    return _ir(volver, ok=f"Se quitó el feriado del {fecha:%d/%m/%Y}")
+
+
+@r.post(BASE + "/asistencia/feriados/cargar")
+async def feriados_cargar(request: Request):
+    f = await request.form()
+    anio = int(f.get("anio") or 0)
+    anio = anio if 2020 <= anio <= 2100 else date.today().year
+    volver = f"{BASE}/asistencia/feriados?anio={anio}"
+    if not _edita_feriados(request):
+        return _ir(volver, error="Solo el administrador del ERP cambia el calendario de feriados")
+    tablas()
+    n = cargar_feriados(anio)
+    return _ir(volver, ok=f"Feriados nacionales {anio}: {n} agregados" + ("" if n else " (ya estaban todos)"))
 
 
 # ================================================================ IMPORTAR EXCEL DE TRABAJADORES

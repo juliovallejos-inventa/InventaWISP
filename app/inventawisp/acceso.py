@@ -92,6 +92,8 @@ _R = [
     (P, r"/erp/jefatura/telegram", ["crm/campo/jefatura"]),
     (G, r"/erp/jefatura", ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar"]),
     (A, r"/erp/equipos/importar", ["crm/personal/importar"]),
+    (P, r"/erp/equipos/asistencia/feriados(/borrar|/cargar)?", ["crm/asistencia/marcar"]),
+    (G, r"/erp/equipos/asistencia/feriados", ["crm/asistencia/menu"]),
     (P, r"/erp/equipos/asistencia", ["crm/asistencia/marcar"]),
     (G, r"/erp/equipos/asistencia", ["crm/asistencia/menu"]),
     (P, r"/erp/equipos/rutas(/copiar)?", ["crm/rutas/editar"]),

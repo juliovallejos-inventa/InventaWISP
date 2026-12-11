@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block titulo %}Feriados{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>Equipos, rutas y asistencia</h1><div class="miga">ERP / Asistencia / Feriados</div></div>
+{% include "_pestanas.html" %}
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cab azul">Feriados {{ anio }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form class="herr"><a class="btn" href="{{ base }}/asistencia?anio={{ anio }}"><i class="fa-solid fa-arrow-left"></i> Volver a asistencia</a>
+<select class="f" name="anio" onchange="this.form.submit()">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></form>
+<div class="aviso">Los <b>domingos</b> y estos <b>feriados</b> salen en Asistencia como <b>Fe · no laborable</b> para todos: no son falta ni descuentan sueldo. Si alguien trabaja ese día, márcale «A» encima.</div>
+{% if puede %}<form method="post" class="herr" style="flex-wrap:wrap"><input type="hidden" name="anio" value="{{ anio }}">
+<input class="f" type="date" name="fecha" required><input class="f" name="nombre" placeholder="Nombre (p. ej. Día no laborable)" maxlength="100" style="min-width:260px">
+<button class="btn prim"><i class="fa-solid fa-plus"></i> Agregar feriado</button></form>
+<form method="post" action="{{ base }}/asistencia/feriados/cargar" style="margin:-4px 0 10px"><input type="hidden" name="anio" value="{{ anio }}">
+<button class="btn"><i class="fa-solid fa-flag"></i> Cargar feriados nacionales {{ anio }}</button></form>{% endif %}
+{% if not lista %}<div class="aviso">No hay feriados registrados para {{ anio }}.</div>{% else %}
+<table class="t no-dt" style="max-width:640px"><tr><th>Fecha</th><th>Día</th><th>Feriado</th>{% if puede %}<th></th>{% endif %}</tr>
+{% for x in lista %}<tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td>{{ x.dia }}</td><td>{{ x.nombre }}</td>
+{% if puede %}<td class="c"><form method="post" action="{{ base }}/asistencia/feriados/borrar" style="margin:0"><input type="hidden" name="anio" value="{{ anio }}"><input type="hidden" name="fecha" value="{{ x.fecha }}">
+<button class="btn" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></form></td>{% endif %}</tr>{% endfor %}</table>{% endif %}
+</div></div>{% endblock %}
