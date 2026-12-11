@@ -151,7 +151,15 @@ async def zona_guardar(request: Request, zid: int = 0):
 
 
 # ================================================================ EQUIPOS Y CUADRILLAS
-def _campos_grupo():
+def _rama_mando(request):
+    """None = puede con todos los equipos (admin, jefe sin ficha…). Si no, ids de su rama: un supervisor o jefe
+    solo crea y edita equipos cuyo líder es él o alguien de su gente."""
+    from . import crm
+    a = crm._alcance_personal(request)
+    return None if a is None or not a[0] else set(int(i) for i in a[0])
+
+
+def _campos_grupo(rama=None):
     veh = []
     try:
         veh = filas("SELECT id, placa, marca, modelo FROM iw_car_vehiculos ORDER BY placa")
@@ -159,8 +167,9 @@ def _campos_grupo():
         pass
     return [Campo("tipo", "Tipo", "select", list(TIPOS_GRUPO.items()), requerido=True),
             Campo("nombre", "Nombre", requerido=True, placeholder="Vans, Equipo Alejandro, Cuadrilla 1…"),
-            Campo("lider_id", "Supervisor o líder", "select", [("", "— Sin líder —")] + [
-                (str(x["id"]), x["nombre"] + (f" ({ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in _personal_activo()]),
+            Campo("lider_id", "Supervisor o líder", "select", ([] if rama is not None else [("", "— Sin líder —")]) + [
+                (str(x["id"]), x["nombre"] + (f" ({ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in _personal_activo()
+                if rama is None or int(x["id"]) in rama], requerido=rama is not None),
             Campo("vehiculo_id", "Vehículo (Carros)", "select", [("", "— Ninguno —")] + [(str(x["id"]), f"{x['placa']} · {x['marca']} {x['modelo']}") for x in veh]),
             Campo("nota", "Nota"),
             Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")])]
@@ -200,12 +209,15 @@ def _hay_carros() -> bool:
 @r.get(BASE + "/{gid:int}")
 def equipo_form(request: Request, gid: int = 0):
     tablas()
+    rama = _rama_mando(request)
     v = fila("SELECT * FROM iw_rrhh_grupos WHERE id=:i", i=gid) if gid else {"activo": 1, "tipo": "ventas"}
+    if v and gid and rama is not None and int(v.get("lider_id") or 0) not in rama:
+        return _ir(BASE, error="Solo puedes editar los equipos que lideras tú o tu gente")
     if v:
         v["activo"] = str(int(v.get("activo") or 0))
         for k in ("lider_id", "vehiculo_id"):
             v[k] = str(v[k]) if v.get(k) else ""
-    return _pagina(request, "form.html", titulo="Editar equipo o cuadrilla" if gid else "Nuevo equipo o cuadrilla", grupos=[("", _campos_grupo())],
+    return _pagina(request, "form.html", titulo="Editar equipo o cuadrilla" if gid else "Nuevo equipo o cuadrilla", grupos=[("", _campos_grupo(rama))],
                    valores=v, volver=BASE)
 
 
@@ -213,8 +225,11 @@ def equipo_form(request: Request, gid: int = 0):
 @r.post(BASE + "/{gid:int}")
 async def equipo_guardar(request: Request, gid: int = 0):
     tablas()
+    rama = _rama_mando(request)
     try:
-        d = crud.valores_form(_campos_grupo(), await request.form())
+        if gid and rama is not None and int(valor("SELECT lider_id FROM iw_rrhh_grupos WHERE id=:i", i=gid) or 0) not in rama:
+            raise ValueError("Solo puedes editar los equipos que lideras tú o tu gente")
+        d = crud.valores_form(_campos_grupo(rama), await request.form())
         if d["tipo"] not in TIPOS_GRUPO:
             raise ValueError("Elige el tipo")
         d["nombre"] = " ".join(d["nombre"].split())[:80]
@@ -222,6 +237,8 @@ async def equipo_guardar(request: Request, gid: int = 0):
         d["activo"] = 1 if d.get("activo") == "1" else 0
         for k in ("lider_id", "vehiculo_id"):
             d[k] = int(d[k]) if str(d.get(k) or "").isdigit() else None
+        if rama is not None and d["lider_id"] not in rama:
+            raise ValueError("El líder debe ser tú o alguien de tu gente")
         if valor("SELECT COUNT(*) FROM iw_rrhh_grupos WHERE tipo=:t AND nombre=:n AND id<>:i", t=d["tipo"], n=d["nombre"], i=gid):
             raise ValueError(f"Ya existe «{d['nombre']}»")
         gid = crud.guardar("iw_rrhh_grupos", "id", gid, d)
@@ -304,7 +321,7 @@ def _mes(anio: int, mes: int):
 
 
 def _gente_mes(ini, fin, grupo: str, rol: str):
-    cond, p = ["p.interno=0", "(p.activo=1 OR p.fecha_salida >= :ini)", "(p.fecha_ingreso IS NULL OR p.fecha_ingreso <= :fin)"], {"ini": ini, "fin": fin}
+    cond, p = ["p.interno=0", "(p.activo=1 OR p.fecha_salida IS NULL OR p.fecha_salida >= :ini)", "(p.fecha_ingreso IS NULL OR p.fecha_ingreso <= :fin)"], {"ini": ini, "fin": fin}
     if grupo.isdigit():
         cond.append("p.grupo_id=:g"); p["g"] = int(grupo)
     if rol in ROLES:
@@ -316,7 +333,7 @@ def _gente_mes(ini, fin, grupo: str, rol: str):
     for x in gente:
         x["seccion"] = "Activos" if x["activo"] else "Inactivos"
         if not x["activo"]:
-            x["grupo"] = "Inactivos · salieron en este mes"
+            x["grupo"] = "Inactivos"
     return gente
 
 
@@ -335,7 +352,8 @@ def asistencia(request: Request, anio: int = 0, mes: int = 0, grupo: str = "", r
         p["celdas"], cuenta = [], defaultdict(int)
         for d in dias:
             m = marcas.get((int(p["id"]), d))
-            fuera = (p["fecha_ingreso"] and d < p["fecha_ingreso"]) or (p["fecha_salida"] and d > p["fecha_salida"])
+            fuera = (p["fecha_ingreso"] and d < p["fecha_ingreso"]) or (p["fecha_salida"] and d > p["fecha_salida"]) \
+                or (not p["activo"] and not p["fecha_salida"])  # inactivo sin fecha de salida: no se marca
             p["celdas"].append({"m": m["marca"] if m else "", "fuera": fuera,
                                 "t": (f"{MARCAS[m['marca']][0]}{' · ' + m['nota'] if m['nota'] else ''} · marcó {m['quien'] or '—'} {m['marcado']:%d/%m %H:%M}"
                                       if m and m["marcado"] and m["marca"] in MARCAS else "")})
