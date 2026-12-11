@@ -463,6 +463,9 @@ def _grupo_rrhh():
             (str(x["id"]), x["nombre"] + (f" ({rrhh.ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in jefes]),
         Campo("grupo_id", "Equipo de ventas o cuadrilla", "select", [("", "— Ninguno —")] + [
             (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in grupos]),
+        Campo("apoyo", "También apoya a (equipos de apoyo)", "casillas", [
+            (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in grupos],
+              tip="Sale también en la Ruta semanal y en la lista de esos equipos. Su asistencia, jefe, ventas y metas siguen en su equipo principal."),
         Campo("jornada", "Jornada", "select", [("", "—")] + [(j, j) for j in rrhh.JORNADAS]),
         Campo("turno", "Turno habitual", "select", [("", "—")] + [(t, t) for t in rrhh.TURNOS]),
         Campo("horario_estudios", "Horario de estudios u otras restricciones", placeholder="Ej. estudia lunes a viernes hasta las 12:30"),
@@ -473,9 +476,13 @@ def _grupo_rrhh():
 
 def _grupo_turno(grupos):
     from . import rrhh
+    todos = filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE activo=1 ORDER BY tipo DESC, nombre")
     return ("Equipo y turno", [
         Campo("grupo_id", "Equipo de ventas o cuadrilla", "select", [("", "— Ninguno —")] + [
             (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in grupos]),
+        Campo("apoyo", "También apoya a (equipos de apoyo)", "casillas", [
+            (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in todos],
+              tip="Sale también en la Ruta semanal y en la lista de esos equipos. Su asistencia, jefe, ventas y metas siguen en su equipo principal."),
         Campo("jornada", "Jornada", "select", [("", "—")] + [(j, j) for j in rrhh.JORNADAS]),
         Campo("turno", "Turno habitual", "select", [("", "—")] + [(t, t) for t in rrhh.TURNOS]),
         Campo("horario_estudios", "Horario de estudios u otras restricciones", placeholder="Ej. estudia lunes a viernes hasta las 12:30")])
@@ -629,6 +636,9 @@ def personal_csv(request: Request):
 def personal_form(request: Request, pid: int = 0):
     tablas()
     v = fila("SELECT * FROM iw_crm_personal WHERE id=:i AND interno=0", i=pid) if pid else {"activo": "1"}
+    if v and pid:
+        from . import rrhh
+        v["apoyo"] = rrhh.apoyo_de(pid)
     if pid and v and not _en_alcance(request, pid):
         v = None
     if pid and not v:
@@ -835,7 +845,7 @@ async def personal_guardar(request: Request, pid: int = 0):
             # supervisor / jefe: no toca rol, jefe, equipo, turno ni usuario; lo nuevo queda a su cargo
             # (vendedor si es de ventas, técnico si es jefe de planta)
             from . import ventas_campo as vc
-            propios = {k: d.get(k) for k in ("grupo_id", "jornada", "turno", "horario_estudios")}
+            propios = {k: d.get(k) for k in ("grupo_id", "jornada", "turno", "horario_estudios", "apoyo")}
             if pid:
                 actual = fila("SELECT rol, jefe_id, grupo_id, jornada, turno, horario_estudios, operador_id FROM iw_crm_personal WHERE id=:i", i=pid)
                 d.update({k: actual[k] for k in actual})
@@ -887,7 +897,14 @@ async def personal_guardar(request: Request, pid: int = 0):
         nuevo = not pid
         if nuevo:
             d["creado_por"] = _op(request)
+        apoyo = d.pop("apoyo", None)
+        if not con_rol and gm is None:
+            apoyo = None  # sin sección de equipo: no se tocan sus equipos de apoyo
+        elif not con_rol:
+            apoyo = propios.get("apoyo") or ""
         pid = crud.guardar("iw_crm_personal", "id", pid, d) if pid else crud.guardar("iw_crm_personal", "id", 0, d)
+        if apoyo is not None:
+            rrhh.guardar_apoyo(pid, apoyo, d.get("grupo_id"))
         crud.log(0, _op(request), f"ERP Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
         _enlazar_ventas(pid)
         if not nuevo:

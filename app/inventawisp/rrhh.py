@@ -50,6 +50,9 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_grupos (id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(10) NOT NULL DEFAULT 'ventas', "
                        "nombre VARCHAR(80) NOT NULL, lider_id INT NULL, vehiculo_id INT NULL, nota VARCHAR(255) NOT NULL DEFAULT '', "
                        "activo TINYINT NOT NULL DEFAULT 1, creado DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (tipo, nombre))"))
+        # equipos de apoyo: además de su equipo principal (grupo_id) la persona sale en la ruta y lista de estos;
+        # asistencia, jefe, ventas y metas siguen solo en el principal
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_apoyo (personal_id INT NOT NULL, grupo_id INT NOT NULL, PRIMARY KEY (personal_id, grupo_id))"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_rutas (id INT AUTO_INCREMENT PRIMARY KEY, grupo_id INT NOT NULL, fecha DATE NOT NULL, "
                        "zona_id INT NULL, nota VARCHAR(160) NOT NULL DEFAULT '', actualizado DATETIME NULL, actualizado_por INT NOT NULL DEFAULT 0, "
                        "UNIQUE KEY u (grupo_id, fecha), KEY f (fecha))"))
@@ -151,6 +154,29 @@ async def zona_guardar(request: Request, zid: int = 0):
 
 
 # ================================================================ EQUIPOS Y CUADRILLAS
+def apoyo_de(pid: int) -> str:
+    tablas()
+    return ",".join(str(int(x["grupo_id"])) for x in filas("SELECT grupo_id FROM iw_rrhh_apoyo WHERE personal_id=:p ORDER BY grupo_id", p=pid))
+
+
+def guardar_apoyo(pid: int, valor_txt: str, principal):
+    tablas()
+    ids = {int(x) for x in str(valor_txt or "").split(",") if x.strip().isdigit()} - {int(principal or 0)}
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_rrhh_apoyo WHERE personal_id=:p"), {"p": pid})
+        for g in ids:
+            c.execute(text("INSERT INTO iw_rrhh_apoyo (personal_id, grupo_id) VALUES (:p, :g)"), {"p": pid, "g": g})
+
+
+def _apoyos():
+    """{grupo_id: [nombres]} de quienes apoyan a cada equipo (personal activo)."""
+    d = defaultdict(list)
+    for x in filas("SELECT a.grupo_id, p.nombre FROM iw_rrhh_apoyo a JOIN iw_crm_personal p ON p.id=a.personal_id "
+                   "WHERE p.interno=0 AND p.activo=1 ORDER BY p.nombre"):
+        d[int(x["grupo_id"])].append(x["nombre"])
+    return d
+
+
 def _rama_mando(request):
     """None = puede con todos los equipos (admin, jefe sin ficha…). Si no, ids de su rama: un supervisor o jefe
     solo crea y edita equipos cuyo líder es él o alguien de su gente."""
@@ -187,12 +213,16 @@ def equipos(request: Request):
     if _rama_mando(request) is not None:  # supervisor o jefe: solo los equipos de su gente
         vis = {int(x["id"]) for x in _grupos_visibles(request, activos=False)}
         fs = [g for g in fs if int(g["id"]) in vis]
+    apoyos = _apoyos()
     for x in fs:
         x["tipo_txt"] = TIPOS_GRUPO.get(x["tipo"], x["tipo"])
         x["tipo_txt_color"] = "#348fe2" if x["tipo"] == "ventas" else "#727cb6"
         gente = integ.get(int(x["id"]), [])
-        x["n"] = len(gente)
-        x["integrantes"] = ", ".join(html.escape(p["nombre"].title()) for p in gente) or '<span style="color:#8a96a3">Sin integrantes (se asignan en la ficha de Personal)</span>'
+        apo = apoyos.get(int(x["id"]), [])
+        x["n"] = len(gente) + len(apo)
+        x["integrantes"] = (", ".join([html.escape(p["nombre"].title()) for p in gente]
+                                      + [f'{html.escape(n.title())} <small style="color:#f59c1a">(apoyo)</small>' for n in apo])
+                            or '<span style="color:#8a96a3">Sin integrantes (se asignan en la ficha de Personal)</span>')
         x["estado"], x["estado_color"] = ("Activo", "#00acac") if x["activo"] else ("Inactivo", "#8a96a3")
     puede = _puede(request, "equipos/editar")
     return _pagina(request, "lista.html", titulo="Equipos y cuadrillas", encabezado="Equipos, rutas y asistencia", miga="ERP / Equipos y cuadrillas", pestanas=_pestanas(),
@@ -268,8 +298,9 @@ def rutas(request: Request, semana: str = ""):
     hechas = {(int(x["grupo_id"]), x["fecha"]): x for x in filas(
         "SELECT grupo_id, fecha, zona_id, nota FROM iw_rrhh_rutas WHERE fecha BETWEEN :d AND :h", d=dias[0], h=dias[-1])}
     zonas = filas("SELECT id, nombre FROM iw_rrhh_zonas WHERE activo=1 ORDER BY nombre")
+    apoyos = _apoyos()
     for g in grupos:
-        g["gente"] = gente.get(int(g["id"]), [])
+        g["gente"] = gente.get(int(g["id"]), []) + [n.title() + " (apoyo)" for n in apoyos.get(int(g["id"]), [])]
         g["dias"] = [hechas.get((int(g["id"]), d)) or {} for d in dias]
     return _pagina(request, "rrhh_rutas.html", pestanas=_pestanas(), pestana="rutas", ini=ini, dias=dias, nombres_dias=DIAS, grupos=grupos,
                    zonas=zonas, ant=ini - timedelta(days=7), sig=ini + timedelta(days=7), base=BASE, puede=_puede(request, "rutas/editar"),

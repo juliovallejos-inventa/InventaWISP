@@ -34,6 +34,10 @@ def valores_form(campos: list[Campo], form) -> dict:
         if c.tipo in ("check", "switch"):
             datos[c.nombre] = "on" if form.get(c.nombre) else ""
             continue
+        if c.tipo == "casillas":  # varias opciones marcadas → "1,4,7"
+            validas = {str(o[0]) for o in c.opciones}
+            datos[c.nombre] = ",".join(v for v in form.getlist(c.nombre) if str(v) in validas)
+            continue
         v = (form.get(c.nombre) or "").strip()
         if c.tipo == "clave" and not v:
             continue  # se mantiene la clave guardada
