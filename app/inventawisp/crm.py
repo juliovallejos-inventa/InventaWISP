@@ -536,8 +536,10 @@ def _en_alcance(request, pid: int) -> bool:
     return pid in rama or bool(valor("SELECT COUNT(*) FROM iw_crm_personal WHERE id=:i AND creado_por=:l", i=pid, l=lid))
 
 
-def _filtro_personal(request):
-    q = request.query_params
+def _filtro_personal(request, estado=None):
+    q = dict(request.query_params)
+    # por defecto solo activos; «todos» = activos e inactivos
+    q["estado"] = estado if estado is not None else q.get("estado", "1")
     cond, p = ["p.interno=0"], {}
     al = _alcance_personal(request)
     if al is not None:
@@ -587,7 +589,15 @@ def personal(request: Request):
     if request.query_params.get("chofer") == "1":
         lista = [x for x in lista if x["chofer"]]
     q = dict(request.query_params)
-    return _pagina(request, "crm_personal.html", choferes=sum(1 for x in lista if x["chofer"]), lista=lista, activos=sum(1 for x in lista if x["activo"]), inactivos=sum(1 for x in lista if not x["activo"]),
+    q.setdefault("estado", "1")
+    # las tarjetas cuentan activos e inactivos con los demás filtros, aunque la lista muestre solo un estado
+    todos = lista if q["estado"] not in ("0", "1") else _filtro_personal(request, estado="todos")
+    if request.query_params.get("chofer") == "1" and todos is not lista:
+        todos = [x for x in todos if x.get("es_chofer")]
+    al = _alcance_personal(request)
+    return _pagina(request, "crm_personal.html", choferes=sum(1 for x in lista if x["chofer"]), lista=lista,
+                   activos=sum(1 for x in todos if x["activo"]), inactivos=sum(1 for x in todos if not x["activo"]),
+                   acotado=al is not None,
                    por_tipo=sorted(por_tipo.items(), key=lambda t: -t[1]), por_mod=sorted(por_mod.items(), key=lambda t: -t[1]), tipos=_tipos(False),
                    modalidades=MODALIDADES, q=q, base=BASE, puede=lambda p: _puede(request, p), roles=rrhh.ROLES,
                    grupos=filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos ORDER BY tipo DESC, nombre"),
