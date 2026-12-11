@@ -184,6 +184,9 @@ def equipos(request: Request):
     fs = filas("SELECT g.*, p.nombre lider, v.placa FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id "
                "LEFT JOIN iw_car_vehiculos v ON v.id=g.vehiculo_id ORDER BY g.activo DESC, g.tipo DESC, g.nombre") if _hay_carros() else filas(
         "SELECT g.*, p.nombre lider, NULL placa FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id ORDER BY g.activo DESC, g.tipo DESC, g.nombre")
+    if _rama_mando(request) is not None:  # supervisor o jefe: solo los equipos de su gente
+        vis = {int(x["id"]) for x in _grupos_visibles(request, activos=False)}
+        fs = [g for g in fs if int(g["id"]) in vis]
     for x in fs:
         x["tipo_txt"] = TIPOS_GRUPO.get(x["tipo"], x["tipo"])
         x["tipo_txt_color"] = "#348fe2" if x["tipo"] == "ventas" else "#727cb6"
@@ -256,8 +259,9 @@ def rutas(request: Request, semana: str = ""):
     tablas()
     ini = _lunes(_fecha(semana, date.today()))
     dias = [ini + timedelta(days=i) for i in range(7)]
-    grupos = filas("SELECT g.id, g.nombre, p.nombre lider FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id "
-                   "WHERE g.activo=1 AND g.tipo='ventas' ORDER BY g.nombre")
+    vis = {int(x["id"]) for x in _grupos_visibles(request)}
+    grupos = [g for g in filas("SELECT g.id, g.nombre, p.nombre lider FROM iw_rrhh_grupos g LEFT JOIN iw_crm_personal p ON p.id=g.lider_id "
+                               "WHERE g.activo=1 AND g.tipo='ventas' ORDER BY g.nombre") if int(g["id"]) in vis]
     gente = defaultdict(list)
     for x in filas("SELECT nombre, grupo_id FROM iw_crm_personal WHERE interno=0 AND activo=1 AND grupo_id IS NOT NULL ORDER BY nombre"):
         gente[int(x["grupo_id"])].append(x["nombre"].title())
@@ -278,7 +282,7 @@ async def rutas_guardar(request: Request):
     f = await request.form()
     ini = _lunes(_fecha(f.get("semana", ""), date.today()))
     zonas = {int(x["id"]) for x in filas("SELECT id FROM iw_rrhh_zonas")}
-    grupos = {int(x["id"]) for x in filas("SELECT id FROM iw_rrhh_grupos WHERE tipo='ventas'")}
+    grupos = {int(x["id"]) for x in filas("SELECT id FROM iw_rrhh_grupos WHERE tipo='ventas'")} & {int(x["id"]) for x in _grupos_visibles(request)}
     n = 0
     with engine.begin() as c:
         for k, v in f.items():
@@ -320,12 +324,35 @@ def _mes(anio: int, mes: int):
     return anio, mes, ini, fin
 
 
-def _gente_mes(ini, fin, grupo: str, rol: str):
+def _filtro_alcance(request, cond: list, p: dict, col="p"):
+    """Supervisor o jefe: solo su gente (su rama y lo que registró), como en Personal. None = ve a todos."""
+    from . import crm
+    a = crm._alcance_personal(request) if request is not None else None
+    if a is not None:
+        rama, lid = a
+        cond.append(f"({col}.id IN ({','.join(str(int(x)) for x in rama) or '0'}) OR {col}.creado_por=:lid_alc)")
+        p["lid_alc"] = lid
+    return a
+
+
+def _grupos_visibles(request, activos=True):
+    """Equipos: todos, o para un mando los que lidera su gente o donde está su gente."""
+    rama = _rama_mando(request)
+    act = "activo=1" if activos else "1=1"
+    if rama is None:
+        return filas(f"SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE {act} ORDER BY tipo DESC, nombre")
+    lista = ",".join(str(int(i)) for i in rama) or "0"
+    return filas(f"SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE {act} AND (lider_id IN ({lista}) OR id IN "
+                 f"(SELECT grupo_id FROM iw_crm_personal WHERE id IN ({lista}) AND grupo_id IS NOT NULL)) ORDER BY tipo DESC, nombre")
+
+
+def _gente_mes(ini, fin, grupo: str, rol: str, request=None):
     cond, p = ["p.interno=0", "(p.activo=1 OR p.fecha_salida IS NULL OR p.fecha_salida >= :ini)", "(p.fecha_ingreso IS NULL OR p.fecha_ingreso <= :fin)"], {"ini": ini, "fin": fin}
     if grupo.isdigit():
         cond.append("p.grupo_id=:g"); p["g"] = int(grupo)
     if rol in ROLES:
         cond.append("p.rol=:r"); p["r"] = rol
+    _filtro_alcance(request, cond, p)
     gente = filas(f"SELECT p.id, p.nombre, p.dni, p.rol, p.turno, p.jornada, p.bruto, p.fecha_ingreso, p.fecha_salida, p.activo, g.nombre grupo "
                   f"FROM iw_crm_personal p LEFT JOIN iw_rrhh_grupos g ON g.id=p.grupo_id WHERE {' AND '.join(cond)} "
                   f"ORDER BY p.activo DESC, g.nombre IS NULL, g.nombre, p.nombre", **p)
@@ -342,7 +369,7 @@ def asistencia(request: Request, anio: int = 0, mes: int = 0, grupo: str = "", r
     tablas()
     anio, mes, ini, fin = _mes(anio, mes)
     dias = [ini + timedelta(days=i) for i in range((fin - ini).days + 1)]
-    gente = _gente_mes(ini, fin, grupo, rol)
+    gente = _gente_mes(ini, fin, grupo, rol, request)
     marcas = {(int(x["personal_id"]), x["fecha"]): x for x in filas(
         "SELECT a.personal_id, a.fecha, a.marca, a.nota, a.marcado, o.nombre quien FROM iw_rrhh_asistencia a LEFT JOIN login o ON o.id=a.marcado_por "
         "WHERE a.fecha BETWEEN :d AND :h", d=ini, h=fin)}
@@ -363,7 +390,7 @@ def asistencia(request: Request, anio: int = 0, mes: int = 0, grupo: str = "", r
         p["desc"] = round(float(p["bruto"] or 0) / 30 * cuenta["F"], 2) if ver_montos and p["bruto"] else None
     return _pagina(request, "rrhh_asistencia.html", pestanas=_pestanas(), pestana="asistencia", anio=anio, mes=mes, meses=MESES, dias=dias,
                    letras=[DIAS[d.weekday()][:2] for d in dias], gente=gente, marcas=MARCAS, roles=ROLES, grupo=grupo, rol=rol, base=BASE,
-                   grupos=filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE activo=1 ORDER BY tipo DESC, nombre"), hoy=date.today(),
+                   grupos=_grupos_visibles(request), hoy=date.today(),
                    puede=_puede(request, "asistencia/marcar"), ver_montos=ver_montos, anios=range(date.today().year - 1, date.today().year + 2))
 
 
@@ -372,7 +399,7 @@ async def asistencia_guardar(request: Request):
     tablas()
     f = await request.form()
     anio, mes, ini, fin = _mes(int(f.get("anio") or 0), int(f.get("mes") or 0))
-    validos = {int(x["id"]) for x in _gente_mes(ini, fin, "", "")}
+    validos = {int(x["id"]) for x in _gente_mes(ini, fin, "", "", request)}
     actuales = {(int(x["personal_id"]), x["fecha"]): x["marca"] for x in filas(
         "SELECT personal_id, fecha, marca FROM iw_rrhh_asistencia WHERE fecha BETWEEN :d AND :h", d=ini, h=fin)}
     cambios = 0
