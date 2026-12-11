@@ -60,6 +60,9 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_rutas (id INT AUTO_INCREMENT PRIMARY KEY, grupo_id INT NOT NULL, fecha DATE NOT NULL, "
                        "zona_id INT NULL, nota VARCHAR(160) NOT NULL DEFAULT '', actualizado DATETIME NULL, actualizado_por INT NOT NULL DEFAULT 0, "
                        "UNIQUE KEY u (grupo_id, fecha), KEY f (fecha))"))
+        # varias zonas por día (ids separados por coma); zona_id queda con la primera
+        c.execute(text("ALTER TABLE iw_rrhh_rutas ADD COLUMN IF NOT EXISTS zonas VARCHAR(500) NOT NULL DEFAULT ''"))
+        c.execute(text("UPDATE iw_rrhh_rutas SET zonas=CAST(zona_id AS CHAR) WHERE zonas='' AND zona_id IS NOT NULL"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_asistencia (id INT AUTO_INCREMENT PRIMARY KEY, personal_id INT NOT NULL, fecha DATE NOT NULL, "
                        "marca CHAR(1) NOT NULL, nota VARCHAR(160) NOT NULL DEFAULT '', marcado DATETIME NULL, marcado_por INT NOT NULL DEFAULT 0, "
                        "UNIQUE KEY u (personal_id, fecha), KEY f (fecha))"))
@@ -118,7 +121,11 @@ _CAMPOS_ZONA = [Campo("nombre", "Nombre de la zona", requerido=True, placeholder
 @r.get(BASE + "/zonas")
 def zonas(request: Request):
     tablas()
-    usos = {int(x["zona_id"]): int(x["n"]) for x in filas("SELECT zona_id, COUNT(*) n FROM iw_rrhh_rutas WHERE zona_id IS NOT NULL GROUP BY zona_id")}
+    usos = defaultdict(int)
+    for x in filas("SELECT zonas FROM iw_rrhh_rutas WHERE zonas<>''"):
+        for z in x["zonas"].split(","):
+            if z.isdigit():
+                usos[int(z)] += 1
     fs = filas("SELECT * FROM iw_rrhh_zonas ORDER BY activo DESC, nombre")
     for x in fs:
         x["estado"], x["estado_color"] = ("Activa", "#00acac") if x["activo"] else ("Inactiva", "#8a96a3")
@@ -394,7 +401,9 @@ def rutas(request: Request, semana: str = ""):
     for x in filas("SELECT nombre, grupo_id FROM iw_crm_personal WHERE interno=0 AND activo=1 AND grupo_id IS NOT NULL ORDER BY nombre"):
         gente[int(x["grupo_id"])].append(x["nombre"].title())
     hechas = {(int(x["grupo_id"]), x["fecha"]): x for x in filas(
-        "SELECT grupo_id, fecha, zona_id, nota FROM iw_rrhh_rutas WHERE fecha BETWEEN :d AND :h", d=dias[0], h=dias[-1])}
+        "SELECT grupo_id, fecha, zona_id, zonas, nota FROM iw_rrhh_rutas WHERE fecha BETWEEN :d AND :h", d=dias[0], h=dias[-1])}
+    for x in hechas.values():
+        x["zl"] = [int(z) for z in (x["zonas"] or "").split(",") if z.isdigit()]
     zonas = filas("SELECT id, nombre FROM iw_rrhh_zonas WHERE activo=1 ORDER BY nombre")
     apoyos = _apoyos()
     for g in grupos:
@@ -414,20 +423,24 @@ async def rutas_guardar(request: Request):
     grupos = {int(x["id"]) for x in filas("SELECT id FROM iw_rrhh_grupos WHERE tipo='ventas'")} & {int(x["id"]) for x in _grupos_visibles(request)}
     n = 0
     with engine.begin() as c:
-        for k, v in f.items():
-            m = re.fullmatch(r"z_(\d+)_(\d)", k)
+        for k in list(f.keys()):
+            # cada celda equipo×día siempre manda su nota (n_); las zonas (z_) pueden venir varias o ninguna
+            m = re.fullmatch(r"n_(\d+)_(\d)", k)
             if not m or int(m[1]) not in grupos:
                 continue
             gid, dia = int(m[1]), ini + timedelta(days=int(m[2]))
-            zid = int(v) if str(v).isdigit() and int(v) in zonas else None
-            nota = " ".join((f.get(f"n_{m[1]}_{m[2]}") or "").split())[:160]
-            if zid is None and not nota:
+            zl = []
+            for v in f.getlist(f"z_{m[1]}_{m[2]}"):
+                if str(v).isdigit() and int(v) in zonas and int(v) not in zl:
+                    zl.append(int(v))
+            nota = " ".join((f.get(k) or "").split())[:160]
+            if not zl and not nota:
                 c.execute(text("DELETE FROM iw_rrhh_rutas WHERE grupo_id=:g AND fecha=:f"), {"g": gid, "f": dia})
                 continue
-            c.execute(text("INSERT INTO iw_rrhh_rutas (grupo_id, fecha, zona_id, nota, actualizado, actualizado_por) VALUES (:g, :f, :z, :n, NOW(), :o) "
-                           "ON DUPLICATE KEY UPDATE zona_id=VALUES(zona_id), nota=VALUES(nota), actualizado=NOW(), actualizado_por=VALUES(actualizado_por)"),
-                      {"g": gid, "f": dia, "z": zid, "n": nota, "o": _op(request)})
-            n += 1
+            c.execute(text("INSERT INTO iw_rrhh_rutas (grupo_id, fecha, zona_id, zonas, nota, actualizado, actualizado_por) VALUES (:g, :f, :z, :zs, :n, NOW(), :o) "
+                           "ON DUPLICATE KEY UPDATE zona_id=VALUES(zona_id), zonas=VALUES(zonas), nota=VALUES(nota), actualizado=NOW(), actualizado_por=VALUES(actualizado_por)"),
+                      {"g": gid, "f": dia, "z": zl[0] if zl else None, "zs": ",".join(map(str, zl))[:500], "n": nota, "o": _op(request)})
+            n += 1 if zl else 0
     return _ir(f"{BASE}/rutas?semana={ini}", ok=f"Ruta de la semana guardada ({n} días con zona)")
 
 
@@ -437,8 +450,8 @@ async def rutas_copiar(request: Request):
     tablas()
     ini = _lunes(_fecha((await request.form()).get("semana", ""), date.today()))
     with engine.begin() as c:
-        n = c.execute(text("INSERT IGNORE INTO iw_rrhh_rutas (grupo_id, fecha, zona_id, nota, actualizado, actualizado_por) "
-                           "SELECT grupo_id, DATE_ADD(fecha, INTERVAL 7 DAY), zona_id, nota, NOW(), :o FROM iw_rrhh_rutas WHERE fecha BETWEEN :d AND :h"),
+        n = c.execute(text("INSERT IGNORE INTO iw_rrhh_rutas (grupo_id, fecha, zona_id, zonas, nota, actualizado, actualizado_por) "
+                           "SELECT grupo_id, DATE_ADD(fecha, INTERVAL 7 DAY), zona_id, zonas, nota, NOW(), :o FROM iw_rrhh_rutas WHERE fecha BETWEEN :d AND :h"),
                       {"o": _op(request), "d": ini - timedelta(days=7), "h": ini - timedelta(days=1)}).rowcount
     return _ir(f"{BASE}/rutas?semana={ini}", ok=f"Se copiaron {n} días de la semana anterior" if n else "", error="" if n else "La semana anterior no tiene ruta para copiar o ya estaba copiada")
 

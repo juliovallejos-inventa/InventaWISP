@@ -93,12 +93,18 @@ document.querySelectorAll('select[data-buscar]').forEach(sel=>{
 
 document.querySelectorAll('select[multiple][data-tagsel]').forEach(sel=>{
   sel.style.display='none';const w=document.createElement('div');w.className='sbusca';sel.after(w);
-  const box=document.createElement('div');box.className='tagbox';w.append(box);const dd=document.createElement('div');dd.className='sb-dd';const ul=document.createElement('div');ul.className='sb-ul';dd.append(ul);w.append(dd);
+  const box=document.createElement('div');box.className='tagbox';w.append(box);const dd=document.createElement('div');dd.className='sb-dd';
+  const q=document.createElement('input');q.className='f';q.placeholder='Buscar…';dd.append(q);const ul=document.createElement('div');ul.className='sb-ul';dd.append(ul);w.append(dd);
+  const ubicar=()=>{const r=box.getBoundingClientRect(),abajo=innerHeight-r.bottom;dd.style.position='fixed';dd.style.left=r.left+'px';dd.style.width=Math.max(r.width,180)+'px';dd.style.right='auto';
+   if(abajo<220&&r.top>abajo){dd.style.top='auto';dd.style.bottom=(innerHeight-r.top)+'px'}else{dd.style.bottom='auto';dd.style.top=r.bottom+'px'}};
+  const lista=()=>{const f=q.value.toLowerCase();ul.innerHTML='';[...sel.options].filter(o=>!o.selected&&o.text.toLowerCase().includes(f)).forEach(o=>{const d=document.createElement('div');d.textContent=o.text;d.onmousedown=e=>{e.preventDefault();
+      if(o.value==='%%'){[...sel.options].forEach(x=>x.selected=false)}else{const t=[...sel.options].find(x=>x.value==='%%');if(t)t.selected=false}o.selected=true;sel.dispatchEvent(new Event('change',{bubbles:true}));q.value='';pintar();ubicar();q.focus()};ul.append(d)})};
   const pintar=()=>{box.innerHTML='';[...sel.selectedOptions].forEach(o=>{const c=document.createElement('span');c.className='tag tag-cl';c.textContent=o.text;const x=document.createElement('b');x.textContent='×';
-    x.onclick=e=>{e.stopPropagation();o.selected=false;pintar()};c.prepend(x);box.append(c)});
-    ul.innerHTML='';[...sel.options].filter(o=>!o.selected).forEach(o=>{const d=document.createElement('div');d.textContent=o.text;d.onmousedown=e=>{e.preventDefault();
-      if(o.value==='%%'){[...sel.options].forEach(x=>x.selected=false)}else{const t=[...sel.options].find(x=>x.value==='%%');if(t)t.selected=false}o.selected=true;w.classList.remove('abierto');pintar()};ul.append(d)})};
-  box.onclick=()=>w.classList.toggle('abierto');document.addEventListener('click',e=>{if(!w.contains(e.target))w.classList.remove('abierto')});pintar();
+    x.onclick=e=>{e.stopPropagation();o.selected=false;sel.dispatchEvent(new Event('change',{bubbles:true}));pintar()};c.prepend(x);box.append(c)});lista()};
+  box.onclick=()=>{w.classList.toggle('abierto');if(w.classList.contains('abierto')){ubicar();q.value='';lista();q.focus()}};
+  document.addEventListener('click',e=>{if(!w.contains(e.target))w.classList.remove('abierto')});
+  addEventListener('scroll',()=>{if(w.classList.contains('abierto'))ubicar()},true);addEventListener('resize',()=>{if(w.classList.contains('abierto'))ubicar()});
+  q.oninput=lista;pintar();
 });
 </script>
 <script>
