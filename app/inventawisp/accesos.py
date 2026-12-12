@@ -42,7 +42,9 @@ PERFILES = {
     "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items if ruta[0] == "crm"],
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
     # jefe de planta: registra y edita a sus técnicos; en Personal solo ve a los que tiene a cargo y los que él registró
-    "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/personal/menu", "crm/personal/nuevo", "crm/personal/editar"],
+    # (Julio 12/12) también arma cuadrillas y ve/marca asistencia de su personal; rutas no
+    "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
+                    "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar"],
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
     "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")]
                   + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its

@@ -325,21 +325,52 @@ def _apoyos():
     return d
 
 
+def _es_admin(request) -> bool:
+    from . import acceso, ventas_campo as vc
+    op = request.state.op or {}
+    if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or acceso.puede_permiso(op, "crm/campo/admin"):
+        return True
+    me = vc.yo(request)
+    return bool(me and me.get("rol") == "admin_erp")
+
+
+def _alcance(request):
+    """Alcance en Equipos y Asistencia (Julio 12/12): admin ve todo (None); supervisor, jefe de ventas y jefe de planta
+    su gente ((rama, login)); el resto (operadores de MikroWISP, oficina) solo el personal que no está en ningún grupo."""
+    from . import crm
+    a = crm._alcance_personal(request) if request is not None else None
+    if a is None and request is not None and not _es_admin(request):
+        return "sin_grupo"
+    return a
+
+
+def _solo_cuadrillas(request) -> bool:
+    """El jefe de planta arma cuadrillas técnicas, no equipos de ventas."""
+    from . import ventas_campo as vc
+    if _es_admin(request):
+        return False
+    me = vc.yo(request)
+    rol = (me or {}).get("rol") or valor("SELECT perfil FROM iw_erp_acceso WHERE login_id=:i", i=_op(request)) or ""
+    return rol == "jefe_planta"
+
+
 def _rama_mando(request):
     """None = puede con todos los equipos (admin, jefe sin ficha…). Si no, ids de su rama: un supervisor o jefe
-    solo crea y edita equipos cuyo líder es él o alguien de su gente."""
-    from . import crm
-    a = crm._alcance_personal(request)
+    solo crea y edita equipos cuyo líder es él o alguien de su gente. Oficina (sin_grupo): ningún equipo."""
+    a = _alcance(request)
+    if a == "sin_grupo":
+        return set()
     return None if a is None or not a[0] else set(int(i) for i in a[0])
 
 
-def _campos_grupo(rama=None):
+def _campos_grupo(rama=None, solo_cuadrillas=False):
     veh = []
     try:
         veh = filas("SELECT id, placa, marca, modelo FROM iw_car_vehiculos ORDER BY placa")
     except Exception:  # noqa: BLE001 - el módulo Carros puede no tener tablas aún
         pass
-    return [Campo("tipo", "Tipo", "select", list(TIPOS_GRUPO.items()), requerido=True),
+    tipos = [("cuadrilla", TIPOS_GRUPO["cuadrilla"])] if solo_cuadrillas else list(TIPOS_GRUPO.items())
+    return [Campo("tipo", "Tipo", "select", tipos, requerido=True),
             Campo("nombre", "Nombre", requerido=True, placeholder="Vans, Equipo Alejandro, Cuadrilla 1…"),
             Campo("lider_id", "Supervisor o líder", "select", ([] if rama is not None else [("", "— Sin líder —")]) + [
                 (str(x["id"]), x["nombre"] + (f" ({ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in _personal_activo()
@@ -372,8 +403,15 @@ def equipos(request: Request):
                                       + [f'{html.escape(n.title())} <small style="color:#f59c1a">(apoyo)</small>' for n in apo])
                             or '<span style="color:#8a96a3">Sin integrantes (se asignan en la ficha de Personal)</span>')
         x["estado"], x["estado_color"] = ("Activo", "#00acac") if x["activo"] else ("Inactivo", "#8a96a3")
-    puede = _puede(request, "equipos/editar")
-    return _pagina(request, "lista.html", titulo="Equipos y cuadrillas", encabezado="Equipos, rutas y asistencia", miga="ERP / Equipos y cuadrillas", pestanas=_pestanas(),
+    puede = _puede(request, "equipos/editar") and _alcance(request) != "sin_grupo"
+    cond, p = ["p.interno=0", "p.activo=1", "p.grupo_id IS NULL"], {}
+    _filtro_alcance(request, cond, p)
+    sueltos = filas(f"SELECT p.nombre, p.rol FROM iw_crm_personal p WHERE {' AND '.join(cond)} ORDER BY p.nombre", **p)
+    arriba = ('<div class="panel" style="margin-bottom:12px"><div class="panel-cab" style="background:#f5f7fa;color:#333">'
+              f'Sin equipo ni cuadrilla ({len(sueltos)})</div><div class="panel-cuerpo" style="font-size:12.5px">'
+              + (", ".join(f'{html.escape(x["nombre"].title())} <small style="color:#8a96a3">({html.escape(ROLES.get(x["rol"] or "", "sin rol"))})</small>'
+                           for x in sueltos) or '<span style="color:#8a96a3">Todos tienen equipo o cuadrilla.</span>') + '</div></div>')
+    return _pagina(request, "lista.html", titulo="Equipos y cuadrillas", arriba=arriba, encabezado="Equipos, rutas y asistencia", miga="ERP / Equipos y cuadrillas", pestanas=_pestanas(),
                    pestana="equipos", filas=fs, pk="id", modal_tam="md",
                    columnas=[("nombre", "Nombre", "link"), ("tipo_txt", "Tipo", "lbl"), ("lider", "Supervisor o líder", ""), ("placa", "Vehículo", ""),
                              ("n", "Integrantes", "num"), ("integrantes", "Quiénes", "html"), ("estado", "Estado", "lbl")],
@@ -390,15 +428,19 @@ def _hay_carros() -> bool:
 @r.get(BASE + "/{gid:int}")
 def equipo_form(request: Request, gid: int = 0):
     tablas()
-    rama = _rama_mando(request)
-    v = fila("SELECT * FROM iw_rrhh_grupos WHERE id=:i", i=gid) if gid else {"activo": 1, "tipo": "ventas"}
+    rama, cuad = _rama_mando(request), _solo_cuadrillas(request)
+    if _alcance(request) == "sin_grupo":
+        return _ir(BASE, error="Los equipos y cuadrillas los arman el administrador, los supervisores y el jefe de planta")
+    v = fila("SELECT * FROM iw_rrhh_grupos WHERE id=:i", i=gid) if gid else {"activo": 1, "tipo": "cuadrilla" if cuad else "ventas"}
     if v and gid and rama is not None and int(v.get("lider_id") or 0) not in rama:
         return _ir(BASE, error="Solo puedes editar los equipos que lideras tú o tu gente")
+    if v and gid and cuad and v.get("tipo") != "cuadrilla":
+        return _ir(BASE, error="El jefe de planta solo edita cuadrillas")
     if v:
         v["activo"] = str(int(v.get("activo") or 0))
         for k in ("lider_id", "vehiculo_id"):
             v[k] = str(v[k]) if v.get(k) else ""
-    return _pagina(request, "form.html", titulo="Editar equipo o cuadrilla" if gid else "Nuevo equipo o cuadrilla", grupos=[("", _campos_grupo(rama))],
+    return _pagina(request, "form.html", titulo="Editar equipo o cuadrilla" if gid else "Nuevo equipo o cuadrilla", grupos=[("", _campos_grupo(rama, cuad))],
                    valores=v, volver=BASE)
 
 
@@ -406,12 +448,16 @@ def equipo_form(request: Request, gid: int = 0):
 @r.post(BASE + "/{gid:int}")
 async def equipo_guardar(request: Request, gid: int = 0):
     tablas()
-    rama = _rama_mando(request)
+    rama, cuad = _rama_mando(request), _solo_cuadrillas(request)
     try:
+        if _alcance(request) == "sin_grupo":
+            raise ValueError("Los equipos y cuadrillas los arman el administrador, los supervisores y el jefe de planta")
         if gid and rama is not None and int(valor("SELECT lider_id FROM iw_rrhh_grupos WHERE id=:i", i=gid) or 0) not in rama:
             raise ValueError("Solo puedes editar los equipos que lideras tú o tu gente")
-        d = crud.valores_form(_campos_grupo(rama), await request.form())
-        if d["tipo"] not in TIPOS_GRUPO:
+        if gid and cuad and valor("SELECT tipo FROM iw_rrhh_grupos WHERE id=:i", i=gid) != "cuadrilla":
+            raise ValueError("El jefe de planta solo edita cuadrillas")
+        d = crud.valores_form(_campos_grupo(rama, cuad), await request.form())
+        if d["tipo"] not in TIPOS_GRUPO or (cuad and d["tipo"] != "cuadrilla"):
             raise ValueError("Elige el tipo")
         d["nombre"] = " ".join(d["nombre"].split())[:80]
         d["nota"] = " ".join(d.get("nota", "").split())[:255]
@@ -539,9 +585,11 @@ def _mes(anio: int, mes: int):
 
 def _filtro_alcance(request, cond: list, p: dict, col="p"):
     """Supervisor o jefe: solo su gente (su rama y lo que registró), como en Personal. None = ve a todos."""
-    from . import crm
-    a = crm._alcance_personal(request) if request is not None else None
-    if a is not None:
+    a = _alcance(request)
+    if a == "sin_grupo":
+        cond.append(f"({col}.grupo_id IS NULL OR {col}.creado_por=:lid_alc)")
+        p["lid_alc"] = _op(request)
+    elif a is not None:
         rama, lid = a
         cond.append(f"({col}.id IN ({','.join(str(int(x)) for x in rama) or '0'}) OR {col}.creado_por=:lid_alc)")
         p["lid_alc"] = lid

@@ -16,7 +16,7 @@ import time
 from datetime import datetime
 
 from . import phpser
-from .db import fila
+from .db import fila, valor
 
 N = r"\d+"
 G, P, A = ("GET",), ("POST",), ("GET", "POST")
@@ -309,8 +309,33 @@ def datos(op_id: int) -> dict:
     d = {"acceso": phpser.loads(x.get("acceso") or "") or {}, "estado": int(x.get("estado") or 0),
          "dias": (x.get("dia_acceso") or "1,1,1,1,1,1,1").split(","), "ini": x.get("inicio_acceso") or "00:00",
          "fin": x.get("fin_acceso") or "23:59"}
+    _por_defecto(op_id, d["acceso"])
     _cache[op_id] = (time.time(), d)
     return d
+
+
+# Operadores de MikroWISP (no «Solo ERP»): ven Equipos y Asistencia por defecto mientras no se les guarde ese permiso
+# en Gestión personal (Julio 12/12); en esas pantallas solo ven al personal que no está en ningún grupo (rrhh._alcance).
+POR_DEFECTO_OPERADOR = ("crm/equipos/menu", "crm/asistencia/menu")
+
+
+def _por_defecto(op_id: int, acc: dict) -> None:
+    if not isinstance(acc, dict) or all(_valor(acc, k) is not _FALTA for k in POR_DEFECTO_OPERADOR):
+        return
+    try:
+        solo = valor("SELECT solo_erp FROM iw_erp_acceso WHERE login_id=:i", i=op_id)
+    except Exception:  # noqa: BLE001 - tabla del ERP aún sin crear
+        solo = None
+    if int(solo or 0):
+        return
+    for k in POR_DEFECTO_OPERADOR:
+        if _valor(acc, k) is _FALTA:
+            cur = acc
+            for parte in k.split("/")[:-1]:
+                if not isinstance(cur.get(parte), dict):
+                    cur[parte] = {}
+                cur = cur[parte]
+            cur[k.split("/")[-1]] = "1"
 
 
 def olvidar(op_id: int | None = None) -> None:
