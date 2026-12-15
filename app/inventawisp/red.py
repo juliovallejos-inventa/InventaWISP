@@ -305,6 +305,21 @@ async def router_guardar(request: Request, rid: int):
     return _msg(f"/red/routers/{rid}", ok="Cambios guardados")
 
 
+@r.post("/red/routers/{rid:int}/api-clave")
+def router_api_clave(request: Request, rid: int):
+    """Muestra la contraseña API guardada (cifrada) para revisarla. Solo el administrador; queda en el log."""
+    from fastapi.responses import JSONResponse
+    from . import acceso as _ac, mikrotik as _mk
+    if not (_ac.es_libre(request.state.op) or int(request.state.op["id"]) == 1):
+        return JSONResponse({"error": "Solo el administrador puede ver la contraseña guardada"}, status_code=403)
+    cr = _mk.credenciales(rid)
+    if not cr:
+        return JSONResponse({"error": "Este router no tiene contraseña API guardada"})
+    nodo = fila("SELECT nodo FROM server WHERE id=:i", i=rid) or {}
+    crud.log(0, int(request.state.op["id"]), f"Vio la contraseña API guardada del router {nodo.get('nodo', rid)}")
+    return JSONResponse({"clave": cr["clave"]})
+
+
 @r.post("/red/routers/{rid:int}/eliminar")
 def router_eliminar(rid: int):
     n = fila("SELECT COUNT(*) n FROM tblservicios WHERE nodo=:i", i=rid)["n"]
