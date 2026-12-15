@@ -63,7 +63,9 @@ def cobros(request: Request):
                   "(SELECT COUNT(*) FROM iw_bcp_item i WHERE i.lote_id=l.id AND i.estado='exito') exitos, "
                   "(SELECT COUNT(*) FROM iw_bcp_item i WHERE i.lote_id=l.id AND i.estado='pendiente') pendientes "
                   "FROM iw_bcp_lote l LEFT JOIN login g ON g.id=l.subido_por ORDER BY l.id DESC")
-    return _pagina(request, "bcp_cobros.html", pest="cobros", lotes=lotes)
+    # los lotes recién importados vienen marcados (listos para «Procesar seleccionados»); los anteriores, desmarcados
+    nuevos = {int(x) for x in (request.query_params.get("nuevos") or "").split(",") if x.strip().isdigit()}
+    return _pagina(request, "bcp_cobros.html", pest="cobros", lotes=lotes, nuevos=nuevos)
 
 
 @r.post("/bcp/subir")
@@ -88,9 +90,10 @@ async def subir(request: Request):
         c = {x["estado"]: x["n"] for x in n}
         msg = (f"{ok} archivo(s) importado(s): {sum(c.values())} registros, {c.get('pendiente', 0)} pendientes y "
                f"{c.get('ya_procesado', 0)} ya procesados.")
+    destino = "/bcp/cobros" + (f"?nuevos={','.join(map(str, ids))}" if ids else "")
     if errores:
-        return _ir("/bcp/cobros", error=(msg + " " if msg else "") + "No se importó: " + " · ".join(errores))
-    return _ir("/bcp/cobros", ok=msg)
+        return _ir(destino, error=(msg + " " if msg else "") + "No se importó: " + " · ".join(errores))
+    return _ir(destino, ok=msg + (" Los archivos nuevos ya quedaron marcados para procesar." if ids else ""))
 
 
 @r.get("/bcp/lote/{lid:int}/txt")
