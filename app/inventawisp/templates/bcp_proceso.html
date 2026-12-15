@@ -89,7 +89,7 @@ function pintar(){pintarFiltro();const v=visibles(),n=+document.getElementById('
  document.getElementById('filas').innerHTML=t.map(x=>{const fin=x.estado=='exito'||x.estado=='ya_procesado';
   return '<tr class="'+(enCurso==x.id?'r-run':x.estado=='ya_procesado'?'r-ya':x.estado.startsWith('err')?'r-err':'')+'"><td class="acc2"><button class="btn b-det" onclick="detalle('+x.id+')">Ver detalle</button>'
   +(fin?'':'<button class="btn b-edi" data-p="editar" onclick="editar('+x.id+')">Editar</button><button class="btn b-env" data-p="enviar" onclick="enviarUno('+x.id+')">Enviar ahora</button>')+'</td>'
-  +'<td>'+bEsc(x.cliente)+'</td><td>'+x.factura+'</td><td>'+bEsc(x.fecha).replace(' ','<br>')+'</td><td>'+bEsc(x.operacion)+'</td><td class="num">'+bS(x.monto)+'</td><td class="num">'+bS(x.exceso)+'</td>'
+  +'<td>'+(x.idcliente?'<a href="/clientes/'+x.idcliente+'" target="_blank" title="Abrir ficha del cliente">'+bEsc(x.cliente)+'</a>':bEsc(x.cliente))+'</td><td>'+x.factura+'</td><td>'+bEsc(x.fecha).replace(' ','<br>')+'</td><td>'+bEsc(x.operacion)+'</td><td class="num">'+bS(x.monto)+'</td><td class="num">'+bS(x.exceso)+'</td>'
   +'<td>'+bEsc(x.origen)+'</td><td class="c">'+etiqueta(x)+(x.editado?' <span class="est pendiente" title="Registro corregido">Editado</span>':'')+'</td><td class="msg" title="'+bEsc(x.mensaje)+'">'+bEsc(x.mensaje)+'</td></tr>'}).join('');
  const puede=window.iwPuede||(()=>true);if(!puede('POST','/bcp/item/1/editar'))document.querySelectorAll('[data-p=editar]').forEach(b=>b.remove());
  if(!puede('POST','/bcp/item/1/enviar'))document.querySelectorAll('[data-p=enviar]').forEach(b=>b.remove());

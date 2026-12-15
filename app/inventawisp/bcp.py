@@ -13,7 +13,7 @@ from decimal import Decimal
 from sqlalchemy import text
 
 from . import pagos
-from .db import engine, filas, fila
+from .db import engine, filas, fila, valor
 
 ORIGENES = {"PZ": "Agente BCP", "CJ": "Cajero automático", "BM": "Banca móvil", "IK": "Internet",
             "GV": "IVR", "FI": "Ventanilla", "TN": "Telecrédito", "YP": "Yape"}
@@ -460,7 +460,8 @@ def _fmt(x: dict) -> dict:
             "fecha": x["pagado"].strftime("%Y-%m-%d %H:%M:%S") if x["pagado"] else "", "operacion": x["operacion"],
             "monto": float(x["monto"]), "exceso": float(x.get("exceso") or 0), "origen": x["origen"] or "", "estado": x["estado"],
             "editado": int(x.get("editado") or 0), "mensaje": x["detalle"] or ("Pendiente de envío" if x["estado"] == "pendiente" else ""),
-            "respuesta": x.get("respuesta") or ""}
+            "respuesta": x.get("respuesta") or "",
+            "idcliente": int(valor("SELECT idcliente FROM facturas WHERE id=:i", i=int(x["factura_id"] or 0)) or 0)}
 
 
 def items_de(lotes: list[int]) -> list[dict]:
