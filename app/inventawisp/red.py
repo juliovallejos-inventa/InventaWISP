@@ -260,7 +260,7 @@ def router_ver(request: Request, rid: int, tab: str = "datos"):
     _mk.preparar()
     api = fila("SELECT usuario, puerto, usar_ssl ssl_, wan FROM iw_router_api WHERE server_id=:i", i=rid)
     from . import provision as _pv
-    return _pagina(request, "router.html", v=v, tab=tab, d=d, api=api, ipvisitadas=ipv == "on", aprovisionar=_pv.habilitado(rid), es_admin=__import__("inventawisp.acceso", fromlist=["x"]).es_libre(request.state.op) or int(request.state.op["id"]) == 1, SEGURIDAD=SEGURIDAD,
+    return _pagina(request, "router.html", v=v, tab=tab, d=d, api=api, ipvisitadas=ipv == "on", aprovisionar=_pv.habilitado(rid), corte=_pv.corte_habilitado(rid), es_admin=__import__("inventawisp.acceso", fromlist=["x"]).es_libre(request.state.op) or int(request.state.op["id"]) == 1, SEGURIDAD=SEGURIDAD,
                    SEGURIDAD2=SEGURIDAD2, VELOCIDAD=VELOCIDAD, FLOW=FLOW)
 
 
@@ -292,6 +292,14 @@ async def router_guardar(request: Request, rid: int):
             if _ac.es_libre(request.state.op) or int(request.state.op["id"]) == 1:  # solo el administrador cambia la alta automática
                 lst = [x for x in lst if x != str(rid)] + ([str(rid)] if form.get("aprovisionar") else [])
             c.execute(_t("REPLACE INTO iw_ajustes (clave, valor) VALUES ('aprovisionar_routers', :v)"), {"v": ",".join(lst)})
+            # corte y reconexión de TODOS los clientes en este router (lista morosos, como MikroWISP): solo el administrador
+            lc = [x.strip() for x in (c.execute(_t("SELECT valor FROM iw_ajustes WHERE clave='corte_routers'")).scalar() or "").split(",") if x.strip()]
+            if _ac.es_libre(request.state.op) or int(request.state.op["id"]) == 1:
+                antes_c = str(rid) in lc
+                lc = [x for x in lc if x != str(rid)] + ([str(rid)] if form.get("corte") else [])
+                if antes_c != bool(form.get("corte")):
+                    crud.log(0, int(request.state.op["id"]), f"Router #{rid}: corte y reconexión en el MikroTik {'AUTORIZADO' if form.get('corte') else 'desactivado (solo simulación)'}")
+            c.execute(_t("REPLACE INTO iw_ajustes (clave, valor) VALUES ('corte_routers', :v)"), {"v": ",".join(lc)})
     except Exception as e:  # noqa: BLE001
         return _msg(f"/red/routers/{rid}", error=str(e))
     return _msg(f"/red/routers/{rid}", ok="Cambios guardados")

@@ -4,7 +4,8 @@ Solo actúa en routers listados en iw_ajustes 'aprovisionar_routers' (ids separa
 que creó Inventa ISP (registro en iw_mk_objetos). Los clientes que maneja MikroWISP no se tocan.
 - Alta: /ppp/secret (name=pppuser, password, profile=perfiles.profile, remote-address=ip, comment).
 - Cambio de plan / IP: /ppp/secret set + corta la sesión activa para que reconecte con el nuevo perfil.
-- Suspender / activar: IP en la lista 'morosos' (como MikroWISP en Cayaltí).
+- Suspender / activar: IP en la lista 'morosos' con comentario Corte_Servicio_<id>, igual que MikroWISP, para TODOS los
+  clientes; solo en routers autorizados en 'corte_routers' (si no, se simula y queda en iw_mk_simulacion).
 - Baja: borra el secret y su entrada en 'morosos'.
 Cada función devuelve un texto corto para el log del cliente.
 """
@@ -76,7 +77,7 @@ def alta(sid: int) -> str:
             c.execute(text("REPLACE INTO iw_mk_objetos (servicio_id, router, pppuser, ip) VALUES (:s, :r, :u, :ip)"),
                       {"s": sid, "r": int(s["nodo"]), "u": s["pppuser"], "ip": ip})
         if s["estado"] == "SUSPENDIDO" and ip:
-            _corte(api, ip, s["nombre"], True)
+            _corte(api, ip, int(sid), True)
         return f"MikroTik: secret {s['pppuser']} creado con perfil {s['profile']}" + (f" e IP {ip}" if ip else "")
     finally:
         api.cerrar()
@@ -114,9 +115,9 @@ def actualizar(sid: int, antes: dict) -> str:
         for a in api.leer("/ppp/active/print", f"?name={reg['pppuser']}"):  # reconecta con el nuevo perfil
             _cmd(api, ["/ppp/active/remove", f"=.id={a['.id']}"])
         if reg["ip"] and reg["ip"] != ip:
-            _corte(api, reg["ip"], s["nombre"], False)
+            _corte(api, reg["ip"], int(sid), False)
             if s["estado"] == "SUSPENDIDO" and ip:
-                _corte(api, ip, s["nombre"], True)
+                _corte(api, ip, int(sid), True)
         with engine.begin() as c:
             c.execute(text("UPDATE iw_mk_objetos SET pppuser=:u, ip=:ip WHERE servicio_id=:s"), {"u": s["pppuser"], "ip": ip, "s": sid})
         return f"MikroTik: secret actualizado (perfil {campos['profile']}) y sesión reiniciada"
@@ -124,35 +125,81 @@ def actualizar(sid: int, antes: dict) -> str:
         api.cerrar()
 
 
-def _corte(api, ip: str, nombre: str, poner: bool):
-    act = [x for x in api.leer("/ip/firewall/address-list/print", f"?list={LISTA_CORTE}", f"?address={ip}")
-           if str(x.get("comment", "")).startswith("InventaWISP:")]
-    if poner and not act:
-        _cmd(api, ["/ip/firewall/address-list/add", f"=list={LISTA_CORTE}", f"=address={ip}", f"=comment=InventaWISP: {nombre}"])
-    if not poner:
-        for x in act:
-            _cmd(api, ["/ip/firewall/address-list/remove", f"=.id={x['.id']}"])
+def corte_habilitado(router: int) -> bool:
+    """Routers donde el administrador autorizó que Inventa ISP corte y reconecte a TODOS los clientes (también los que dejó
+    MikroWISP): iw_ajustes 'corte_routers'. Mientras un router no esté ahí, el corte y la reconexión solo se simulan."""
+    v = valor("SELECT valor FROM iw_ajustes WHERE clave='corte_routers'") or ""
+    return str(int(router or 0)) in [x.strip() for x in v.split(",") if x.strip()]
+
+
+def _marca(sid: int) -> str:
+    return f"Corte_Servicio_{int(sid)}"  # el mismo comentario que usa MikroWISP: los dos sistemas reconocen las entradas
+
+
+def _corte(api, ip: str, sid: int, poner: bool) -> str:
+    """Lista 'morosos' como la maneja MikroWISP: address = IP del servicio, comment = Corte_Servicio_<id del servicio>.
+    Las reglas del router (bloqueo y aviso a morosos, puestas por MikroWISP) hacen el resto."""
+    lst = api.leer("/ip/firewall/address-list/print", f"?list={LISTA_CORTE}")
+    mias = [x for x in lst if x.get("comment") == _marca(sid)
+            or (x.get("address") == ip and (str(x.get("comment", "")).startswith(("Corte_Servicio_", "InventaWISP:"))))]
+    if poner:
+        if mias:
+            return "ya estaba"
+        _cmd(api, ["/ip/firewall/address-list/add", f"=list={LISTA_CORTE}", f"=address={ip}", f"=comment={_marca(sid)}"])
+        return "agregada"
+    for x in mias:
+        _cmd(api, ["/ip/firewall/address-list/remove", f"=.id={x['.id']}"])
+    return "quitada" if mias else "no estaba"
+
+
+def _sim_tabla():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_mk_simulacion (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME DEFAULT CURRENT_TIMESTAMP, "
+                       "router INT NOT NULL, servicio_id INT NOT NULL, cliente_id INT NOT NULL, accion VARCHAR(20) NOT NULL, ip VARCHAR(45) NOT NULL DEFAULT '', "
+                       "detalle VARCHAR(255) NOT NULL DEFAULT '', KEY f (fecha))"))
 
 
 def estado_cliente(cid: int, suspender: bool) -> str:
-    """Suspender/activar: IP de cada servicio de Inventa ISP en la lista 'morosos'."""
-    _tabla()
-    regs = filas("SELECT o.*, u.nombre FROM iw_mk_objetos o JOIN tblservicios s ON s.id=o.servicio_id JOIN usuarios u ON u.id=s.idcliente "
-                 "WHERE s.idcliente=:c", c=cid)
-    hechos = []
-    for r_ in regs:
-        if not habilitado(r_["router"]) or not r_["ip"]:
+    """Suspender / activar en el MikroTik, para cualquier cliente (los de MikroWISP y los de Inventa ISP), como MikroWISP:
+    IP de cada servicio en la lista 'morosos' con el comentario Corte_Servicio_<servicio>.
+    Router autorizado en 'corte_routers' → se aplica. Si no, se simula: queda en iw_mk_simulacion lo que se habría hecho."""
+    servs = filas("SELECT s.id, s.nodo, s.ip, s.pppuser FROM tblservicios s WHERE s.idcliente=:c", c=cid)
+    hechos, simulados, sin_ip, errores = [], [], [], []
+    for s_ in servs:
+        ip, rt = (s_["ip"] or "").strip(), int(s_["nodo"] or 0)
+        if not ip or ip.count(".") != 3:
+            sin_ip.append(s_["pppuser"] or str(s_["id"]))
             continue
-        api = mk.conectar(int(r_["router"]))
+        if not corte_habilitado(rt):
+            _sim_tabla()
+            with engine.begin() as c:
+                c.execute(text("INSERT INTO iw_mk_simulacion (router, servicio_id, cliente_id, accion, ip, detalle) VALUES (:r, :s, :c, :a, :ip, :d)"),
+                          {"r": rt, "s": s_["id"], "c": cid, "a": "suspender" if suspender else "activar", "ip": ip,
+                           "d": f"{'agregar a' if suspender else 'quitar de'} {LISTA_CORTE} con comentario {_marca(s_['id'])}"})
+            simulados.append(ip)
+            continue
         try:
-            _corte(api, r_["ip"], r_["nombre"], suspender)
-            if suspender:
-                for a in api.leer("/ppp/active/print", f"?name={r_['pppuser']}"):
-                    _cmd(api, ["/ppp/active/remove", f"=.id={a['.id']}"])
-            hechos.append(r_["ip"])
+            api = mk.conectar(rt)
+        except Exception as e:  # noqa: BLE001
+            errores.append(f"{ip}: sin conexión ({e.__class__.__name__})")
+            continue
+        try:
+            hechos.append(f"{ip} {_corte(api, ip, int(s_['id']), suspender)}")
+        except Exception as e:  # noqa: BLE001
+            errores.append(f"{ip}: {e}")
         finally:
             api.cerrar()
-    return (f"MikroTik: {', '.join(hechos)} {'agregada(s) a' if suspender else 'quitada(s) de'} la lista {LISTA_CORTE}") if hechos else ""
+    partes = []
+    if hechos:
+        partes.append(f"MikroTik: lista {LISTA_CORTE}: {', '.join(hechos)}")
+    if simulados:
+        partes.append(f"MikroTik (simulación, router sin corte autorizado): se {'agregaría' if suspender else 'quitaría'} {', '.join(simulados)} "
+                      f"{'a' if suspender else 'de'} la lista {LISTA_CORTE}")
+    if sin_ip:
+        partes.append(f"MikroTik: sin IP fija, no se tocó ({', '.join(sin_ip)})")
+    if errores:
+        partes.append(f"MikroTik: ERROR ({'; '.join(errores)})")
+    return " · ".join(partes)
 
 
 def baja(sid: int) -> str:
@@ -168,7 +215,7 @@ def baja(sid: int) -> str:
             if str(sct.get("comment", "")).startswith("InventaWISP:"):
                 _cmd(api, ["/ppp/secret/remove", f"=.id={sct['.id']}"])
         if reg["ip"]:
-            _corte(api, reg["ip"], "", False)
+            _corte(api, reg["ip"], int(sid), False)
         with engine.begin() as c:
             c.execute(text("DELETE FROM iw_mk_objetos WHERE servicio_id=:s"), {"s": sid})
         return f"MikroTik: secret {reg['pppuser']} eliminado"

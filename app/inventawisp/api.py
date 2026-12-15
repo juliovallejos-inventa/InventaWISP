@@ -241,7 +241,9 @@ def _estado_cliente(d, op, nuevo, texto):
         if nuevo == "SUSPENDIDO":
             c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
     __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
-    crud.log(cid, op, f"{texto} vía API (pendiente de aplicar en el MikroTik)")
+    from . import provision
+    mk = provision.seguro(provision.estado_cliente, cid, nuevo == "SUSPENDIDO")
+    crud.log(cid, op, f"{texto} vía API" + (f" | {mk}" if mk else " (sin cambios en el MikroTik)"))
     return _ok(mensaje=f"Cliente {'Activado' if nuevo == 'ACTIVO' else 'Suspendido'} correctamente.")
 
 

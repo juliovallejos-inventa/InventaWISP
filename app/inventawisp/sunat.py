@@ -335,7 +335,11 @@ def pendientes(desde) -> list[dict]:
     xs = filas("SELECT f.id, f.idcliente, f.pago, f.total, u.nombre FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
                "JOIN tblavisouser a ON a.cliente=f.idcliente WHERE f.estado='pagado' AND f.pago >= :d AND f.total > 0 "
                "AND a.invoice_electronic=1 AND f.id NOT IN (SELECT idfactura FROM factura_electronica_peru WHERE estado_anulado='') "
-               "AND f.id NOT IN (SELECT factura_id FROM iw_sunat_cola WHERE estado IN ('aceptado','enviado')) ORDER BY f.pago, f.id", d=desde)
+               "AND f.id NOT IN (SELECT factura_id FROM iw_sunat_cola WHERE estado IN ('aceptado','enviado')) "
+               # solo pagos registrados después de que MikroWISP dejó de emitir (último pago con comprobante de MikroWISP:
+               # operaciones.id 60799, 15/12/2026 17:12): los anteriores sin comprobante fueron decisión de MikroWISP / la oficina
+               "AND EXISTS (SELECT 1 FROM operaciones o WHERE o.nfactura=f.id AND o.id > :op) ORDER BY f.pago, f.id",
+               d=desde, op=int(valor("SELECT valor FROM iw_ajustes WHERE clave='sunat_desde_operacion'") or 60799))
     return [x for x in xs if emite_al_pagar(int(x["idcliente"]))]
 
 

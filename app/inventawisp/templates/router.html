@@ -25,7 +25,8 @@
 <label>Control Velocidad</label><select class="f" name="velocidad">{% for a,b in VELOCIDAD %}<option value="{{ a }}" {{ 'selected' if a == v.velocidad }}>{{ b }}</option>{% endfor %}</select>
 <label>Guardar IP Visitadas</label><div><input type="checkbox" name="ipvisitadas" {{ 'checked' if ipvisitadas }}></div>
 <label>Alta automática PPPoE</label><div><label style="font-weight:normal"><input type="checkbox" name="aprovisionar" {{ 'checked' if aprovisionar }} {{ '' if es_admin else 'disabled' }}> Crear, editar y quitar en este MikroTik los usuarios PPPoE de los clientes que se registran en Inventa ISP</label>
-<small class="nota-n">Necesita la conexión API y que el plan tenga su Profile PPPoE. Solo toca los usuarios que creó Inventa ISP.</small></div></div>
+<small class="nota-n">Necesita la conexión API y que el plan tenga su Profile PPPoE. Solo toca los usuarios que creó Inventa ISP.</small></div>
+<label>Corte y reconexión</label><div><label style="font-weight:normal"><input type="checkbox" name="corte" {{ 'checked' if corte }} {{ '' if es_admin else 'disabled' }}> Suspender y reconectar en este MikroTik a todos los clientes (también los que dejó MikroWISP), con la lista «morosos» igual que MikroWISP. Desmarcado: solo se simula y queda registrado qué se habría hecho</label></div></div>
 <div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar Cambios</button></div></div></div></form>
 
 {% elif tab == 'bloqueo' %}
