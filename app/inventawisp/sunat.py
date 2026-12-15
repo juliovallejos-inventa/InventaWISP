@@ -5,6 +5,7 @@ Mientras `sunat_envio` no sea "activo", NO se envía nada: el comprobante se arm
 guarda en iw_sunat_cola como simulación para comparar con lo que emite MikroWISP.
 """
 import json
+import threading
 import re
 import urllib.error
 import urllib.request
@@ -13,7 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import text
 
-from .db import engine, fila, filas
+from .db import engine, fila, filas, valor
 
 IGV = Decimal("0.18")
 AJUSTES = {
@@ -201,20 +202,101 @@ def cambiar_modo(modo: str) -> str:
     return modo
 
 
+_LOCK_EMISION = threading.Lock()  # un comprobante a la vez: el correlativo no puede repetirse
+
+
+def ya_emitido(factura_id: int) -> bool:
+    """La factura ya tiene comprobante (de MikroWISP o de Inventa ISP), o uno en curso."""
+    if valor("SELECT COUNT(*) FROM factura_electronica_peru WHERE idfactura=:f AND estado_anulado=''", f=factura_id):
+        return True
+    return bool(valor("SELECT COUNT(*) FROM iw_sunat_cola WHERE factura_id=:f AND estado IN ('aceptado','enviado')", f=factura_id))
+
+
+def _registrar_como_mikrowisp(factura_id: int, p: dict, resp: dict) -> None:
+    """Guarda el comprobante emitido también en factura_electronica_peru, como lo hacía MikroWISP: así lo ven la lista de
+    Facturación electrónica, la ficha del cliente, el portal y el cálculo del siguiente correlativo."""
+    from . import phpser
+    f = fila("SELECT idcliente FROM facturas WHERE id=:i", i=factura_id) or {}
+    claves = ("tipo_de_comprobante", "serie", "numero", "enlace", "aceptada_por_sunat", "sunat_description", "sunat_note",
+              "sunat_responsecode", "sunat_soap_error", "anulado", "cadena_para_codigo_qr", "codigo_hash",
+              "enlace_del_pdf", "enlace_del_xml", "enlace_del_cdr")
+    d = {k: resp.get(k, "") for k in claves}
+    d["tipo_de_comprobante"] = int(p["tipo_de_comprobante"])
+    d["serie"], d["numero"] = p["serie"], int(p["numero"])  # serie y número juntos: siguiente_numero() los lee así
+    gravada = Decimal(str(p.get("total_gravada") or p.get("total_exonerada") or 0))
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO factura_electronica_peru (idcliente, idfactura, tipodoc, neto, iva, total, total_inafecta, total_descuento, "
+                       "sunat_description, ruc, razon, data, fecha, api, estado_anulado, sunat_note, sunat_responsecode, sunat_soap_error, "
+                       "aceptada_por_sunat, send_data) VALUES (:c, :f, :t, :n, :i, :tot, 0, 0, :sd, :ruc, :raz, :d, CURDATE(), 'inventaisp-nubefact', '', "
+                       ":sn, :sr, :se, :ok, :sendd)"),
+                  {"c": f.get("idcliente") or 0, "f": factura_id, "t": int(p["tipo_de_comprobante"]), "n": gravada,
+                   "i": Decimal(str(p.get("total_igv") or 0)), "tot": Decimal(str(p.get("total") or 0)),
+                   "sd": str(resp.get("sunat_description") or "")[:250], "ruc": p.get("cliente_numero_de_documento") or "",
+                   "raz": p.get("cliente_denominacion") or "", "d": phpser.dumps(d), "sn": str(resp.get("sunat_note") or "")[:250],
+                   "sr": str(resp.get("sunat_responsecode") or ""), "se": str(resp.get("sunat_soap_error") or "")[:250],
+                   "ok": 1 if resp.get("aceptada_por_sunat") else 0, "sendd": json.dumps(p, ensure_ascii=False)})
+
+
 def enviar(factura_id: int) -> dict:
     """Emite el comprobante. Mientras el envío esté en simulación solo se arma y guarda en la cola."""
     if ajustes()["sunat_envio"] != "activo":
         return {"estado": "simulacion", "payload": simular(factura_id)}
-    p = armar(factura_id)
-    p["numero"] = siguiente_numero(p["serie"])
-    resp = _post(p)
-    with engine.begin() as c:
-        c.execute(text("INSERT INTO iw_sunat_cola (factura_id, tipo, serie, numero, payload, estado, respuesta) "
-                       "VALUES (:f, :t, :s, :n, :p, :e, :r)"),
-                  {"f": factura_id, "t": int(p["tipo_de_comprobante"]), "s": p["serie"], "n": p["numero"],
-                   "p": json.dumps(p, ensure_ascii=False), "e": "aceptado" if resp.get("aceptada_por_sunat") else "enviado",
-                   "r": json.dumps(resp, ensure_ascii=False)})
+    with _LOCK_EMISION:
+        if ya_emitido(factura_id):
+            return {"estado": "ya_emitido"}
+        p = armar(factura_id)
+        p["numero"] = siguiente_numero(p["serie"])
+        resp = _post(p)
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO iw_sunat_cola (factura_id, tipo, serie, numero, payload, estado, respuesta) "
+                           "VALUES (:f, :t, :s, :n, :p, :e, :r)"),
+                      {"f": factura_id, "t": int(p["tipo_de_comprobante"]), "s": p["serie"], "n": p["numero"],
+                       "p": json.dumps(p, ensure_ascii=False), "e": "aceptado" if resp.get("aceptada_por_sunat") else "enviado",
+                       "r": json.dumps(resp, ensure_ascii=False)})
+        _registrar_como_mikrowisp(factura_id, p, resp)
     return {"estado": "enviado", "respuesta": resp}
+
+
+# ---------------------------------------------------------------- emisión automática al registrar el pago (como MikroWISP)
+def emite_al_pagar(cliente_id: int) -> bool:
+    """Ficha del cliente › Facturación electrónica: «Emitir factura» activado y emisión automática «Al registrar pago»
+    (o «Al crear factura», que en MikroWISP también la deja emitida antes de cobrar)."""
+    from . import phpser
+    a = fila("SELECT invoice_electronic, invoice_data FROM tblavisouser WHERE cliente=:c", c=cliente_id)
+    if not a or str(a["invoice_electronic"] or "0") != "1":
+        return False
+    try:
+        auto = str((phpser.loads(a["invoice_data"] or "") or {}).get("auto", "0"))
+    except Exception:  # noqa: BLE001
+        auto = "0"
+    return auto in ("1", "2")
+
+
+def _emitir_lote(factura_ids: list[int]) -> None:
+    for fid in factura_ids:
+        try:
+            f = fila("SELECT idcliente, total FROM facturas WHERE id=:i", i=fid)
+            if not f or Decimal(f["total"] or 0) <= 0 or not emite_al_pagar(int(f["idcliente"])):
+                continue
+            if ajustes()["sunat_envio"] == "activo" and ya_emitido(fid):
+                continue
+            if ajustes()["sunat_envio"] != "activo" and valor("SELECT COUNT(*) FROM iw_sunat_cola WHERE factura_id=:f", f=fid):
+                continue  # en simulación: una vez por factura
+            enviar(fid)
+        except Exception as e:  # noqa: BLE001  el pago ya quedó registrado: el error queda en la cola para reintentar
+            try:
+                with engine.begin() as c:
+                    c.execute(text("INSERT INTO iw_sunat_cola (factura_id, tipo, payload, estado, respuesta) VALUES (:f, 0, '{}', 'error', :r)"),
+                              {"f": fid, "r": json.dumps({"error": str(e)[:500]}, ensure_ascii=False)})
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def emitir_al_pagar(factura_ids: list[int]) -> None:
+    """Se llama después de registrar un pago (caja, pagos masivos, BCP, API). Corre en segundo plano para no demorar
+    el cobro; en simulación solo arma el comprobante y lo guarda en la cola."""
+    if factura_ids:
+        threading.Thread(target=_emitir_lote, args=(list(factura_ids),), daemon=True).start()
 
 
 def consultar(tipo: int, serie: str, numero: int) -> dict:
@@ -245,3 +327,20 @@ def probar() -> dict:
         if e.codigo == 24:
             return {"estado": "ok", "salida": "Conexión correcta: la Ruta y el Token son válidos (el documento consultado no existe en esta cuenta)"}
         return {"estado": "error", "salida": str(e)}
+
+
+def pendientes(desde) -> list[dict]:
+    """Pagos sin comprobante desde una fecha (p. ej. desde que MikroWISP dejó de emitir, 15/12/2026 17:12) para los clientes
+    que emiten al pagar. Sirve para ponerse al día sin duplicar: ya_emitido() se vuelve a mirar al emitir cada uno."""
+    xs = filas("SELECT f.id, f.idcliente, f.pago, f.total, u.nombre FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
+               "JOIN tblavisouser a ON a.cliente=f.idcliente WHERE f.estado='pagado' AND f.pago >= :d AND f.total > 0 "
+               "AND a.invoice_electronic=1 AND f.id NOT IN (SELECT idfactura FROM factura_electronica_peru WHERE estado_anulado='') "
+               "AND f.id NOT IN (SELECT factura_id FROM iw_sunat_cola WHERE estado IN ('aceptado','enviado')) ORDER BY f.pago, f.id", d=desde)
+    return [x for x in xs if emite_al_pagar(int(x["idcliente"]))]
+
+
+def emitir_pendientes(desde) -> int:
+    ids = [int(x["id"]) for x in pendientes(desde)]
+    if ids:
+        threading.Thread(target=_emitir_lote, args=(ids,), daemon=True).start()
+    return len(ids)

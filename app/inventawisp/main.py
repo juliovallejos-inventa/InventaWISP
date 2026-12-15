@@ -981,8 +981,11 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
     pend = valor("SELECT COUNT(*) FROM facturas f JOIN tblavisouser a ON a.cliente=f.idcliente "
                  "WHERE f.estado='pagado' AND f.pago >= :d AND a.invoice_electronic=1 AND f.id NOT IN "
                  "(SELECT idfactura FROM factura_electronica_peru)", d=desde)
+    desde_pend = (date.today() - timedelta(days=6)).isoformat()  # SUNAT acepta boletas hasta 7 días después
+    pend_lista = _sunat.pendientes(desde_pend)
+    cola = {r["estado"]: r["n"] for r in filas("SELECT estado, COUNT(*) n FROM iw_sunat_cola WHERE creado >= :d GROUP BY estado", d=desde_pend)}
     return pagina(request, "sunat.html", lista=lista, tot=tot, total_filas=tot["n"], desde=desde, hasta=hasta, tipo=tipo, q=qq,
-                  estado=estado, pend=pend, aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok,
+                  estado=estado, pend=pend, pend_lista=pend_lista, desde_pend=desde_pend, cola=cola, aj=_sunat.ajustes(), etiquetas=_sunat.AJUSTES, ok=ok,
                   pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(tot["n"] + por_pag - 1) // por_pag)
 
 
@@ -1023,6 +1026,20 @@ async def sunat_consultar(request: Request):
         return JSONResponse({"estado": "ok", "data": _sunat.consultar(int(f.get("tipo") or 2), str(f.get("serie") or ""), int(f.get("numero") or 0))})
     except (_sunat.ErrorNubefact, ValueError) as e:
         return JSONResponse({"estado": "error", "salida": str(e)})
+
+
+@app.post("/sunat/emitir-pendientes")
+async def sunat_emitir_pendientes(request: Request):
+    """Emite (o en simulación, arma) los comprobantes de los pagos que quedaron sin comprobante desde una fecha."""
+    f = await request.form()
+    try:
+        desde = date.fromisoformat((f.get("desde") or "")[:10])
+    except ValueError:
+        return RedirectResponse("/sunat?ok=" + quote("Fecha no válida"), status_code=303)
+    n = _sunat.emitir_pendientes(desde)
+    crud.log(0, int(request.state.op["id"]), f"Facturación electrónica: emitir pendientes desde {desde} ({n} pagos, modo {_sunat.ajustes()['sunat_envio']})")
+    return RedirectResponse("/sunat?ok=" + quote(f"Emitiendo {n} comprobante(s) pendiente(s) en segundo plano"
+                                                  + (" (simulación: no se envían a SUNAT)" if _sunat.ajustes()["sunat_envio"] != "activo" else "")), status_code=303)
 
 
 @app.get("/sunat/vista/{fid}", response_class=HTMLResponse)

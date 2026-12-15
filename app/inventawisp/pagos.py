@@ -77,6 +77,12 @@ def registrar(cliente_id: int, factura_ids: list[int], forma: str, operacion: st
                  "fo": forma, "m": f["total"], "co": comision, "no": notas, "de": detalle})
             total += Decimal(f["total"])
         c.execute(text("UPDATE tblconfiguration SET value=:v WHERE setting='nfacturalegal'"), {"v": str(sig)})
+    # comprobante electrónico automático, como MikroWISP (según la ficha del cliente); nunca frena el cobro
+    try:
+        from . import sunat
+        sunat.emitir_al_pagar([int(f["id"]) for f in facts])
+    except Exception:  # noqa: BLE001
+        pass
     return {"facturas": len(facts), "total": total, "legales": legales}
 
 

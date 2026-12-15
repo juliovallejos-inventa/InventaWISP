@@ -1,5 +1,12 @@
 {% extends "base.html" %}{% block titulo %}Facturas y Boletas{% endblock %}{% block cuerpo %}{% include "_enviar_comp.html" %}<div class="panel"><div class="panel-cab" style="background:#1f2225;color:#fff">Facturas y Boletas</div><div class="panel-cuerpo">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}
+<div class="aviso" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+<span><i class="fa-solid fa-receipt"></i> Emisión automática al registrar pago: <b>{{ 'PRODUCCIÓN (se envía a SUNAT)' if aj.sunat_envio == 'activo' else 'SIMULACIÓN (solo se arma, no se envía)' }}</b></span>
+<span>· Pagos sin comprobante desde el {{ desde_pend|fecha }}: <b>{{ pend_lista|length }}</b></span>
+{% if cola.get('error') %}<span style="color:#e05545">· Con error: <b>{{ cola.error }}</b></span>{% endif %}
+{% if cola.get('simulado') %}<span>· Armados en simulación: <b>{{ cola.simulado }}</b></span>{% endif %}
+<form method="post" action="/sunat/emitir-pendientes" style="margin:0 0 0 auto;display:flex;gap:6px;align-items:center"><input class="f" type="date" name="desde" value="{{ desde_pend }}">
+<button class="btn prim" onclick="return confirm('¿Emitir los comprobantes de los pagos sin comprobante desde esa fecha? Las que ya tienen comprobante se saltan.')"><i class="fa-solid fa-paper-plane"></i> Emitir pendientes</button></form></div>
 <form class="herr">{% include "_porpag.html" %}<span class="grupo"><input class="f" type="date" name="desde" value="{{ desde }}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{{ hasta }}"></span>
 <select class="f" name="tipo"><option value="0">Boletas y facturas</option><option value="2" {{ 'selected' if tipo==2 }}>Boletas</option><option value="1" {{ 'selected' if tipo==1 }}>Facturas</option></select>
 <select class="f" name="estado"><option value="">Todo estado</option><option value="aceptado" {{ 'selected' if estado=='aceptado' }}>Aceptados</option><option value="rechazado" {{ 'selected' if estado=='rechazado' }}>No aceptados</option></select>
