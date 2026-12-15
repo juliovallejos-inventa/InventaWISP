@@ -45,6 +45,25 @@ def _phpdes(v):
 
 plantillas.env.filters["phpdes"] = _phpdes
 plantillas.env.globals["timedelta"] = timedelta
+
+
+def _cpe_de(fid) -> dict | None:
+    """Comprobante SUNAT ya emitido para una factura: {numero: 'BI01-2', pdf, tipo}, o None."""
+    import re as _r
+    try:
+        x = fila("SELECT tipodoc, data FROM factura_electronica_peru WHERE idfactura=:f AND estado_anulado='' ORDER BY id DESC LIMIT 1", f=int(fid))
+    except Exception:  # noqa: BLE001
+        return None
+    if not x:
+        return None
+    d = x["data"] or ""
+    m = _r.search(r's:5:"serie";s:\d+:"([^"]+)";s:6:"numero";i:(\d+)', d)
+    p = _r.search(r's:14:"enlace_del_pdf";s:\d+:"([^"]+)"', d) or _r.search(r's:6:"enlace";s:\d+:"([^"]+)"', d)
+    pdf = (p.group(1) + ("" if p.group(1).endswith(".pdf") else ".pdf")) if p else ""
+    return {"numero": f"{m.group(1)}-{m.group(2)}" if m else "", "pdf": pdf, "tipo": "Factura" if int(x["tipodoc"] or 0) == 1 else "Boleta"}
+
+
+plantillas.env.globals["cpe_de"] = _cpe_de
 plantillas.env.filters["fecha"] = fecha
 plantillas.env.filters["fromjson"] = lambda v: json.loads(v) if v else {}
 

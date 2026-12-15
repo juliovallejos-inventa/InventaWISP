@@ -1210,13 +1210,19 @@ async def factura_enviar(request: Request, fid: int):
     cid = int(f["idcliente"])
     if tipo == "sunat":
         from . import sunat
+        if sunat.ajustes()["sunat_envio"] == "activo" and sunat.ya_emitido(fid):
+            from .main import _cpe_de
+            c_ = _cpe_de(fid) or {}
+            return JSONResponse({"estado": "ok", "salida": f"Esta factura ya tiene su comprobante {c_.get('numero', '')}: no se emite otro."})
         try:
             r = sunat.enviar(fid)
         except Exception as e:  # noqa: BLE001
             return JSONResponse({"estado": "error", "salida": str(e)})
         crud.log(cid, _op(request), f"Comprobante SUNAT de la factura {fid} ({r['estado']})")
-        return JSONResponse({"estado": "ok", "salida": "Boleta armada en modo simulación (no se envió a SUNAT)."
-                             if r["estado"] == "simulacion" else "Comprobante enviado a SUNAT"})
+        if r["estado"] == "simulacion":
+            return JSONResponse({"estado": "ok", "salida": "Comprobante armado en modo simulación (no se envió a SUNAT)."})
+        p_ = (r.get("respuesta") or {})
+        return JSONResponse({"estado": "ok", "salida": f"Comprobante {p_.get('serie', '')}-{p_.get('numero', '')} enviado a SUNAT"})
     from .diseno import correo_html
     asunto, cuerpo = correo_html(fid, "pago")
     destino = valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or ""
