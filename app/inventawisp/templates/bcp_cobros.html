@@ -14,7 +14,7 @@
 <div style="display:flex;gap:10px;margin-bottom:14px"><button type="button" class="btn" onclick="bcpTodos()">Seleccionar todos</button>
 <button type="button" class="btn bcp-verde" id="bproc" disabled onclick="bcpProcesar()">Procesar seleccionados</button></div>
 <table class="t" data-dt="1"><tr><th class="c">Elegir</th><th>Archivo</th><th class="num">Registros</th><th class="num">Total</th><th class="c">Estado</th><th>Importado</th><th>Acción</th></tr>
-{% for l in lotes %}<tr><td class="c"><input type="checkbox" class="lsel" value="{{ l.id }}" onchange="bcpCuenta()" {{ 'checked' if l.id in nuevos and l.estado != 'completado' }}></td>
+{% for l in lotes %}<tr><td class="c"><input type="checkbox" class="lsel" value="{{ l.id }}" onchange="bcpCuenta()" {{ 'checked' if l.estado != 'completado' }}></td>
 <td style="white-space:normal;max-width:360px"><b>{{ l.archivo }}</b><br><span class="bcp-badge">{{ l.banco or 'BCP' }} · {{ 'CREP' if l.formato.startswith('CREP') else 'CDPG' }}</span> <small style="color:#8a97a6">{{ l.sha256[:12] }}…</small>
 {% if l.errores %}<br><small style="color:#b7791f" title="{{ l.errores }}"><i class="fa-solid fa-triangle-exclamation"></i> {{ l.errores.split('\n')|length }} observación(es) del archivo</small>{% endif %}</td>
 <td class="num">{{ l.registros }}</td><td class="num">{{ l.total|soles }}</td>
@@ -33,12 +33,12 @@
 const dr=document.getElementById('drop');['dragover','dragenter'].forEach(e=>dr.addEventListener(e,ev=>{ev.preventDefault();dr.classList.add('sobre')}));
 ['dragleave','drop'].forEach(e=>dr.addEventListener(e,ev=>{ev.preventDefault();dr.classList.remove('sobre')}));
 dr.addEventListener('drop',ev=>{const i=dr.querySelector('input');i.files=ev.dataTransfer.files;i.dispatchEvent(new Event('change'))});
-const SEL=new Set();
+const SEL=new Set({{ lotes|selectattr('estado','ne','completado')|map(attribute='id')|map('string')|list|tojson }});  // todo lo que no está completado viene marcado
 function bcpCuenta(){document.querySelectorAll('.lsel').forEach(c=>{c.checked?SEL.add(c.value):SEL.delete(c.value)});const b=document.getElementById('bproc');b.disabled=!SEL.size;b.textContent='Procesar seleccionados'+(SEL.size?' ('+SEL.size+')':'')}
 function bcpTodos(){const tb=document.querySelector('table[data-dt]');const filas=tb&&tb._pasa?tb._pasa:[...document.querySelectorAll('.lsel')].map(c=>c.closest('tr'));
  const todos=filas.every(tr=>{const c=tr.querySelector('.lsel');return c&&c.checked});filas.forEach(tr=>{const c=tr.querySelector('.lsel');if(c){c.checked=!todos;c.checked?SEL.add(c.value):SEL.delete(c.value)}});bcpCuenta()}
 function bcpProcesar(){if(SEL.size)location='/bcp/proceso?l='+[...SEL].join(',')}
 document.addEventListener('iw:dt',()=>document.querySelectorAll('.lsel').forEach(c=>c.checked=SEL.has(c.value)));
-bcpCuenta();  // los recién importados vienen marcados: el botón ya muestra cuántos se procesarán
+document.querySelectorAll('.lsel').forEach(c=>c.checked=SEL.has(c.value));const _b=document.getElementById('bproc');_b.disabled=!SEL.size;_b.textContent='Procesar seleccionados'+(SEL.size?' ('+SEL.size+')':'');
 </script>
 {% endblock %}
