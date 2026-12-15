@@ -215,9 +215,13 @@ def calendario(request: Request, mes: str = "", d: str = ""):
         primero = hoy.replace(day=1)
     ult = calendar.monthrange(primero.year, primero.month)[1]
     dias = {x["d"].day: x for x in filas(
-        "SELECT DATE(pagado) d, SUM(monto) total, SUM(estado='exito') nuevos, SUM(estado='ya_procesado') ya, "
-        "SUM(estado LIKE 'err\\_%') errores, SUM(estado='pendiente') pendientes, SUM(exceso) exceso, COUNT(*) cnt "
-        "FROM iw_bcp_item WHERE pagado >= :a AND pagado < DATE_ADD(:b, INTERVAL 1 DAY) GROUP BY DATE(pagado)",
+        # un mismo cobro puede venir en varios archivos (CREP y CDPG del mismo día, o un archivo vuelto a subir):
+        # se cuenta UNA vez por operación BCP + factura, con su mejor estado (pagado > ya procesado > pendiente > error)
+        "SELECT d, SUM(monto) total, SUM(ex) nuevos, SUM(ya) ya, SUM(er) errores, SUM(pe) pendientes, SUM(exc) exceso, COUNT(*) cnt FROM ("
+        " SELECT DATE(MIN(pagado)) d, MAX(monto) monto, MAX(estado='exito') ex, IF(MAX(estado='exito'), 0, MAX(estado='ya_procesado')) ya,"
+        " IF(MAX(estado IN ('exito','ya_procesado','pendiente')), 0, MAX(estado LIKE 'err\\_%')) er,"
+        " IF(MAX(estado IN ('exito','ya_procesado')), 0, MAX(estado='pendiente')) pe, MAX(exceso) exc"
+        " FROM iw_bcp_item WHERE pagado >= :a AND pagado < DATE_ADD(:b, INTERVAL 1 DAY) GROUP BY operacion, factura_id) u GROUP BY d",
         a=primero, b=primero.replace(day=ult))}
     semanas, fila_ = [], [None] * ((primero.weekday() + 1) % 7)
     for n in range(1, ult + 1):
@@ -246,8 +250,14 @@ def calendario_dia(d: str):
         dia = date.fromisoformat(d)
     except ValueError:
         return JSONResponse({"items": [], "res": bcp.resumen([])})
-    items = [bcp._fmt(x) for x in filas("SELECT * FROM iw_bcp_item WHERE pagado >= :a AND pagado < DATE_ADD(:a, INTERVAL 1 DAY) "
-                                        "ORDER BY pagado", a=dia)]
+    todos = filas("SELECT * FROM iw_bcp_item WHERE pagado >= :a AND pagado < DATE_ADD(:a, INTERVAL 1 DAY) ORDER BY pagado", a=dia)
+    rango = {"exito": 0, "ya_procesado": 1, "pendiente": 2}
+    unicos = {}
+    for x in todos:  # una vez por operación BCP + factura (el mismo cobro puede venir en varios archivos)
+        k = (x["operacion"], x["factura_id"])
+        if k not in unicos or rango.get(x["estado"], 3) < rango.get(unicos[k]["estado"], 3):
+            unicos[k] = x
+    items = [bcp._fmt(x) for x in unicos.values()]
     return JSONResponse({"items": items, "res": bcp.resumen(items)})
 
 
