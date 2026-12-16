@@ -59,6 +59,7 @@ _R = [
     (G, r"/erp/pagos.*", ["crm/planilla/menu"]),
     (G, r"/erp/kpi\.csv", ["crm/kpi/exportar"]),
     (G, r"/erp/kpi", ["crm/kpi/menu"]),
+    (A, r"/erp/vendedores", ["crm/personal/editar"]),
     (G, r"/erp/ventas\.csv", ["crm/ventas/exportar"]),
     (G, r"/erp/ventas", ["crm/ventas/menu"]),
     (P, r"/erp/campo/dni", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar"]),

@@ -144,9 +144,11 @@ def _datos_ventas(anio: int, mes: int, semana: int, tipos: list[str]):
                  f"COALESCE(s.costo,0) costo, {NODO} nodo FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles p ON p.id=s.idperfil "
                  f"LEFT JOIN server sr ON sr.id=s.nodo WHERE DATE(s.instalado) BETWEEN :d AND :h ORDER BY {VEND}, s.instalado DESC, u.nombre", d=d_, h=h_)
     pers = _personal_por_dni()
+    from . import vendedores as _vd
+    m_ = _vd.mapa()
     res = {}
     for x in rows:
-        dni = (x["vendedor_dni"] or "").strip()
+        dni = _vd.resolver(x["vendedor_dni"], m_)
         nom, tipo = _nombre_vendedor(dni, pers)
         v = res.setdefault(dni, {"dni": dni, "nombre": nom, "tipo": tipo, "ventas": 0, "monto": 0.0, "clientes": []})
         v["ventas"] += 1
@@ -272,16 +274,21 @@ def _datos_kpi(anio, mes: int):
     planes = filas(f"SELECT COALESCE(pf.plan, CONCAT('Perfil ',s.idperfil)) plan, COALESCE(pf.costo,0) precio, COUNT(s.id) total, SUM(COALESCE(s.costo,0)) monto "
                    f"FROM tblservicios s LEFT JOIN perfiles pf ON pf.id=s.idperfil LEFT JOIN usuarios u ON u.id=s.idcliente WHERE {w} "
                    f"GROUP BY COALESCE(pf.plan, CONCAT('Perfil ',s.idperfil)), COALESCE(pf.costo,0) ORDER BY total DESC LIMIT 15", **p)
-    vend = filas(f"SELECT {VEND} vendedor, COUNT(DISTINCT u.id) clientes, COUNT(s.id) servicios, SUM(COALESCE(s.costo,0)) monto {base} "
-                 f"GROUP BY {VEND} ORDER BY servicios DESC LIMIT 15", **p)
-    pers = _personal_por_dni()
-    visibles = {v["vendedor"] for v in vend}
-    det = defaultdict(list)
+    # el vendedor escrito a mano («tatiana asenjo») se suma a su DNI según ERP › Equivalencias de vendedor
+    from . import vendedores as _vd
+    m_ = _vd.mapa()
+    det, acum = defaultdict(list), {}
     for x in filas(f"SELECT {VEND} vendedor, u.id cliente_id, u.cedula cliente_dni, u.nombre cliente_nombre, pf.plan cliente_plan, s.instalado, s.costo "
                    f"FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles pf ON pf.id=s.idperfil WHERE {w} "
-                   f"ORDER BY {VEND}, s.instalado DESC, u.nombre", **p):
-        if x["vendedor"] in visibles:
-            det[x["vendedor"]].append(x)
+                   f"ORDER BY s.instalado DESC, u.nombre", **p):
+        k_ = _vd.resolver(x["vendedor"], m_)
+        x["vendedor"] = k_
+        det[k_].append(x)
+        a_ = acum.setdefault(k_, {"vendedor": k_, "cl": set(), "servicios": 0, "monto": 0.0})
+        a_["cl"].add(x["cliente_id"]); a_["servicios"] += 1; a_["monto"] += float(x["costo"] or 0)
+    vend = sorted(({"vendedor": a_["vendedor"], "clientes": len(a_["cl"]), "servicios": a_["servicios"], "monto": a_["monto"]} for a_ in acum.values()),
+                  key=lambda v: -v["servicios"])[:15]
+    pers = _personal_por_dni()
     for v in vend:
         v["nombre"] = _nombre_vendedor(v["vendedor"], pers)[0]
         v["detalle"] = det.get(v["vendedor"], [])

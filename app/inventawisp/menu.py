@@ -10,7 +10,7 @@ MENU = [
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
     ("ERP", "fa-solid fa-chart-pie", None, [
         ("Administración", "#grupo"), ("Administración ERP", "/erp/organizacion"), ("Personal", "/erp/personal"),
-        ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"), ("KPI clientes", "/erp/kpi"),
+        ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"), ("KPI clientes", "/erp/kpi"), ("Equivalencias de vendedor", "/erp/vendedores"),
         ("Coordinación", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"), ("Solicitudes del técnico", "/erp/solicitudes"),
         ("Ventas", "#grupo"), ("Metas y resultados", "/erp/metas"), ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"),
         ("Vendedor", "/erp/vendedor"), ("Reportes de ventas", "/erp/ventas"),

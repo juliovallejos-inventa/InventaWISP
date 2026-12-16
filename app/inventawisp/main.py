@@ -1207,3 +1207,5 @@ from . import trazas as _trazas  # noqa: E402
 app.include_router(_trazas.r)
 from . import blacklist as _blacklist  # noqa: E402
 app.include_router(_blacklist.r)
+from . import vendedores as _vendedores  # noqa: E402
+app.include_router(_vendedores.r)
