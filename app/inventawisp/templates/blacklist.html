@@ -1,5 +1,25 @@
 {% extends "base.html" %}{% block titulo %}Monitor BlackList{% endblock %}{% block cuerpo %}
-<h1 class="pagina">Monitor BlackList <small>IP públicas en listas negras</small></h1>
+<h1 class="pagina">Monitor BlackList <small>IP públicas en listas negras</small> <a href="javascript:;" onclick="document.getElementById('bl-ayuda').hidden=false" title="Ayuda: cómo leer el resultado y pedir la baja" style="font-size:18px;color:#1f5fc4;vertical-align:middle"><i class="fa-solid fa-circle-question"></i></a></h1>
+<style>#bl-ayuda{position:fixed;inset:0;background:rgba(16,32,58,.55);z-index:120;display:flex;align-items:center;justify-content:center}#bl-ayuda[hidden]{display:none}
+#bl-ayuda .dlg-c{background:var(--panel,#fff);color:inherit;border-radius:8px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.3)}#bl-ayuda .dlg-x{position:absolute;right:14px;top:8px;font-size:26px;text-decoration:none;color:#8a96a3}</style>
+<div id="bl-ayuda" class="dlg-osc" hidden onclick="if(event.target===this)this.hidden=true"><div class="dlg-c" style="max-width:760px;width:94vw;max-height:88vh;overflow:auto"><a class="dlg-x" href="javascript:;" onclick="document.getElementById('bl-ayuda').hidden=true">&times;</a>
+<h3 style="margin:14px 18px 0"><i class="fa-solid fa-circle-question" style="color:#1f5fc4"></i> Cómo leer el resultado y pedir la baja</h3>
+<div style="padding:12px 18px;line-height:1.55">
+<p style="margin:0 0 8px"><b>Spamhaus PBL es normal.</b> Spamhaus marca así las IP de clientes de un ISP: no es un castigo, solo indica que desde ahí no debería salir correo directo a otros servidores. <b>No se pide baja.</b> Por eso va aparte (columna «PBL (normal)», botón «Con PBL») y no cuenta para el aviso del Inicio.</p>
+<p style="margin:0 0 8px"><b>Las listas que sí importan</b> (Spamhaus CSS/XBL/SBL, Barracuda, SpamCop, PSBL, Mailspike, UCEPROTECT nivel 1) casi siempre significan <b>equipos de clientes infectados</b> que envían spam. Si la IP no está asignada a un cliente, suele ser la IP de NAT de un router: el equipo infectado está detrás de ese NAT. Mailspike y Spamhaus suelen indicar el virus en el motivo (por ejemplo «Spambot Gamarue»).</p>
+<p style="margin:0 0 4px"><b>Cómo pedir la baja en cada lista</b> (cada fila tiene su enlace «Ver / pedir baja»):</p>
+<ul style="margin:0 0 8px 18px;padding:0">{% for z, n, u in listas %}<li><b>{{ n }}</b>: {{ como.get(z, '') }} <a href="{{ u }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i></a></li>{% endfor %}</ul>
+<p style="margin:0 0 8px"><b>Primero corta el spam, después pide la baja.</b> Si se pide la baja y el equipo infectado sigue enviando, vuelven a listar la IP en horas.</p>
+<p style="margin:0"><b>Solución de fondo:</b> bloquear en los MikroTik el <b>puerto 25 (SMTP) de salida</b> para las redes de clientes. Lo hacen casi todos los ISP: los clientes siguen usando Gmail, Outlook y sus correos normalmente, porque esos usan otros puertos (587/465/993). Solo se deja abierto para los clientes que tengan un servidor de correo propio. La regla la pone el técnico en cada router.</p>
+<p style="margin:8px 0 4px"><b>Regla sugerida para MikroTik</b> (el técnico la revisa y ajusta la lista de redes de clientes antes de aplicarla):</p>
+<pre style="background:#1e2633;color:#e8eef6;padding:10px 12px;border-radius:5px;overflow-x:auto;font-size:12px;margin:0">/ip firewall address-list
+add list=clientes-red address=10.10.0.0/16 comment="Redes de clientes (ajustar)"
+add list=smtp-permitido address=x.x.x.x comment="Clientes con servidor de correo propio (opcional)"
+/ip firewall filter
+add chain=forward protocol=tcp dst-port=25 src-address-list=smtp-permitido action=accept comment="SMTP permitido (servidor propio)"
+add chain=forward protocol=tcp dst-port=25 src-address-list=clientes-red action=drop comment="Bloquear SMTP saliente de clientes"
+# mover estas dos reglas arriba de las reglas de aceptación generales de forward</pre>
+</div></div></div>
 <div class="panel"><div class="panel-cab">Bloques a revisar</div>
 <div style="padding:14px 18px">
 <form method="post" action="/red/blacklist/bloque" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -16,15 +36,7 @@
 </tbody></table>{% endif %}
 </div></div>
 
-<div class="panel" style="margin-top:14px"><details><summary class="panel-cab" style="cursor:pointer;list-style:revert"><i class="fa-solid fa-circle-info" style="color:#1f5fc4"></i> Cómo leer el resultado y cómo pedir la baja</summary>
-<div style="padding:12px 18px;line-height:1.55">
-<p style="margin:0 0 8px"><b>Spamhaus PBL es normal.</b> Spamhaus marca así las IP de clientes de un ISP: no es un castigo, solo indica que desde ahí no debería salir correo directo a otros servidores. <b>No se pide baja.</b> Por eso va aparte (columna «PBL (normal)», botón «Con PBL») y no cuenta para el aviso del Inicio.</p>
-<p style="margin:0 0 8px"><b>Las listas que sí importan</b> (Spamhaus CSS/XBL/SBL, Barracuda, SpamCop, PSBL, Mailspike, UCEPROTECT nivel 1) casi siempre significan <b>equipos de clientes infectados</b> que envían spam. Si la IP no está asignada a un cliente, suele ser la IP de NAT de un router: el equipo infectado está detrás de ese NAT. Mailspike y Spamhaus suelen indicar el virus en el motivo (por ejemplo «Spambot Gamarue»).</p>
-<p style="margin:0 0 4px"><b>Cómo pedir la baja en cada lista</b> (cada fila tiene su enlace «Ver / pedir baja»):</p>
-<ul style="margin:0 0 8px 18px;padding:0">{% for z, n, u in listas %}<li><b>{{ n }}</b>: {{ como.get(z, '') }} <a href="{{ u }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i></a></li>{% endfor %}</ul>
-<p style="margin:0 0 8px"><b>Primero corta el spam, después pide la baja.</b> Si se pide la baja y el equipo infectado sigue enviando, vuelven a listar la IP en horas.</p>
-<p style="margin:0"><b>Solución de fondo:</b> bloquear en los MikroTik el <b>puerto 25 (SMTP) de salida</b> para las redes de clientes. Lo hacen casi todos los ISP: los clientes siguen usando Gmail, Outlook y sus correos normalmente, porque esos usan otros puertos (587/465/993). Solo se deja abierto para los clientes que tengan un servidor de correo propio. La regla la pone el técnico en cada router.</p>
-</div></details></div>
+
 
 <div class="panel" style="margin-top:14px"><div class="panel-cab" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
 <span>Resultado {% if ult %}<small style="font-weight:normal;color:#8a96a3">· última revisión {{ ult.fin.strftime('%d/%m/%Y %H:%M') }} ({{ ult.por }}): {{ ult.ips }} IP, {{ ult.consultas }} consultas, {{ ult.listadas }} en listas{{ ', ' ~ ult.nuevas ~ ' nuevas' if ult.nuevas }}</small>{% endif %}</span>
