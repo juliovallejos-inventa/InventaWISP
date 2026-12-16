@@ -241,6 +241,22 @@ async def tema_guardar(request: Request):
     return JSONResponse({"ok": True})
 
 
+from fastapi.exceptions import RequestValidationError as _RVE
+from fastapi.exception_handlers import request_validation_exception_handler as _rve_def
+
+
+@app.exception_handler(_RVE)
+async def _filtros_vacios(request: Request, exc: _RVE):
+    """Un filtro numérico en «Todos» llega vacío (?vehiculo=). En vez de mostrar el error JSON, se vuelve a abrir la misma
+    página sin esos parámetros vacíos (toman su valor por defecto)."""
+    vacios = {e["loc"][1] for e in exc.errors() if len(e.get("loc", ())) == 2 and e["loc"][0] == "query" and e.get("input") in ("", None)}
+    if request.method == "GET" and vacios and len(vacios) == len(exc.errors()):
+        from urllib.parse import urlencode as _ue
+        q = [(k, v) for k, v in request.query_params.multi_items() if not (k in vacios and v == "")]
+        return RedirectResponse(request.url.path + ("?" + _ue(q) if q else ""), status_code=303)
+    return await _rve_def(request, exc)
+
+
 @app.exception_handler(Exception)
 async def error_inesperado(request: Request, exc: Exception):
     """Cualquier error no previsto: se guarda (iw_errores) y el usuario ve una página clara en vez de «Internal Server Error»."""
