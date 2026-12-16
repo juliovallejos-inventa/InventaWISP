@@ -444,7 +444,7 @@ def _lista(request: Request, vista: str):
     q = request.query_params
     hoy = date.today()
     desde, hasta = _fecha(q.get("desde"), hoy.replace(day=1)), _fecha(q.get("hasta"), hoy)
-    pest = q.get("tab") if q.get("tab") in dict((k, 1) for k, _, _ in PESTANAS) else ("agenda" if vista == "jefatura" else "todas")
+    pest = q.get("tab") if q.get("tab") in dict((k, 1) for k, _, _ in PESTANAS) else "todas"
     cond_alc, prm, aviso = _alcance(request, vista)
     cond, p = [cond_alc], dict(prm)
     equipo = q.get("equipo", "")
