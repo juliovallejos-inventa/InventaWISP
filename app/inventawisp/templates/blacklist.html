@@ -16,6 +16,16 @@
 </tbody></table>{% endif %}
 </div></div>
 
+<div class="panel" style="margin-top:14px"><details><summary class="panel-cab" style="cursor:pointer;list-style:revert"><i class="fa-solid fa-circle-info" style="color:#1f5fc4"></i> Cómo leer el resultado y cómo pedir la baja</summary>
+<div style="padding:12px 18px;line-height:1.55">
+<p style="margin:0 0 8px"><b>Spamhaus PBL es normal.</b> Spamhaus marca así las IP de clientes de un ISP: no es un castigo, solo indica que desde ahí no debería salir correo directo a otros servidores. <b>No se pide baja.</b> Por eso va aparte (columna «PBL (normal)», botón «Con PBL») y no cuenta para el aviso del Inicio.</p>
+<p style="margin:0 0 8px"><b>Las listas que sí importan</b> (Spamhaus CSS/XBL/SBL, Barracuda, SpamCop, PSBL, Mailspike, UCEPROTECT nivel 1) casi siempre significan <b>equipos de clientes infectados</b> que envían spam. Si la IP no está asignada a un cliente, suele ser la IP de NAT de un router: el equipo infectado está detrás de ese NAT. Mailspike y Spamhaus suelen indicar el virus en el motivo (por ejemplo «Spambot Gamarue»).</p>
+<p style="margin:0 0 4px"><b>Cómo pedir la baja en cada lista</b> (cada fila tiene su enlace «Ver / pedir baja»):</p>
+<ul style="margin:0 0 8px 18px;padding:0">{% for z, n, u in listas %}<li><b>{{ n }}</b>: {{ como.get(z, '') }} <a href="{{ u }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i></a></li>{% endfor %}</ul>
+<p style="margin:0 0 8px"><b>Primero corta el spam, después pide la baja.</b> Si se pide la baja y el equipo infectado sigue enviando, vuelven a listar la IP en horas.</p>
+<p style="margin:0"><b>Solución de fondo:</b> bloquear en los MikroTik el <b>puerto 25 (SMTP) de salida</b> para las redes de clientes. Lo hacen casi todos los ISP: los clientes siguen usando Gmail, Outlook y sus correos normalmente, porque esos usan otros puertos (587/465/993). Solo se deja abierto para los clientes que tengan un servidor de correo propio. La regla la pone el técnico en cada router.</p>
+</div></details></div>
+
 <div class="panel" style="margin-top:14px"><div class="panel-cab" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
 <span>Resultado {% if ult %}<small style="font-weight:normal;color:#8a96a3">· última revisión {{ ult.fin.strftime('%d/%m/%Y %H:%M') }} ({{ ult.por }}): {{ ult.ips }} IP, {{ ult.consultas }} consultas, {{ ult.listadas }} en listas{{ ', ' ~ ult.nuevas ~ ' nuevas' if ult.nuevas }}</small>{% endif %}</span>
 <span style="display:flex;gap:6px;align-items:center">
@@ -36,7 +46,7 @@
 <td>{{ x.nombre_lista }}</td><td><small>{{ x.respuesta }}{{ ' · ' ~ x.motivo if x.motivo }}</small></td>
 <td>{{ x.primero.strftime('%d/%m/%Y') }}</td><td>{{ x.ultimo.strftime('%d/%m/%Y %H:%M') }}</td>
 <td>{% if x.activo %}<span class="badge b-rojo">En lista</span>{% else %}<span class="badge b-verde">Resuelta {{ x.resuelto.strftime('%d/%m') if x.resuelto }}</span>{% endif %}</td>
-<td>{% if x.enlace %}<a href="{{ x.enlace }}" target="_blank" rel="noopener" title="Consultar o pedir la baja en la lista">Ver / pedir baja <i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}</td></tr>{% endfor %}
+<td title="{{ x.como }}">{% if x.enlace %}<a href="{{ x.enlace }}" target="_blank" rel="noopener" title="{{ x.como }}">Ver / pedir baja <i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}</td></tr>{% endfor %}
 </tbody></table></details>{% endif %}{% endfor %}
 {% if grupos.get(0) %}<h4 style="margin:14px 0 6px">Fuera de los bloques actuales</h4><ul>{% for x in grupos[0] %}<li>{{ x.ip }} · {{ x.nombre_lista }} · {{ 'en lista' if x.activo else 'resuelta' }}</li>{% endfor %}</ul>{% endif %}
 <small style="color:#8a96a3;display:block;margin-top:12px">Se revisa sola una vez al día desde las {{ hora_auto }}. Listas: {% for z, n, u in listas %}{{ n }}{{ ', ' if not loop.last }}{% endfor %}. UCEPROTECT nivel 2 y 3 marcan el rango o el ASN completo aunque la IP no haya enviado spam.</small>

@@ -34,6 +34,17 @@ LISTAS = [
     ("dnsbl-2.uceprotect.net", "UCEPROTECT nivel 2 (rango)", "https://www.uceprotect.net/en/rblcheck.php"),
     ("dnsbl-3.uceprotect.net", "UCEPROTECT nivel 3 (ASN)", "https://www.uceprotect.net/en/rblcheck.php"),
 ]
+# Qué hacer en cada lista (se muestra en la fila y en la guía de la pantalla)
+COMO = {
+    "zen.spamhaus.org": "Entra a check.spamhaus.org, busca la IP y usa «Request removal». Gratis e inmediato (CSS/XBL). La PBL no se pide: es normal.",
+    "b.barracudacentral.org": "Formulario «Request Removal» en barracudacentral.org: IP, correo y motivo. Gratis, tarda de 12 a 24 h.",
+    "bl.spamcop.net": "No tiene formulario: sale sola unas 24 h después de que deja de salir spam.",
+    "psbl.surriel.com": "En psbl.org busca la IP y usa el enlace de baja. Gratis e inmediato.",
+    "bl.mailspike.net": "En mailspike.io › IP Verify, pide la baja. Gratis.",
+    "dnsbl-1.uceprotect.net": "Sale sola a los 7 días sin spam. No pagues la «baja exprés».",
+    "dnsbl-2.uceprotect.net": "Marca el rango completo: sale solo cuando bajan las IP del rango en nivel 1. No pagues la «baja exprés».",
+    "dnsbl-3.uceprotect.net": "Marca el ASN completo (tu proveedor de tránsito): no depende de ti y casi ningún servidor la usa.",
+}
 NOMBRE = {z: n for z, n, _ in LISTAS}
 ENLACE = {z: u for z, _, u in LISTAS}
 MAX_IPS = 8192          # tope de direcciones revisadas en total (dos /20)
@@ -275,6 +286,7 @@ def pantalla(request: Request, ver: str = "activas"):
     for x in lst:
         x["nombre_lista"], x["enlace"], x["cliente"] = NOMBRE.get(x["lista"], x["lista"]), ENLACE.get(x["lista"], ""), cli.get(x["ip"])
         x["pbl"] = es_pbl(x)
+        x["como"] = COMO.get(x["lista"], "")
         if x["pbl"]:
             x["nombre_lista"] = "Spamhaus PBL (informativo)"
         elif x["lista"] == "zen.spamhaus.org":
@@ -290,7 +302,7 @@ def pantalla(request: Request, ver: str = "activas"):
         b["listadas"] = len({x["ip"] for x in grupos.get(b["id"], []) if x["activo"] and not x["pbl"]})
         b["pbl"] = len({x["ip"] for x in grupos.get(b["id"], []) if x["activo"] and x["pbl"]})
     ult = fila("SELECT * FROM iw_bl_corridas WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1")
-    return _pagina(request, "blacklist.html", bloques=bloques, grupos=grupos, ver=ver, ult=ult, listas=LISTAS, estado=dict(_ESTADO),
+    return _pagina(request, "blacklist.html", bloques=bloques, grupos=grupos, ver=ver, ult=ult, listas=LISTAS, como=COMO, estado=dict(_ESTADO),
                    total_ips=sum(b["total_ips"] for b in bloques if b["activo"]), max_ips=MAX_IPS, hora_auto=HORA_AUTO)
 
 
