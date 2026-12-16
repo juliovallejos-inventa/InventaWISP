@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block titulo %}Monitor BlackList{% endblock %}{% block cuerpo %}
 <h1 class="pagina">Monitor BlackList <small>IP públicas en listas negras</small> <a href="javascript:;" onclick="document.getElementById('bl-ayuda').hidden=false" title="Ayuda: cómo leer el resultado y pedir la baja" style="font-size:18px;color:#1f5fc4;vertical-align:middle"><i class="fa-solid fa-circle-question"></i></a></h1>
-<style>#bl-ayuda{position:fixed;inset:0;background:rgba(16,32,58,.55);z-index:120;display:flex;align-items:center;justify-content:center}#bl-ayuda[hidden]{display:none}
+<style>.bl-tip{position:relative;cursor:help}.bl-tip .bl-pop{display:none;position:absolute;right:0;bottom:130%;width:280px;background:#1e2633;color:#e8eef6;padding:9px 11px;border-radius:6px;font-size:12px;line-height:1.45;white-space:normal;z-index:30;box-shadow:0 6px 18px rgba(0,0,0,.25)}.bl-tip:hover .bl-pop,.bl-tip:focus .bl-pop{display:block}
+#bl-ayuda{position:fixed;inset:0;background:rgba(16,32,58,.55);z-index:120;display:flex;align-items:center;justify-content:center}#bl-ayuda[hidden]{display:none}
 #bl-ayuda .dlg-c{background:var(--panel,#fff);color:inherit;border-radius:8px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.3)}#bl-ayuda .dlg-x{position:absolute;right:14px;top:8px;font-size:26px;text-decoration:none;color:#8a96a3}</style>
 <div id="bl-ayuda" class="dlg-osc" hidden onclick="if(event.target===this)this.hidden=true"><div class="dlg-c" style="max-width:760px;width:94vw;max-height:88vh;overflow:auto"><a class="dlg-x" href="javascript:;" onclick="document.getElementById('bl-ayuda').hidden=true">&times;</a>
 <h3 style="margin:14px 18px 0"><i class="fa-solid fa-circle-question" style="color:#1f5fc4"></i> Cómo leer el resultado y pedir la baja</h3>
@@ -58,7 +59,7 @@ add chain=forward protocol=tcp dst-port=25 src-address-list=clientes-red action=
 <td>{{ x.nombre_lista }}</td><td><small>{{ x.respuesta }}{{ ' · ' ~ x.motivo if x.motivo }}</small></td>
 <td>{{ x.primero.strftime('%d/%m/%Y') }}</td><td>{{ x.ultimo.strftime('%d/%m/%Y %H:%M') }}</td>
 <td>{% if x.activo %}<span class="badge b-rojo">En lista</span>{% else %}<span class="badge b-verde">Resuelta {{ x.resuelto.strftime('%d/%m') if x.resuelto }}</span>{% endif %}</td>
-<td title="{{ x.como }}">{% if x.enlace %}<a href="{{ x.enlace }}" target="_blank" rel="noopener" title="{{ x.como }}">Ver / pedir baja <i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}</td></tr>{% endfor %}
+<td style="white-space:nowrap">{% if x.como %}<span class="bl-tip" tabindex="0"><i class="fa-solid fa-circle-question" style="color:#1f5fc4"></i><span class="bl-pop"><b>{{ x.nombre_lista }}</b><br>{{ x.como }}</span></span> {% endif %}{% if x.enlace %}<a href="{{ x.enlace }}" target="_blank" rel="noopener" title="{{ x.como }}">Ver / pedir baja <i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}</td></tr>{% endfor %}
 </tbody></table></details>{% endif %}{% endfor %}
 {% if grupos.get(0) %}<h4 style="margin:14px 0 6px">Fuera de los bloques actuales</h4><ul>{% for x in grupos[0] %}<li>{{ x.ip }} · {{ x.nombre_lista }} · {{ 'en lista' if x.activo else 'resuelta' }}</li>{% endfor %}</ul>{% endif %}
 <small style="color:#8a96a3;display:block;margin-top:12px">Se revisa sola una vez al día desde las {{ hora_auto }}. Listas: {% for z, n, u in listas %}{{ n }}{{ ', ' if not loop.last }}{% endfor %}. UCEPROTECT nivel 2 y 3 marcan el rango o el ASN completo aunque la IP no haya enviado spam.</small>
