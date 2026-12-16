@@ -152,8 +152,15 @@ def revisar(por: str = "automático", auto: bool = False) -> dict:
             _ESTADO["hechas"] += 1
             return out
 
-        with ThreadPoolExecutor(max_workers=24) as ex:
+        with ThreadPoolExecutor(max_workers=16) as ex:
             resultados = list(ex.map(uno, tareas))
+        # las que no respondieron se vuelven a preguntar una vez, más despacio
+        fallidas = [i for i, x in enumerate(resultados) if x[2] == "error" and not x[3].startswith("127.255.255.")]
+        if fallidas:
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                otra = list(ex.map(lambda i: (resultados[i][0], resultados[i][1], *_consulta(res, resultados[i][0], resultados[i][1])), fallidas))
+            for i, x in zip(fallidas, otra):
+                resultados[i] = x
         ahora = datetime.now()
         errores_por_lista: dict[str, int] = {}
         listadas, nuevas = set(), 0
@@ -209,11 +216,21 @@ def iniciar():
     threading.Thread(target=_reloj, daemon=True, name="blacklist").start()
 
 
+# Spamhaus PBL (127.0.0.10/11): IP de clientes finales que no deben enviar correo directo. Es lo normal en un ISP y no es
+# castigo: se muestra aparte como informativo y no cuenta para el aviso.
+PBL = {"127.0.0.10", "127.0.0.11"}
+SQL_REAL = "NOT (lista='zen.spamhaus.org' AND respuesta IN ('127.0.0.10','127.0.0.11','127.0.0.10,127.0.0.11'))"
+
+
+def es_pbl(x) -> bool:
+    return x["lista"] == "zen.spamhaus.org" and set((x["respuesta"] or "").split(",")) <= PBL
+
+
 def activas() -> int:
-    """Cantidad de IP que hoy aparecen en alguna lista (para el aviso del Inicio)."""
+    """Cantidad de IP que hoy aparecen en alguna lista de verdad (para el aviso del Inicio; sin PBL)."""
     try:
         tablas()
-        return int(valor("SELECT COUNT(DISTINCT ip) FROM iw_bl_listados WHERE activo=1") or 0)
+        return int(valor(f"SELECT COUNT(DISTINCT ip) FROM iw_bl_listados WHERE activo=1 AND {SQL_REAL}") or 0)
     except Exception:  # noqa: BLE001
         return 0
 
@@ -251,18 +268,27 @@ def pantalla(request: Request, ver: str = "activas"):
             nets.append((b, ipaddress.ip_network(b["red"], strict=False)))
         except ValueError:
             nets.append((b, None))
-    cond = "activo=1" if ver != "historial" else "1=1"
+    cond = ("activo=1" if ver != "historial" else "1=1") + ("" if ver == "todo" else f" AND {SQL_REAL}")
     lst = filas(f"SELECT * FROM iw_bl_listados WHERE {cond} ORDER BY activo DESC, INET_ATON(ip), lista")
     cli = _clientes_por_ip(sorted({x["ip"] for x in lst}))
     grupos = {}
     for x in lst:
         x["nombre_lista"], x["enlace"], x["cliente"] = NOMBRE.get(x["lista"], x["lista"]), ENLACE.get(x["lista"], ""), cli.get(x["ip"])
+        x["pbl"] = es_pbl(x)
+        if x["pbl"]:
+            x["nombre_lista"] = "Spamhaus PBL (informativo)"
+        elif x["lista"] == "zen.spamhaus.org":
+            cods = set((x["respuesta"] or "").split(","))
+            partes = [n for c, n in (("127.0.0.2", "SBL"), ("127.0.0.3", "CSS"), ("127.0.0.9", "DROP")) if c in cods]
+            partes += ["XBL"] if cods & {"127.0.0.4", "127.0.0.5", "127.0.0.6", "127.0.0.7"} else []
+            x["nombre_lista"] = "Spamhaus " + "+".join(partes or ["ZEN"])
         a = ipaddress.ip_address(x["ip"])
         b = next((b for b, n in nets if n and a in n), None)
         grupos.setdefault(b["id"] if b else 0, []).append(x)
     for b, n in nets:
         b["total_ips"] = n.num_addresses if n else 0
-        b["listadas"] = len({x["ip"] for x in grupos.get(b["id"], []) if x["activo"]})
+        b["listadas"] = len({x["ip"] for x in grupos.get(b["id"], []) if x["activo"] and not x["pbl"]})
+        b["pbl"] = len({x["ip"] for x in grupos.get(b["id"], []) if x["activo"] and x["pbl"]})
     ult = fila("SELECT * FROM iw_bl_corridas WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1")
     return _pagina(request, "blacklist.html", bloques=bloques, grupos=grupos, ver=ver, ult=ult, listas=LISTAS, estado=dict(_ESTADO),
                    total_ips=sum(b["total_ips"] for b in bloques if b["activo"]), max_ips=MAX_IPS, hora_auto=HORA_AUTO)
