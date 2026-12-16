@@ -362,7 +362,10 @@ async def cambiar_estado(request: Request, cid: int, accion: str):
     if nuevo != "RETIRADO":
         mk_txt = provision.seguro(provision.estado_cliente, cid, nuevo == "SUSPENDIDO")
     crud.log(cid, _op(request), texto + (f" | {mk_txt}" if mk_txt else " (pendiente de aplicar en el MikroTik)"))
-    return _ir(f"/clientes/{cid}", ok=f"{texto}. " + (mk_txt if mk_txt else "Aún no se aplica en el MikroTik."))
+    # desde la Lista Usuarios se vuelve a la misma lista con sus filtros (solo cambia el estado de esa fila)
+    from urllib.parse import urlsplit as _us
+    destino = crud.volver_ref(request, f"/clientes/{cid}") if _us(request.headers.get("referer", "")).path == "/clientes" else f"/clientes/{cid}"
+    return _ir(destino, ok=f"{texto}. " + (mk_txt if mk_txt else "Aún no se aplica en el MikroTik."))
 
 
 @r.get("/clientes/{cid:int}/servicios.json")
@@ -1005,7 +1008,7 @@ async def masivo(request: Request):
         mk_txt = provision.seguro(provision.estado_cliente, cid, nuevo == "SUSPENDIDO")
         crud.log(cid, _op(request), ("Servicio Suspendido" if nuevo == "SUSPENDIDO" else "Servicio Activado") +
                  (f" (masivo) | {mk_txt}" if mk_txt else " (masivo, pendiente de aplicar en el MikroTik)"))
-    return _ir("/clientes", ok=f"{len(ids)} usuario(s) {nuevo.lower()}(s). Aún no se aplica en el MikroTik.")
+    return _ir(crud.volver_ref(request, "/clientes"), ok=f"{len(ids)} usuario(s) {nuevo.lower()}(s). El detalle del MikroTik queda en el log de cada cliente.")
 
 
 def _borrar_cliente(cid: int, todo: bool):

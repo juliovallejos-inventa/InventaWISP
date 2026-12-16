@@ -20,7 +20,7 @@
 <tr class="filtro"><th></th>{% for k in orden_def %}<th data-col="{{ k }}">{% if k not in ("upago","uvence") %}<input class="f" form="ff" name="c_{{ k }}" value="{{ fc.get('c_' ~ k, '') }}" placeholder="Buscar" style="width:100%;height:28px">{% endif %}</th>{% endfor %}<th><button form="ff" class="btn prim" style="height:28px"><i class="fa-solid fa-magnifying-glass"></i></button></th></tr></thead>
 {% for c in lista %}{% set ips = (c.ip or '').split(', ') %}{% set us = (c.pppuser or '').split(', ') %}{% set ps = (c.pops or '').split(', ') %}{% set ins = (c.instalados or '').split(', ') %}
 <tr><td><a href="javascript:;" class="mas" onclick="det(this)"><i class="fa-solid fa-circle-plus"></i></a> <input type="checkbox" class="chk" name="ids" value="{{ c.id }}" form="fm" onchange="selAcc()"></td>
-<td data-col="nombre"><a class="nom-c" href="/clientes/{{ c.id }}">{{ c.nombre }}</a></td>
+<td data-col="nombre"><a class="nom-c" href="/clientes/{{ c.id }}">{{ c.nombre }}</a> <span class="badge {{ {'ACTIVO':'b-teal','SUSPENDIDO':'b-naranja','RETIRADO':'b-rojo'}.get(c.estado,'b-gris') }} est-b">{{ c.estado }}</span></td>
 <td data-col="ip" title="{{ c.ip or '' }}"><span class="v1">{{ ips[0] }}{% if ips|length > 1 %} <span class="badge b-gris">+{{ ips|length - 1 }}</span>{% endif %}</span><span class="vall">{{ ips|join('<br>')|safe }}</span></td>
 <td data-col="fsusp">{{ c.fecha_suspendido if c.fecha_suspendido and not (c.fecha_suspendido|string).startswith('0000') else '0000-00-00 00:00:00' }}</td>
 <td data-col="deuda" class="num">{% if c.n_deuda %}<span class="badge b-rojo">{{ c.n_deuda }}</span> {{ c.deuda|soles }}{% endif %}</td>
@@ -48,7 +48,7 @@
 {% include "_modales_cliente.html" %}
 <style>.colsel{display:none}.ib{border:0;background:none;cursor:pointer;font-size:13px;color:#333;padding:0 3px}.mas{color:#2f6fd6;font-size:15px}tr.filtro th{background:#fff;padding:4px 6px}
 .det-ocultas div{padding:6px 4px;border-bottom:1px solid var(--borde)}.det-ocultas b{display:block}
-a.nom-c{color:#242a30}a.nom-c:hover{color:#2f6fd6}.est-b{font-size:9px;padding:2px 6px;vertical-align:middle}
+a.nom-c{color:#242a30}body.tm-oscuro a.nom-c{color:#e6edf5}body.tm-oscuro a.nom-c:hover{color:#6ea8ff}a.nom-c:hover{color:#2f6fd6}.est-b{font-size:9px;padding:2px 6px;vertical-align:middle}
 .favz h2{font-size:20px;font-weight:600;margin:0 0 8px}.favz-f{display:flex;gap:12px;align-items:flex-end;margin-bottom:12px}.favz-f label{display:flex;flex-direction:column;gap:4px;font-size:12px}.favz-f .f{width:270px}
 .ddw{position:relative;display:inline-block}.ddm{display:none;position:absolute;z-index:30;top:100%;left:0;background:#fff;border:1px solid var(--borde);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:190px;padding:4px 0}.ddw.on .ddm{display:block}
 .ddm a,.ddm label{display:block;padding:6px 14px;color:#333;white-space:nowrap;cursor:pointer}.ddm a:hover,.ddm label:hover{background:#f2f4f7}.ddm label.off{color:#aab}
