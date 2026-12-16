@@ -289,9 +289,9 @@ def sincronizar(forzar: bool = False):
                  "reg": int(i["idvendedor"] or 0), "cr": creado, "ins": (fi if fi and fi.year > 1900 else datetime.now()) if est == "instalada" else None,
                  "anu": datetime.now() if est == "anulada" else None}).lastrowid
             _log(c, vid, int(i["idvendedor"] or 0), est, f"Traída de Clientes › Instalaciones (pre registro Nº {int(i['id'])})")
-        # 3b. cuadre con el KPI de clientes: todo servicio instalado desde erp_cuadre_desde (por defecto 01/12/2026) que no
+        # 3b. cuadre con el KPI de clientes: todo servicio instalado desde erp_cuadre_desde (por defecto todo el historial) que no
         #     tenga venta en el ERP entra como instalada, con el vendedor escrito en el cliente (DNI o su equivalencia)
-        cdesde = c.execute(text("SELECT valor FROM iw_ajustes WHERE clave='erp_cuadre_desde'")).scalar() or "2026-12-01"
+        cdesde = c.execute(text("SELECT valor FROM iw_ajustes WHERE clave='erp_cuadre_desde'")).scalar() or "2000-01-01"
         faltan = c.execute(text(
             "SELECT u.id, u.cedula, u.nombre, u.movil, u.telefono, u.correo, u.direccion_principal direccion, u.Vendedor, MIN(s.instalado) instalado, "
             "(SELECT MAX(i.id) FROM instalaciones i WHERE i.userid=u.id AND NOT EXISTS (SELECT 1 FROM iw_erp_ventas w WHERE w.instalacion_id=i.id)) iid "
