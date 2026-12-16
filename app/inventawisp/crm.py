@@ -289,6 +289,34 @@ def _datos_kpi(anio, mes: int):
     vend = sorted(({"vendedor": a_["vendedor"], "clientes": len(a_["cl"]), "servicios": a_["servicios"], "monto": a_["monto"]} for a_ in acum.values()),
                   key=lambda v: -v["servicios"])[:15]
     pers = _personal_por_dni()
+    # ventas por supervisor / jefe: las suyas más las de toda su rama (jefe_id)
+    gente = filas("SELECT id, dni, nombre, rol, jefe_id FROM iw_crm_personal")
+    hijos = defaultdict(list)
+    for g_ in gente:
+        if g_["jefe_id"]:
+            hijos[int(g_["jefe_id"])].append(g_)
+    equipos = []
+    for g_ in gente:
+        if (g_["rol"] or "") not in ("supervisor", "jefe_ventas") and not hijos.get(int(g_["id"])):
+            continue
+        rama, pila, vistos = [], [g_], set()
+        while pila:
+            y = pila.pop()
+            if y["id"] in vistos:
+                continue
+            vistos.add(y["id"]); rama.append(y); pila.extend(hijos.get(int(y["id"]), []))
+        miembros = []
+        for y in rama:
+            a_ = acum.get((y["dni"] or "").strip())
+            if a_:
+                miembros.append({"nombre": y["nombre"], "dni": y["dni"], "propio": y["id"] == g_["id"], "servicios": a_["servicios"], "monto": a_["monto"]})
+        if not miembros and (g_["rol"] or "") not in ("supervisor", "jefe_ventas"):
+            continue
+        miembros.sort(key=lambda m: -m["servicios"])
+        equipos.append({"nombre": g_["nombre"], "rol": (g_["rol"] or "").replace("_", " "), "personas": len(rama) - 1, "miembros": miembros,
+                        "propias": sum(m["servicios"] for m in miembros if m["propio"]),
+                        "servicios": sum(m["servicios"] for m in miembros), "monto": sum(m["monto"] for m in miembros)})
+    equipos.sort(key=lambda e: -e["servicios"])
     for v in vend:
         v["nombre"] = _nombre_vendedor(v["vendedor"], pers)[0]
         v["detalle"] = det.get(v["vendedor"], [])
@@ -303,7 +331,7 @@ def _datos_kpi(anio, mes: int):
     serv = int(tar.get("servicios") or 0)
     return {"tar": tar, "arpu": float(tar.get("monto") or 0) / serv if serv else 0, "pct": lambda n: f"{(int(n or 0) / serv * 100 if serv else 0):.1f}",
             "mensual": mensual, "g_cant": _linea(mensual, ["instalados", "suspendidos", "retirados"]), "g_costo": _linea(mensual, ["costo_mensual"]),
-            "semanal": list(semanal.values()), "estados": estados, "planes": planes, "vend": vend, "routers": routers,
+            "semanal": list(semanal.values()), "estados": estados, "planes": planes, "vend": vend, "equipos": equipos, "routers": routers,
             "r_meses": [{"k": k, "t": f"{MESES[k[1]][:3]} {str(k[0])[2:]}"} for k in r_meses] if len(r_meses) > 1 else [],
             "r_tabla": r_tabla, "todos_anios": anio == "all"}
 
