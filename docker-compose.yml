@@ -34,6 +34,7 @@ services:
       RADIUS_SECRET: ${RADIUS_SECRET:-}
       # uvicorn --proxy-headers: acepta X-Forwarded-Proto/For de Caddy (la app solo escucha en 127.0.0.1 y en la red de docker)
       FORWARDED_ALLOW_IPS: "*"
+      BLACKLIST_DNS: dns
     volumes:
       - /opt/inventawisp/backups:/backups
       - /opt/inventawisp/actualizaciones:/actualizaciones
@@ -44,6 +45,12 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
+
+  # DNS recursivo propio para Monitor BlackList (deploy/unbound): solo en la red interna, sin puertos publicados.
+  dns:
+    build: ./deploy/unbound
+    container_name: inventawisp-dns
+    restart: unless-stopped
 
   # FreeRADIUS: valida PPPoE/Hotspot con los usuarios que escribe InventaWISP (docs/radius.md).
   # Viene APAGADO: se enciende desde Ajustes › Freeradius › Iniciar (perfil «radius»; las actualizaciones no lo tocan).

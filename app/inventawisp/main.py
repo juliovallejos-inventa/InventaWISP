@@ -101,6 +101,8 @@ def _inicio() -> None:
         radius.preparar_tablas()
     except Exception:  # noqa: BLE001
         pass
+    from . import blacklist
+    blacklist.iniciar()  # revisión diaria de listas negras (Gestión de Red › Monitor BlackList)
     automatico.iniciar()  # reloj de la facturación automática (respeta el modo de Ajustes › Facturación automática)
 
 
@@ -385,7 +387,8 @@ def inicio(request: Request):
                        "WHERE ra.acctstarttime >= NOW() - INTERVAL 1 DAY ORDER BY ra.radacctid DESC LIMIT 10")
     emisores = filas("SELECT nombre, equipo, ip, estado FROM emisores ORDER BY nombre")
     return pagina(request, "inicio.html", r=r, ultimos=ultimos, por_pop=por_pop, serie=serie, bajada=bajada, subida=subida,
-                  conectados=conectados, emisores=emisores, servidor=_datos_servidor())
+                  conectados=conectados, emisores=emisores, servidor=_datos_servidor(),
+                  bl_activas=__import__("inventawisp.blacklist", fromlist=["x"]).activas())
 
 
 def _datos_servidor() -> dict:
@@ -1202,3 +1205,5 @@ from . import actualizar as _actualizar  # noqa: E402
 app.include_router(_actualizar.r)
 from . import trazas as _trazas  # noqa: E402
 app.include_router(_trazas.r)
+from . import blacklist as _blacklist  # noqa: E402
+app.include_router(_blacklist.r)

@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% block titulo %}Monitor BlackList{% endblock %}{% block cuerpo %}
+<h1 class="pagina">Monitor BlackList <small>IP públicas en listas negras</small></h1>
+<div class="panel"><div class="panel-cab">Bloques a revisar</div>
+<div style="padding:14px 18px">
+<form method="post" action="/red/blacklist/bloque" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<input class="f" name="red" required placeholder="Red o IP · ej. 170.81.240.0/22 o 170.81.242.46" style="width:300px">
+<input class="f" name="nombre" placeholder="Nombre (opcional) · ej. Bloque principal" style="width:260px">
+<button class="btn prim" type="submit"><i class="fa-solid fa-plus"></i> Agregar bloque</button>
+</form>
+<small style="color:#8a96a3">Pon la máscara que quieras, de /16 a /32 (una IP sola es /32). Se revisan todas las direcciones del bloque · máximo {{ max_ips }} en total.</small>
+{% if bloques %}<table class="t no-dt" style="margin-top:12px"><thead><tr><th>Bloque</th><th>Nombre</th><th class="num">Direcciones</th><th class="num">En listas hoy</th><th>Agregado</th><th></th></tr></thead><tbody>
+{% for b in bloques %}<tr><td><b>{{ b.red }}</b></td><td>{{ b.nombre }}</td><td class="num">{{ b.total_ips }}</td>
+<td class="num">{% if b.listadas %}<span class="badge b-rojo">{{ b.listadas }}</span>{% else %}<span class="badge b-verde">0</span>{% endif %}</td>
+<td>{{ b.creado.strftime('%d/%m/%Y') if b.creado }}{{ ' · ' ~ b.por if b.por }}</td>
+<td class="c"><form method="post" action="/red/blacklist/bloque/{{ b.id }}/quitar" onsubmit="return confirm('¿Quitar el bloque {{ b.red }}?')"><button class="btn" title="Quitar"><i class="fa-solid fa-trash" style="color:#e05545"></i></button></form></td></tr>{% endfor %}
+</tbody></table>{% endif %}
+</div></div>
+
+<div class="panel" style="margin-top:14px"><div class="panel-cab" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+<span>Resultado {% if ult %}<small style="font-weight:normal;color:#8a96a3">· última revisión {{ ult.fin.strftime('%d/%m/%Y %H:%M') }} ({{ ult.por }}): {{ ult.ips }} IP, {{ ult.consultas }} consultas, {{ ult.listadas }} en listas{{ ', ' ~ ult.nuevas ~ ' nuevas' if ult.nuevas }}</small>{% endif %}</span>
+<span style="display:flex;gap:6px;align-items:center">
+<a class="btn {{ 'prim' if ver != 'historial' }}" href="?ver=activas">En listas hoy</a><a class="btn {{ 'prim' if ver == 'historial' }}" href="?ver=historial">Historial</a>
+<form method="post" action="/red/blacklist/revisar" style="margin:0"><button class="btn verde" {{ 'disabled' if estado.corriendo or not bloques }}><i class="fa-solid fa-magnifying-glass"></i> Revisar ahora</button></form></span></div>
+<div style="padding:14px 18px">
+<div id="bl-prog" {{ '' if estado.corriendo else 'hidden' }} style="margin-bottom:10px;color:#1f5fc4"><i class="fa-solid fa-spinner fa-spin"></i> Revisando… <b id="bl-n">{{ estado.hechas }}</b> de {{ estado.total }} consultas</div>
+{% if ult and ult.avisos %}<div class="alerta" style="background:#fff7e6;border:1px solid #f5d38a;color:#7a5200;padding:8px 12px;border-radius:4px;margin-bottom:10px;white-space:pre-line"><i class="fa-solid fa-triangle-exclamation"></i> {{ ult.avisos }}</div>{% endif %}
+{% if not grupos %}<p style="color:#1e7a3c;margin:6px 0"><i class="fa-solid fa-circle-check"></i> {{ 'Ninguna IP de tus bloques aparece en las listas.' if ult else 'Todavía no hay revisiones. Agrega un bloque y pulsa «Revisar ahora».' }}</p>{% endif %}
+{% for b in bloques %}{% set gs = grupos.get(b.id) %}{% if gs %}
+<h4 style="margin:14px 0 6px">{{ b.red }} {{ '· ' ~ b.nombre if b.nombre }}</h4>
+{% set por = {} %}{% for x in gs if x.activo %}{% set _ = por.update({x.nombre_lista: por.get(x.nombre_lista, 0) + 1}) %}{% endfor %}
+{% if por %}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">{% for n, k in por|dictsort %}<span class="badge b-rojo">{{ n }}: {{ k }} IP</span>{% endfor %}</div>{% endif %}
+<details {{ 'open' if gs|length <= 60 }}><summary style="cursor:pointer;color:#1f5fc4;margin-bottom:6px">{{ gs|length }} registro(s){{ ' · ver detalle' if gs|length > 60 }}</summary>
+<table class="t no-dt"><thead><tr><th>IP</th><th>Cliente</th><th>Lista</th><th>Respuesta / motivo</th><th>Visto desde</th><th>Última vez</th><th>Estado</th><th></th></tr></thead><tbody>
+{% for x in gs %}<tr {{ 'style="opacity:.6"' if not x.activo }}><td><b>{{ x.ip }}</b></td>
+<td>{% if x.cliente %}<a href="/clientes/{{ x.cliente.id }}" target="_blank">{{ x.cliente.nombre }}</a> <small style="color:#8a96a3">{{ x.cliente.estado }}</small>{% else %}<small style="color:#8a96a3">sin cliente</small>{% endif %}</td>
+<td>{{ x.nombre_lista }}</td><td><small>{{ x.respuesta }}{{ ' · ' ~ x.motivo if x.motivo }}</small></td>
+<td>{{ x.primero.strftime('%d/%m/%Y') }}</td><td>{{ x.ultimo.strftime('%d/%m/%Y %H:%M') }}</td>
+<td>{% if x.activo %}<span class="badge b-rojo">En lista</span>{% else %}<span class="badge b-verde">Resuelta {{ x.resuelto.strftime('%d/%m') if x.resuelto }}</span>{% endif %}</td>
+<td>{% if x.enlace %}<a href="{{ x.enlace }}" target="_blank" rel="noopener" title="Consultar o pedir la baja en la lista">Ver / pedir baja <i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></details>{% endif %}{% endfor %}
+{% if grupos.get(0) %}<h4 style="margin:14px 0 6px">Fuera de los bloques actuales</h4><ul>{% for x in grupos[0] %}<li>{{ x.ip }} · {{ x.nombre_lista }} · {{ 'en lista' if x.activo else 'resuelta' }}</li>{% endfor %}</ul>{% endif %}
+<small style="color:#8a96a3;display:block;margin-top:12px">Se revisa sola una vez al día desde las {{ hora_auto }}. Listas: {% for z, n, u in listas %}{{ n }}{{ ', ' if not loop.last }}{% endfor %}. UCEPROTECT nivel 2 y 3 marcan el rango o el ASN completo aunque la IP no haya enviado spam.</small>
+</div></div>
+<script>{% if estado.corriendo %}(function t(){fetch('/red/blacklist/estado.json').then(r=>r.json()).then(d=>{document.getElementById('bl-n').textContent=d.hechas;if(d.corriendo)setTimeout(t,2000);else location.href='/red/blacklist?ok='+encodeURIComponent('Revisión terminada')})})();{% endif %}</script>
+{% endblock %}

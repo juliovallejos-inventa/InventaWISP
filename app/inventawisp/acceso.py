@@ -144,6 +144,8 @@ _R = [
     (A, r"/carros/catalogos.*", ["modulos/carros/catalogs_manage"]),
     (P, r"/carros/ajustes", ["modulos/carros/settings_manage"]),
     (G, r"/carros/archivo/.*", ["modulos/carros/vehicles_detail", "modulos/carros/documents_view", "modulos/carros/expenses_view", "modulos/carros/drivers_view"]),
+    (G, r"/red/blacklist(/estado\.json)?", ["gestion_red/blacklist/menu"]),
+    (P, r"/red/blacklist/.*", ["gestion_red/blacklist/editar"]),
     (G, r"/red/smartolt", ["gestion_red/inventaolt/menu", "clientes/servicios/editar-servicio"]),
     (P, r"/red/smartolt/vincular", ["gestion_red/inventaolt/registrar"]),
     (P, r"/red/smartolt/ajustes", ["gestion_red/inventaolt/ajustes"]),
@@ -355,7 +357,8 @@ HEREDA = {"modulos/bcp/menu": "finanzas/registrar-pago-masivo/menu", "modulos/bc
           "modulos/api/menu": "ajustes/gestion",
           # INVENTAOLT antes dependía de los permisos de Router: quien no lo tenga guardado conserva lo que tenía
           "gestion_red/inventaolt/menu": "gestion_red/router/menu", "gestion_red/inventaolt/registrar": "gestion_red/router/editar",
-          "gestion_red/inventaolt/ajustes": "gestion_red/router/editar"}
+          "gestion_red/inventaolt/ajustes": "gestion_red/router/editar",
+          "gestion_red/blacklist/menu": "gestion_red/router/menu", "gestion_red/blacklist/editar": "gestion_red/router/editar"}
 _FALTA = object()
 
 

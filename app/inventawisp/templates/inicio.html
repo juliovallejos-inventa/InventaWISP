@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block cuerpo %}
 <h1 class="pagina">Bienvenido <small>{{ op.nombre }}</small></h1>
+{% if bl_activas %}<a href="/red/blacklist" style="display:block;background:#fdecec;border:1px solid #f1b0b0;color:#a12a2a;padding:9px 14px;border-radius:5px;margin:0 0 12px;text-decoration:none"><i class="fa-solid fa-shield-halved"></i> <b>{{ bl_activas }} IP pública{{ 's' if bl_activas > 1 }}</b> de la empresa aparece{{ 'n' if bl_activas > 1 }} en listas negras. Ver Monitor BlackList ›</a>{% endif %}
 <div class="widgets">
 <div class="widget bg-teal"><i class="fondo fa-solid fa-users"></i><div class="t">Clientes online</div><div class="v">{{ r.online }}</div><div class="barra"><span></span></div><div class="d">Total Registrados <b>{{ r.registrados }}</b></div><a class="ver" href="/clientes">Ver clientes <i class="fa-solid fa-arrow-right"></i></a></div>
 <div class="widget bg-azul"><i class="fondo fa-solid fa-tags"></i><div class="t">Transacciones hoy</div><div class="v">{{ r.cobrado_hoy|soles }}</div><div class="barra"><span></span></div><div class="d">Cobrado este mes <b>{{ r.cobrado_mes|soles }}</b></div><a class="ver" href="/transacciones">Ver transacciones <i class="fa-solid fa-arrow-right"></i></a></div>
