@@ -297,10 +297,11 @@ def pantalla(request: Request, ver: str = "activas"):
         a = ipaddress.ip_address(x["ip"])
         b = next((b for b, n in nets if n and a in n), None)
         grupos.setdefault(b["id"] if b else 0, []).append(x)
+    pbl_ips = [x["ip"] for x in filas(f"SELECT DISTINCT ip FROM iw_bl_listados WHERE activo=1 AND lista='zen.spamhaus.org' AND NOT {SQL_REAL}")]
     for b, n in nets:
         b["total_ips"] = n.num_addresses if n else 0
         b["listadas"] = len({x["ip"] for x in grupos.get(b["id"], []) if x["activo"] and not x["pbl"]})
-        b["pbl"] = len({x["ip"] for x in grupos.get(b["id"], []) if x["activo"] and x["pbl"]})
+        b["pbl"] = sum(1 for ip in pbl_ips if n and ipaddress.ip_address(ip) in n)
     ult = fila("SELECT * FROM iw_bl_corridas WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1")
     return _pagina(request, "blacklist.html", bloques=bloques, grupos=grupos, ver=ver, ult=ult, listas=LISTAS, como=COMO, estado=dict(_ESTADO),
                    total_ips=sum(b["total_ips"] for b in bloques if b["activo"]), max_ips=MAX_IPS, hora_auto=HORA_AUTO)

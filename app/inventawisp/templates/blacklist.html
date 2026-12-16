@@ -1,6 +1,9 @@
-{% extends "base.html" %}{% block titulo %}Monitor BlackList{% endblock %}{% block cuerpo %}
+{% extends "base.html" %}{% block titulo %}Monitor BlackList<script>function blFiltro(a){const w=a.parentNode,b=w.dataset.b,l=a.dataset.l,d=document.getElementById('bl-d'+b);
+w.querySelectorAll('.bl-chip').forEach(x=>x.classList.toggle('sel',x===a));if(d){d.open=true;let n=0;d.querySelectorAll('tbody tr').forEach(tr=>{const v=!l||tr.dataset.l===l;tr.style.display=v?'':'none';n+=v});d.querySelector('summary').textContent=n+' registro(s)'+(l?' · '+l:'')}}</script>
+{% endblock %}{% block cuerpo %}
 <h1 class="pagina">Monitor BlackList <small>IP públicas en listas negras</small> <a href="javascript:;" onclick="document.getElementById('bl-ayuda').hidden=false" title="Ayuda: cómo leer el resultado y pedir la baja" style="font-size:18px;color:#1f5fc4;vertical-align:middle"><i class="fa-solid fa-circle-question"></i></a></h1>
-<style>.bl-tip{position:relative;cursor:help}.bl-tip .bl-pop{display:none;position:absolute;right:0;bottom:130%;width:280px;background:#1e2633;color:#e8eef6;padding:9px 11px;border-radius:6px;font-size:12px;line-height:1.45;white-space:normal;z-index:30;box-shadow:0 6px 18px rgba(0,0,0,.25)}.bl-tip:hover .bl-pop,.bl-tip:focus .bl-pop{display:block}
+<style>.bl-chip,.bl-chip:hover{cursor:pointer;text-decoration:none!important;border:2px solid transparent}.bl-chip[data-l=""]{background:#5b6b7f;color:#fff}.bl-chip.sel{border-color:#1e2633;box-shadow:0 0 0 2px rgba(31,95,196,.35)}
+.bl-tip{position:relative;cursor:help}.bl-tip .bl-pop{display:none;position:absolute;right:0;bottom:130%;width:280px;background:#1e2633;color:#e8eef6;padding:9px 11px;border-radius:6px;font-size:12px;line-height:1.45;white-space:normal;z-index:30;box-shadow:0 6px 18px rgba(0,0,0,.25)}.bl-tip:hover .bl-pop,.bl-tip:focus .bl-pop{display:block}
 #bl-ayuda{position:fixed;inset:0;background:rgba(16,32,58,.55);z-index:120;display:flex;align-items:center;justify-content:center}#bl-ayuda[hidden]{display:none}
 #bl-ayuda .dlg-c{background:var(--panel,#fff);color:inherit;border-radius:8px;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.3)}#bl-ayuda .dlg-x{position:absolute;right:14px;top:8px;font-size:26px;text-decoration:none;color:#8a96a3}</style>
 <div id="bl-ayuda" class="dlg-osc" hidden onclick="if(event.target===this)this.hidden=true"><div class="dlg-c" style="max-width:760px;width:94vw;max-height:88vh;overflow:auto"><a class="dlg-x" href="javascript:;" onclick="document.getElementById('bl-ayuda').hidden=true">&times;</a>
@@ -51,10 +54,10 @@ add chain=forward protocol=tcp dst-port=25 src-address-list=clientes-red action=
 {% for b in bloques %}{% set gs = grupos.get(b.id) %}{% if gs %}
 <h4 style="margin:14px 0 6px">{{ b.red }} {{ '· ' ~ b.nombre if b.nombre }}</h4>
 {% set por = {} %}{% for x in gs if x.activo and not x.pbl %}{% set _ = por.update({x.nombre_lista: por.get(x.nombre_lista, 0) + 1}) %}{% endfor %}
-{% if por %}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">{% for n, k in por|dictsort %}<span class="badge b-rojo">{{ n }}: {{ k }} IP</span>{% endfor %}</div>{% endif %}
-<details {{ 'open' if gs|length <= 60 }}><summary style="cursor:pointer;color:#1f5fc4;margin-bottom:6px">{{ gs|length }} registro(s){{ ' · ver detalle' if gs|length > 60 }}</summary>
+{% if por %}<div class="bl-chips" data-b="{{ b.id }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><a href="javascript:;" class="badge bl-chip sel" data-l="" onclick="blFiltro(this)">Todos: {{ gs|selectattr('activo')|rejectattr('pbl')|map(attribute='ip')|unique|list|length }} IP</a>{% for n, k in por|dictsort %}<a href="javascript:;" class="badge b-rojo bl-chip" data-l="{{ n }}" onclick="blFiltro(this)" title="Ver solo {{ n }}">{{ n }}: {{ k }} IP</a>{% endfor %}</div>{% endif %}
+<details id="bl-d{{ b.id }}" {{ 'open' if gs|length <= 60 }}><summary style="cursor:pointer;color:#1f5fc4;margin-bottom:6px">{{ gs|length }} registro(s){{ ' · ver detalle' if gs|length > 60 }}</summary>
 <table class="t no-dt"><thead><tr><th>IP</th><th>Cliente</th><th>Lista</th><th>Respuesta / motivo</th><th>Visto desde</th><th>Última vez</th><th>Estado</th><th></th></tr></thead><tbody>
-{% for x in gs %}<tr {{ 'style="opacity:.6"' if not x.activo }}><td><b>{{ x.ip }}</b></td>
+{% for x in gs %}<tr data-l="{{ x.nombre_lista }}" {{ 'style="opacity:.6"' if not x.activo }}><td><b>{{ x.ip }}</b></td>
 <td>{% if x.cliente %}<a href="/clientes/{{ x.cliente.id }}" target="_blank">{{ x.cliente.nombre }}</a> <small style="color:#8a96a3">{{ x.cliente.estado }}</small>{% else %}<small style="color:#8a96a3">sin cliente</small>{% endif %}</td>
 <td>{{ x.nombre_lista }}</td><td><small>{{ x.respuesta }}{{ ' · ' ~ x.motivo if x.motivo }}</small></td>
 <td>{{ x.primero.strftime('%d/%m/%Y') }}</td><td>{{ x.ultimo.strftime('%d/%m/%Y %H:%M') }}</td>
@@ -65,4 +68,6 @@ add chain=forward protocol=tcp dst-port=25 src-address-list=clientes-red action=
 <small style="color:#8a96a3;display:block;margin-top:12px">Se revisa sola una vez al día desde las {{ hora_auto }}. Listas: {% for z, n, u in listas %}{{ n }}{{ ', ' if not loop.last }}{% endfor %}. UCEPROTECT nivel 2 y 3 marcan el rango o el ASN completo aunque la IP no haya enviado spam.</small>
 </div></div>
 <script>{% if estado.corriendo %}(function t(){fetch('/red/blacklist/estado.json').then(r=>r.json()).then(d=>{document.getElementById('bl-n').textContent=d.hechas;if(d.corriendo)setTimeout(t,2000);else location.href='/red/blacklist?ok='+encodeURIComponent('Revisión terminada')})})();{% endif %}</script>
+<script>function blFiltro(a){const w=a.parentNode,b=w.dataset.b,l=a.dataset.l,d=document.getElementById('bl-d'+b);
+w.querySelectorAll('.bl-chip').forEach(x=>x.classList.toggle('sel',x===a));if(d){d.open=true;let n=0;d.querySelectorAll('tbody tr').forEach(tr=>{const v=!l||tr.dataset.l===l;tr.style.display=v?'':'none';n+=v});d.querySelector('summary').textContent=n+' registro(s)'+(l?' · '+l:'')}}</script>
 {% endblock %}
