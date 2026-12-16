@@ -593,6 +593,9 @@ def _entrar(request: Request, lid: int, error_a: str):
                 "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id WHERE l.id=:i LIMIT 1", i=l["id"]) or ""
     e = estado(int(l["id"])) or {}
     inicio = INICIO.get(rol) or (e.get("inicio") if e.get("solo_erp") else "/")
+    from . import acceso as _ac
+    if inicio != "/" and not _ac.puede({"id": int(l["id"])}, "GET", inicio):
+        inicio = "/"  # su perfil del ERP apunta a una sección que no tiene en sus permisos: se abre el Inicio
     resp = RedirectResponse(inicio, status_code=303)
     if not viendo_como(request):  # se guarda la sesión original solo la primera vez (se puede saltar de un usuario a otro)
         resp.set_cookie(VERCOMO, request.cookies.get(seguridad.COOKIE), httponly=True, samesite="lax")
