@@ -348,3 +348,49 @@ def emitir_pendientes(desde) -> int:
     if ids:
         threading.Thread(target=_emitir_lote, args=(ids,), daemon=True).start()
     return len(ids)
+
+
+# ================================================================ ESTADO EN SUNAT (Julio 17/12)
+# Nubefact responde al emitir, pero las boletas llegan a SUNAT después (resumen diario): al emitir quedan «PENDIENTE»
+# (aceptada_por_sunat=0). Este reloj consulta en Nubefact (solo lectura) los pendientes de los últimos 10 días y los marca
+# ACEPTADO cuando SUNAT ya los aceptó, o guarda el error si SUNAT los rechazó.
+def actualizar_estados() -> int:
+    if ajustes()["sunat_envio"] != "activo":
+        return 0
+    n = 0
+    for x in filas("SELECT fe.id, c.tipo, c.serie, c.numero FROM factura_electronica_peru fe "
+                   "JOIN iw_sunat_cola c ON c.factura_id=fe.idfactura AND c.estado IN ('enviado','aceptado') AND c.numero IS NOT NULL "
+                   "WHERE fe.aceptada_por_sunat=0 AND fe.estado_anulado='' AND fe.fecha >= CURDATE() - INTERVAL 10 DAY"):
+        try:
+            d = consultar(int(x["tipo"]), x["serie"], int(x["numero"]))
+        except Exception:  # noqa: BLE001
+            continue
+        err = str(d.get("sunat_soap_error") or "").strip()
+        if d.get("aceptada_por_sunat") or err:
+            with engine.begin() as c:
+                c.execute(text("UPDATE factura_electronica_peru SET aceptada_por_sunat=:a, sunat_description=:d, sunat_responsecode=:r, "
+                               "sunat_soap_error=:e WHERE id=:i"),
+                          {"a": 1 if d.get("aceptada_por_sunat") else 0, "d": str(d.get("sunat_description") or "")[:250],
+                           "r": str(d.get("sunat_responsecode") or ""), "e": err[:250], "i": int(x["id"])})
+            n += 1
+    return n
+
+
+def _reloj_estados():
+    import time
+    time.sleep(60)
+    while True:
+        try:
+            actualizar_estados()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(1800)  # cada 30 min
+
+
+_RELOJ = []
+
+
+def iniciar_reloj_estados():
+    if not _RELOJ:
+        _RELOJ.append(threading.Thread(target=_reloj_estados, daemon=True))
+        _RELOJ[0].start()

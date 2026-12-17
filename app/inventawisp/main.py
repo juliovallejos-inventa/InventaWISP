@@ -113,6 +113,7 @@ def _inicio() -> None:
     from . import blacklist
     blacklist.iniciar()  # revisión diaria de listas negras (Gestión de Red › Monitor BlackList)
     automatico.iniciar()  # reloj de la facturación automática (respeta el modo de Ajustes › Facturación automática)
+    sunat.iniciar_reloj_estados()  # cada 30 min: marca ACEPTADO los comprobantes que SUNAT ya aceptó
 
 
 @app.middleware("http")
