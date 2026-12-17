@@ -128,36 +128,54 @@ def _nombre(nodo: str) -> str:
 
 
 def respaldar_routers(enviar: bool, c: dict) -> tuple[list[str], list[str]]:
+    """Respaldo de todos los routers (los de clientes y los «solo respaldo»), unidos en UN solo .zip
+    (por router: .rsc con contraseñas y .backup sin clave), que se guarda en el servidor y se envía en un solo mensaje."""
+    import io
+    import zipfile
     from . import mikrotik as mk
     hoy = datetime.now()
-    carpeta = DIR / "mikrotik" / hoy.strftime("%Y-%m-%d")
+    carpeta = DIR / "mikrotik"
     carpeta.mkdir(parents=True, exist_ok=True)
+    mk.tabla_respaldo()
+    lista = ([("clientes", int(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
+             + [("respaldo", int(x["id"]), x["nombre"]) for x in filas("SELECT id, nombre FROM iw_routers_respaldo WHERE activo=1 ORDER BY id")])
     hechos, errores = [], []
-    for sv in filas("SELECT id, nodo FROM server ORDER BY id"):
-        base = f"iw_respaldo_{_nombre(sv['nodo'])}_{hoy:%Y-%m-%d_%H%M}"
-        try:
-            api = mk.conectar(int(sv["id"]))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for tipo, rid, nombre in lista:
+            base = f"iw_respaldo_{_nombre(nombre)}_{hoy:%Y-%m-%d_%H%M}"
             try:
-                archivos = api.respaldo(base)
-            finally:
-                api.cerrar()
-        except Exception as e:  # noqa: BLE001
-            errores.append(f"{sv['nodo']}: {type(e).__name__}: {str(e)[:120]}")
-            continue
-        for nombre, datos in archivos.items():
-            (carpeta / nombre).write_bytes(datos)
-            if enviar:
-                tipo = "export con contraseñas (.rsc)" if nombre.endswith(".rsc") else "backup sin contraseña (.backup)"
-                errores += _enviar_grande(nombre, datos, f"🛜 <b>{sv['nodo']}</b> · {tipo} · {hoy:%d/%m/%Y %H:%M}", c)
-        hechos.append(f"{sv['nodo']} ({', '.join(f'{len(d) // 1024} KB' for d in archivos.values())})")
-    # se guardan 14 días
-    for d in (DIR / "mikrotik").iterdir():
+                api = mk.conectar(rid) if tipo == "clientes" else mk.conectar_respaldo(rid)
+                try:
+                    archivos = api.respaldo(base)
+                finally:
+                    api.cerrar()
+            except Exception as e:  # noqa: BLE001
+                errores.append(f"{nombre}: {type(e).__name__}: {str(e)[:120]}")
+                continue
+            for arch, datos in archivos.items():
+                z.writestr(f"{_nombre(nombre)}/{arch}", datos)
+            hechos.append(nombre)
+    zip_nombre = f"respaldo_routers_{hoy:%Y-%m-%d_%H%M}.zip"
+    datos = buf.getvalue()
+    if hechos:
+        (carpeta / zip_nombre).write_bytes(datos)
+        if enviar:
+            leyenda = (f"🛜 <b>Respaldo de {len(hechos)} router{'es' if len(hechos) != 1 else ''}</b> · {hoy:%d/%m/%Y %H:%M} · {len(datos) / 1048576:.1f} MB\n"
+                       f"Cada carpeta: .rsc (export con contraseñas) y .backup (sin clave)\n{', '.join(hechos)}"
+                       + (f"\n⚠️ Sin respaldo: {', '.join(e.split(':')[0] for e in errores)}" if errores else ""))
+            errores += _enviar_grande(zip_nombre, datos, leyenda, c)
+    # se guardan 14 días (también las carpetas por día del formato anterior)
+    for d in carpeta.iterdir():
         try:
-            if d.is_dir() and datetime.strptime(d.name, "%Y-%m-%d") < hoy - timedelta(days=14):
-                for f in d.iterdir():
-                    f.unlink()
-                d.rmdir()
-        except (ValueError, OSError):
+            if d.stat().st_mtime < (hoy - timedelta(days=14)).timestamp():
+                if d.is_dir():
+                    for f in d.iterdir():
+                        f.unlink()
+                    d.rmdir()
+                else:
+                    d.unlink()
+        except OSError:
             pass
     return hechos, errores
 
@@ -209,7 +227,8 @@ def _avisar_router(sv: dict, caido: bool):
     ip = (sv["ip"] or "").split(":")[0]
     titulo = f"Router {'desconectado' if caido else 'conectado'} - {ip} ({sv['nodo']})"
     with engine.begin() as c:
-        c.execute(text("UPDATE server SET estado=:e WHERE id=:i"), {"e": "DESCONECTADO" if caido else "CONECTADO", "i": sv["id"]})
+        if sv.get("id"):
+            c.execute(text("UPDATE server SET estado=:e WHERE id=:i"), {"e": "DESCONECTADO" if caido else "CONECTADO", "i": sv["id"]})
         c.execute(text("INSERT INTO noticenter (detalle, tipo, titulo, link, portal, idsoporte, idreporte, cliente) "
                        "VALUES (:d, :t, :ti, '/red/routers', 0, 0, 0, 0)"),
                   {"d": f"{sv['nodo']} {'no responde' if caido else 'volvió a responder'} ({datetime.now():%d/%m/%Y %H:%M})",
@@ -227,8 +246,27 @@ def _avisar_router(sv: dict, caido: bool):
             sms.encolar(0, n.strip(), f"Inventa ISP: {titulo} {datetime.now():%d/%m %H:%M}")
 
 
+def _avisar_respaldo(r: dict, caido: bool):
+    """Router solo de respaldo: cambia su estado y avisa como los demás."""
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_routers_respaldo SET estado=:e WHERE id=:i"), {"e": "DESCONECTADO" if caido else "CONECTADO", "i": r["id"]})
+    if r.get("alertas"):
+        _avisar_router({"id": None, "nodo": r["nombre"], "ip": r["ip"]}, caido)
+
+
 def revisar_routers():
     from . import mikrotik as mk
+    mk.tabla_respaldo()
+    for r in filas("SELECT id, nombre, ip, puerto, estado, alertas FROM iw_routers_respaldo WHERE activo=1"):
+        k = f"r{r['id']}"
+        if _responde(r["ip"].split(":")[0].strip(), int(r["puerto"])):
+            _fallas[k] = 0
+            if r["estado"] != "CONECTADO":
+                _avisar_respaldo(r, False)
+        else:
+            _fallas[k] = _fallas.get(k, 0) + 1
+            if _fallas[k] == 3 and r["estado"] != "DESCONECTADO":
+                _avisar_respaldo(r, True)
     for sv in filas("SELECT id, nodo, ip, estado, mantenimiento FROM server ORDER BY id"):
         cr = mk.credenciales(int(sv["id"]))
         if not cr or int(sv["mantenimiento"] or 0):
@@ -247,6 +285,18 @@ def revisar_routers():
 def actualizar_versiones():
     """Versión real de RouterOS de cada router (lo que muestra la lista de routers)."""
     from . import mikrotik as mk
+    for r in filas("SELECT id FROM iw_routers_respaldo WHERE activo=1"):
+        try:
+            api = mk.conectar_respaldo(int(r["id"]))
+            try:
+                v = (api.leer("/system/resource/print", "=.proplist=version,board-name") or [{}])[0]
+            finally:
+                api.cerrar()
+            with engine.begin() as c:
+                c.execute(text("UPDATE iw_routers_respaldo SET version=:v, modelo=:m, estado='CONECTADO' WHERE id=:i"),
+                          {"v": v.get("version", ""), "m": v.get("board-name", ""), "i": r["id"]})
+        except Exception:  # noqa: BLE001
+            pass
     for sv in filas("SELECT id FROM server"):
         try:
             api = mk.conectar(int(sv["id"]))

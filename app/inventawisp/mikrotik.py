@@ -245,6 +245,40 @@ class Api:
             pass
 
 
+# ---------------------------------------------------------------- routers solo para respaldo (no tienen clientes)
+def tabla_respaldo():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_routers_respaldo (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(80) NOT NULL, "
+                       "ip VARCHAR(120) NOT NULL, puerto INT NOT NULL DEFAULT 8729, usar_ssl TINYINT NOT NULL DEFAULT 1, usuario VARCHAR(80) NOT NULL, "
+                       "clave TEXT NOT NULL, alertas TINYINT NOT NULL DEFAULT 1, activo TINYINT NOT NULL DEFAULT 1, estado VARCHAR(20) NOT NULL DEFAULT '', "
+                       "version VARCHAR(60) NOT NULL DEFAULT '', modelo VARCHAR(80) NOT NULL DEFAULT '', notas VARCHAR(255) NOT NULL DEFAULT '', "
+                       "creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
+
+
+def guardar_respaldo(rid: int, datos: dict) -> int:
+    """Crea o edita un router solo de respaldo. La clave se guarda cifrada; vacía = sin cambios."""
+    tabla_respaldo()
+    d = dict(datos)
+    if d.get("clave"):
+        d["clave"] = _f().encrypt(d["clave"].encode()).decode()
+    else:
+        d.pop("clave", None)
+    with engine.begin() as c:
+        if rid:
+            c.execute(text("UPDATE iw_routers_respaldo SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:id"), {**d, "id": rid})
+            return rid
+        d.setdefault("clave", "")
+        return c.execute(text(f"INSERT INTO iw_routers_respaldo ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
+
+
+def conectar_respaldo(rid: int) -> Api:
+    tabla_respaldo()
+    r = fila("SELECT * FROM iw_routers_respaldo WHERE id=:i", i=rid)
+    if not r or not r["clave"]:
+        raise LookupError("Router de respaldo sin usuario o clave")
+    return Api(r["ip"].split(":")[0].strip(), int(r["puerto"]), r["usuario"], _f().decrypt(r["clave"].encode()).decode(), bool(r["usar_ssl"]))
+
+
 def conectar(server_id: int) -> Api:
     sv = fila("SELECT ip FROM server WHERE id=:i", i=server_id)
     cr = credenciales(server_id)

@@ -26,6 +26,8 @@ _R = [
     # ---------------- Gestión de Red
     (G, r"/red/routers", ["gestion_red/router/menu"]),
     (A, r"/red/routers/nuevo", ["gestion_red/router/nuevo"]),
+    (P, rf"/red/routers/respaldo/{N}/eliminar", ["gestion_red/router/eliminar"]),
+    (A, rf"/red/routers/respaldo/{N}(/probar)?", ["gestion_red/router/editar"]),
     (P, rf"/red/routers/{N}/eliminar", ["gestion_red/router/eliminar"]),
     (A, rf"/red/routers/{N}(/.*)?", ["gestion_red/router/editar"]),
     (G, r"/red/ipv4", ["gestion_red/ipv4/menu"]),

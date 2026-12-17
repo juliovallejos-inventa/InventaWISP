@@ -85,7 +85,7 @@ def routers(request: Request):
         x["estado_color"] = "#43a047" if x["estado"] == "CONECTADO" else "#e05545"
         if int(x["mantenimiento"] or 0):
             x["estado"], x["estado_color"] = "MANTENIMIENTO", "#e69a28"
-    return _pagina(request, "lista.html", titulo="Lista de Router", pk="id", filas=lista,
+    return _pagina(request, "lista.html", titulo="Routers de clientes (Inventa ISP)", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("nombre_html", "Nombre", "html"), ("ip", "IP", ""), ("port_web", "Puerto web", ""), ("modelo", "Modelo", ""),
                              ("version", "Versión", ""), ("clientes", "Clientes", "badge"), ("estado", "Estado", "lbl")],
                    url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}", sin_modal_editar=True, url_eliminar="/red/routers/{id}/eliminar",
@@ -97,7 +97,35 @@ def routers(request: Request):
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
                         "Versión y modelo: se leen del router cada hora. <b>Reparar</b> solo muestra lo que haría, no escribe en el router. "
                         "<b>Proteger</b> instala 3 reglas de bloqueo del web-proxy y DNS desde la WAN en los routers autorizados.",
-                   pie=_DIALOGO_ROUTER)
+                   pie=_tabla_respaldo() + _DIALOGO_ROUTER)
+
+
+def _tabla_respaldo() -> str:
+    """Segundo grupo de la lista: routers que solo se respaldan (no tienen clientes)."""
+    from html import escape as e
+    from . import mikrotik as _mk
+    _mk.tabla_respaldo()
+    filas_ = filas("SELECT * FROM iw_routers_respaldo ORDER BY nombre")
+    cuerpo = "".join(
+        f'<tr><td>{x["id"]}</td><td><a href="/red/routers/respaldo/{x["id"]}">{e(x["nombre"])}</a>'
+        f'{"<br><small style=color:#707478>" + e(x["notas"]) + "</small>" if x["notas"] else ""}</td>'
+        f'<td>{e(x["ip"])}</td><td>{x["puerto"]}{" (SSL)" if x["usar_ssl"] else ""}</td><td>{e(x["modelo"] or "")}</td><td>{e(x["version"] or "")}</td>'
+        f'<td>{"Sí" if x["alertas"] else "No"}</td>'
+        f'<td><span class="lbl" style="background:{"#43a047" if x["estado"] == "CONECTADO" else ("#e05545" if x["estado"] else "#b6c2c9")}">'
+        f'{"PAUSADO" if not x["activo"] else (x["estado"] or "SIN PROBAR")}</span></td>'
+        f'<td class="acc" style="white-space:nowrap"><form method="post" action="/red/routers/respaldo/{x["id"]}/probar" style="display:inline">'
+        f'<button class="ib" title="Probar conexión"><i class="fa-solid fa-plug-circle-check"></i></button></form>'
+        f'<a class="ib" href="/red/routers/respaldo/{x["id"]}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>'
+        f'<form method="post" action="/red/routers/respaldo/{x["id"]}/eliminar" style="display:inline" onsubmit="return confirm(\'¿Quitar este router de los respaldos?\')">'
+        f'<button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>' for x in filas_)
+    if not cuerpo:
+        cuerpo = '<tr><td colspan="9" class="c" style="color:#707478;padding:14px">Aún no hay routers solo de respaldo. Usa «Nuevo» y elige «Solo respaldo».</td></tr>'
+    return ('</div></div><div class="panel" style="margin-top:20px"><div class="panel-cab azul">Routers solo para respaldo'
+            '<span class="der"><a class="btn" style="height:24px" href="/red/routers/nuevo?uso=respaldo"><i class="fa-solid fa-plus"></i> Nuevo</a></span></div>'
+            '<div class="panel-cuerpo"><table class="t"><tr><th>ID</th><th>Nombre</th><th>IP</th><th>Puerto API</th><th>Modelo</th><th>Versión</th>'
+            f'<th>Alerta si cae</th><th>Estado</th><th></th></tr>{cuerpo}</table>'
+            '<p style="font-size:12px;color:#707478;margin:8px 0 0">No tienen clientes: solo se respaldan cada día (.rsc con contraseñas y .backup sin clave, '
+            'en el mismo .zip de todos los routers) y se vigilan para avisar si se caen.</p>')
 
 
 _DIALOGO_ROUTER = """
@@ -222,21 +250,121 @@ def router_proteger_quitar(rid: int):
     return JSONResponse({"estado": "ok", "salida": f"{quitadas} reglas de Inventa ISP quitadas"})
 
 
-CAMPOS_NUEVO = [("Nuevo Router", [Campo("nodo", "Nombre", requerido=True, placeholder="Nombre del router"),
+USOS = [("clientes", "Router de clientes (Inventa ISP: PPPoE, corte, InventaOLT)"), ("respaldo", "Solo respaldo (no tiene clientes)")]
+CAMPOS_NUEVO = [("Nuevo Router", [Campo("uso", "Uso del router", "select", USOS,
+                                        ayuda="«Solo respaldo»: se respalda cada día (.rsc y .backup) y avisa si se cae, pero no se usa para clientes"),
+                                  Campo("nodo", "Nombre", requerido=True, placeholder="Nombre del router"),
                                   Campo("ip", "IP Mikrotik", requerido=True, placeholder="Ip o url de conexión"),
                                   Campo("user", "Usuario Mikrotik", placeholder="usuario de conexión"),
-                                  Campo("pass", "Contraseña Mikrotik", "clave", placeholder="contraseña de conexión")])]
+                                  Campo("pass", "Contraseña Mikrotik", "clave", placeholder="contraseña de conexión"),
+                                  Campo("puerto", "Puerto API (solo respaldo)", "numero", placeholder="8729",
+                                        ayuda="Solo para «Solo respaldo»: 8729 = API-SSL, 8728 = API")])]
 
 
 @r.get("/red/routers/nuevo")
-def router_nuevo(request: Request):
-    return _pagina(request, "form.html", titulo="Nuevo Router", grupos=CAMPOS_NUEVO, valores={}, volver="/red/routers")
+def router_nuevo(request: Request, uso: str = "clientes"):
+    return _pagina(request, "form.html", titulo="Nuevo Router", grupos=CAMPOS_NUEVO, valores={"uso": uso if uso in ("clientes", "respaldo") else "clientes"},
+                   volver="/red/routers")
+
+
+CAMPOS_RESPALDO = [("Router solo para respaldo", [
+    Campo("nombre", "Nombre", requerido=True, placeholder="Ej. CORE_Chiclayo"),
+    Campo("ip", "IP del router", requerido=True, placeholder="IP o dominio, sin puerto"),
+    Campo("puerto", "Puerto API", "numero", ayuda="API-SSL: 8729 · API: 8728 (o el puerto que redirijas)"),
+    Campo("usar_ssl", "Usar API-SSL", "switch"),
+    Campo("usuario", "Usuario", requerido=True, ayuda="Con permisos read, write, policy, sensitive, ftp y api"),
+    Campo("clave", "Contraseña", "clave", ayuda="Se guarda cifrada. Déjala vacía para no cambiarla"),
+    Campo("alertas", "Avisar si se cae", "switch"), Campo("activo", "Activo (se respalda)", "switch"),
+    Campo("notas", "Notas")])]
+
+
+def _datos_respaldo(f) -> dict:
+    try:
+        puerto = int(f.get("puerto") or 8729)
+    except ValueError:
+        raise ValueError("Puerto no válido")
+    return {"nombre": (f.get("nombre") or f.get("nodo") or "").strip()[:80], "ip": (f.get("ip") or "").split(":")[0].strip()[:120],
+            "puerto": puerto, "usar_ssl": 1 if f.get("usar_ssl") or (f.get("uso") == "respaldo" and f.get("usar_ssl") is None and puerto == 8729) else 0,
+            "usuario": (f.get("usuario") or f.get("user") or "").strip()[:80], "clave": f.get("clave") or f.get("pass") or "",
+            "alertas": 1 if f.get("alertas") or f.get("uso") == "respaldo" else 0, "activo": 1 if f.get("activo") or f.get("uso") == "respaldo" else 0,
+            "notas": (f.get("notas") or "").strip()[:255]}
+
+
+def _probar_respaldo(rid: int) -> str:
+    from . import mikrotik as _mk
+    try:
+        api = _mk.conectar_respaldo(rid)
+        try:
+            v = (api.leer("/system/resource/print", "=.proplist=version,board-name") or [{}])[0]
+            ident = (api.leer("/system/identity/print") or [{}])[0].get("name", "")
+        finally:
+            api.cerrar()
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_routers_respaldo SET version=:v, modelo=:m, estado='CONECTADO' WHERE id=:i"),
+                      {"v": v.get("version", ""), "m": v.get("board-name", ""), "i": rid})
+        return f"Conectado: {ident} · {v.get('board-name', '')} · RouterOS {v.get('version', '')}"
+    except Exception as e:  # noqa: BLE001
+        return f"ERROR: {type(e).__name__}: {str(e)[:150]}"
+
+
+@r.get("/red/routers/respaldo/{rid:int}")
+def router_resp_form(request: Request, rid: int):
+    from . import mikrotik as _mk
+    _mk.tabla_respaldo()
+    v = fila("SELECT * FROM iw_routers_respaldo WHERE id=:i", i=rid)
+    if not v:
+        return _msg("/red/routers", error="Router no encontrado")
+    v = dict(v, clave="")
+    return _pagina(request, "form.html", titulo=f"Router de respaldo: {v['nombre']}", grupos=CAMPOS_RESPALDO, valores=v, volver="/red/routers",
+                   nota="Se respalda cada día junto con los demás routers (Ajustes › Cloud › Telegram): export con contraseñas (.rsc) y backup sin clave (.backup).")
+
+
+@r.post("/red/routers/respaldo/{rid:int}")
+async def router_resp_guardar(request: Request, rid: int):
+    from . import mikrotik as _mk
+    f = await request.form()
+    try:
+        d = _datos_respaldo(f)
+        d["usar_ssl"], d["alertas"], d["activo"] = (1 if f.get(k) else 0 for k in ("usar_ssl", "alertas", "activo"))
+        _mk.guardar_respaldo(rid, d)
+    except ValueError as e:
+        return _msg(f"/red/routers/respaldo/{rid}", error=str(e))
+    crud.log(0, int(request.state.op["id"]), f"Router de respaldo editado: {d['nombre']}")
+    return _msg("/red/routers", ok=f"Router de respaldo guardado · {_probar_respaldo(rid)}")
+
+
+@r.post("/red/routers/respaldo/{rid:int}/probar")
+def router_resp_probar(request: Request, rid: int):
+    t = _probar_respaldo(rid)
+    return _msg("/red/routers", **({"error": t} if t.startswith("ERROR") else {"ok": t}))
+
+
+@r.post("/red/routers/respaldo/{rid:int}/eliminar")
+def router_resp_eliminar(request: Request, rid: int):
+    x = fila("SELECT nombre FROM iw_routers_respaldo WHERE id=:i", i=rid)
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_routers_respaldo WHERE id=:i"), {"i": rid})
+    crud.log(0, int(request.state.op["id"]), f"Router de respaldo eliminado: {x['nombre'] if x else rid}")
+    return _msg("/red/routers", ok="Router de respaldo eliminado")
 
 
 @r.post("/red/routers/nuevo")
 async def router_nuevo_guardar(request: Request):
+    f = await request.form()
+    if f.get("uso") == "respaldo":
+        from . import mikrotik as _mk
+        try:
+            d = _datos_respaldo(f)
+            if not d["nombre"] or not d["ip"] or not d["usuario"] or not d["clave"]:
+                raise ValueError("Para un router de respaldo indica nombre, IP, usuario y contraseña")
+            rid = _mk.guardar_respaldo(0, d)
+        except ValueError as e:
+            return _msg("/red/routers/nuevo", error=str(e))
+        crud.log(0, int(request.state.op["id"]), f"Router solo de respaldo agregado: {d['nombre']} ({d['ip']})")
+        t = _probar_respaldo(rid)
+        return _msg("/red/routers", **({"error": f"Router guardado, pero no conecta: {t}"} if t.startswith("ERROR") else {"ok": f"Router de respaldo agregado · {t}"}))
     try:
-        d = crud.valores_form(_todos(CAMPOS_NUEVO), await request.form())
+        d = crud.valores_form([c_ for c_ in _todos(CAMPOS_NUEVO) if c_.nombre not in ("uso", "puerto", "usar_ssl")], f)
         d.update(seguridad="1", seguridad2="0", velocidad="profile", flow="1", port_api="8728", estado="", version="")
         nid = crud.guardar("server", "id", 0, crud.completar("server", d))
     except Exception as e:  # noqa: BLE001

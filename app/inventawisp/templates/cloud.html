@@ -27,7 +27,7 @@
 <div class="ay">Después de la copia de la base de las 11:55. Formato 24 h.</div></div></div>
 <div class="fila"><label class="e">Qué se envía</label><div class="chk">
 <label><input type="checkbox" name="upbackup" {{ 'checked' if tg.upbackup == 'on' }}> Base de datos</label>
-<label><input type="checkbox" name="uplog" {{ 'checked' if tg.uplog == 'on' }}> Cada MikroTik (.rsc con contraseñas y .backup sin clave)</label>
+<label><input type="checkbox" name="uplog" {{ 'checked' if tg.uplog == 'on' }}> Todos los routers en un solo .zip (.rsc con contraseñas y .backup sin clave)</label>
 <label><input type="checkbox" name="upvisitadas" {{ 'checked' if tg.upvisitadas == 'on' }}> Alertas de router caído / conectado</label></div></div>
 <div class="fila"><span></span><div><button class="btn b-vd">Guardar</button>
 <button class="btn" formaction="/ajustes/cloud/respaldar" style="margin-left:6px" onclick="return confirm('¿Respaldar ahora la base y los MikroTik y enviarlos a los grupos de respaldos?')"><i class="fa-solid fa-cloud-arrow-up"></i> Respaldar ahora</button></div></div>
