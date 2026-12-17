@@ -11,7 +11,10 @@ document.querySelectorAll('#cont table').forEach(t=>{let p=t.parentElement;for(l
   if(der){der.querySelectorAll('a[title="Recargar"],a[title="Recargar"] *').forEach(x=>x.closest('a')&&x.closest('a').remove());der.after(b);der.style.marginLeft='auto';b.style.marginLeft='10px'}else cab.appendChild(b);
   const [bx,br,bc]=b.querySelectorAll('button');
   bx.onclick=()=>{p.classList.toggle('full');bx.querySelector('i').className=p.classList.contains('full')?'fa-solid fa-compress':'fa-solid fa-expand'};
-  bc.onclick=()=>{p.classList.toggle('colapsado');bc.querySelector('i').className=p.classList.contains('colapsado')?'fa-solid fa-plus':'fa-solid fa-minus'};
+  // cada panel recuerda si quedó plegado (por página y por título del panel)
+  const kc='iw_pcol:'+location.pathname+':'+(p.dataset.p||cab.textContent.trim().slice(0,60)),icono=()=>bc.querySelector('i').className=p.classList.contains('colapsado')?'fa-solid fa-plus':'fa-solid fa-minus';
+  try{if(localStorage.getItem(kc)==='1'){p.classList.add('colapsado');icono()}}catch(e){}
+  bc.onclick=()=>{p.classList.toggle('colapsado');icono();try{p.classList.contains('colapsado')?localStorage.setItem(kc,'1'):localStorage.removeItem(kc)}catch(e){}};
   br.onclick=async()=>{p.classList.add('cargando');br.querySelector('i').classList.add('fa-spin');
    try{const r=await fetch(location.href,{credentials:'same-origin'});const d=new DOMParser().parseFromString(await r.text(),'text/html');
     const nuevos=[...d.querySelectorAll('#cont .panel')].filter(x=>x.querySelector(':scope>.panel-cab'));const n=p.dataset.p?d.querySelector('#cont .panel[data-p="'+p.dataset.p+'"]'):nuevos[i];
