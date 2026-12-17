@@ -29,8 +29,8 @@ _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/s
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR,
-    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar"],
-    "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu",
+    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar", "crm/personal/brevete"],
+    "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
                     # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
                     "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
                     "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/editar-instalacion",
@@ -44,7 +44,7 @@ PERFILES = {
     # jefe de planta: registra y edita a sus técnicos; en Personal solo ve a los que tiene a cargo y los que él registró
     # (Julio 12/12) también arma cuadrillas y ve/marca asistencia de su personal; rutas no
     "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
-                    "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar"],
+                    "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete"],
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
     "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")]
                   + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its
@@ -52,7 +52,7 @@ PERFILES = {
 }
 ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/supervisor": "Supervisor (su equipo)", "crm/campo/jefatura": "Todas las ventas",
              "crm/campo/validar": "Validar", "crm/campo/tecnico": "Agenda del técnico", "crm/campo/admin": "Administrador ERP", "crm/campo/planta": "Jefatura de planta", "crm/campo/ordenes": "Órdenes de trabajo", "crm/campo/asignar": "Asignar técnico", "crm/campo/anular": "Anular",
-             "crm/personal/menu": "Ver personal", "clientes/instalaciones/menu": "Clientes › Instalaciones", "clientes/contratos/menu": "Clientes › Contratos", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
+             "crm/personal/menu": "Ver personal", "crm/personal/brevete": "Ver brevetes", "clientes/instalaciones/menu": "Clientes › Instalaciones", "clientes/contratos/menu": "Clientes › Contratos", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
              "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes",
