@@ -1059,7 +1059,7 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
     lista = filas(f"SELECT fe.id, fe.fecha, fe.tipodoc, fe.idfactura, fe.ruc, fe.razon, fe.iva, fe.total, fe.neto, "
                   f"fe.aceptada_por_sunat, fe.sunat_description, fe.sunat_note, fe.sunat_responsecode, fe.sunat_soap_error, fe.data, "
                   f"f.estado estado_pago FROM factura_electronica_peru fe LEFT JOIN facturas f ON f.id=fe.idfactura "
-                  f"WHERE {where} ORDER BY fe.razon DESC, fe.id DESC LIMIT :lim OFFSET :off",
+                  f"WHERE {where} ORDER BY fe.fecha DESC, fe.id DESC LIMIT :lim OFFSET :off",
                   lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     for x in lista:
         dat = x.pop("data") or ""
