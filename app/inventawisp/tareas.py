@@ -130,14 +130,17 @@ def lista(request: Request, fecha: str = "", estado: str = "", mias: int = 0, vi
                    url_editar="/tareas/{id}", url_eliminar="/tareas/{id}/eliminar")
 
 
-def _clientes_opc():
-    """Lista para elegir el cliente de la tarea (Julio 17/12); 0 = trabajos internos u otros."""
-    return [("0", "— Trabajos internos / otros —")] + [
-        (str(int(x["id"])), f"{x['nombre']} · {x['cedula'] or ''} (Nº {int(x['id'])}){' · ' + x['estado'] if x['estado'] != 'ACTIVO' else ''}")
-        for x in filas("SELECT id, nombre, cedula, estado FROM usuarios ORDER BY estado='RETIRADO', nombre")]
+def _clientes_opc(actual=0):
+    """Cliente de la tarea (Julio 17/12): 0 = trabajos internos u otros; los demás se buscan en el servidor mientras se escribe
+    (antes venían los 4 000+ clientes en la página: 445 KB)."""
+    out = [("0", "— Trabajos internos / otros —")]
+    x = fila("SELECT id, nombre, cedula, estado FROM usuarios WHERE id=:i", i=int(actual or 0)) if actual else None
+    if x:
+        out.append((str(int(x["id"])), f"{x['nombre']} (Nº {int(x['id'])}){' · ' + x['estado'] if x['estado'] != 'ACTIVO' else ''}"))
+    return out
 
 
-def _grupos(alc=None):
+def _grupos(alc=None, cliente_actual=0):
     if alc is None:
         ops = [("0", "Ninguno")] + [(str(x["id"]), x["nombre"]) for x in filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")]
         dps = [("0", "Ninguno")] + [(str(x["id"]), x["dp"]) for x in filas("SELECT id, dp FROM departamentos ORDER BY id")]
@@ -150,7 +153,7 @@ def _grupos(alc=None):
         Campo("fecha_inicio", "Fecha", ayuda="AAAA-MM-DD HH:MM", requerido=True), Campo("departamento", "Departamento", "select", dps),
         Campo("horas", "Duración (horas)", "select", [(str(i), str(i)) for i in range(0, 24)]),
         Campo("minutos", "Duración (minutos)", "select", [(str(i), str(i)) for i in range(0, 60, 5)]),
-        Campo("operador", "Operador", "select", ops), Campo("cliente", "Cliente", "select", _clientes_opc(),
+        Campo("operador", "Operador", "select", ops), Campo("cliente", "Cliente", "select", _clientes_opc(cliente_actual), remoto="/clientes/buscar.json?n=20",
                                                        ayuda="Escribe nombre, DNI o Nº para buscar. «Trabajos internos / otros» si no es de un cliente."),
         Campo("direccion", "Dirección"), Campo("gps", "GPS", ayuda="Latitud,Longitud"), Campo("descripcion", "Descripción", "area"),
         Campo("subtareas", "Subtareas", "area", ayuda="Una por línea. Marca con [x] al inicio las terminadas.")])]
@@ -168,7 +171,7 @@ def form(request: Request, tid: int = 0):
         subs = phpser.loads(v.get("tareas") or "") or {}
         v["subtareas"] = "\n".join(("[x] " if str(s.get("estado")) == "1" else "") + str(s.get("tarea", "")) for s in subs.values())
         v["cliente"] = int(v.get("cliente") or 0)
-    return _pagina(request, "form.html", titulo="Editar Tarea" if tid else "Nueva Tarea", grupos=_grupos(alc), valores=v, volver="/tareas",
+    return _pagina(request, "form.html", titulo="Editar Tarea" if tid else "Nueva Tarea", grupos=_grupos(alc, (v or {}).get("cliente") or 0), valores=v, volver="/tareas",
                    entre_html=_aviso_sin(alc, f"/tareas/{tid or 'nueva'}"))
 
 

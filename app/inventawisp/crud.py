@@ -24,6 +24,7 @@ class Campo:
     sufijo: str = ""         # caja a la derecha (ej. "%", "Kbps")
     nota: str = ""           # texto naranja bajo el campo (ej. "* Texto para facturación")
     tip: str = ""            # icono (?) con explicación al pasar el mouse
+    remoto: str = ""         # select con buscador que trae las opciones del servidor mientras se escribe (URL que devuelve [{id, nombre}])
 
 
 def valores_form(campos: list[Campo], form) -> dict:

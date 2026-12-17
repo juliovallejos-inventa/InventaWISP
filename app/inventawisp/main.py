@@ -46,6 +46,14 @@ def _phpdes(v):
 
 plantillas.env.filters["phpdes"] = _phpdes
 plantillas.env.globals["timedelta"] = timedelta
+# versión de los archivos estáticos (cambia sola al desplegar): el navegador los guarda en caché y los renueva solo cuando cambian
+import hashlib as _hl
+def _v_estatico(nombre):
+    try:
+        return _hl.md5((BASE / "static" / nombre).read_bytes()).hexdigest()[:8]
+    except OSError:
+        return "0"
+plantillas.env.globals["v_base"] = _v_estatico("base.js")
 
 
 def _cpe_de(fid) -> dict | None:
@@ -152,6 +160,32 @@ async def _cookies_seguras(request: Request, call_next):
         resp.raw_headers[:] = [(k, v + b"; Secure") if k.lower() == b"set-cookie" and b"secure" not in v.lower() else (k, v)
                                for k, v in resp.raw_headers]
     return resp
+
+
+@app.middleware("http")
+async def _cache_estaticos(request: Request, call_next):
+    """Archivos estáticos con ?v= (cambia al desplegar): caché larga en el navegador. Sin ?v=, una hora."""
+    resp = await call_next(request)
+    if request.url.path.startswith("/static/") and resp.status_code == 200:
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable" if "v" in request.query_params else "public, max-age=3600"
+    return resp
+
+
+# compresión gzip de páginas, estilos y scripts (texto: baja 70-80 %)
+from starlette.middleware.gzip import GZipMiddleware as _GZip
+app.add_middleware(_GZip, minimum_size=1000)
+
+
+_FORMAS = [0.0, []]
+
+
+def _formas_pago() -> list:
+    """Formas de pago usadas (filtro de Pagos y Transacciones): la consulta recorre todas las operaciones, se guarda 10 min."""
+    import time as _t
+    if _t.time() - _FORMAS[0] > 600:
+        _FORMAS[1] = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
+        _FORMAS[0] = _t.time()
+    return _FORMAS[1]
 
 
 def _ver_como(request):
@@ -354,12 +388,13 @@ def inicio(request: Request):
         "servicios_activos": valor("SELECT COUNT(*) FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE u.estado='ACTIVO'"),
         "no_pagadas": valor("SELECT COUNT(*) FROM facturas WHERE estado='No pagado'"),
         "vencidas": valor("SELECT COUNT(*) FROM facturas WHERE estado='No pagado' AND vencimiento < CURDATE()"),
-        "cobrado_hoy": valor("SELECT COALESCE(SUM(cobrado),0) FROM operaciones WHERE DATE(fecha_pago)=CURDATE()"),
+        "cobrado_hoy": valor("SELECT COALESCE(SUM(cobrado),0) FROM operaciones WHERE fecha_pago >= CURDATE() AND fecha_pago < CURDATE() + INTERVAL 1 DAY"),
         "cobrado_mes": valor("SELECT COALESCE(SUM(cobrado),0) FROM operaciones WHERE fecha_pago >= :m", m=mes),
         "actual": resumen_mes(mes, sig), "anterior": resumen_mes(mes_ant, mes),
     }
     ultimos = filas(
-        "SELECT o.fecha_pago, o.cobrado, o.forma_pago, u.id, u.nombre, l.username operador FROM operaciones o "
+        "SELECT o.fecha_pago, o.cobrado, o.forma_pago, u.id, u.nombre, l.username operador "
+        "FROM (SELECT id, fecha_pago, cobrado, forma_pago, idcliente, operador FROM operaciones ORDER BY id DESC LIMIT 30) o "
         "JOIN usuarios u ON u.id=o.idcliente LEFT JOIN login l ON l.id=o.operador ORDER BY o.id DESC LIMIT 10")
     ahora = datetime.now()
     for x in ultimos:
@@ -502,8 +537,17 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
         por_pag, pagina_n = 100000, 1
     orden = orden if orden in COLS_CLIENTES else "instalado"
     dir = "asc" if dir == "asc" else "desc"
-    lista = filas(f"{campos}{base} WHERE {where} GROUP BY u.id{hav} ORDER BY {COLS_CLIENTES[orden][1]} {dir}, u.nombre "
-                  f"LIMIT :lim OFFSET :off", lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
+    expr_orden = COLS_CLIENTES[orden][1]
+    if not having and not exportar and ("." in expr_orden or "(" in expr_orden):
+        # rápido: primero solo los ids de la página (sin las sumas de deuda de los 4 000+ clientes), luego sus datos
+        ids_pag = [int(r["id"]) for r in filas(f"SELECT u.id {base} WHERE {where} GROUP BY u.id ORDER BY {expr_orden} {dir}, u.nombre "
+                                                f"LIMIT :lim OFFSET :off", lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)]
+        pos = {i: k for k, i in enumerate(ids_pag)}
+        lista = sorted(filas(f"{campos}{base} WHERE u.id IN ({','.join(map(str, ids_pag)) or '0'}) GROUP BY u.id"),
+                       key=lambda x: pos.get(int(x["id"]), 0))
+    else:
+        lista = filas(f"{campos}{base} WHERE {where} GROUP BY u.id{hav} ORDER BY {expr_orden} {dir}, u.nombre "
+                      f"LIMIT :lim OFFSET :off", lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     ids = [int(x["id"]) for x in lista]
     if ids and (not exportar or any(k in request.query_params.get("cols", "") for k in ("upago", "uvence"))):
         extra = {int(r["idcliente"]): r for r in filas(
@@ -572,7 +616,7 @@ def clientes_buscar(request: Request, q: str = ""):
                   "LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
                   "WHERE (u.nombre LIKE :q OR u.cedula LIKE :q OR u.id=:qi OR s.ip LIKE :q OR s.pppuser LIKE :q OR u.movil LIKE :q) "
                   + ("AND " + acceso.sql_routers(request.state.op, "u.id") + " " if acceso.routers_de(request.state.op) else "") +
-                  "GROUP BY u.id ORDER BY (u.id=:qi) DESC, (u.estado='ACTIVO') DESC, u.nombre LIMIT 8",
+                  "GROUP BY u.id ORDER BY (u.id=:qi) DESC, (u.estado='ACTIVO') DESC, u.nombre LIMIT " + str(max(1, min(int(request.query_params.get("n") or 8), 30))),
                   q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
     return JSONResponse([{"id": int(x["id"]), "nombre": x["nombre"] or "", "router": x["pops"] or "", "estado": x["estado"] or ""}
                          for x in lista])
@@ -827,7 +871,7 @@ def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", err
         if fh["zona"]:
             cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=o.idcliente AND a.zona=:z)"); pr["z"] = fh["zona"]
         ctx["fh"] = fh
-        ctx["f_formas"] = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
+        ctx["f_formas"] = _formas_pago()
         ctx["f_ops"] = filas("SELECT id, CONCAT(COALESCE(NULLIF(nombre,''), username), IF(estado=1, '', ' (desactivado)')) username FROM login ORDER BY estado<>1, 2")  # filtros de historial: los desactivados al final
         ctx["f_pops"] = filas("SELECT id, nodo FROM server ORDER BY id")
         ctx["f_zonas"] = filas("SELECT id, zona FROM zonas ORDER BY zona")
@@ -968,7 +1012,7 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
         f"JOIN usuarios u ON u.id=o.idcliente LEFT JOIN facturas f ON f.id=o.nfactura "
         f"LEFT JOIN login l ON l.id=o.operador WHERE {where} ORDER BY {orden_sql}, o.id DESC LIMIT :lim OFFSET :off",
         lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
-    formas = [r["forma_pago"] for r in filas("SELECT DISTINCT forma_pago FROM operaciones WHERE forma_pago<>'' ORDER BY 1")]
+    formas = _formas_pago()
     operadores = filas("SELECT id, CONCAT(COALESCE(NULLIF(nombre,''), username), IF(estado=1, '', ' (desactivado)')) username FROM login ORDER BY estado<>1, 2")
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
     zonas = filas("SELECT id, zona FROM zonas ORDER BY zona")
@@ -1026,8 +1070,8 @@ def sunat_inicio(request: Request, desde: str = "", hasta: str = "", tipo: int =
         x["est"] = "ACEPTADO" if int(x["aceptada_por_sunat"] or 0) == 1 else ("RECHAZADO" if (x["sunat_soap_error"] or "").strip() or
                                                                              (x["sunat_responsecode"] or "") not in ("", "0", "None") else "PENDIENTE")
     pend = valor("SELECT COUNT(*) FROM facturas f JOIN tblavisouser a ON a.cliente=f.idcliente "
-                 "WHERE f.estado='pagado' AND f.pago >= :d AND a.invoice_electronic=1 AND f.id NOT IN "
-                 "(SELECT idfactura FROM factura_electronica_peru)", d=desde)
+                 "WHERE f.estado='pagado' AND f.pago >= :d AND a.invoice_electronic=1 AND NOT EXISTS "
+                 "(SELECT 1 FROM factura_electronica_peru fe WHERE fe.idfactura=f.id)", d=desde)
     desde_pend = (date.today() - timedelta(days=6)).isoformat()  # SUNAT acepta boletas hasta 7 días después
     pend_lista = _sunat.pendientes(desde_pend)
     cola = {r["estado"]: r["n"] for r in filas("SELECT estado, COUNT(*) n FROM iw_sunat_cola WHERE creado >= :d GROUP BY estado", d=desde_pend)}
