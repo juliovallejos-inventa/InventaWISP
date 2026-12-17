@@ -642,7 +642,8 @@ def _grupos_visibles(request, activos=True):
 
 
 def _gente_mes(ini, fin, grupo: str, rol: str, request=None):
-    cond, p = ["p.interno=0", "(p.activo=1 OR p.fecha_salida IS NULL OR p.fecha_salida >= :ini)", "(p.fecha_ingreso IS NULL OR p.fecha_ingreso <= :fin)"], {"ini": ini, "fin": fin}
+    # Julio 17/12: el personal externo no marca asistencia
+    cond, p = ["p.interno=0", "COALESCE(p.modalidad,'')<>'Externo'", "(p.activo=1 OR p.fecha_salida IS NULL OR p.fecha_salida >= :ini)", "(p.fecha_ingreso IS NULL OR p.fecha_ingreso <= :fin)"], {"ini": ini, "fin": fin}
     if grupo.isdigit():
         cond.append("p.grupo_id=:g"); p["g"] = int(grupo)
     if rol in ROLES:
