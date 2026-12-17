@@ -566,8 +566,9 @@ def _alcance_personal(request):
         # sin ficha propia: si su tipo de operador es de mando (supervisor, jefe de ventas, jefe de planta) solo ve lo que registró
         perfil = valor("SELECT perfil FROM iw_erp_acceso WHERE login_id=:i", i=int(op.get("id") or 0)) or ""
         return (set(), int(op["id"])) if perfil in _MANDOS else None
-    if me["rol"] in ("", "admin_erp", "administrativo"):
+    if me["rol"] == "admin_erp":
         return None
+    # Julio 17/12: con ficha propia (coordinación, administrativo, sin rol…) solo ve a su gente a cargo (principal o de apoyo) y a sí mismo
     return set(vc.equipo_de(int(me["id"]))), int(op["id"])
 
 
