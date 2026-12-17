@@ -422,7 +422,7 @@ COLS_CLIENTES = {
     "nombre": ("u.nombre", "u.nombre", False), "ip": ("s.ip", "MIN(INET_ATON(s.ip))", False),
     "fsusp": ("a.fecha_suspendido", "a.fecha_suspendido", False), "deuda": ("deuda", "deuda", True),
     "movil": ("u.movil", "u.movil", False), "router": ("sv.nodo", "pops", False),
-    "instalado": ("DATE_FORMAT(s.instalado,'%d/%m/%Y')", "MIN(s.instalado)", False), "cedula": ("u.cedula", "u.cedula", False),
+    "instalado": ("DATE_FORMAT(s.instalado,'%d/%m/%Y')", "MAX(s.instalado)", False), "cedula": ("u.cedula", "u.cedula", False),
     "ppp": ("s.pppuser", "pppuser", False), "total": ("total_cobrar", "total_cobrar", True), "zona": ("z.zona", "z.zona", False),
     "vendedor": ("u.Vendedor", "u.Vendedor", False),
     # columnas adicionales ("Mostrar más columnas", como MikroWISP)
@@ -439,7 +439,7 @@ COLS_CLIENTES = {
 
 @app.get("/clientes", response_class=HTMLResponse)
 def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1, n: int = 15,
-             orden: str = "nombre", dir: str = "asc", exportar: str = ""):
+             orden: str = "instalado", dir: str = "desc", exportar: str = ""):
     # El filtrado queda en memoria por operador (como MikroWISP): estado, búsqueda, filtros por columna, orden y filas por página.
     from urllib.parse import urlencode
     clave = f"usuarios_filtro_{request.state.op['id']}"
@@ -496,8 +496,8 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
     por_pag = n if n in (15, 25, 50, 100) else 15
     if exportar:
         por_pag, pagina_n = 100000, 1
-    orden = orden if orden in COLS_CLIENTES else "nombre"
-    dir = "desc" if dir == "desc" else "asc"
+    orden = orden if orden in COLS_CLIENTES else "instalado"
+    dir = "asc" if dir == "asc" else "desc"
     lista = filas(f"{campos}{base} WHERE {where} GROUP BY u.id{hav} ORDER BY {COLS_CLIENTES[orden][1]} {dir}, u.nombre "
                   f"LIMIT :lim OFFSET :off", lim=por_pag, off=(max(pagina_n, 1) - 1) * por_pag, **p)
     ids = [int(x["id"]) for x in lista]
