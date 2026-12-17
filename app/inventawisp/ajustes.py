@@ -611,7 +611,7 @@ def sms(request: Request, abrir: int = 0):
     from . import sms as _sms
     pend = valor("SELECT COUNT(*) FROM smsmensajes WHERE stado='pendiente' AND creado >= NOW() - INTERVAL 48 HOUR")
     return _pagina(request, "sms.html", tarjetas=tarjetas, paises=PAISES, routers=routers, usb=usb, sms_auto=_sms.auto(), sms_pend=pend,
-                   prueba=request.query_params.get("prueba", ""))
+                   prueba=request.query_params.get("prueba", ""), tab=request.query_params.get("tab", ""))
 
 
 @r.post("/ajustes/sms/probar")
@@ -635,7 +635,7 @@ async def sms_cola(request: Request):
     with engine.begin() as c:
         c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('sms_envio_auto', :v) ON DUPLICATE KEY UPDATE valor=:v"), {"v": v})
     crud.log(0, int(request.state.op["id"]), f"Envío automático de la cola de SMS {'ACTIVADO' if v else 'desactivado'}")
-    return _ir("/ajustes/sms?abrir=3", ok="Envío automático " + ("activado" if v else "desactivado"))
+    return _ir("/ajustes/sms?abrir=3&tab=prueba", ok="Envío automático " + ("activado" if v else "desactivado"))
 
 
 @r.get("/ajustes/sms/{iid:int}")

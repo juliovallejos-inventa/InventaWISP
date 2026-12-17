@@ -1,9 +1,13 @@
-{% extends "base.html" %}{% block titulo %}Servidores SMS{% endblock %}{% block cuerpo %}
+{% extends "base.html" %}{% block titulo %}Servidores SMS{% endblock %}{% block cuerpo %}<style>.sms-tabs{display:none;gap:4px;padding:10px 15px 0;border-bottom:1px solid #e2e7eb}.sms-c.on .sms-tabs{display:flex}
+.sms-tabs a{padding:8px 14px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px}
+.sms-c[data-tab=cfg] .sms-tabs a[data-t=cfg],.sms-c[data-tab=prueba] .sms-tabs a[data-t=prueba]{background:#fff;border-color:#e2e7eb;color:#2f6fd6;font-weight:600}
+.sms-c[data-tab=prueba] form.sms-f{display:none!important}.sms-c:not(.on) .sms-prueba,.sms-c[data-tab=cfg] .sms-prueba{display:none}</style>
 <div class="tit-pag2"><h1>Servidores SMS</h1><div class="miga">Inicio / Ajustes / SMS</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="sms-g">{% for t in tarjetas %}
-<div class="sms-c {{ 'on' if t.abierta }} {{ 'act' if t.activo }}" id="p{{ t.id }}">
+<div class="sms-c {{ 'on' if t.abierta }} {{ 'act' if t.activo }}" id="p{{ t.id }}"{% if t.id == 3 %} data-tab="{{ 'prueba' if prueba or tab == 'prueba' else 'cfg' }}"{% endif %}>
 <a href="javascript:;" class="sms-h" onclick="this.parentElement.classList.toggle('on')"><i class="{{ t.icono }}" style="color:{{ t.color }}"></i> <b style="color:{{ t.color }}">{{ t.nombre }}</b>{% if t.activo %}<span class="sms-act">ACTIVO</span>{% endif %}</a>
+{% if t.id == 3 %}<div class="sms-tabs"><a href="javascript:;" data-t="cfg" onclick="this.closest('.sms-c').dataset.tab='cfg'"><i class="fa-solid fa-gear"></i> Configuración</a><a href="javascript:;" data-t="prueba" onclick="this.closest('.sms-c').dataset.tab='prueba'"><i class="fa-solid fa-paper-plane"></i> Prueba y envío</a></div>{% endif %}
 <form method="post" action="/ajustes/sms/{{ t.id }}" class="sms-f">
 {% if t.nota %}<p class="sms-nota">{{ t.nota }}</p>{% endif %}
 {% for c in t.campos %}<label>{{ c.etiqueta }}</label>
@@ -18,8 +22,8 @@
 {% if t.id != 3 %}<label>Código país</label><select class="f" name="pais">{% for v, n in paises %}<option value="{{ v }}" {{ 'selected' if v == (t.x.pais|string) }}>{{ n }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="pais" value="{{ t.x.pais }}">{% endif %}
 <div class="sms-sw"><span>Activar Gateway</span><label class="sw"><input type="checkbox" name="state" value="on" {{ 'checked' if t.activo }}><span></span></label></div>
 <div class="sms-pie"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
-</form>{% if t.id == 3 %}<div style="padding:0 15px 15px">
-<hr style="border:0;border-top:1px solid #e2e7eb;margin:4px 0 14px"><h3 style="margin:0 0 8px;font-size:14px"><i class="fa-solid fa-paper-plane"></i> Probar el envío</h3>
+</form>{% if t.id == 3 %}<div class="sms-prueba" style="padding:15px">
+<h3 style="margin:0 0 8px;font-size:14px"><i class="fa-solid fa-paper-plane"></i> Probar el envío</h3>
 <form method="post" action="/ajustes/sms/probar" style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" name="numero" placeholder="Celular (9 dígitos)" required inputmode="numeric" style="width:170px"><input class="f" name="texto" placeholder="Texto (opcional)" style="flex:1;min-width:200px"><button class="btn prim-o"><i class="fa-solid fa-paper-plane"></i> Enviar prueba</button></form>
 {% if prueba %}<p style="font-size:12px;margin:8px 0 0"><b>Respuesta del gateway:</b> <code>{{ prueba }}</code></p>{% endif %}
 <hr style="border:0;border-top:1px solid #e2e7eb;margin:14px 0">
