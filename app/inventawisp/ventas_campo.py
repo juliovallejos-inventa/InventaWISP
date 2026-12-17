@@ -290,14 +290,22 @@ def sincronizar(forzar: bool = False):
                  "reg": int(i["idvendedor"] or 0), "cr": creado, "ins": (fi if fi and fi.year > 1900 else datetime.now()) if est == "instalada" else None,
                  "anu": datetime.now() if est == "anulada" else None}).lastrowid
             _log(c, vid, int(i["idvendedor"] or 0), est, f"Traída de Clientes › Instalaciones (pre registro Nº {int(i['id'])})")
-        # 3b. cuadre con el KPI de clientes: todo servicio instalado desde erp_cuadre_desde (por defecto todo el historial) que no
-        #     tenga venta en el ERP entra como instalada, con el vendedor escrito en el cliente (DNI o su equivalencia)
+        # 3b. cuadre con el KPI de clientes, POR SERVICIO (un cliente con 2 servicios = 2 instalaciones).
+        #     a) la venta que ya tiene cliente pero no servicio toma el primer servicio libre de ese cliente
+        for x in c.execute(text("SELECT v.id, v.cliente_id FROM iw_erp_ventas v WHERE v.cliente_id>0 AND v.servicio_id=0")).mappings().all():
+            sid = c.execute(text("SELECT MIN(s.id) FROM tblservicios s WHERE s.idcliente=:c AND NOT EXISTS "
+                                 "(SELECT 1 FROM iw_erp_ventas w WHERE w.servicio_id=s.id)"), {"c": int(x["cliente_id"])}).scalar()
+            if sid:
+                c.execute(text("UPDATE iw_erp_ventas SET servicio_id=:s WHERE id=:i"), {"s": int(sid), "i": x["id"]})
+        #     b) todo servicio instalado desde erp_cuadre_desde (por defecto todo el historial) sin venta entra como instalada,
+        #        con el vendedor escrito en el cliente (DNI o su equivalencia) y el costo de ESE servicio
         cdesde = c.execute(text("SELECT valor FROM iw_ajustes WHERE clave='erp_cuadre_desde'")).scalar() or "2000-01-01"
         faltan = c.execute(text(
-            "SELECT u.id, u.cedula, u.nombre, u.movil, u.telefono, u.correo, u.direccion_principal direccion, u.Vendedor, MIN(s.instalado) instalado, "
+            "SELECT s.id sid, s.costo, s.idperfil, s.instalado, u.id, u.cedula, u.nombre, u.movil, u.telefono, u.correo, u.direccion_principal direccion, u.Vendedor, "
             "(SELECT MAX(i.id) FROM instalaciones i WHERE i.userid=u.id AND NOT EXISTS (SELECT 1 FROM iw_erp_ventas w WHERE w.instalacion_id=i.id)) iid "
             "FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente WHERE s.instalado>=:d AND s.instalado<>'0000-00-00' "
-            "AND NOT EXISTS (SELECT 1 FROM iw_erp_ventas v WHERE v.cliente_id=u.id) GROUP BY u.id"), {"d": cdesde}).mappings().all()
+            "AND NOT EXISTS (SELECT 1 FROM iw_erp_ventas v WHERE v.servicio_id=s.id) "
+            "AND NOT EXISTS (SELECT 1 FROM iw_erp_ventas v WHERE v.cliente_id=u.id AND v.servicio_id=0) ORDER BY s.id"), {"d": cdesde}).mappings().all()
         if faltan:
             from . import vendedores as _vd
             m_ = _vd.mapa()
@@ -307,12 +315,13 @@ def sincronizar(forzar: bool = False):
             ins = u["instalado"] if isinstance(u["instalado"], datetime) else datetime.combine(u["instalado"], datetime.min.time())
             vid = c.execute(text(
                 "INSERT INTO iw_erp_ventas (vendedor_id, vendedor_dni, dni, nombre, celular, celular2, correo, direccion, origen, estado, nota, "
-                "instalacion_id, cliente_id, creado, actualizado, validado, instalado) VALUES (:vid, :vdni, :dni, :nom, :cel, :cel2, :cor, :dir, "
-                "'sistema', 'instalada', '', :iid, :cli, :ins, NOW(), :ins, :ins)"),
+                "instalacion_id, cliente_id, servicio_id, perfil_id, precio, creado, actualizado, validado, instalado) VALUES (:vid, :vdni, :dni, :nom, "
+                ":cel, :cel2, :cor, :dir, 'sistema', 'instalada', '', :iid, :cli, :sid, :pf, :pr, :ins, NOW(), :ins, :ins)"),
                 {"vid": por_dni2.get(vdni), "vdni": vdni[:30], "dni": (u["cedula"] or "")[:20], "nom": (u["nombre"] or "")[:180],
                  "cel": (u["movil"] or "")[:40], "cel2": (u["telefono"] or "")[:40], "cor": (u["correo"] or "")[:120],
-                 "dir": (u["direccion"] or "")[:250], "iid": int(u["iid"]) if u["iid"] else None, "cli": int(u["id"]), "ins": ins}).lastrowid
-            _log(c, vid, 0, "instalada", f"Traída para cuadrar con el KPI: cliente Nº {int(u['id'])} instalado el {ins:%d/%m/%Y} sin venta en el ERP")
+                 "dir": (u["direccion"] or "")[:250], "iid": int(u["iid"]) if u["iid"] else None, "cli": int(u["id"]), "sid": int(u["sid"]),
+                 "pf": int(u["idperfil"] or 0), "pr": float(u["costo"] or 0), "ins": ins}).lastrowid
+            _log(c, vid, 0, "instalada", f"Traída para cuadrar con el KPI: servicio Nº {int(u['sid'])} del cliente Nº {int(u['id'])}, instalado el {ins:%d/%m/%Y}")
         # 4. ventas con cliente ya creado: lo que paga el cliente (costo de su servicio) para el monto
         c.execute(text("UPDATE iw_erp_ventas v SET v.precio=COALESCE((SELECT s.costo FROM tblservicios s WHERE s.idcliente=v.cliente_id "
                        "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.precio=0 AND v.cliente_id>0"))
