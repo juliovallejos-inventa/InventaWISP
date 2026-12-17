@@ -13,7 +13,7 @@
 .tg .b-rj{background:#e05545;color:#fff;border-color:#e05545}.tg .b-vd{background:#43a047;color:#fff;border-color:#43a047}.tg .chk{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.tg .det-g{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
 @media(max-width:800px){.tg .fila{grid-template-columns:1fr}.tg .fila>label.e{text-align:left}}</style>
 <div class="tg">
-<div class="panel"><div class="panel-cab" style="background:#f5f7fa;color:#1c2737;font-size:14px;font-weight:600;cursor:default;justify-content:flex-start;height:auto;padding:12px 16px"><i class="fa-brands fa-telegram" style="color:#229ed9;font-size:18px"></i> Configuración de Telegram (respaldos y alertas)</div>
+<div class="panel"><div class="panel-cab" style="background:#f5f7fa;color:#1c2737;font-size:14px;font-weight:600;cursor:default;justify-content:flex-start;height:auto;padding:12px 16px"><i class="fa-brands fa-telegram" style="color:#229ed9;font-size:18px"></i> Telegram (respaldos y alertas)</div>
 <div class="panel-cuerpo" style="padding:18px 20px">
 <form method="post" action="/ajustes/cloud/telegram">
 <div class="fila"><span></span><label class="chk"><span><input type="checkbox" name="estado" {{ 'checked' if tg.estado == 'on' }}> Activar envíos por Telegram</span></label></div>
@@ -32,10 +32,9 @@
 <div class="fila"><span></span><div><button class="btn b-vd">Guardar</button>
 <button class="btn" formaction="/ajustes/cloud/respaldar" style="margin-left:6px" onclick="return confirm('¿Respaldar ahora la base y los MikroTik y enviarlos a los grupos de respaldos?')"><i class="fa-solid fa-cloud-arrow-up"></i> Respaldar ahora</button></div></div>
 {% if ultimo.fecha %}<div class="ay" style="margin-left:218px"><b>Último respaldo:</b> {{ ultimo.fecha|replace('T',' ') }} · {{ ultimo.texto }}</div>{% endif %}
-</form></div></div>
-
-<div class="panel"><div class="panel-cab" style="background:#f5f7fa;color:#1c2737;font-size:14px;font-weight:600;cursor:default;justify-content:flex-start;height:auto;padding:12px 16px"><i class="fa-regular fa-user"></i> Grupos de chat que reciben respaldos y alertas</div>
-<div class="panel-cuerpo" style="padding:16px 20px">
+</form>
+<hr style="border:0;border-top:1px solid #e2e7eb;margin:18px 0 14px">
+<h4 style="margin:0 0 8px;font-size:14px;color:#1c2737"><i class="fa-regular fa-user"></i> Grupos de chat que reciben respaldos y alertas</h4>
 <div>{% if tg_bot.usuario %}<a href="https://t.me/{{ tg_bot.usuario }}?startgroup=inventa" target="_blank" rel="noopener">Agregar el bot a un grupo</a>{% else %}Agrega el bot a un grupo{% endif %}, escribe cualquier mensaje en el grupo y pulsa Detectar grupo.</div>
 <div class="det-g"><form method="post" action="/ajustes/cloud/detectar" style="margin:0"><button class="btn b-az">Detectar grupo</button></form>
 <form method="post" action="/ajustes/cloud/grupo" style="margin:0;display:flex;gap:8px;flex-wrap:wrap"><input class="f" name="chat_id" placeholder="Chat ID, ej. -100123456" style="width:190px" required><input class="f" name="nombre" placeholder="Nombre (ej. Respaldos)" style="width:190px"><button class="btn">Agregar por Chat ID</button></form></div>
