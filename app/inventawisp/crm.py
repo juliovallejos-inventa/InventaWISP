@@ -66,8 +66,13 @@ def tablas():
                     # usuario del sistema (login) de la persona: con él ve sus propias ventas en ERP › Vendedor / Supervisor
                     "operador_id INT NULL",
                     # quién la registró (login): un supervisor o jefe ve las fichas que creó y las de su rama
-                    "creado_por INT NULL"):
+                    "creado_por INT NULL",
+                    # Julio 17/12: celular de la empresa asignado a la persona (con historial en iw_crm_personal_cel_log)
+                    "celular_asignado VARCHAR(40) NOT NULL DEFAULT ''"):
             c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_crm_personal_cel_log (id INT AUTO_INCREMENT PRIMARY KEY, personal_id INT NOT NULL, "
+                       "antes VARCHAR(40) NOT NULL DEFAULT '', despues VARCHAR(40) NOT NULL DEFAULT '', operador INT NOT NULL DEFAULT 0, "
+                       "fecha DATETIME DEFAULT CURRENT_TIMESTAMP, KEY p (personal_id))"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_crm_personal_tipos")).scalar():
             for s, n in (("administrativo", "Administrativo"), ("ventas", "Ventas"), ("tecnico", "Técnico"), ("externo", "Externo"), ("almacen", "Almacén"), ("otro", "Otro")):
                 c.execute(text("INSERT INTO iw_crm_personal_tipos (slug, nombre) VALUES (:s, :n)"), {"s": s, "n": n})
@@ -478,6 +483,8 @@ def _grupos_base():
             _grupo_rrhh(),
             ("Indumentaria", [Campo("talla_polo", "Talla polo"), Campo("talla_camisa", "Talla camisa"), Campo("talla_pantalon", "Talla pantalón"),
                               Campo("talla_zapatos", "Talla zapatos")]),
+            ("Celular asignado", [Campo("celular_asignado", "Nº de celular asignado (empresa)", placeholder="9XXXXXXXX",
+                                        tip="Celular de la empresa que tiene esta persona. Cada cambio queda en el historial.")]),
             ("Brevete / licencia de conducir", [
                 Campo("es_chofer", "¿Es chofer?", "select", [("0", "No"), ("1", "Sí (aparece en Carros › Choferes)")]),
                 Campo("brevete_numero", "Nº de licencia"), Campo("brevete_clase", "Clase / categoría", placeholder="A-I"),
@@ -734,6 +741,14 @@ def personal_form(request: Request, pid: int = 0):
     if gm is not None and v.get("grupo_id") and str(v["grupo_id"]) not in {str(x["id"]) for x in gm}:
         gm = gm + filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE id=:i", i=int(v["grupo_id"]))
     gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol, grupos_mando=gm)
+    if pid:
+        hist = filas("SELECT g.fecha, g.antes, g.despues, l.nombre op FROM iw_crm_personal_cel_log g LEFT JOIN login l ON l.id=g.operador "
+                     "WHERE g.personal_id=:p ORDER BY g.id DESC LIMIT 20", p=pid)
+        for _, cs in gr:
+            for c_ in cs:
+                if c_.nombre == "celular_asignado":
+                    c_.ayuda = ("Historial: " + " · ".join(f"{h['fecha']:%d/%m/%Y %H:%M} {h['op'] or ''}: {h['antes'] or '(vacío)'} → {h['despues'] or '(vacío)'}"
+                                                         for h in hist)) if hist else "Sin cambios registrados todavía."
     nombres = [n for n, _ in gr]
     if not con_rol and not pid:
         entre += ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-user-plus"></i> Queda como <b>' + ("técnico" if _rol_nuevo(request) == "tecnico" else "vendedor") + ' a tu cargo</b>. '
@@ -937,7 +952,14 @@ async def personal_guardar(request: Request, pid: int = 0):
             apoyo = None  # sin sección de equipo: no se tocan sus equipos de apoyo
         elif not con_rol:
             apoyo = propios.get("apoyo") or ""
+        if "celular_asignado" in d:
+            d["celular_asignado"] = "".join((d.get("celular_asignado") or "").split())[:40]
+        cel_antes = (valor("SELECT celular_asignado FROM iw_crm_personal WHERE id=:i", i=pid) or "") if pid else ""
         pid = crud.guardar("iw_crm_personal", "id", pid, d) if pid else crud.guardar("iw_crm_personal", "id", 0, d)
+        if "celular_asignado" in d and d["celular_asignado"] != cel_antes:
+            with engine.begin() as c_:
+                c_.execute(text("INSERT INTO iw_crm_personal_cel_log (personal_id, antes, despues, operador) VALUES (:p, :a, :d, :o)"),
+                           {"p": pid, "a": cel_antes, "d": d["celular_asignado"], "o": _op(request)})
         if apoyo is not None:
             rrhh.guardar_apoyo(pid, apoyo, d.get("grupo_id"))
         crud.log(0, _op(request), f"ERP Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
