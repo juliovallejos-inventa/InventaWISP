@@ -175,7 +175,10 @@ def tickets(request: Request, action: str = "open", dp: int = 0, mios: int = 0, 
     if dp:
         cond.append("s.dp=:dp"); p["dp"] = dp
     if mios:
-        cond.append("s.idsoporte=:op"); p["op"] = request.state.op["id"]  # Mis Tickets = asignados a mí (técnico)
+        cond.append("s.idsoporte=:op"); p["op"] = request.state.op["id"]
+    from . import acceso as _acc
+    if _acc.routers_de(request.state.op):  # «Permisos Router»: solo tickets de clientes de sus routers (y los sin cliente)
+        cond.append(_acc.sql_routers(request.state.op, "s.idcliente", sin_cliente_ok=True))  # Mis Tickets = asignados a mí (técnico)
     lista = filas(f"SELECT s.id, d.dp departamento, d.color, u.nombre remitente, u.id uid, s.asunto, COALESCE(NULLIF(lt.nombre,''), 'No asignado') tecnico, s.fecha_soporte fecha, "
                   f"s.fechavisita, s.turno, s.estado, s.prioridad, s.fecha_cerrado, u.direccion_principal direccion, u.movil, u.telefono, "
                   f"(SELECT sv.coordenadas FROM tblservicios sv WHERE sv.idcliente=u.id AND sv.coordenadas<>'' LIMIT 1) coordenadas, "

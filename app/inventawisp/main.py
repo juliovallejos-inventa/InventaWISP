@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import seguridad
+from . import acceso
 from sqlalchemy import text
 from .db import engine, fila, filas, valor
 
@@ -474,6 +475,9 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
     if estado:
         cond.append("u.estado = :e")
         p["e"] = estado
+    _rr = acceso.sql_routers(request.state.op, "u.id")
+    if _rr:
+        cond.append(_rr)
     where = " AND ".join(cond)
     hav = (" HAVING " + " AND ".join(having)) if having else ""
     base = ("FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
@@ -558,7 +562,7 @@ def _exportar_clientes(lista, formato, cols):
 
 
 @app.get("/clientes/buscar.json")
-def clientes_buscar(q: str = ""):
+def clientes_buscar(request: Request, q: str = ""):
     """Buscador del encabezado: sugerencias mientras se escribe (nombre, DNI/RUC, ID, IP, usuario PPP o móvil)."""
     from fastapi.responses import JSONResponse
     q = q.strip()
@@ -566,7 +570,8 @@ def clientes_buscar(q: str = ""):
         return JSONResponse([])
     lista = filas("SELECT u.id, u.nombre, u.estado, GROUP_CONCAT(DISTINCT sv.nodo SEPARATOR ', ') pops FROM usuarios u "
                   "LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
-                  "WHERE u.nombre LIKE :q OR u.cedula LIKE :q OR u.id=:qi OR s.ip LIKE :q OR s.pppuser LIKE :q OR u.movil LIKE :q "
+                  "WHERE (u.nombre LIKE :q OR u.cedula LIKE :q OR u.id=:qi OR s.ip LIKE :q OR s.pppuser LIKE :q OR u.movil LIKE :q) "
+                  + ("AND " + acceso.sql_routers(request.state.op, "u.id") + " " if acceso.routers_de(request.state.op) else "") +
                   "GROUP BY u.id ORDER BY (u.id=:qi) DESC, (u.estado='ACTIVO') DESC, u.nombre LIMIT 8",
                   q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
     return JSONResponse([{"id": int(x["id"]), "nombre": x["nombre"] or "", "router": x["pops"] or "", "estado": x["estado"] or ""}
@@ -576,8 +581,8 @@ def clientes_buscar(q: str = ""):
 @app.get("/clientes/{cid:int}", response_class=HTMLResponse)
 def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "facturas"):
     c = fila("SELECT * FROM usuarios WHERE id=:i", i=cid)
-    if not c:
-        return pagina(request, "error.html", mensaje="Cliente no encontrado")
+    if not c or not acceso.cliente_permitido(request.state.op, cid):
+        return pagina(request, "error.html", mensaje="Cliente no encontrado" if not c else "Ese cliente es de un router que no tienes permitido")
     cobro = fila("SELECT * FROM tblavisouser WHERE cliente=:i", i=cid)
     servicios = filas(
         "SELECT s.id, s.pppuser, s.ip, s.mac, s.instalado, s.costo, s.direccion, s.descripcion, s.status_user, s.onu_sn, s.coordenadas, "
@@ -702,6 +707,8 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
     if pop:
         cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=f.idcliente AND s.nodo=:pop)")
         p["pop"] = pop
+    if acceso.routers_de(request.state.op):
+        cond.append(acceso.sql_routers(request.state.op, "f.idcliente"))
     if q:
         cond.append("(u.nombre LIKE :q OR f.id = :qi OR f.legal = :qi OR u.cedula LIKE :q)")
         p.update(q=f"%{q}%", qi=int(q) if q.isdigit() else -1)
@@ -800,7 +807,7 @@ def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", err
         if not f:
             return RedirectResponse(f"/pagos/nuevo?error={quote('Comprobante no encontrado')}", status_code=303)
         return RedirectResponse(f"/pagos/nuevo?cliente={int(f['idcliente'])}&factura={int(f['id'])}", status_code=303)
-    c = fila("SELECT id, nombre, cedula, estado FROM usuarios WHERE id=:i", i=cliente) if cliente else None
+    c = fila("SELECT id, nombre, cedula, estado FROM usuarios WHERE id=:i", i=cliente) if cliente and acceso.cliente_permitido(request.state.op, cliente) else None
     pend = filas("SELECT id, legal, emitido, vencimiento, total, tipo FROM facturas WHERE idcliente=:c AND estado='No pagado' "
                  "ORDER BY vencimiento, id", c=cliente) if c else []
     diapago = int(valor("SELECT diapago FROM tblavisouser WHERE cliente=:c", c=cliente) or 1) if c else 1
@@ -939,6 +946,8 @@ def transacciones(request: Request, desde: str = "", hasta: str = "", forma: str
     if pop:
         cond.append("EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)")
         p["pop"] = pop
+    if acceso.routers_de(request.state.op):
+        cond.append(acceso.sql_routers(request.state.op, "o.idcliente"))
     if zona:
         cond.append("EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=o.idcliente AND a.zona=:zona)")
         p["zona"] = zona

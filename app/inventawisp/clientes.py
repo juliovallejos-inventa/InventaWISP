@@ -509,7 +509,10 @@ def instalaciones(request: Request, tab: str = "registro", desde: str = "", hast
             "i.direccion, i.notas, i.Vendedor, i.Telefonos, i.origen, l.username tecnico, l.nombre tecnico_nombre, i.estate, i.userid FROM instalaciones i "
             "LEFT JOIN zonas z ON z.id=i.zona LEFT JOIN login l ON l.id=i.idtecnico ")
     if tab == "instalaciones":
-        lista = filas(base + "WHERE i.estate<>'PENDIENTE' AND i.fecha_ingreso BETWEEN :d AND :h ORDER BY i.id DESC", d=desde, h=hasta)
+        from . import acceso as _acc
+        _rr = _acc.sql_routers(request.state.op, "i.userid", sin_cliente_ok=True)
+        lista = filas(base + "WHERE i.estate<>'PENDIENTE' AND i.fecha_ingreso BETWEEN :d AND :h " + (f"AND {_rr} " if _rr else "")
+                      + "ORDER BY i.id DESC", d=desde, h=hasta)
         colores = {"INSTALADO": "#43a047", "NO INSTALADO": "#e05545", "RETIRADO": "#b6c2c9"}
         for x in lista:
             x["estate_color"] = colores.get(x["estate"])

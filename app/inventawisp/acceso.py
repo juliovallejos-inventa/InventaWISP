@@ -384,6 +384,32 @@ def es_libre(op: dict | None) -> bool:
     return bool(op) and int(op.get("id") or 0) == 1
 
 
+def routers_de(op: dict | None):
+    """«Permisos Router» del operador (login.nodo, como MikroWISP): None = todos; si no, lista de ids de router (server.id)."""
+    if not op or es_libre(op):
+        return None
+    v = str(valor("SELECT nodo FROM login WHERE id=:i", i=int(op.get("id") or 0)) or "").strip()
+    if not v or "%" in v:
+        return None
+    ids = [int(x) for x in v.split(",") if x.strip().isdigit()]
+    return ids or None
+
+
+def sql_routers(op: dict | None, col_cliente: str, sin_cliente_ok: bool = False) -> str:
+    """Condición SQL «el cliente está en alguno de mis routers» ('' si ve todos). col_cliente = columna con el id del cliente."""
+    ids = routers_de(op)
+    if ids is None:
+        return ""
+    cond = f"EXISTS (SELECT 1 FROM tblservicios rr WHERE rr.idcliente={col_cliente} AND rr.nodo IN ({','.join(map(str, ids))}))"
+    return f"({col_cliente}=0 OR {col_cliente} IS NULL OR {cond})" if sin_cliente_ok else cond
+
+
+def cliente_permitido(op: dict | None, cid: int) -> bool:
+    ids = routers_de(op)
+    return ids is None or not cid or bool(valor(
+        f"SELECT COUNT(*) FROM tblservicios WHERE idcliente=:c AND nodo IN ({','.join(map(str, ids))})", c=int(cid)))
+
+
 def en_horario(op: dict) -> tuple[bool, str]:
     if es_libre(op):
         return True, ""
