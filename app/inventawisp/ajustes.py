@@ -987,16 +987,19 @@ NUBES = {
 def cloud(request: Request):
     from . import respaldo
     respaldo.preparar()
+    respaldo.tabla_grupos()
+    tg = fila("SELECT * FROM cloud WHERE tipo='telegram' LIMIT 1")
+    tg_bot = _tg_bot((tg["token"] or "").strip())
     nubes = []
     for x in filas("SELECT * FROM cloud ORDER BY id"):
-        if x["tipo"] not in NUBES:
+        if x["tipo"] not in NUBES or x["tipo"] == "telegram":
             continue
         t, ic, campos, sws = NUBES[x["tipo"]]
         nubes.append({"id": x["id"], "titulo": t, "icono": ic, "campos": campos, "switches": sws, "v": x, "url": _G,
                       "abierto": bool(campos)})
     nubes.sort(key=lambda n: n["v"]["tipo"] != "telegram")
     ult = json.loads(valor("SELECT valor FROM iw_ajustes WHERE clave='respaldo_ultimo'") or "{}")
-    return _pagina(request, "cloud.html", nubes=nubes, ultimo=ult)
+    return _pagina(request, "cloud.html", nubes=nubes, ultimo=ult, tg=tg, tg_bot=tg_bot, tg_grupos=respaldo.grupos())
 
 
 @r.post("/ajustes/cloud/respaldar")
@@ -1006,32 +1009,106 @@ def cloud_respaldar(request: Request):
     return _ir("/ajustes/cloud", ok="Respaldo iniciado: tarda unos minutos. El resultado aparece abajo y en el grupo de Telegram.")
 
 
-@r.post("/ajustes/cloud/probar")
-def cloud_probar(request: Request):
+def _tg_bot(token: str) -> dict:
     from . import respaldo
-    e = respaldo.tg_texto("✅ Inventa ISP conectado a este grupo: aquí llegarán los respaldos y las alertas de routers.")
-    return _ir("/ajustes/cloud", ok="Mensaje de prueba enviado al grupo") if not e else _ir("/ajustes/cloud", error=f"Telegram: {e}")
+    if not token:
+        return {}
+    r_ = respaldo._tg(token, "getMe", b"", "application/x-www-form-urlencoded", 6)
+    return {"usuario": (r_.get("result") or {}).get("username", ""), "error": "" if r_.get("ok") else (r_.get("description") or "Token no válido")}
+
+
+@r.post("/ajustes/cloud/telegram")
+async def tg_guardar(request: Request):
+    from . import respaldo
+    respaldo.preparar()
+    f = await request.form()
+    datos = {"estado": "on" if f.get("estado") else "", "upbackup": "on" if f.get("upbackup") else "",
+             "uplog": "on" if f.get("uplog") else "", "upvisitadas": "on" if f.get("upvisitadas") else ""}
+    hora = (f.get("hora") or "12:15").strip()
+    if len(hora) != 5 or hora[2] != ":" or not (hora[:2] + hora[3:]).isdigit() or int(hora[:2]) > 23 or int(hora[3:]) > 59:
+        return _ir("/ajustes/cloud", error="La hora debe tener el formato HH:MM, por ejemplo 12:15")
+    datos["clienteid"] = hora
+    tok = (f.get("token") or "").strip()
+    if tok:
+        b = _tg_bot(tok)
+        if b.get("error"):
+            return _ir("/ajustes/cloud", error=f"Telegram rechazó el token: {b['error']}")
+        datos["token"] = tok
+    if f.get("desconectar"):
+        datos["token"], datos["estado"] = "", ""
+    sets = ", ".join(f"{k}=:{k}" for k in datos)
+    with engine.begin() as c:
+        c.execute(text(f"UPDATE cloud SET {sets} WHERE tipo='telegram'"), datos)
+    crud.log(0, int(request.state.op["id"]), "Telegram (respaldos y alertas): " + ("bot desconectado" if f.get("desconectar") else "configuración guardada"))
+    return _ir("/ajustes/cloud", ok="Bot desconectado" if f.get("desconectar") else "Configuración de Telegram guardada")
 
 
 @r.post("/ajustes/cloud/detectar")
 def cloud_detectar(request: Request):
-    """Lee los últimos mensajes que recibió el bot y toma el grupo más reciente (escribe algo en el grupo antes)."""
+    """Lee los últimos mensajes que recibió el bot y agrega los grupos que no estén (escribir algo en el grupo antes)."""
     from . import respaldo
     c = respaldo.conf()
     if not c["token"]:
         return _ir("/ajustes/cloud", error="Primero guarda el token del bot")
     r_ = respaldo._tg(c["token"], "getUpdates", b"", "application/x-www-form-urlencoded", 15)
-    grupos = []
+    vistos = {}
     for u in r_.get("result") or []:
-        ch = (u.get("message") or u.get("my_chat_member") or u.get("channel_post") or {}).get("chat") or {}
-        if ch.get("type") in ("group", "supergroup", "channel") and (ch["id"], ch.get("title")) not in grupos:
-            grupos.append((ch["id"], ch.get("title")))
-    if not grupos:
-        return _ir("/ajustes/cloud", error="El bot no ve ningún grupo: agrégalo al grupo, escribe un mensaje ahí y vuelve a intentar")
-    gid, tit = grupos[-1]
+        for k in ("message", "my_chat_member", "channel_post", "edited_message"):
+            ch = (u.get(k) or {}).get("chat") or {}
+            if ch.get("type") in ("group", "supergroup", "channel"):
+                vistos[str(ch["id"])] = ch.get("title") or ""
+    if not vistos:
+        return _ir("/ajustes/cloud", error="El bot no ve ningún grupo: agrégalo al grupo, escribe un mensaje ahí (por ejemplo /start) "
+                                           "y vuelve a pulsar Detectar grupo. Si el bot lo usa otro sistema, agrega el grupo por Chat ID.")
+    respaldo.tabla_grupos()
+    nuevos = []
     with engine.begin() as cx:
-        cx.execute(text("UPDATE cloud SET idcarpeta=:g WHERE tipo='telegram'"), {"g": str(gid)})
-    return _ir("/ajustes/cloud", ok=f"Grupo detectado: {tit} ({gid})")
+        for gid, tit in vistos.items():
+            if cx.execute(text("INSERT IGNORE INTO iw_tg_grupos (nombre, chat_id) VALUES (:n, :g)"), {"n": tit[:80], "g": gid}).rowcount:
+                nuevos.append(tit or gid)
+    return _ir("/ajustes/cloud", ok=("Grupo agregado: " + ", ".join(nuevos)) if nuevos else "Los grupos que ve el bot ya estaban en la lista")
+
+
+@r.post("/ajustes/cloud/grupo")
+async def tg_grupo_nuevo(request: Request):
+    from . import respaldo
+    f = await request.form()
+    gid = (f.get("chat_id") or "").strip()
+    if not gid.lstrip("-").isdigit():
+        return _ir("/ajustes/cloud", error="El Chat ID es un número, por ejemplo -1001234567890")
+    respaldo.tabla_grupos()
+    with engine.begin() as cx:
+        n = cx.execute(text("INSERT IGNORE INTO iw_tg_grupos (nombre, chat_id) VALUES (:n, :g)"),
+                       {"n": (f.get("nombre") or "").strip()[:80] or gid, "g": gid}).rowcount
+    return _ir("/ajustes/cloud", ok="Grupo agregado" if n else "Ese grupo ya estaba en la lista")
+
+
+@r.post("/ajustes/cloud/grupo/{gid:int}")
+async def tg_grupo_editar(request: Request, gid: int):
+    f = await request.form()
+    with engine.begin() as cx:
+        cx.execute(text("UPDATE iw_tg_grupos SET nombre=:n, respaldos=:r, alertas=:a, activo=:e WHERE id=:i"),
+                   {"n": (f.get("nombre") or "").strip()[:80], "r": 1 if f.get("respaldos") else 0, "a": 1 if f.get("alertas") else 0,
+                    "e": 1 if f.get("activo") else 0, "i": gid})
+    return _ir("/ajustes/cloud", ok="Grupo guardado")
+
+
+@r.post("/ajustes/cloud/grupo/{gid:int}/probar")
+def tg_grupo_probar(request: Request, gid: int):
+    from . import respaldo
+    g = fila("SELECT * FROM iw_tg_grupos WHERE id=:i", i=gid)
+    if not g:
+        return _ir("/ajustes/cloud", error="Grupo no encontrado")
+    que = " y ".join(x for x, v in (("los respaldos", g["respaldos"]), ("las alertas de routers", g["alertas"])) if v) or "nada (sin opciones marcadas)"
+    e = respaldo.tg_texto(f"✅ <b>Inventa ISP</b> conectado a este grupo. Aquí llegarán {que}.", chat=g["chat_id"])
+    return _ir("/ajustes/cloud", ok=f"Mensaje de prueba enviado a {g['nombre']}") if not e else _ir("/ajustes/cloud", error=f"Telegram ({g['nombre']}): {e}")
+
+
+@r.post("/ajustes/cloud/grupo/{gid:int}/eliminar")
+def tg_grupo_eliminar(request: Request, gid: int):
+    with engine.begin() as cx:
+        cx.execute(text("DELETE FROM iw_tg_grupos WHERE id=:i"), {"i": gid})
+    return _ir("/ajustes/cloud", ok="Grupo eliminado")
 
 
 @r.post("/ajustes/cloud/{cid:int}")

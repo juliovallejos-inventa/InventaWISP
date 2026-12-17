@@ -7,6 +7,52 @@
 .cl small.n{color:#f59c1a;font-size:10.5px}.cl .sws{display:grid;grid-template-columns:auto 40px;gap:12px 14px;justify-content:center;align-items:center;margin:16px 0}
 .sw{position:relative;display:inline-block;width:38px;height:20px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:20px;transition:.2s;cursor:pointer}
 .sw span:before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(18px)}</style>
+<style>.tg .fila{display:grid;grid-template-columns:200px 1fr;gap:6px 18px;align-items:start;margin-bottom:14px}.tg .fila>label.e{text-align:right;font-weight:600;color:#2f6fd6;padding-top:7px}
+.tg .ay{font-size:12px;color:#5a6b85;margin-top:4px}.tg .ok-bot{font-size:13px;margin-top:6px}.tg table{width:100%;border-collapse:collapse;font-size:13px}.tg th{background:#eef3fb;text-align:left;padding:8px 10px;color:#1c2737}
+.tg td{padding:10px;border-top:1px solid #e2e7eb;vertical-align:middle}.tg .acc{text-align:right;white-space:nowrap}.tg .acc .btn{margin:2px 0 2px 4px}.tg .b-az{background:#2f6fd6;color:#fff;border-color:#2f6fd6}
+.tg .b-rj{background:#e05545;color:#fff;border-color:#e05545}.tg .b-vd{background:#43a047;color:#fff;border-color:#43a047}.tg .chk{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.tg .det-g{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+@media(max-width:800px){.tg .fila{grid-template-columns:1fr}.tg .fila>label.e{text-align:left}}</style>
+<div class="tg">
+<div class="panel"><div class="panel-cab" style="background:#f5f7fa;color:#1c2737;font-size:14px;font-weight:600;cursor:default;justify-content:flex-start;height:auto;padding:12px 16px"><i class="fa-brands fa-telegram" style="color:#229ed9;font-size:18px"></i> Configuración de Telegram (respaldos y alertas)</div>
+<div class="panel-cuerpo" style="padding:18px 20px">
+<form method="post" action="/ajustes/cloud/telegram">
+<div class="fila"><span></span><label class="chk"><span><input type="checkbox" name="estado" {{ 'checked' if tg.estado == 'on' }}> Activar envíos por Telegram</span></label></div>
+<div class="fila"><label class="e">Token del bot</label><div>
+<input class="f" type="password" name="token" style="width:100%;max-width:640px" autocomplete="new-password" placeholder="{{ '•••••••••••••••••••••••••• (guardado; escribe otro para cambiarlo)' if tg.token else 'Pega aquí el token que te dio @BotFather' }}">
+{% if tg_bot.usuario %}<div class="ok-bot"><i class="fa-solid fa-circle-check" style="color:#43a047"></i> Bot <a href="https://t.me/{{ tg_bot.usuario }}" target="_blank" rel="noopener">@{{ tg_bot.usuario }}</a> · {{ tg_grupos|length }} grupo{{ '' if tg_grupos|length == 1 else 's' }}</div>
+<button class="btn" name="desconectar" value="1" style="margin-top:8px" onclick="return confirm('¿Desconectar el bot? Se dejan de enviar respaldos y alertas.')">Desconectar bot</button>
+{% elif tg_bot.error %}<div class="ok-bot" style="color:#e05545"><i class="fa-solid fa-triangle-exclamation"></i> {{ tg_bot.error }}</div>{% endif %}
+<div class="ay">¿Aún no tienes bot? Abre <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> en Telegram, envía <code>/newbot</code> y pega aquí el token que te da.</div></div></div>
+<div class="fila"><label class="e">Respaldo diario a las</label><div><input class="f" name="hora" value="{{ tg.clienteid or '12:15' }}" style="width:110px" placeholder="12:15">
+<div class="ay">Después de la copia de la base de las 11:55. Formato 24 h.</div></div></div>
+<div class="fila"><label class="e">Qué se envía</label><div class="chk">
+<label><input type="checkbox" name="upbackup" {{ 'checked' if tg.upbackup == 'on' }}> Base de datos</label>
+<label><input type="checkbox" name="uplog" {{ 'checked' if tg.uplog == 'on' }}> Cada MikroTik (.rsc con contraseñas y .backup sin clave)</label>
+<label><input type="checkbox" name="upvisitadas" {{ 'checked' if tg.upvisitadas == 'on' }}> Alertas de router caído / conectado</label></div></div>
+<div class="fila"><span></span><div><button class="btn b-vd">Guardar</button>
+<button class="btn" formaction="/ajustes/cloud/respaldar" style="margin-left:6px" onclick="return confirm('¿Respaldar ahora la base y los MikroTik y enviarlos a los grupos de respaldos?')"><i class="fa-solid fa-cloud-arrow-up"></i> Respaldar ahora</button></div></div>
+{% if ultimo.fecha %}<div class="ay" style="margin-left:218px"><b>Último respaldo:</b> {{ ultimo.fecha|replace('T',' ') }} · {{ ultimo.texto }}</div>{% endif %}
+</form></div></div>
+
+<div class="panel"><div class="panel-cab" style="background:#f5f7fa;color:#1c2737;font-size:14px;font-weight:600;cursor:default;justify-content:flex-start;height:auto;padding:12px 16px"><i class="fa-regular fa-user"></i> Grupos de chat que reciben respaldos y alertas</div>
+<div class="panel-cuerpo" style="padding:16px 20px">
+<div>{% if tg_bot.usuario %}<a href="https://t.me/{{ tg_bot.usuario }}?startgroup=inventa" target="_blank" rel="noopener">Agregar el bot a un grupo</a>{% else %}Agrega el bot a un grupo{% endif %}, escribe cualquier mensaje en el grupo y pulsa Detectar grupo.</div>
+<div class="det-g"><form method="post" action="/ajustes/cloud/detectar" style="margin:0"><button class="btn b-az">Detectar grupo</button></form>
+<form method="post" action="/ajustes/cloud/grupo" style="margin:0;display:flex;gap:8px;flex-wrap:wrap"><input class="f" name="chat_id" placeholder="Chat ID, ej. -100123456" style="width:190px" required><input class="f" name="nombre" placeholder="Nombre (ej. Respaldos)" style="width:190px"><button class="btn">Agregar por Chat ID</button></form></div>
+<div class="ay" style="margin-bottom:10px">Si el mismo bot también lo usa otro sistema, «Detectar grupo» puede no encontrar el grupo: en ese caso escribe el Chat ID del grupo (empieza con -100).</div>
+<table><tr><th>Grupo</th><th>Chat ID</th><th>Opciones</th><th>Estado</th><th class="acc">Acciones</th></tr>
+{% for g in tg_grupos %}<tr><td><b>{{ g.nombre }}</b></td><td>{{ g.chat_id }}</td>
+<td>{{ (['Respaldos (base y MikroTik)'] if g.respaldos else []) | join('') }}{{ ' / ' if g.respaldos and g.alertas }}{{ 'Alertas de routers (caído / conectado)' if g.alertas }}{% if not g.respaldos and not g.alertas %}<span style="color:#707478">Sin opciones</span>{% endif %}</td>
+<td>{% if g.activo %}<span style="color:#43a047;font-weight:600">Activo</span>{% else %}<span style="color:#707478">Pausado</span>{% endif %}</td>
+<td class="acc"><button class="btn" type="button" onclick="const r=document.getElementById('tg-e{{ g.id }}');r.hidden=!r.hidden">Editar</button>
+<form method="post" action="/ajustes/cloud/grupo/{{ g.id }}/probar" style="display:inline"><button class="btn b-az">Enviar prueba</button></form>
+<form method="post" action="/ajustes/cloud/grupo/{{ g.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Quitar este grupo? Deja de recibir respaldos y alertas.')"><button class="btn b-rj">Eliminar</button></form></td></tr>
+<tr id="tg-e{{ g.id }}" hidden><td colspan="5" style="background:#f8fafc"><form method="post" action="/ajustes/cloud/grupo/{{ g.id }}" class="chk">
+<input class="f" name="nombre" value="{{ g.nombre }}" style="width:200px"><label><input type="checkbox" name="respaldos" {{ 'checked' if g.respaldos }}> Respaldos</label>
+<label><input type="checkbox" name="alertas" {{ 'checked' if g.alertas }}> Alertas de routers</label><label><input type="checkbox" name="activo" {{ 'checked' if g.activo }}> Activo</label><button class="btn b-vd">Guardar</button></form></td></tr>
+{% else %}<tr><td colspan="5" style="text-align:center;color:#707478;padding:18px">Aún no hay grupos. Agrega el bot a un grupo y pulsa Detectar grupo.</td></tr>{% endfor %}</table>
+<div class="ay" style="margin-top:10px"><i class="fa-solid fa-lock"></i> El .rsc lleva las contraseñas de los routers y la base los datos de los clientes: usa un grupo privado solo con personas de confianza.</div>
+</div></div></div>
 <div class="cl">
 {% for c in nubes %}<div class="panel"><div class="panel-cab" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">{% if c.icono %}<img src="{{ c.icono }}" alt="">{% endif %}{{ c.titulo }}</div>
 <div class="panel-cuerpo" {% if not c.abierto %}hidden{% endif %}>

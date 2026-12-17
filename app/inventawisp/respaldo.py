@@ -36,10 +36,29 @@ def preparar():
                            "VALUES ('telegram', '', '', 'on', 'on', 'on', '', '', '', '')"))
 
 
+def tabla_grupos():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_tg_grupos (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(80) NOT NULL DEFAULT '', "
+                       "chat_id VARCHAR(40) NOT NULL UNIQUE, respaldos TINYINT NOT NULL DEFAULT 1, alertas TINYINT NOT NULL DEFAULT 1, "
+                       "activo TINYINT NOT NULL DEFAULT 1, creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
+        # el grupo que se guardó antes en Cloud (un solo ID) pasa a la tabla de grupos
+        viejo = c.execute(text("SELECT idcarpeta FROM cloud WHERE tipo='telegram' AND idcarpeta<>''")).scalar()
+        if viejo:
+            c.execute(text("INSERT IGNORE INTO iw_tg_grupos (nombre, chat_id) VALUES ('Respaldos', :g)"), {"g": viejo})
+            c.execute(text("UPDATE cloud SET idcarpeta='' WHERE tipo='telegram'"))
+
+
+def grupos(para: str = "") -> list[dict]:
+    """Grupos de Telegram. para='respaldos' o 'alertas': solo los activos que reciben eso."""
+    tabla_grupos()
+    w = f" WHERE activo=1 AND {para}=1" if para in ("respaldos", "alertas") else ""
+    return filas(f"SELECT * FROM iw_tg_grupos{w} ORDER BY id")
+
+
 def conf() -> dict:
     preparar()
     x = fila("SELECT * FROM cloud WHERE tipo='telegram' LIMIT 1") or {}
-    return {"token": (x.get("token") or "").strip(), "chat": (x.get("idcarpeta") or "").strip(), "activo": x.get("estado") == "on",
+    return {"token": (x.get("token") or "").strip(), "chat": "", "activo": x.get("estado") == "on",
             "bd": x.get("upbackup") == "on", "routers": x.get("uplog") == "on", "alertas": x.get("upvisitadas") == "on",
             "hora": (x.get("clienteid") or "12:15").strip()[:5] or "12:15"}
 
@@ -57,21 +76,23 @@ def _tg(token: str, metodo: str, datos: bytes, tipo: str, timeout: int = 60) -> 
             return {"ok": False, "description": f"HTTP {e.code}"}
 
 
-def tg_texto(texto: str, c: dict | None = None) -> str:
+def tg_texto(texto: str, c: dict | None = None, chat: str = "") -> str:
     c = c or conf()
-    if not (c["token"] and c["chat"]):
+    chat = chat or c["chat"]
+    if not (c["token"] and chat):
         return "Telegram sin configurar"
-    r = _tg(c["token"], "sendMessage", urllib.parse.urlencode({"chat_id": c["chat"], "text": texto, "parse_mode": "HTML",
+    r = _tg(c["token"], "sendMessage", urllib.parse.urlencode({"chat_id": chat, "text": texto, "parse_mode": "HTML",
                                                                "disable_web_page_preview": "true"}).encode(),
             "application/x-www-form-urlencoded", 15)
     return "" if r.get("ok") else (r.get("description") or "Telegram no aceptó el mensaje")
 
 
-def tg_archivo(nombre: str, datos: bytes, leyenda: str = "", c: dict | None = None) -> str:
+def tg_archivo(nombre: str, datos: bytes, leyenda: str = "", c: dict | None = None, chat: str = "") -> str:
     c = c or conf()
+    chat = chat or c["chat"]
     lim = "----iw" + uuid.uuid4().hex
     cuerpo = b""
-    for k, v in (("chat_id", c["chat"]), ("caption", leyenda[:1000]), ("parse_mode", "HTML")):
+    for k, v in (("chat_id", chat), ("caption", leyenda[:1000]), ("parse_mode", "HTML")):
         cuerpo += f'--{lim}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
     cuerpo += (f'--{lim}\r\nContent-Disposition: form-data; name="document"; filename="{nombre}"\r\n'
                f"Content-Type: application/octet-stream\r\n\r\n").encode() + datos + f"\r\n--{lim}--\r\n".encode()
@@ -80,16 +101,19 @@ def tg_archivo(nombre: str, datos: bytes, leyenda: str = "", c: dict | None = No
 
 
 def _enviar_grande(nombre: str, datos: bytes, leyenda: str, c: dict) -> list[str]:
-    """Manda el archivo; si pasa el límite de Telegram, en partes .part1, .part2..."""
-    if len(datos) <= LIMITE_TG:
-        e = tg_archivo(nombre, datos, leyenda, c)
-        return [f"{nombre}: {e}"] if e else []
-    partes = [datos[i:i + LIMITE_TG] for i in range(0, len(datos), LIMITE_TG)]
+    """Manda el archivo a cada grupo de respaldos; si pasa el límite de Telegram, en partes .part1, .part2..."""
     errores = []
-    for i, p in enumerate(partes, 1):
-        e = tg_archivo(f"{nombre}.part{i}", p, f"{leyenda}\nParte {i} de {len(partes)} · unir: cat {nombre}.part* &gt; {nombre}", c)
-        if e:
-            errores.append(f"{nombre}.part{i}: {e}")
+    for g in grupos("respaldos"):
+        if len(datos) <= LIMITE_TG:
+            e = tg_archivo(nombre, datos, leyenda, c, g["chat_id"])
+            if e:
+                errores.append(f"{g['nombre']} · {nombre}: {e}")
+            continue
+        partes = [datos[i:i + LIMITE_TG] for i in range(0, len(datos), LIMITE_TG)]
+        for i, p in enumerate(partes, 1):
+            e = tg_archivo(f"{nombre}.part{i}", p, f"{leyenda}\nParte {i} de {len(partes)} · unir: cat {nombre}.part* &gt; {nombre}", c, g["chat_id"])
+            if e:
+                errores.append(f"{g['nombre']} · {nombre}.part{i}: {e}")
     return errores
 
 
@@ -142,7 +166,7 @@ def ejecutar(por: str = "automático") -> dict:
     """Respaldo completo: base de datos y MikroTik, a Telegram según los interruptores de Ajustes › Cloud › Telegram."""
     from . import crud
     c = conf()
-    enviar = c["activo"] and bool(c["token"] and c["chat"])
+    enviar = c["activo"] and bool(c["token"]) and bool(grupos("respaldos"))
     res = {"bd": "", "routers": [], "errores": []}
     if enviar and c["bd"]:
         b = ultima_bd()
@@ -160,7 +184,8 @@ def ejecutar(por: str = "automático") -> dict:
              + (f" · ERRORES: {'; '.join(res['errores'])[:600]}" if res["errores"] else ""))
     crud.log(0, 0, texto)
     if enviar and res["errores"]:
-        tg_texto("⚠️ Respaldo con errores:\n" + "\n".join(res["errores"])[:3500], c)
+        for g in grupos("respaldos"):
+            tg_texto("⚠️ Respaldo con errores:\n" + "\n".join(res["errores"])[:3500], c, g["chat_id"])
     with engine.begin() as cx:
         cx.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('respaldo_ultimo', :v) ON DUPLICATE KEY UPDATE valor=:v"),
                    {"v": json.dumps({"fecha": datetime.now().isoformat(timespec="minutes"), "texto": texto}, ensure_ascii=False)})
@@ -191,8 +216,9 @@ def _avisar_router(sv: dict, caido: bool):
                    "t": 0 if caido else 4, "ti": titulo})
     crud.log(0, 0, titulo)
     cf = conf()
-    if cf["alertas"] and cf["token"] and cf["chat"]:
-        tg_texto(("🔴 " if caido else "🟢 ") + f"<b>{titulo}</b>\n{datetime.now():%d/%m/%Y %H:%M}", cf)
+    if cf["activo"] and cf["alertas"] and cf["token"]:
+        for g in grupos("alertas"):
+            tg_texto(("🔴 " if caido else "🟢 ") + f"<b>{titulo}</b>\n{datetime.now():%d/%m/%Y %H:%M}", cf, g["chat_id"])
     nums = [n for n in (valor("SELECT value FROM tblconfiguration WHERE setting='sms_numero'") or "").replace(";", ",").replace(" ", ",").split(",")
             if n.strip().isdigit()]
     if nums:
