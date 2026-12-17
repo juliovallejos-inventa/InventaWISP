@@ -94,8 +94,9 @@ def routers(request: Request):
                               "icono": "fa-solid fa-shield-halved"},
                              {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
                               "icono": "fa-solid fa-screwdriver-wrench"}],
-                   nota="Estado y versión según el último registro de MikroWISP. Reparar y Proteger funcionan en <b>modo prueba</b>: "
-                        "muestran lo que se haría en el MikroTik sin enviarlo, hasta activar la conexión a los routers.",
+                   nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
+                        "Versión y modelo: se leen del router cada hora. <b>Reparar</b> solo muestra lo que haría, no escribe en el router. "
+                        "<b>Proteger</b> instala 3 reglas de bloqueo del web-proxy y DNS desde la WAN en los routers autorizados.",
                    pie=_DIALOGO_ROUTER)
 
 

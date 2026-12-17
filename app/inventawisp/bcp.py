@@ -411,20 +411,7 @@ def procesar_item(iid: int, operador_id: int) -> dict:
 
 
 def _activar_si_corresponde(cid: int, operador_id: int) -> None:
-    """Como el pago de MikroWISP: si el cliente estaba suspendido y ya no debe nada, se activa (y se aplica en el MikroTik si está habilitado)."""
-    from . import crud
-    with engine.begin() as c:
-        if c.execute(text("SELECT COUNT(*) FROM facturas WHERE idcliente=:c AND estado='No pagado'"), {"c": cid}).scalar():
-            return
-        if not c.execute(text("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cid}).rowcount:
-            return
-    __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
-    try:
-        from . import provision as _prov
-        mk = _prov.seguro(_prov.estado_cliente, cid, False)
-    except Exception:  # noqa: BLE001
-        mk = ""
-    crud.log(cid, operador_id, "Servicio Activado por pago BCP" + (f" | {mk}" if mk else " (pendiente de aplicar en el MikroTik)"))
+    pagos.activar_si_pagado(cid, operador_id, "pago BCP")
 
 
 def editar_item(iid: int, datos: dict, operador_id: int) -> dict:

@@ -90,3 +90,84 @@ def tabla_promesas():
     with engine.begin() as c:
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_promesas (id INT AUTO_INCREMENT PRIMARY KEY, idfactura INT NOT NULL, idcliente INT NOT NULL, "
                        "fechalimite DATE NOT NULL, descripcion TEXT, operador INT NOT NULL, creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
+        # estado: activa (vigente), cumplida (pagó), vencida (no pagó: se volvió a cortar), eliminada
+        c.execute(text("ALTER TABLE iw_promesas ADD COLUMN IF NOT EXISTS estado VARCHAR(10) NOT NULL DEFAULT 'activa'"))
+        c.execute(text("ALTER TABLE iw_promesas ADD COLUMN IF NOT EXISTS cerrada DATETIME NULL"))
+
+
+def activar_si_pagado(cid: int, operador_id: int, origen: str = "pago") -> str:
+    """Como MikroWISP al registrar un pago: si el cliente estaba SUSPENDIDO y ya no debe nada, se activa en el sistema,
+    en RADIUS y en el MikroTik (sale de la lista morosos). Devuelve el texto del MikroTik ('' si no hizo falta activar)."""
+    from . import crud
+    with engine.begin() as c:
+        if c.execute(text("SELECT COUNT(*) FROM facturas WHERE idcliente=:c AND estado='No pagado'"), {"c": cid}).scalar():
+            return ""
+        if not c.execute(text("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cid}).rowcount:
+            return ""
+    __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
+    try:
+        from . import provision as _prov
+        mk = _prov.seguro(_prov.estado_cliente, cid, False) or ""
+    except Exception:  # noqa: BLE001
+        mk = ""
+    crud.log(cid, operador_id, f"Servicio Activado por {origen}" + (f" | {mk}" if mk else " (pendiente de aplicar en el MikroTik)"))
+    return mk or "activado"
+
+
+def promesa(cid: int, factura_ids: list[int], limite, descripcion: str, operador_id: int, origen: str = "") -> str:
+    """Promesa de pago (máx. 20 días): el cliente se activa ya en el sistema y en el MikroTik; si al vencer la fecha límite
+    la factura sigue impaga, el corte automático de las 02:30 lo vuelve a suspender (como 'CORTE AUTOMÁTICO PROMESA PAGO')."""
+    from . import crud
+    tabla_promesas()
+    with engine.begin() as c:
+        for fid in factura_ids:
+            c.execute(text("INSERT INTO iw_promesas (idfactura, idcliente, fechalimite, descripcion, operador) VALUES (:f, :c, :l, :d, :o)"),
+                      {"f": fid, "c": cid, "l": limite, "d": descripcion, "o": operador_id})
+        activado = c.execute(text("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cid}).rowcount
+    mk = ""
+    if activado:
+        __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
+        from . import provision as _prov
+        mk = _prov.seguro(_prov.estado_cliente, cid, False) or ""
+    crud.log(cid, operador_id, f"Promesa de pago{origen} hasta {limite:%d/%m/%Y} - Facturas: {', '.join(map(str, factura_ids))}"
+             + ((" · Servicio Activado" + (f" | {mk}" if mk else " (pendiente de aplicar en el MikroTik)")) if activado else ""))
+    return mk
+
+
+def promesas_vigentes() -> set[int]:
+    """Clientes con una promesa activa cuya fecha límite aún no pasó: el corte normal no los toca."""
+    tabla_promesas()
+    from .db import filas
+    return {int(x["idcliente"]) for x in filas(
+        "SELECT p.idcliente FROM iw_promesas p JOIN facturas f ON f.id=p.idfactura "
+        "WHERE p.estado='activa' AND p.fechalimite >= CURDATE() AND f.estado='No pagado'")}
+
+
+def cerrar_promesas(m: str = "activo") -> list[dict]:
+    """Corte por promesa vencida (corre con el corte automático). Promesas cuya factura ya se pagó → cumplida.
+    Fecha límite pasada y factura impaga → vencida y el cliente se suspende (sistema, RADIUS y MikroTik)."""
+    from . import crud
+    from .db import filas
+    tabla_promesas()
+    hechos = []
+    if m == "activo":
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_promesas p JOIN facturas f ON f.id=p.idfactura SET p.estado='cumplida', p.cerrada=NOW() "
+                           "WHERE p.estado='activa' AND f.estado<>'No pagado'"))
+    for p in filas("SELECT p.id, p.idcliente, p.fechalimite, u.estado, u.nombre FROM iw_promesas p JOIN facturas f ON f.id=p.idfactura "
+                   "JOIN usuarios u ON u.id=p.idcliente WHERE p.estado='activa' AND p.fechalimite < CURDATE() AND f.estado='No pagado'"):
+        cid = int(p["idcliente"])
+        mk = ""
+        if m == "activo":
+            with engine.begin() as c:
+                c.execute(text("UPDATE iw_promesas SET estado='vencida', cerrada=NOW() WHERE id=:i"), {"i": p["id"]})
+                n = c.execute(text("UPDATE usuarios SET estado='SUSPENDIDO' WHERE id=:i AND estado='ACTIVO'"), {"i": cid}).rowcount
+                if n:
+                    c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
+            if n:
+                __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
+                from . import provision as _prov
+                mk = _prov.seguro(_prov.estado_cliente, cid, True) or ""
+                crud.log(cid, 0, f"Servicio Suspendido (promesa de pago vencida el {p['fechalimite']:%d/%m/%Y})" + (f" | {mk}" if mk else ""))
+        hechos.append({"cliente": cid, "nombre": p["nombre"], "promesa": int(p["id"]), "limite": p["fechalimite"], "mikrotik": mk})
+    return hechos

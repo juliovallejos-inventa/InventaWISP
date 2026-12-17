@@ -113,6 +113,8 @@ def _inicio() -> None:
     from . import blacklist
     blacklist.iniciar()  # revisión diaria de listas negras (Gestión de Red › Monitor BlackList)
     automatico.iniciar()  # reloj de la facturación automática (respeta el modo de Ajustes › Facturación automática)
+    from . import respaldo as _resp
+    _resp.iniciar()  # monitoreo de routers cada minuto y respaldo diario (base + MikroTik) a Telegram
     sunat.iniciar_reloj_estados()  # cada 30 min: marca ACEPTADO los comprobantes que SUNAT ya aceptó
 
 
@@ -882,8 +884,10 @@ def pago_form(request: Request, cliente: int = 0, q: str = "", ok: str = "", err
         ctx["tot_hoy"] = {"cobrado": sum((x["cobrado"] or 0) for x in ctx["hoy"]), "comision": sum((x["comision"] or 0) for x in ctx["hoy"])}
     elif tab == "promesas":
         _pagos.tabla_promesas()
-        ctx["promesas"] = filas("SELECT p.*, u.nombre, l.username operador FROM iw_promesas p LEFT JOIN usuarios u ON u.id=p.idcliente "
-                                "LEFT JOIN login l ON l.id=p.operador WHERE p.fechalimite>=CURDATE() ORDER BY p.fechalimite", )
+        ctx["promesas"] = filas("SELECT p.*, u.nombre, u.estado cli_estado, f.estado f_estado, l.username operador FROM iw_promesas p "
+                                "LEFT JOIN usuarios u ON u.id=p.idcliente LEFT JOIN facturas f ON f.id=p.idfactura "
+                                "LEFT JOIN login l ON l.id=p.operador WHERE p.estado<>'eliminada' AND (p.estado='activa' OR p.creado >= CURDATE() - INTERVAL 60 DAY) "
+                                "ORDER BY p.estado='activa' DESC, p.fechalimite DESC")
     hoy = date.today()
     return pagina(request, "pago_nuevo.html", c=c, q=q, pend=pend, formas=_pagos.formas(), factura=factura, tab=tab,
                   ahora=datetime.now().strftime("%Y-%m-%dT%H:%M"), ok=ok, error=error, diapago=diapago,
@@ -921,16 +925,9 @@ async def pago_guardar(request: Request):
             lim = date.fromisoformat(form.get("fechalimite") or "")
             if lim > date.today() + timedelta(days=20) or lim < date.today():
                 raise ValueError("La fecha límite debe estar entre hoy y 20 días")
-            _pagos.tabla_promesas()
-            from sqlalchemy import text as _t
-            with engine.begin() as cx:
-                for fid in ids:
-                    cx.execute(_t("INSERT INTO iw_promesas (idfactura, idcliente, fechalimite, descripcion, operador) VALUES (:f, :c, :l, :d, :o)"),
-                               {"f": fid, "c": cliente, "l": lim, "d": (form.get("notas") or "").strip(), "o": op})
-                cx.execute(_t("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cliente})
-            __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cliente)
-            crud.log(cliente, op, f"Promesa de pago hasta {lim} - Facturas: {', '.join(map(str, ids))} (activación pendiente de aplicar en el MikroTik)")
-            return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&ok={quote('Promesa de pago registrada hasta ' + lim.strftime('%d/%m/%Y'))}", status_code=303)
+            mk_p = _pagos.promesa(cliente, ids, lim, (form.get("notas") or "").strip(), op)
+            msg_p = "Promesa de pago registrada hasta " + lim.strftime("%d/%m/%Y") + (" · Cliente ACTIVADO · " + mk_p if mk_p else "")
+            return RedirectResponse(f"/pagos/nuevo?cliente={cliente}&ok={quote(msg_p)}", status_code=303)
         fecha = datetime.strptime(form.get("fecha") or "", "%Y-%m-%dT%H:%M")
         from decimal import Decimal as _D
         r = _pagos.registrar(cliente, ids, form.get("forma") or "", (form.get("operacion") or "").strip(),
@@ -942,17 +939,10 @@ async def pago_guardar(request: Request):
             dp = int(form.get("diapago") or 0)
             if dp:
                 cx.execute(_t("UPDATE tblavisouser SET diapago=:d WHERE cliente=:c AND diapago<>:d"), {"d": dp, "c": cliente})
-            if tipo == "1":
-                pendientes = cx.execute(_t("SELECT COUNT(*) FROM facturas WHERE idcliente=:c AND estado='No pagado'"), {"c": cliente}).scalar()
-                if not pendientes and cx.execute(_t("UPDATE usuarios SET estado='ACTIVO' WHERE id=:c AND estado='SUSPENDIDO'"), {"c": cliente}).rowcount:
-                    extra = " · Cliente ACTIVADO (pendiente de aplicar en el MikroTik)"
-        if extra:
-            __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cliente)
-            from . import provision as _prov
-            mk_txt = _prov.seguro(_prov.estado_cliente, cliente, False)
+        if tipo == "1":
+            mk_txt = _pagos.activar_si_pagado(cliente, op, "pago")
             if mk_txt:
-                extra = " · Cliente ACTIVADO · " + mk_txt
-            crud.log(cliente, op, "Servicio Activado por pago" + (f" | {mk_txt}" if mk_txt else " (pendiente de aplicar en el MikroTik)"))
+                extra = " · Cliente ACTIVADO" + (f" · {mk_txt}" if mk_txt != "activado" else "")
         msg = f"Pago registrado: {r['facturas']} factura(s) por {soles(r['total'])}, Nº legal {', '.join(map(str, r['legales']))}{extra}"
         imp = form.get("imprimir") or ""
         url = f"/pagos/nuevo?cliente={cliente}&ok={quote(msg)}"
@@ -968,7 +958,7 @@ def promesa_eliminar(pid: int):
     from sqlalchemy import text as _t
     _pagos.tabla_promesas()
     with engine.begin() as cx:
-        cx.execute(_t("DELETE FROM iw_promesas WHERE id=:i"), {"i": pid})
+        cx.execute(_t("UPDATE iw_promesas SET estado='eliminada', cerrada=NOW() WHERE id=:i AND estado='activa'"), {"i": pid})
     return RedirectResponse("/pagos/nuevo?tab=promesas&ok=" + quote("Promesa eliminada"), status_code=303)
 
 

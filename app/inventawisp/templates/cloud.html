@@ -11,15 +11,15 @@
 {% for c in nubes %}<div class="panel"><div class="panel-cab" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">{% if c.icono %}<img src="{{ c.icono }}" alt="">{% endif %}{{ c.titulo }}</div>
 <div class="panel-cuerpo" {% if not c.abierto %}hidden{% endif %}>
 {% if c.campos %}<form method="post" action="/ajustes/cloud/{{ c.id }}">
-<p class="det">Mas detalles: <a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.url }}</a></p>
+{% if c.v.tipo == 'telegram' %}<p class="det">Cada día: la copia de la base y, por cada MikroTik, dos archivos separados: el export completo con contraseñas (.rsc) y el backup sin contraseña (.backup). También quedan 14 días en el servidor (/opt/inventawisp/backups/mikrotik).{% if ultimo.fecha %}<br><b>Último respaldo:</b> {{ ultimo.fecha|replace('T',' ') }} · {{ ultimo.texto }}{% endif %}</p>{% else %}<p class="det">Mas detalles: <a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.url }}</a></p>{% endif %}
 {% for k, et, tipo, nota in c.campos %}<label class="t">{{ et }}</label>
 {% if tipo == 'area' %}<textarea class="f" name="{{ k }}" rows="8" style="width:100%;height:auto;padding:6px 10px" placeholder="{{ '•••••• (guardado, déjalo vacío para no cambiarlo)' if c.v[k] else '' }}"></textarea>
 {% elif tipo == 'clave' %}<input class="f" type="password" name="{{ k }}" style="width:100%" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if c.v[k] else '' }}">
 {% else %}<input class="f" name="{{ k }}" value="{{ c.v[k] or '' }}" style="width:100%">{% endif %}
 {% if nota %}<small class="n">{{ nota }}</small>{% endif %}{% endfor %}
 <div class="sws">{% for k, et in c.switches %}<span>{{ et }}</span><label class="sw"><input type="checkbox" name="{{ k }}" {{ 'checked' if c.v[k] == 'on' }}><span></span></label>{% endfor %}</div>
-<hr style="border:0;border-top:1px solid #e2e7eb"><div style="text-align:right"><button class="btn" style="border-radius:16px;border-color:#2f6fd6;color:#2f6fd6"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
+<hr style="border:0;border-top:1px solid #e2e7eb"><div style="text-align:right">{% if c.v.tipo == 'telegram' %}<button class="btn" formaction="/ajustes/cloud/detectar" style="border-radius:16px;margin-right:6px"><i class="fa-solid fa-magnifying-glass"></i> Detectar grupo</button><button class="btn" formaction="/ajustes/cloud/probar" style="border-radius:16px;margin-right:6px"><i class="fa-brands fa-telegram"></i> Mensaje de prueba</button><button class="btn" formaction="/ajustes/cloud/respaldar" style="border-radius:16px;margin-right:6px" onclick="return confirm('¿Respaldar ahora la base y los 7 MikroTik?')"><i class="fa-solid fa-cloud-arrow-up"></i> Respaldar ahora</button>{% endif %}<button class="btn" style="border-radius:16px;border-color:#2f6fd6;color:#2f6fd6"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
 </form>{% else %}<p style="text-align:center;color:#707478">Inventa no usa {{ c.titulo }}. Los respaldos se guardan en el servidor (Ajustes › Sistema) y en Google Drive si lo activas.</p>{% endif %}
 </div></div>{% endfor %}
-<div class="aviso">La copia diaria se guarda siempre en el servidor. La subida automática a Google Drive se activará cuando se configure la cuenta de servicio (JSON KEY) o el OAuth 2.0.</div>
+<div class="aviso">La copia diaria se guarda siempre en el servidor; con Telegram activado además se envía al grupo. Ojo: el .rsc lleva las contraseñas de los routers y la base lleva los datos de los clientes: usa un grupo privado solo con personas de confianza.</div>
 </div>{% endblock %}

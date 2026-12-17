@@ -179,6 +179,65 @@ class Api:
                 raise RuntimeError(a.get("message", "Error del router"))
         return r
 
+    def _orden(self, palabras) -> list:
+        """Comando de escritura concreto (respaldo). Lanza RuntimeError si el router responde !trap."""
+        r = self._cmd(palabras, validar=False)
+        for t, a in r:
+            if t == "!trap":
+                raise RuntimeError(a.get("message", "Error del router"))
+        return r
+
+    def leer_archivo(self, nombre: str, bloque: int = 32768) -> bytes:
+        """Descarga un archivo del router por la API (/file/read, RouterOS 7.13+), en bloques y sin alterar los bytes."""
+        datos, off = b"", 0
+        while True:
+            enc = [_codificar(w) for w in ["/file/read", f"=file={nombre}", f"=chunk-size={bloque}", f"=offset={off}"]]
+            self.s.sendall(b"".join(_len(len(w)) + w for w in enc) + b"\x00")
+            trozo, fin, err = b"", False, ""
+            while not fin:
+                frase = []
+                while True:
+                    n = self._leer_len()
+                    if n == 0:
+                        break
+                    frase.append(self._rx(n))
+                if not frase:
+                    continue
+                tipo = frase[0]
+                for w in frase[1:]:
+                    if w.startswith(b"=data="):
+                        trozo += w[6:]
+                    elif w.startswith(b"=message="):
+                        err = _decodificar(w[9:])
+                if tipo == b"!trap":
+                    raise RuntimeError(err or "No se pudo leer el archivo")
+                fin = tipo in (b"!done", b"!fatal")
+            datos += trozo
+            off += len(trozo)
+            if len(trozo) < bloque:
+                return datos
+
+    def respaldo(self, base: str, espera: int = 90) -> dict:
+        """Respaldo completo del router: export con contraseñas (.rsc, show-sensitive) y backup binario sin clave
+        (dont-encrypt). Se crean, se descargan y se borran del router. Devuelve {'nombre.rsc': bytes, 'nombre.backup': bytes}."""
+        import time as _t
+        self._orden(["/export", "=show-sensitive=", f"=file={base}"])
+        self._orden(["/system/backup/save", f"=name={base}", "=dont-encrypt=yes"])
+        out = {}
+        for ext in (".rsc", ".backup"):
+            nombre, tam_ant = base + ext, -1
+            for _ in range(espera):  # espera a que el archivo exista y deje de crecer
+                f = [x for x in self.leer("/file/print", f"?name={nombre}", "=.proplist=.id,name,size")]
+                tam = int(f[0].get("size") or 0) if f else -1
+                if tam > 0 and tam == tam_ant:
+                    break
+                tam_ant = tam
+                _t.sleep(1)
+            out[nombre] = self.leer_archivo(nombre)
+            for x in self.leer("/file/print", f"?name={nombre}", "=.proplist=.id"):
+                self._orden(["/file/remove", f"=.id={x['.id']}"])
+        return out
+
     def cerrar(self):
         try:
             self.s.close()

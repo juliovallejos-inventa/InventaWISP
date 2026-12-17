@@ -5,6 +5,8 @@ se deja vacío, se conserva la guardada.
 from urllib.parse import quote
 
 import bcrypt
+import json
+import threading
 from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -938,6 +940,12 @@ def descargar_backup(nombre: str):
 # ---------------------------------------------------------------- Servidores Cloud (tabla cloud de MikroWISP)
 _G = "https://console.cloud.google.com"
 NUBES = {
+    "telegram": ("Telegram (respaldos y alertas)", "",
+                 [("token", "Token del bot", "clave", "*Créalo con @BotFather y agrégalo al grupo de respaldos."),
+                  ("idcarpeta", "ID del grupo (chat_id)", "", "*Ej. -1001234567890. Si no lo sabes, deja el bot en el grupo y usa «Detectar grupo»."),
+                  ("clienteid", "Hora del respaldo diario", "", "*Formato 24 h, después de la copia de la base de las 11:55. Ej. 12:15")],
+                 [("upbackup", "Enviar base de datos"), ("uplog", "Respaldar cada MikroTik (.rsc con contraseñas y .backup sin clave)"),
+                  ("upvisitadas", "Alertas de router caído / conectado"), ("estado", "Activar Telegram")]),
     "google_drive": ("Google Drive", "/static/images/drive.svg",
                      [("idcarpeta", "Carpeta Drive ID", "", "*Determina a que carpeta enviará los respaldos."), ("token", "JSON KEY", "area", "")],
                      [("upbackup", "Backup Base de datos"), ("upvisitadas", "Backup IP visitadas"), ("estado", "Activar cloud")]),
@@ -950,6 +958,8 @@ NUBES = {
 
 @r.get("/ajustes/cloud")
 def cloud(request: Request):
+    from . import respaldo
+    respaldo.preparar()
     nubes = []
     for x in filas("SELECT * FROM cloud ORDER BY id"):
         if x["tipo"] not in NUBES:
@@ -957,7 +967,44 @@ def cloud(request: Request):
         t, ic, campos, sws = NUBES[x["tipo"]]
         nubes.append({"id": x["id"], "titulo": t, "icono": ic, "campos": campos, "switches": sws, "v": x, "url": _G,
                       "abierto": bool(campos)})
-    return _pagina(request, "cloud.html", nubes=nubes)
+    nubes.sort(key=lambda n: n["v"]["tipo"] != "telegram")
+    ult = json.loads(valor("SELECT valor FROM iw_ajustes WHERE clave='respaldo_ultimo'") or "{}")
+    return _pagina(request, "cloud.html", nubes=nubes, ultimo=ult)
+
+
+@r.post("/ajustes/cloud/respaldar")
+def cloud_respaldar(request: Request):
+    from . import respaldo
+    threading.Thread(target=respaldo.ejecutar, args=(f"manual ({request.state.op['usuario']})",), daemon=True).start()
+    return _ir("/ajustes/cloud", ok="Respaldo iniciado: tarda unos minutos. El resultado aparece abajo y en el grupo de Telegram.")
+
+
+@r.post("/ajustes/cloud/probar")
+def cloud_probar(request: Request):
+    from . import respaldo
+    e = respaldo.tg_texto("✅ Inventa ISP conectado a este grupo: aquí llegarán los respaldos y las alertas de routers.")
+    return _ir("/ajustes/cloud", ok="Mensaje de prueba enviado al grupo") if not e else _ir("/ajustes/cloud", error=f"Telegram: {e}")
+
+
+@r.post("/ajustes/cloud/detectar")
+def cloud_detectar(request: Request):
+    """Lee los últimos mensajes que recibió el bot y toma el grupo más reciente (escribe algo en el grupo antes)."""
+    from . import respaldo
+    c = respaldo.conf()
+    if not c["token"]:
+        return _ir("/ajustes/cloud", error="Primero guarda el token del bot")
+    r_ = respaldo._tg(c["token"], "getUpdates", b"", "application/x-www-form-urlencoded", 15)
+    grupos = []
+    for u in r_.get("result") or []:
+        ch = (u.get("message") or u.get("my_chat_member") or u.get("channel_post") or {}).get("chat") or {}
+        if ch.get("type") in ("group", "supergroup", "channel") and (ch["id"], ch.get("title")) not in grupos:
+            grupos.append((ch["id"], ch.get("title")))
+    if not grupos:
+        return _ir("/ajustes/cloud", error="El bot no ve ningún grupo: agrégalo al grupo, escribe un mensaje ahí y vuelve a intentar")
+    gid, tit = grupos[-1]
+    with engine.begin() as cx:
+        cx.execute(text("UPDATE cloud SET idcarpeta=:g WHERE tipo='telegram'"), {"g": str(gid)})
+    return _ir("/ajustes/cloud", ok=f"Grupo detectado: {tit} ({gid})")
 
 
 @r.post("/ajustes/cloud/{cid:int}")

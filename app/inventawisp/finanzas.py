@@ -275,7 +275,7 @@ async def masivos_revisar(request: Request, archivo: UploadFile | None = None):
     form = await request.form()
     tipo, forma = form.get("tipo", "cedula"), form.get("forma", "BCP")
     if form.get("confirmar") == "1":
-        hechos, errores = 0, []
+        hechos, errores, activados = 0, [], 0
         for linea in (form.get("datos") or "").split("\n"):
             if not linea.strip():
                 continue
@@ -284,9 +284,11 @@ async def masivos_revisar(request: Request, archivo: UploadFile | None = None):
                 pagos.registrar(int(cid), [int(fid)], forma, oper, datetime.fromisoformat(fch), _op(request), comision=Decimal(com or 0),
                                 detalle="Pago masivo (Excel)")
                 hechos += 1
+                if pagos.activar_si_pagado(int(cid), _op(request), "pago masivo (Excel)"):
+                    activados += 1
             except Exception as e:  # noqa: BLE001
                 errores.append(f"factura {fid}: {e}")
-        return _ir("/finanzas/pagos-masivos", ok=f"{hechos} pagos registrados" + (f"; {len(errores)} con error ({'; '.join(errores[:3])})" if errores else ""))
+        return _ir("/finanzas/pagos-masivos", ok=f"{hechos} pagos registrados" + (f", {activados} clientes reactivados" if activados else "") + (f"; {len(errores)} con error ({'; '.join(errores[:3])})" if errores else ""))
     nombre = (archivo.filename or "").lower() if archivo else ""
     if not nombre.endswith(".xlsx"):
         return _ir("/finanzas/pagos-masivos", error="El archivo debe ser la plantilla Excel (.xlsx)")

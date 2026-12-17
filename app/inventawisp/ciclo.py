@@ -250,9 +250,11 @@ def cortes_del_dia(fecha: date) -> list[dict]:
     Verificado con el corte del 04/11/2026 de MikroWISP (440 suspendidos, todos con día 1 y 3 días de gracia)."""
     out = []
     datos = {int(x["cliente"]): x for x in filas("SELECT cliente, diapago, corteautomatico FROM tblavisouser")}
+    from . import pagos
+    con_promesa = pagos.promesas_vigentes()  # promesa de pago vigente: no se corta hasta su fecha límite
     for r_ in cortes(fecha):
         a = datos.get(int(r_["id"]))
-        if not a:
+        if not a or int(r_["id"]) in con_promesa:
             continue
         dia = max(1, min(int(a["diapago"] or 1), 28))
         vence = fecha.replace(day=dia)

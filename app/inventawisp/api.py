@@ -126,12 +126,7 @@ def promesa_pago(d, op):
     f = fila("SELECT idcliente, estado FROM facturas WHERE id=:i", i=fid)
     if not f or f["estado"] != "No pagado":
         return _err("Factura no encontrada o ya pagada")
-    with engine.begin() as c:
-        c.execute(text("CREATE TABLE IF NOT EXISTS iw_promesas (id INT AUTO_INCREMENT PRIMARY KEY, idfactura INT NOT NULL, idcliente INT NOT NULL, "
-                       "fechalimite DATE NOT NULL, descripcion TEXT, operador INT NOT NULL, creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
-        c.execute(text("INSERT INTO iw_promesas (idfactura, idcliente, fechalimite, descripcion, operador) VALUES (:f, :c, :l, :d, :o)"),
-                  {"f": fid, "c": f["idcliente"], "l": lim, "d": d.get("descripcion", ""), "o": op})
-    crud.log(int(f["idcliente"]), op, f"Promesa de pago vía API hasta {lim} - Factura ID: {fid}")
+    pagos.promesa(int(f["idcliente"]), [fid], lim, d.get("descripcion", ""), op, " vía API")
     return _ok(mensaje="Promesa de pago registrado correctamente.")
 
 
@@ -146,12 +141,7 @@ def paid_invoice(d, op):
     pagos.registrar(int(f["idcliente"]), [fid], str(d["pasarela"]), str(d.get("idtransaccion", "")), fecha, op,
                     comision=Decimal(str(d.get("comision") or 0)), notas="Pago vía API")
     cid = int(f["idcliente"])
-    if valor("SELECT estado FROM usuarios WHERE id=:i", i=cid) == "SUSPENDIDO" and \
-            not valor("SELECT COUNT(*) FROM facturas WHERE idcliente=:i AND estado='No pagado'", i=cid):
-        with engine.begin() as c:
-            c.execute(text("UPDATE usuarios SET estado='ACTIVO' WHERE id=:i"), {"i": cid})
-        __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
-        crud.log(cid, op, "Servicio Activado por pago vía API (pendiente de aplicar en el MikroTik)")
+    pagos.activar_si_pagado(cid, op, "pago vía API")
     crud.log(cid, op, f"Pago registrado vía API ({d['pasarela']}) - Factura ID: {fid}")
     return _ok(mensaje="Pago registrado correctamente.")
 

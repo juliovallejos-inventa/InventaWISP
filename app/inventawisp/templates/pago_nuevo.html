@@ -19,9 +19,9 @@
 .tr-col>label{text-align:right}.tr-col .f{width:100%}.tr-col .grupo{display:flex}.tr-col .grupo .f{flex:1}@media(max-width:900px){.tr-f{grid-template-columns:1fr}}
 .tr-tot{max-width:680px;margin:24px auto 0;border:1px solid #dee2e6}.tr-tot th,.tr-tot td{border:1px solid #dee2e6;font-weight:600}</style>
 {% elif tab == 'promesas' %}
-<table class="t" data-dt="1"><tr><th>ID</th><th>Cliente</th><th># Factura</th><th>Fecha</th><th>Fecha corte</th><th>Operador</th><th>Descripción</th><th></th></tr>
-{% for p in promesas %}<tr><td>{{ p.id }}</td><td><a href="/clientes/{{ p.idcliente }}">{{ p.nombre }}</a></td><td><a href="/facturas/{{ p.idfactura }}">{{ '%08d'|format(p.idfactura|int) }}</a></td><td>{{ p.creado }}</td><td>{{ p.fechalimite|fecha }}</td><td>{{ p.operador or '' }}</td><td>{{ p.descripcion or '' }}</td>
-<td class="acc"><form method="post" action="/pagos/promesas/{{ p.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar esta promesa de pago?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>
+<table class="t" data-dt="1"><tr><th>ID</th><th>Cliente</th><th># Factura</th><th>Fecha</th><th>Fecha corte</th><th>Estado</th><th>Operador</th><th>Descripción</th><th></th></tr>
+{% for p in promesas %}<tr><td>{{ p.id }}</td><td><a href="/clientes/{{ p.idcliente }}">{{ p.nombre }}</a></td><td><a href="/facturas/{{ p.idfactura }}">{{ '%08d'|format(p.idfactura|int) }}</a></td><td>{{ p.creado }}</td><td>{{ p.fechalimite|fecha }}</td><td>{% set e = 'pagó' if p.f_estado and p.f_estado != 'No pagado' else p.estado %}<span class="badge {{ {'activa':'b-teal','pagó':'b-verde','cumplida':'b-verde','vencida':'b-rojo'}.get(e,'b-gris') }}">{{ {'activa':'VIGENTE','pagó':'PAGÓ','cumplida':'PAGÓ','vencida':'VENCIDA, CORTADO'}.get(e, e|upper) }}</span></td><td>{{ p.operador or '' }}</td><td>{{ p.descripcion or '' }}</td>
+<td class="acc">{% if p.estado == 'activa' %}<form method="post" action="/pagos/promesas/{{ p.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar esta promesa de pago?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</td></tr>
 {% endfor %}</table>
 {% else %}
 <form class="pg-bus" onsubmit="return false"><label class="rd"><input type="radio" name="modo" value="cliente" checked onchange="modo=this.value;document.getElementById('pq').placeholder='Nombre ó Nº cliente ó Cedula/RUT/RUC/DNI'"> Buscar Cliente</label>

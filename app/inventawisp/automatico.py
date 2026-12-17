@@ -143,6 +143,10 @@ def aplicar_corte(fecha: date, m: str, por: str = "automático") -> dict:
                 crud.log(cid, 0, f"Servicio Suspendido (corte automático: {int(r_['n'])} factura(s) vencida(s), deuda S/ {Decimal(r_['deuda']):.2f})"
                          + (f" | {mk}" if mk else (" (MikroTik sin cambios: corte en MikroTik desactivado)" if not con_mk else "")))
             hechos.append({"cliente": cid, "nombre": r_["nombre"], "facturas": int(r_["n"]), "deuda": r_["deuda"], "mikrotik": mk})
+        # CORTE AUTOMÁTICO PROMESA PAGO (como MikroWISP a las 02:30): promesas vencidas e impagas se vuelven a cortar
+        from . import pagos
+        for x in pagos.cerrar_promesas(m):
+            hechos.append({"cliente": x["cliente"], "nombre": x["nombre"] + " (promesa vencida)", "facturas": 0, "deuda": 0, "mikrotik": x["mikrotik"]})
         _cerrar(eid, len(hechos), sum((Decimal(x["deuda"] or 0) for x in hechos), Decimal(0)), hechos)
         return {"cantidad": len(hechos)}
     except Exception as e:  # noqa: BLE001
