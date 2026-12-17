@@ -608,7 +608,34 @@ def sms(request: Request, abrir: int = 0):
                          "activo": x["state"] == "on", "abierta": x["state"] == "on" or pid == abrir})
     routers = [("", "Seleccionar...")] + [(str(r_["id"]), r_["nodo"]) for r_ in filas("SELECT id, nodo FROM server ORDER BY id")]
     usb = [("", "Seleccionar...")] + [(f"usb{i}", f"usb{i}") for i in range(1, 5)]
-    return _pagina(request, "sms.html", tarjetas=tarjetas, paises=PAISES, routers=routers, usb=usb)
+    from . import sms as _sms
+    pend = valor("SELECT COUNT(*) FROM smsmensajes WHERE stado='pendiente' AND creado >= NOW() - INTERVAL 48 HOUR")
+    return _pagina(request, "sms.html", tarjetas=tarjetas, paises=PAISES, routers=routers, usb=usb, sms_auto=_sms.auto(), sms_pend=pend,
+                   prueba=request.query_params.get("prueba", ""))
+
+
+@r.post("/ajustes/sms/probar")
+async def sms_probar(request: Request):
+    from . import sms as _sms
+    f = await request.form()
+    num = (f.get("numero") or "").strip()
+    texto = (f.get("texto") or "").strip() or "Prueba de Inventa ISP: el envio de SMS funciona."
+    ok, det = _sms.enviar(num, texto)
+    _sms_reg = _sms.encolar(0, num, texto)
+    with engine.begin() as c:
+        c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e WHERE id=:i"), {"s": "enviado" if ok else "error", "e": "" if ok else det[:500], "i": _sms_reg})
+    crud.log(0, int(request.state.op["id"]), f"SMS de prueba a {num}: {'enviado' if ok else 'error'}")
+    return RedirectResponse(f"/ajustes/sms?abrir=3&prueba={quote(det)}&" + (f"ok={quote('SMS de prueba enviado a ' + num)}" if ok else f"error={quote('El gateway no aceptó el SMS')}"), status_code=303)
+
+
+@r.post("/ajustes/sms/cola")
+async def sms_cola(request: Request):
+    f = await request.form()
+    v = "on" if f.get("auto") else ""
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('sms_envio_auto', :v) ON DUPLICATE KEY UPDATE valor=:v"), {"v": v})
+    crud.log(0, int(request.state.op["id"]), f"Envío automático de la cola de SMS {'ACTIVADO' if v else 'desactivado'}")
+    return _ir("/ajustes/sms?abrir=3", ok="Envío automático " + ("activado" if v else "desactivado"))
 
 
 @r.get("/ajustes/sms/{iid:int}")

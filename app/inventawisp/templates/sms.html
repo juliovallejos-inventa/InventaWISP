@@ -19,6 +19,14 @@
 <div class="sms-sw"><span>Activar Gateway</span><label class="sw"><input type="checkbox" name="state" value="on" {{ 'checked' if t.activo }}><span></span></label></div>
 <div class="sms-pie"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
 </form></div>{% endfor %}</div>
+<div class="panel" style="max-width:760px;margin-top:14px"><div class="panel-cuerpo">
+<h3 style="margin:0 0 8px"><i class="fa-solid fa-paper-plane"></i> Probar el envío</h3>
+<form method="post" action="/ajustes/sms/probar" style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" name="numero" placeholder="Celular (9 dígitos)" required inputmode="numeric" style="width:170px"><input class="f" name="texto" placeholder="Texto (opcional)" style="flex:1;min-width:200px"><button class="btn prim-o"><i class="fa-solid fa-paper-plane"></i> Enviar prueba</button></form>
+{% if prueba %}<p style="font-size:12px;margin:8px 0 0"><b>Respuesta del gateway:</b> <code>{{ prueba }}</code></p>{% endif %}
+<hr style="border:0;border-top:1px solid #e2e7eb;margin:14px 0">
+<form method="post" action="/ajustes/sms/cola" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><label class="sw"><input type="checkbox" name="auto" {{ 'checked' if sms_auto }} onchange="this.form.submit()"><span></span></label>
+<span><b>Enviar la cola automáticamente</b> (cada 30 s): SMS escritos desde la ficha del cliente, alertas de routers y los avisos que se activen. Pendientes ahora: {{ sms_pend }}.</span></form>
+</div></div>
 <p style="font-size:12px;color:#707478">Solo un gateway queda activo: al activar uno se desactivan los demás. Las claves y tokens guardados no se muestran; déjalos vacíos para conservarlos.</p>
 <style>.sms-g{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 .sms-c{background:#fff;border:1px solid var(--borde);border-radius:4px}

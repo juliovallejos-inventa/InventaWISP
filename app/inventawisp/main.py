@@ -114,6 +114,8 @@ def _inicio() -> None:
     blacklist.iniciar()  # revisión diaria de listas negras (Gestión de Red › Monitor BlackList)
     automatico.iniciar()  # reloj de la facturación automática (respeta el modo de Ajustes › Facturación automática)
     from . import respaldo as _resp
+    from . import sms as _sms
+    _sms.iniciar()  # cola de SMS (solo si está encendido «Enviar la cola automáticamente» en Ajustes › SMS)
     _resp.iniciar()  # monitoreo de routers cada minuto y respaldo diario (base + MikroTik) a Telegram
     sunat.iniciar_reloj_estados()  # cada 30 min: marca ACEPTADO los comprobantes que SUNAT ya aceptó
 
