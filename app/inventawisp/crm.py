@@ -69,7 +69,7 @@ def tablas():
                     "creado_por INT NULL",
                     # Julio 17/12: celular de la empresa asignado a la persona (con historial en iw_crm_personal_cel_log)
                     "celular_asignado VARCHAR(80) NOT NULL DEFAULT ''",
-                    "cel_equipo TINYINT NOT NULL DEFAULT 0", "cel_equipo_obs TEXT NULL"):
+                    "cel_equipo TINYINT NOT NULL DEFAULT 0", "cel_equipo_obs TEXT NULL", "ruc_empresa VARCHAR(11) NULL"):
             c.execute(text(f"ALTER TABLE iw_crm_personal ADD COLUMN IF NOT EXISTS {col}"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_crm_personal_cel_log (id INT AUTO_INCREMENT PRIMARY KEY, personal_id INT NOT NULL, "
                        "antes VARCHAR(255) NOT NULL DEFAULT '', despues VARCHAR(255) NOT NULL DEFAULT '', operador INT NOT NULL DEFAULT 0, "
@@ -480,7 +480,9 @@ def _grupos_base():
             ("Datos laborales", [Campo("tipo_id", "Tipo de personal", "select", [(str(t["id"]), t["nombre"]) for t in _tipos()], requerido=True),
                                  Campo("modalidad", "Modalidad", "select", [("", "Sin modalidad")] + [(m, m) for m in MODALIDADES]),
                                  Campo("fecha_ingreso", "Fecha ingreso", "fecha"), Campo("fecha_salida", "Fecha salida", "fecha"),
-                                 Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")])]),
+                                 Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")]),
+                                 Campo("ruc_empresa", "RUC de empresa", placeholder="20XXXXXXXXX",
+                                       tip="RUC de la empresa con la que está contratado (11 dígitos)")]),
             _grupo_rrhh(),
             ("Indumentaria", [Campo("talla_polo", "Talla polo"), Campo("talla_camisa", "Talla camisa"), Campo("talla_pantalon", "Talla pantalón"),
                               Campo("talla_zapatos", "Talla zapatos")]),
@@ -754,6 +756,7 @@ def personal_form(request: Request, pid: int = 0):
         gm = gm + filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE id=:i", i=int(v["grupo_id"]))
     gr = _grupos_personal(con_pago=con_pago, con_rem=con_rem, con_rol=con_rol, grupos_mando=gm)
     v["cel_equipo_obs"] = v.get("cel_equipo_obs") or ""
+    v["ruc_empresa"] = v.get("ruc_empresa") or ""
     if pid:
         hist = filas("SELECT g.fecha, g.antes, g.despues, l.nombre op FROM iw_crm_personal_cel_log g LEFT JOIN login l ON l.id=g.operador "
                      "WHERE g.personal_id=:p ORDER BY g.id DESC LIMIT 20", p=pid)
@@ -971,6 +974,10 @@ async def personal_guardar(request: Request, pid: int = 0):
             apoyo = None  # sin sección de equipo: no se tocan sus equipos de apoyo
         elif not con_rol:
             apoyo = propios.get("apoyo") or ""
+        if "ruc_empresa" in d:
+            d["ruc_empresa"] = "".join(ch for ch in str(d.get("ruc_empresa") or "") if ch.isdigit()) or None
+            if d["ruc_empresa"] and len(d["ruc_empresa"]) != 11:
+                raise ValueError("El RUC de empresa debe tener 11 dígitos")
         if "celular_asignado" in d:
             d["celular_asignado"] = " ".join((d.get("celular_asignado") or "").replace(",", " ").replace(";", " ").replace("/", " ").split())[:80]
         if "cel_equipo" in d:
