@@ -665,13 +665,32 @@ def _venta(vid: int):
     return _decorar(x) if x else None
 
 
+def _es_mando(request) -> bool:
+    return any(_puede(request, k) for k in ("supervisor", "jefatura", "admin"))
+
+
+def _de_mi_lado(request, v) -> bool:
+    """Su vendedor, o un supervisor / jefe de ventas / admin ERP que la ve (su equipo)."""
+    me = yo(request)
+    propio = bool(me) and int(v["vendedor_id"] or 0) == int(me["id"])
+    return (propio or _es_mando(request)) and _puede_ver(request, v)
+
+
 def _puede_editar(request, v) -> bool:
+    """Julio 17/12: vendedor, supervisor, jefe de ventas y admin ERP corrigen los datos mientras la venta está en curso
+    y aún no tiene cliente creado (después se corrige en Clientes)."""
     if v["estado"] in ("instalada", "anulada"):
         return False
     if _puede(request, "validar"):
         return True
-    me = yo(request)
-    return v["estado"] == "prospecto" and bool(me) and (int(v["vendedor_id"] or 0) == int(me["id"]) or _puede(request, "supervisor")) and _puede_ver(request, v)
+    return not int(v["cliente_id"] or 0) and _de_mi_lado(request, v)
+
+
+def puede_eliminar_dia(request, v) -> bool:
+    """Julio 17/12: el mismo día en que se registró, su vendedor o su mando la pueden eliminar (se equivocó o se canceló),
+    mientras no tenga cliente creado. Queda como anulada con el motivo, para que no se pierda el rastro."""
+    creado = v["creado"].date() if isinstance(v["creado"], datetime) else None
+    return (v["estado"] in ABIERTOS and not int(v["cliente_id"] or 0) and creado == date.today() and _de_mi_lado(request, v))
 
 
 @r.get(BASE + "/{vid:int}")
@@ -693,7 +712,7 @@ def ver(request: Request, vid: int):
     return _pagina(request, "erp_campo_ver.html", onu_olt=onu_olt, fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS,
                    f_subir=fotos.permitido(request, "venta", vid, subir=True), ppp=ppp, titulo=f"Venta Nº {vid}", inst=inst, cliente=cliente, log=log,
                    editar=_puede_editar(request, v), p_validar=_puede(request, "validar"), p_asignar=_puede(request, "asignar"),
-                   p_anular=_puede(request, "anular"), p_aceptar=acceso.puede_permiso(request.state.op, "clientes/instalaciones/aceptar-instalacion"),
+                   p_anular=_puede(request, "anular") or puede_eliminar_dia(request, v), p_anular_dia=not _puede(request, "anular") and puede_eliminar_dia(request, v), p_aceptar=acceso.puede_permiso(request.state.op, "clientes/instalaciones/aceptar-instalacion"),
                    tecnicos=_tecnicos(int(v["tecnico_id"] or 0)), tec_sin=aviso_sin_acceso(request, tecnicos_erp()[1], f"{BASE}/{vid}") if _puede(request, "asignar") else "", hoy=date.today().isoformat(), cuadrillas=_cuadrillas(), agenda=AGENDA, tg=bool(_tg_conf()["activo"]),
                    **_ctx_form(request, v, vid))
 
@@ -912,6 +931,9 @@ async def reprogramar(request: Request, vid: int):
 @r.post(BASE + "/{vid:int}/anular")
 async def anular(request: Request, vid: int):
     form = await request.form()
+    vx = _venta(vid)
+    if not vx or not (_puede(request, "anular") or puede_eliminar_dia(request, vx)):
+        return _ir(f"{BASE}/{vid}", error="No puedes eliminar esta venta: solo el mismo día en que se registró y antes de crear el cliente")
     try:
         motivo = " ".join((form.get("motivo") or "").split())[:255]
         if not motivo:
