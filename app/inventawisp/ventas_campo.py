@@ -26,6 +26,7 @@ import html
 import json
 import threading
 import time
+from collections import defaultdict
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -320,6 +321,48 @@ def sincronizar(forzar: bool = False):
                        "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0"))
 
 
+_ULTIMA_PPP = 0.0
+
+
+def instaladas_por_conexion(forzar: bool = False) -> int:
+    """Venta en curso cuyo cliente ya está creado y su PPPoE YA CONECTÓ en el router (solo lectura de /ppp/active):
+    queda Instalada sola, con la hora de la revisión. Así no depende de que el técnico marque «Instalación terminada»."""
+    global _ULTIMA_PPP
+    if not forzar and time.time() - _ULTIMA_PPP < 300:
+        return 0
+    _ULTIMA_PPP = time.time()
+    from . import mikrotik as mk
+    pend = filas("SELECT v.id, s.pppuser, s.nodo FROM iw_erp_ventas v JOIN tblservicios s ON s.idcliente=v.cliente_id "
+                 "WHERE v.cliente_id>0 AND v.estado IN ('preventa','asignada','en_curso','reprogramada') AND COALESCE(s.pppuser,'')<>''")
+    por_router = defaultdict(list)
+    for x in pend:
+        por_router[int(x["nodo"] or 0)].append(x)
+    n = 0
+    for rid, vs in por_router.items():
+        try:
+            api = mk.conectar(rid)
+        except Exception:  # noqa: BLE001
+            continue
+        try:
+            for x in vs:
+                try:
+                    if api.leer("/ppp/active/print", f"?name={x['pppuser']}"):
+                        _paso(int(x["id"]), ABIERTOS, 0, "instalada", f"Instalada: el PPPoE {x['pppuser']} ya está conectado en el router",
+                              {"instalado": datetime.now(), "motivo": ""})
+                        n += 1
+                except Exception:  # noqa: BLE001
+                    pass
+        finally:
+            api.cerrar()
+    return n
+
+
+def _ppp_fondo():
+    import threading
+    if time.time() - _ULTIMA_PPP >= 300:
+        threading.Thread(target=instaladas_por_conexion, daemon=True).start()
+
+
 def reparar_fechas_instalado() -> int:
     """Una vez (1.0.24): ventas traídas de Instalaciones ya instaladas quedaron con la hora de la migración
     como fecha de instalación; se ponen con la fecha real del pre registro."""
@@ -441,6 +484,7 @@ def vista_jefatura(request: Request):
 
 def _lista(request: Request, vista: str):
     sincronizar()
+    _ppp_fondo()
     q = request.query_params
     hoy = date.today()
     desde, hasta = _fecha(q.get("desde"), hoy.replace(day=1)), _fecha(q.get("hasta"), hoy)
