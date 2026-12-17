@@ -506,17 +506,21 @@ def instalaciones(request: Request, tab: str = "registro", desde: str = "", hast
     barra = (f'<form class="grupo" onchange="this.submit()" style="margin:0"><input type="hidden" name="tab" value="{tab}">'
              f'<input class="f" type="date" name="desde" value="{desde}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{hasta}"></form>')
     base = ("SELECT i.id, i.cliente, z.zona, i.fecha_ingreso, i.cedula, i.fecha_instalacion, i.telefono, i.movil, i.email, "
-            "i.direccion, i.notas, i.Vendedor, i.Telefonos, i.origen, l.username tecnico, i.estate, i.userid FROM instalaciones i "
+            "i.direccion, i.notas, i.Vendedor, i.Telefonos, i.origen, l.username tecnico, l.nombre tecnico_nombre, i.estate, i.userid FROM instalaciones i "
             "LEFT JOIN zonas z ON z.id=i.zona LEFT JOIN login l ON l.id=i.idtecnico ")
     if tab == "instalaciones":
         lista = filas(base + "WHERE i.estate<>'PENDIENTE' AND i.fecha_ingreso BETWEEN :d AND :h ORDER BY i.id DESC", d=desde, h=hasta)
         colores = {"INSTALADO": "#43a047", "NO INSTALADO": "#e05545", "RETIRADO": "#b6c2c9"}
         for x in lista:
             x["estate_color"] = colores.get(x["estate"])
+        from html import escape as _esc
         for x in lista:
             x["finst"] = _fdmy(x["fecha_instalacion"])
+            # al pasar el mouse sobre el usuario (DNI) del técnico se ve su nombre
+            x["tecnico_h"] = (f'<span title="{_esc(x["tecnico_nombre"] or "")}" style="cursor:help;border-bottom:1px dotted currentColor">{_esc(x["tecnico"])}</span>'
+                              if x["tecnico"] else "")
         return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, barra=barra, pestanas=pest, pestana="instalaciones",
-                       columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("tecnico", "Técnico", ""), ("zona", "Ubicación", ""),
+                       columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("tecnico_h", "Técnico", "html"), ("zona", "Ubicación", ""),
                                  ("fecha_ingreso", "Fecha", "fecha"), ("cedula", "Nº Cedula", ""), ("finst", "Fecha Instalación", ""),
                                  ("telefono", "Teléfono", ""), ("movil", "Móvil", ""), ("email", "Correo", ""), ("direccion", "Dirección", ""),
                                  ("notas", "Notas", ""), ("estate", "Estado", "lbl"), ("Vendedor", "Vendedor", ""), ("origen", "origen", "")],
