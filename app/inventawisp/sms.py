@@ -38,7 +38,7 @@ def _numero(n: str) -> str:
     return d
 
 
-def enviar(numero: str, mensaje: str) -> tuple[bool, str]:
+def enviar(numero: str, mensaje: str, clave: str = "") -> tuple[bool, str]:
     """Manda un SMS por el gateway genérico. Devuelve (ok, respuesta del gateway)."""
     g = _gateway()
     if not g:
@@ -56,6 +56,8 @@ def enviar(numero: str, mensaje: str) -> tuple[bool, str]:
     cuerpo = urllib.parse.urlencode(pares)
     url = (g.get("url") or "").strip()
     cab = {"User-Agent": "InventaISP"}
+    if clave:  # el gateway no duplica un mensaje que llega dos veces con la misma clave (reintentos)
+        cab["Idempotency-Key"] = clave
     if (g.get("contrasenaapi") or "").strip():
         cab["Authorization"] = "Bearer " + g["contrasenaapi"].strip()
     if (g.get("metodo") or "GET").upper() == "POST":
@@ -88,7 +90,7 @@ def procesar_cola(maximo: int = 50) -> int:
     n = 0
     for m in filas("SELECT id, ndestino, mensaje FROM smsmensajes WHERE stado='pendiente' AND creado >= :d ORDER BY id LIMIT :l",
                    d=datetime.now() - timedelta(hours=48), l=maximo):
-        ok, det = enviar(m["ndestino"], m["mensaje"])
+        ok, det = enviar(m["ndestino"], m["mensaje"], f"inventaisp-sms-{m['id']}")
         with engine.begin() as c:
             c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),
                       {"s": "enviado" if ok else "error", "e": "" if ok else det[:500], "i": m["id"]})
