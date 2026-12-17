@@ -382,6 +382,11 @@ def _campos_grupo(rama=None, solo_cuadrillas=False):
 
 @r.get(BASE)
 def equipos(request: Request):
+    # quien no tiene «Equipos» pero sí Asistencia, Ruta semanal o Zonas entra directo a esa pestaña (el menú lleva aquí)
+    if not _puede(request, "equipos/menu"):
+        for perm, url in (("asistencia/menu", "/asistencia"), ("rutas/menu", "/rutas"), ("zonas/menu", "/zonas")):
+            if _puede(request, perm):
+                return RedirectResponse(BASE + url, status_code=303)
     tablas()
     integ = defaultdict(list)
     for x in filas("SELECT id, nombre, grupo_id, rol FROM iw_crm_personal WHERE interno=0 AND activo=1 AND grupo_id IS NOT NULL ORDER BY nombre"):
