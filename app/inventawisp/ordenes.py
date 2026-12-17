@@ -201,7 +201,8 @@ def _tecnicos(jefe_id: int | None = None):
     """Técnicos activos con su función; si jefe_id, solo los suyos."""
     from . import planta
     planta.tablas()
-    cond = " AND p.jefe_id=:j" if jefe_id else ""
+    from . import rrhh
+    cond = " AND " + rrhh.A_CARGO_SQL if jefe_id else ""
     gente = filas("SELECT p.id, p.nombre, p.operador_id FROM iw_crm_personal p WHERE p.interno=0 AND p.activo=1 "
                   f"AND p.rol IN ('tecnico','lider_cuadrilla'){cond} ORDER BY p.nombre", **({"j": jefe_id} if jefe_id else {}))
     fx = {}
@@ -249,7 +250,8 @@ def lista(request: Request, solo_planta: bool = False):
     cond = ["1=1"]
     if jefe and not coord:  # bandeja del jefe de planta: lo de planta que le llega y lo de sus técnicos
         cond.append(f"(o.tipo IN ('planta_externa','planta_interna') AND (o.jefe_planta_id IS NULL OR o.jefe_planta_id={int(jefe['id'])}) "
-                    f"OR o.tecnico_id IN (SELECT id FROM iw_crm_personal WHERE jefe_id={int(jefe['id'])}))")
+                    f"OR o.tecnico_id IN (SELECT id FROM iw_crm_personal WHERE jefe_id={int(jefe['id'])}) "
+                    f"OR o.tecnico_id IN (SELECT personal_id FROM iw_rrhh_jefe_apoyo WHERE jefe_id={int(jefe['id'])}))")
     if ver == "abiertas":
         cond.append("o.estado IN ('pendiente','asignada','en_curso')")
     elif ver == "cerradas":

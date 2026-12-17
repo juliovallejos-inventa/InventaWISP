@@ -171,12 +171,14 @@ def equipo_de(pid: int) -> list[int]:
     lidera = {}
     for g in filas("SELECT id, lider_id FROM iw_rrhh_grupos WHERE lider_id IS NOT NULL"):
         lidera.setdefault(int(g["lider_id"]), set()).add(int(g["id"]))
+    from . import rrhh
+    ja = rrhh.jefes_apoyo()
     out, pila = {pid}, [pid]
     while pila:
         p = pila.pop()
         grupos = lidera.get(p, set())
         for q, x in gente.items():
-            if q not in out and (int(x["jefe_id"] or 0) == p or (x["grupo_id"] and int(x["grupo_id"]) in grupos)):
+            if q not in out and (int(x["jefe_id"] or 0) == p or p in ja.get(q, ()) or (x["grupo_id"] and int(x["grupo_id"]) in grupos)):
                 out.add(q)
                 pila.append(q)
     return sorted(out)

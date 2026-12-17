@@ -55,7 +55,10 @@ def _hijos(gente, pid) -> list[int]:
         sueltos = [i for i, x in gente.items() if x["rol"] in TECNICOS
                    and not (x["jefe_id"] and gente.get(int(x["jefe_id"]), {}).get("rol") == "jefe_planta")]
         return sorted(jefes, key=lambda i: gente[i]["nombre"] or "") + sorted(sueltos, key=lambda i: gente[i]["nombre"] or "")
-    return sorted((i for i, x in gente.items() if x["rol"] in TECNICOS and int(x["jefe_id"] or 0) == pid), key=lambda i: gente[i]["nombre"] or "")
+    from . import rrhh
+    ja = rrhh.jefes_apoyo()
+    return sorted((i for i, x in gente.items() if x["rol"] in TECNICOS and (int(x["jefe_id"] or 0) == pid or pid in ja.get(i, ()))),
+                  key=lambda i: gente[i]["nombre"] or "")
 
 
 def _mi_nodo(request):
@@ -139,7 +142,9 @@ async def guardar(request: Request):
     propio, _me = _mi_nodo(request)
     permitidos = set(_hijos(gente, propio)) if propio is not None else set()
     # funciones: los técnicos que el que mira tiene a cargo (el admin, todos)
-    tecnicos = {i for i, x in gente.items() if x["rol"] in TECNICOS and (propio == RAIZ or int(x["jefe_id"] or 0) == propio)}
+    from . import rrhh
+    ja = rrhh.jefes_apoyo()
+    tecnicos = {i for i, x in gente.items() if x["rol"] in TECNICOS and (propio == RAIZ or int(x["jefe_id"] or 0) == propio or propio in ja.get(i, ()))}
     cambios = 0
     try:
         with engine.begin() as c:

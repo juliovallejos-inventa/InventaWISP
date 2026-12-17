@@ -506,6 +506,11 @@ def _grupo_rrhh():
         Campo("rol", "Rol", "select", [("", "Sin rol")] + list(rrhh.ROLES.items())),
         Campo("jefe_id", "Jefe o supervisor a cargo", "select", [("", "— Nadie —")] + [
             (str(x["id"]), x["nombre"] + (f" ({rrhh.ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in jefes]),
+        Campo("jefes_apoyo", "Jefes de apoyo (también trabaja para)", "casillas", [
+            (str(x["id"]), x["nombre"] + (f" ({rrhh.ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in jefes
+            if x["rol"] in ("supervisor", "jefe_ventas", "jefe_planta", "admin_erp", "lider_cuadrilla")],
+              tip="Si trabaja para dos áreas (p. ej. planta interna e instalaciones), marca aquí al otro jefe: también lo verá a su cargo. "
+                  "Su jefe principal sigue siendo el de arriba."),
         Campo("grupo_id", "Equipo de ventas o cuadrilla", "select", [("", "— Ninguno —")] + [
             (str(x["id"]), ("Cuadrilla · " if x["tipo"] == "cuadrilla" else "Equipo · ") + x["nombre"]) for x in grupos]),
         Campo("apoyo", "También apoya a (equipos de apoyo)", "casillas", [
@@ -684,6 +689,7 @@ def personal_form(request: Request, pid: int = 0):
     if v and pid:
         from . import rrhh
         v["apoyo"] = rrhh.apoyo_de(pid)
+        v["jefes_apoyo"] = rrhh.jefes_apoyo_de(pid)
     if pid and v and not _en_alcance(request, pid):
         v = None
     if pid and not v:
@@ -957,6 +963,7 @@ async def personal_guardar(request: Request, pid: int = 0):
         if nuevo:
             d["creado_por"] = _op(request)
         apoyo = d.pop("apoyo", None)
+        jefes_ap = d.pop("jefes_apoyo", None)
         if not con_rol and gm is None:
             apoyo = None  # sin sección de equipo: no se tocan sus equipos de apoyo
         elif not con_rol:
@@ -982,6 +989,8 @@ async def personal_guardar(request: Request, pid: int = 0):
                                {"p": pid, "a": ea[:255], "d": en[:255], "o": _op(request)})
         if apoyo is not None:
             rrhh.guardar_apoyo(pid, apoyo, d.get("grupo_id"))
+        if jefes_ap is not None:
+            rrhh.guardar_jefes_apoyo(pid, jefes_ap, d.get("jefe_id"))
         crud.log(0, _op(request), f"ERP Personal: {'creado' if nuevo else 'editado'} {d['nombre']} (DNI {d['dni']})")
         _enlazar_ventas(pid)
         if not nuevo:

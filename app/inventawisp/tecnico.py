@@ -131,7 +131,8 @@ def agenda(request: Request, tec: int = 0):
                        "WHERE v.estado IN ('asignada','en_curso','reprogramada')"):
             vistos[int(t["id"])] = t["nombre"]
         me = vc.yo(request)
-        cond = " AND p.jefe_id=:j" if jefe_pl and me and me["rol"] == "jefe_planta" and not _puede(request, "asignar") else ""
+        from . import rrhh
+        cond = " AND " + rrhh.A_CARGO_SQL if jefe_pl and me and me["rol"] == "jefe_planta" and not _puede(request, "asignar") else ""
         for t in filas("SELECT DISTINCT p.operador_id id, COALESCE(l.nombre, p.nombre) nombre FROM iw_crm_personal p JOIN login l ON l.id=p.operador_id "
                        f"WHERE p.activo=1 AND p.interno=0 AND p.rol IN ('tecnico','lider_cuadrilla'){cond}", **({"j": me["id"]} if cond else {})):
             vistos.setdefault(int(t["id"]), t["nombre"])

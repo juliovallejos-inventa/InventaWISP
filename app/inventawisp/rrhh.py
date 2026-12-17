@@ -95,6 +95,9 @@ def tablas():
         # equipos de apoyo: además de su equipo principal (grupo_id) la persona sale en la ruta y lista de estos;
         # asistencia, jefe, ventas y metas siguen solo en el principal
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_apoyo (personal_id INT NOT NULL, grupo_id INT NOT NULL, PRIMARY KEY (personal_id, grupo_id))"))
+        # Julio 17/12: jefes de apoyo (p. ej. un técnico que trabaja para planta interna e instalaciones tiene 2 jefes):
+        # el jefe de apoyo también lo ve a su cargo (órdenes, técnicos, ventas de su equipo y su ficha)
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_jefe_apoyo (personal_id INT NOT NULL, jefe_id INT NOT NULL, PRIMARY KEY (personal_id, jefe_id), KEY j (jefe_id))"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_rrhh_rutas (id INT AUTO_INCREMENT PRIMARY KEY, grupo_id INT NOT NULL, fecha DATE NOT NULL, "
                        "zona_id INT NULL, nota VARCHAR(160) NOT NULL DEFAULT '', actualizado DATETIME NULL, actualizado_por INT NOT NULL DEFAULT 0, "
                        "UNIQUE KEY u (grupo_id, fecha), KEY f (fecha))"))
@@ -314,6 +317,32 @@ def guardar_apoyo(pid: int, valor_txt: str, principal):
         c.execute(text("DELETE FROM iw_rrhh_apoyo WHERE personal_id=:p"), {"p": pid})
         for g in ids:
             c.execute(text("INSERT INTO iw_rrhh_apoyo (personal_id, grupo_id) VALUES (:p, :g)"), {"p": pid, "g": g})
+
+
+def jefes_apoyo_de(pid: int) -> str:
+    tablas()
+    return ",".join(str(int(x["jefe_id"])) for x in filas("SELECT jefe_id FROM iw_rrhh_jefe_apoyo WHERE personal_id=:p ORDER BY jefe_id", p=pid))
+
+
+def guardar_jefes_apoyo(pid: int, valor_txt: str, principal):
+    tablas()
+    ids = {int(x) for x in str(valor_txt or "").split(",") if x.strip().isdigit()} - {int(principal or 0), int(pid)}
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_rrhh_jefe_apoyo WHERE personal_id=:p"), {"p": pid})
+        for j in ids:
+            c.execute(text("INSERT INTO iw_rrhh_jefe_apoyo (personal_id, jefe_id) VALUES (:p, :j)"), {"p": pid, "j": j})
+
+
+def jefes_apoyo() -> dict:
+    """{personal_id: {jefe_id, ...}} de todos los jefes de apoyo."""
+    tablas()
+    out = {}
+    for x in filas("SELECT personal_id, jefe_id FROM iw_rrhh_jefe_apoyo"):
+        out.setdefault(int(x["personal_id"]), set()).add(int(x["jefe_id"]))
+    return out
+
+
+A_CARGO_SQL = "(p.jefe_id=:j OR p.id IN (SELECT personal_id FROM iw_rrhh_jefe_apoyo WHERE jefe_id=:j))"
 
 
 def _apoyos():
