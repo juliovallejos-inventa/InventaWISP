@@ -501,6 +501,8 @@ def _grupo_rrhh():
     from . import rrhh
     rrhh.tablas()
     jefes = filas("SELECT id, nombre, rol FROM iw_crm_personal WHERE interno=0 AND activo=1 ORDER BY nombre")
+    # también puede ser jefe de apoyo quien ya tiene gente a cargo, tenga el rol que tenga
+    con_gente = {int(x["jefe_id"]) for x in filas("SELECT DISTINCT jefe_id FROM iw_crm_personal WHERE jefe_id IS NOT NULL AND activo=1")}
     grupos = filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos WHERE activo=1 ORDER BY tipo DESC, nombre")
     return ("Rol ERP, equipo y turno", [
         Campo("rol", "Rol", "select", [("", "Sin rol")] + list(rrhh.ROLES.items())),
@@ -508,7 +510,7 @@ def _grupo_rrhh():
             (str(x["id"]), x["nombre"] + (f" ({rrhh.ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in jefes]),
         Campo("jefes_apoyo", "Jefes de apoyo (también trabaja para)", "casillas", [
             (str(x["id"]), x["nombre"] + (f" ({rrhh.ROLES.get(x['rol'], '')})" if x["rol"] else "")) for x in jefes
-            if x["rol"] in ("supervisor", "jefe_ventas", "jefe_planta", "admin_erp", "lider_cuadrilla")],
+            if x["rol"] in ("supervisor", "jefe_ventas", "jefe_planta", "admin_erp", "lider_cuadrilla", "coordinador") or int(x["id"]) in con_gente],
               tip="Si trabaja para dos áreas (p. ej. planta interna e instalaciones), marca aquí al otro jefe: también lo verá a su cargo. "
                   "Su jefe principal sigue siendo el de arriba."),
         Campo("grupo_id", "Equipo de ventas o cuadrilla", "select", [("", "— Ninguno —")] + [
