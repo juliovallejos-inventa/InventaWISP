@@ -387,6 +387,9 @@ def tablas():
     from sqlalchemy import text
     from .db import engine
     with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_alertas_log (id INT AUTO_INCREMENT PRIMARY KEY, login_id INT NOT NULL, fecha DATETIME NOT NULL, "
+                       "accion VARCHAR(10) NOT NULL, clave VARCHAR(150) NOT NULL DEFAULT '', nivel VARCHAR(6) NOT NULL DEFAULT '', titulo VARCHAR(255) NOT NULL DEFAULT '', "
+                       "ip VARCHAR(45) NOT NULL DEFAULT '', KEY k_l (login_id, fecha), KEY k_f (fecha)) DEFAULT CHARSET=utf8mb4"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_alertas_vistas (login_id INT NOT NULL, clave VARCHAR(150) NOT NULL, accion VARCHAR(8) NOT NULL, "
                        "nivel VARCHAR(6) NOT NULL DEFAULT '', fecha DATE NOT NULL, PRIMARY KEY (login_id, clave, accion)) DEFAULT CHARSET=utf8mb4"))
 
@@ -451,10 +454,13 @@ async def accion(request: Request, accion: str):
     from .db import engine
     op = getattr(request.state, "op", None)
     f = await request.form()
-    if not op or accion not in ("cerrar", "quitar", "restaurar"):
+    if not op or accion not in ("cerrar", "quitar", "restaurar", "abrir"):
         return {"ok": False}
     tablas()
     cl = str(f.get("clave") or "")[:150]
+    _log(request, op, accion, cl, str(f.get("nivel") or ""), str(f.get("titulo") or ""))
+    if accion == "abrir":
+        return {"ok": True}
     with engine.begin() as c:
         if accion == "restaurar":
             c.execute(text("DELETE FROM iw_alertas_vistas WHERE login_id=:l AND clave=:c"), {"l": int(op["id"]), "c": cl})
@@ -463,6 +469,60 @@ async def accion(request: Request, accion: str):
                            "ON DUPLICATE KEY UPDATE nivel=:n, fecha=CURDATE()"),
                       {"l": int(op["id"]), "c": cl, "a": "cerrada" if accion == "cerrar" else "quitada", "n": str(f.get("nivel") or "")[:6]})
     return {"ok": True}
+
+
+ACCIONES = {"mostrada": "Se le mostró al ingresar", "cerrar": "Cerró el aviso", "quitar": "La quitó de la campana", "restaurar": "La volvió a mostrar",
+            "abrir": "Abrió la alerta"}
+
+
+def _log(request, op, accion, clave, nivel, titulo):
+    from sqlalchemy import text
+    from .db import engine
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "") or "").split(",")[0].strip()[:45]
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_alertas_log (login_id, fecha, accion, clave, nivel, titulo, ip) VALUES (:l, NOW(), :a, :c, :n, :t, :ip)"),
+                  {"l": int(op["id"]), "a": accion, "c": clave[:150], "n": nivel[:6], "t": " ".join(titulo.split())[:255], "ip": ip})
+
+
+@r.post("/erp/alertas/log/mostradas")
+async def mostradas(request: Request):
+    import json
+    op = getattr(request.state, "op", None)
+    f = await request.form()
+    if not op:
+        return {"ok": False}
+    tablas()
+    try:
+        xs = json.loads(str(f.get("claves") or "[]"))[:40]
+    except ValueError:
+        xs = []
+    for x in xs:
+        if isinstance(x, list) and len(x) == 3:
+            _log(request, op, "mostrada", str(x[0]), str(x[1]), str(x[2]))
+    return {"ok": True}
+
+
+@r.get("/erp/alertas/registro")
+def registro(request: Request, usuario: int = 0, desde: str = "", hasta: str = "", accion: str = ""):
+    op = getattr(request.state, "op", None)
+    tablas()
+    hoy = date.today()
+    d1 = desde or (hoy - timedelta(days=7)).isoformat()
+    d2 = hasta or hoy.isoformat()
+    cond, p = ["g.fecha>=:d1", "g.fecha<DATE_ADD(:d2, INTERVAL 1 DAY)"], {"d1": d1, "d2": d2}
+    if usuario:
+        cond.append("g.login_id=:u")
+        p["u"] = usuario
+    if accion in ACCIONES:
+        cond.append("g.accion=:a")
+        p["a"] = accion
+    filas_ = filas("SELECT g.*, l.nombre, l.username usuario FROM iw_alertas_log g LEFT JOIN login l ON l.id=g.login_id WHERE " + " AND ".join(cond) +
+                   " ORDER BY g.id DESC LIMIT 2000", **p)
+    usuarios = filas("SELECT DISTINCT g.login_id id, l.nombre FROM iw_alertas_log g LEFT JOIN login l ON l.id=g.login_id ORDER BY l.nombre")
+    from .main import pagina
+    _ = op
+    return pagina(request, "alertas_registro.html", titulo="Registro de alertas", filas=filas_, usuarios=usuarios, usuario=usuario, d1=d1, d2=d2,
+                  accion=accion, acciones=ACCIONES)
 
 
 @r.get("/erp/alertas")

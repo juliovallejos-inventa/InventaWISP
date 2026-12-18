@@ -379,3 +379,10 @@ body.en-modal .fg-ac{max-width:none}
 .al-t{display:flex;gap:10px;align-items:flex-start;background:var(--fondo-panel,#fff);border-radius:12px;padding:11px 12px;box-shadow:0 8px 28px #0003;border-left:4px solid var(--c)}
 .al-t>i{color:var(--c);margin-top:2px}.al-t a{flex:1;color:inherit;text-decoration:none}.al-t b{display:block;font-size:13px}.al-t small{display:block;color:#7a8699;font-size:12px;margin-top:2px}
 .al-t button{border:0;background:none;font-size:18px;color:#8a96a3;cursor:pointer;line-height:1}.al-mas{display:block;text-align:right;font-size:12px;background:var(--fondo-panel,#fff);border-radius:8px;padding:6px 10px;box-shadow:0 4px 14px #0002}
+
+.dr-sub{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#8a96a3;margin:14px 0 6px;display:flex;justify-content:space-between}.dr-sub a{text-transform:none;letter-spacing:0;font-weight:600}
+#dr-al .al-i{border-radius:8px;margin-bottom:6px;border:1px solid #eef1f4;border-left:3px solid var(--c)}
+#al-modal{position:fixed;inset:0;background:#0007;z-index:9500;display:flex;align-items:center;justify-content:center;padding:16px}
+.al-mc{background:var(--fondo-panel,#fff);border-radius:16px;width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 60px #0005;overflow:hidden}
+.al-mh{padding:16px 18px;font-weight:700;font-size:16px;border-bottom:1px solid #eef1f4}.al-mh i{color:#e05545;margin-right:6px}.al-ml{overflow:auto;padding:6px 0}
+.al-mf{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid #eef1f4}.al-mf small{color:#7a8699}

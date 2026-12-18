@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel" style="max-width:1100px"><div class="panel-cab azul"><a href="/erp/alertas" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a> Registro de alertas</div><div class="panel-cuerpo">
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select class="f" name="usuario" style="width:auto"><option value="0">Todos los usuarios</option>{% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if u.id == usuario }}>{{ u.nombre }}</option>{% endfor %}</select>
+<select class="f" name="accion" style="width:auto"><option value="">Todas las acciones</option>{% for k, t in acciones.items() %}<option value="{{ k }}" {{ 'selected' if k == accion }}>{{ t }}</option>{% endfor %}</select>
+<input class="f" type="date" name="desde" value="{{ d1 }}" style="width:auto"><input class="f" type="date" name="hasta" value="{{ d2 }}" style="width:auto"><button class="btn azul">Ver</button></form>
+<div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:13px"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Alerta</th><th>IP</th></tr></thead><tbody>
+{% for g in filas %}<tr><td style="white-space:nowrap">{{ g.fecha.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ g.nombre or g.login_id }}</td><td>{{ acciones.get(g.accion, g.accion) }}</td>
+<td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{{ {'rojo':'#e05545','ambar':'#f0a020','azul':'#348fe2','verde':'#00acac'}.get(g.nivel,'#aaa') }}"></span> {{ g.titulo }}</td><td>{{ g.ip }}</td></tr>
+{% else %}<tr><td colspan="5" style="color:#7a8699">Sin registros en ese rango.</td></tr>{% endfor %}</tbody></table></div>
+</div></div>{% endblock %}

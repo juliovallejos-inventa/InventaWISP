@@ -80,7 +80,7 @@ function ddToggle(a){const w=a.closest('.dd-w');const on=!w.classList.contains('
 document.addEventListener('click',e=>{if(!e.target.closest('.dd-w'))document.querySelectorAll('.dd-w.on').forEach(x=>x.classList.remove('on'))});
 let NOTI=null;
 async function notiCargar(){try{NOTI=await (await fetch('/notificaciones.json')).json()}catch(e){return}
- const cnt=(id,n)=>{const e=document.getElementById(id);e.textContent=n;e.hidden=!n};cnt('n-gen',NOTI.general.total);cnt('n-sop',NOTI.soporte.total);
+ const cnt=(id,n)=>{const e=document.getElementById(id);e.textContent=n;e.hidden=!n};cnt('n-gen',NOTI.general.total);alCampana();cnt('n-sop',NOTI.soporte.total);
  document.getElementById('l-sop').innerHTML=NOTI.soporte.items.map(x=>`<a class="ni" href="${x.url}"><span class="ni-ic"><i class="fa-solid fa-life-ring"></i></span><span><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small><em>${esc(x.hace)}</em></span></a>`).join('')||'<div class="dd-vacio">Sin notificaciones</div>';
  document.getElementById('l-gen').innerHTML=NOTI.general.items.map(x=>`<div class="gi"><b><span class="gi-ic ${x.conectado?'ok':'err'}"><i class="fa-solid fa-wifi"></i></span>${esc(x.titulo)}</b><div>${esc(x.detalle)}</div><em>${esc(x.hace)}</em></div>`).join('')||'<div class="dd-vacio">Sin notificaciones</div>';}
 function notiGeneral(){document.body.classList.add('dr-on')}
@@ -89,20 +89,22 @@ function modalClave(){document.querySelectorAll('.dd-w.on').forEach(x=>x.classLi
 async function guardarClave(){const fd=new FormData();fd.append('antigua',document.getElementById('c-ant').value);fd.append('nueva',document.getElementById('c-nue').value);
  const r=await (await fetch('/mi-cuenta/clave',{method:'POST',body:fd})).json();document.getElementById('c-msg').innerHTML='<div class="aviso '+(r.ok?'ok':'err')+'">'+esc(r.msg)+'</div>';if(r.ok)setTimeout(()=>document.getElementById('m-clave').classList.remove('on'),1200)}
 notiCargar();setInterval(notiCargar,120000);
-/* Alertas por persona: campana de indicadores + avisos emergentes que se pueden cerrar (Julio 18/12) */
-const AL_C={rojo:'#e05545',ambar:'#f0a020',azul:'#348fe2',verde:'#00acac'};
-async function alAcc(a,clave,nivel){const fd=new FormData();fd.append('clave',clave);fd.append('nivel',nivel||'');await fetch('/erp/alertas/'+a,{method:'POST',body:fd})}
-function alItem(x,q){return `<div class="al-i" style="--c:${AL_C[x.nivel]}"><span class="al-ic"><i class="fa-solid ${x.icono}"></i></span><a href="${x.url||'/erp/alertas'}"><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small></a>${q?`<button title="Quitar de la campana" onclick="event.stopPropagation();alQuitar(this,'${encodeURIComponent(x.clave)}','${x.nivel}')">×</button>`:''}</div>`}
-async function alQuitar(b,c,n){await alAcc('quitar',decodeURIComponent(c),n);b.closest('.al-i').remove();alCargar(true)}
-async function alCargar(sinPop){let d;try{const r=await fetch('/erp/alertas.json');if(!r.ok)return;d=await r.json()}catch(e){return}
- const n=document.getElementById('n-al');if(!n)return;n.textContent=d.n;n.hidden=!d.n;
- document.getElementById('l-al').innerHTML=d.items.map(x=>alItem(x,true)).join('')||'<div class="dd-vacio">Todo en orden 👍</div>';
- if(sinPop||sessionStorage.alPop==location.pathname)return;sessionStorage.alPop=location.pathname;
- const pops=d.items.filter(x=>x.popup);if(!pops.length)return;let w=document.getElementById('al-pop');if(!w){w=document.createElement('div');w.id='al-pop';document.body.appendChild(w)}
- w.innerHTML=pops.slice(0,3).map(x=>`<div class="al-t" style="--c:${AL_C[x.nivel]}"><i class="fa-solid ${x.icono}"></i><a href="${x.url||'/erp/alertas'}"><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small></a><button title="Cerrar (queda en la campana)" data-c="${encodeURIComponent(x.clave)}" data-n="${x.nivel}">×</button></div>`).join('')+(pops.length>3?`<a class="al-mas" href="/erp/alertas">y ${pops.length-3} alertas más…</a>`:'');
- w.querySelectorAll('.al-t button').forEach(b=>b.onclick=()=>{alAcc('cerrar',decodeURIComponent(b.dataset.c),b.dataset.n);b.closest('.al-t').remove();if(!w.querySelector('.al-t'))w.remove()});
- setTimeout(()=>{w&&w.classList.add('al-fuera')},20000)}
-setTimeout(alCargar,1500);setInterval(()=>alCargar(true),300000);
+/* Alertas por persona en la campana de notificaciones; al ingresar se muestran y quedan hasta que las cierres; todo queda registrado (Julio 18/12) */
+const AL_C={rojo:'#e05545',ambar:'#f0a020',azul:'#348fe2',verde:'#00acac'};let AL=null;
+async function alAcc(a,clave,nivel,titulo){const fd=new FormData();fd.append('clave',clave);fd.append('nivel',nivel||'');fd.append('titulo',titulo||'');try{await fetch('/erp/alertas/'+a,{method:'POST',body:fd})}catch(e){}}
+function alItem(x,boton){return `<div class="al-i" style="--c:${AL_C[x.nivel]}"><span class="al-ic"><i class="fa-solid ${x.icono}"></i></span><a href="${x.url||'/erp/alertas'}" onclick="alAcc('abrir',this.parentNode.dataset.c,'${x.nivel}',this.querySelector('b').textContent)"><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small></a>${boton||''}</div>`}
+function alCampana(){const n=document.getElementById('n-gen');if(!n)return;const t=((NOTI&&NOTI.general&&NOTI.general.total)||0)+((AL&&AL.n)||0);n.textContent=t;n.hidden=!t}
+async function alQuitar(b,c,n,t){await alAcc('quitar',decodeURIComponent(c),n,t);b.closest('.al-i').remove();alCargar(true)}
+async function alCargar(sinPop){if(!sinPop){if(window.alPopHecho)sinPop=true;window.alPopHecho=1}let d;try{const r=await fetch('/erp/alertas.json');if(!r.ok)return;d=await r.json()}catch(e){return}AL=d;alCampana();
+ const w=document.getElementById('dr-al');if(w){w.innerHTML='<div class="dr-sub">Mis alertas <a href="/erp/alertas">Ver todas</a></div>'+(d.items.map(x=>{const h=alItem(x,x.nivel=='rojo'||x.nivel=='ambar'?`<button title="Quitar de la campana" onclick="event.stopPropagation();alQuitar(this,'${encodeURIComponent(x.clave)}','${x.nivel}',this.parentNode.querySelector('b').textContent)">×</button>`:'');return h.replace('<div class="al-i"',`<div data-c="${esc(x.clave)}" class="al-i"`)}).join('')||'<div class="dd-vacio">Todo en orden 👍</div>')}
+ if(sinPop||sessionStorage.alIngreso)return;sessionStorage.alIngreso='1';
+ const pops=d.items.filter(x=>x.popup);if(!pops.length||document.getElementById('al-modal'))return;
+ const m=document.createElement('div');m.id='al-modal';m.innerHTML=`<div class="al-mc"><div class="al-mh"><i class="fa-regular fa-bell"></i> Tienes ${pops.length} alerta${pops.length>1?'s':''} para revisar</div><div class="al-ml">${pops.map(x=>alItem(x,`<button title="Cerrar esta" data-c="${encodeURIComponent(x.clave)}" data-n="${x.nivel}">×</button>`).replace('<div class="al-i"',`<div data-c="${esc(x.clave)}" class="al-i"`)).join('')}</div><div class="al-mf"><small>Siguen disponibles en la campana de notificaciones.</small><button class="btn prim" id="al-ok">Cerrar y continuar</button></div></div>`;
+ document.body.appendChild(m);fetch('/erp/alertas/log/mostradas',{method:'POST',body:new URLSearchParams({claves:JSON.stringify(pops.map(x=>[x.clave,x.nivel,x.titulo]))})});
+ const fin=()=>{if(!m.querySelector('.al-i'))m.remove()};
+ m.querySelectorAll('.al-ml button').forEach(b=>b.onclick=()=>{const it=b.closest('.al-i');alAcc('cerrar',decodeURIComponent(b.dataset.c),b.dataset.n,it.querySelector('b').textContent);it.remove();fin()});
+ m.querySelector('#al-ok').onclick=()=>{m.querySelectorAll('.al-ml .al-i').forEach(it=>{const b=it.querySelector('button');alAcc('cerrar',decodeURIComponent(b.dataset.c),b.dataset.n,it.querySelector('b').textContent)});m.remove()}}
+setTimeout(alCargar,800);setInterval(()=>alCargar(true),300000);
 (async()=>{try{const t=(await (await fetch('/mi-cuenta/timeout.json')).json()).timeout;if(!t)return;let h;const r=()=>{clearTimeout(h);h=setTimeout(()=>location='/salir',t*60000)};['mousemove','keydown','click','scroll'].forEach(e=>document.addEventListener(e,r,{passive:true}));r()}catch(e){}})();
 ;
 /* Ordenar (asc/desc) y filtrar por columna en todas las tablas con contenido */
