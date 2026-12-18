@@ -136,7 +136,7 @@ window.iniciarTablas=function(raiz){
   const filas=[...tb.rows];const cab=filas.find(r=>r.querySelector('th'));if(!cab)return;
   const ths=[...cab.cells];if(ths.length<2)return;
   const tieneFiltro=!!tb.querySelector('tr.filtro');
-  const datos=()=>[...tb.rows].filter(r=>r!==cab&&!r.classList.contains('filtro')&&!r.classList.contains('dt-filtro')&&!r.classList.contains('detalle')&&r.querySelector('td')&&!(r.cells.length==1&&r.cells[0].colSpan>1));
+  const datos=()=>[...tb.rows].filter(r=>r!==cab&&!r.classList.contains('filtro')&&!r.classList.contains('dt-filtro')&&!r.classList.contains('detalle')&&!r.classList.contains('dt-total')&&r.querySelector('td')&&!(r.cells.length==1&&r.cells[0].colSpan>1));
   if(datos().length<1&&!tb.dataset.orden&&tb.dataset.dt!=='1')return;
   const grupo=r=>{const g=[r];let n=r.nextElementSibling;while(n&&n.classList.contains('detalle')){g.push(n);n=n.nextElementSibling}return g};
   if(tb.querySelector('tr.filtro')){const ff=document.getElementById('ff');if(ff){const ir=(el,inm)=>{const u=new URL(ff.action||location.href,location.href);const fd=new URLSearchParams();for(const [k,v] of new FormData(ff))if(String(v).trim())fd.set(k,v);u.search=fd.toString();u.searchParams.set('pagina_n',1);buscarServidor(el,u.toString(),inm)};

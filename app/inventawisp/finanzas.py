@@ -105,6 +105,25 @@ def _curva_corte23(ano: int, pop: int) -> list:
     return lista
 
 
+def _s(v) -> str:
+    return f"S/. {float(v):,.2f}"
+
+
+def _total_curva(lista) -> dict:
+    """Fila TOTAL de «Curva corte 23»: suma los meses cerrados (real, cola y la diferencia), y todos los meses con dato en lo demás."""
+    cerr = [x for x in lista if x["cobrado"] is not None]
+    con = [x for x in lista if x["proy"] is not None]
+    real, proy_c = sum((x["cobrado"] for x in cerr), Decimal(0)), sum((x["proy"] for x in cerr), Decimal(0))
+    proy, h23 = sum((x["proy"] for x in con), Decimal(0)), sum((x["h23"] for x in con), Decimal(0))
+    fact = sum((x["fact"] or Decimal(0) for x in con), Decimal(0))
+    t = {"mes": "TOTAL", "cobrado_t": _s(real), "h23_t": _s(h23), "cola_t": _s(sum((x["cola"] for x in cerr), Decimal(0))),
+         "proy_t": _s(proy), "fact_t": _s(fact) if fact else "", "cumpl": f"{float(proy / fact * 100):.1f}%" if fact else ""}
+    if cerr:
+        t["dif"] = _sig(proy_c - real)
+        t["dif_pct"] = f"{float((proy_c - real) / real * 100):+.1f}%" if real else ""
+    return t
+
+
 def _sig(v) -> str:
     color = "#00acac" if v >= 0 else "#ff5b57"
     return f'<span style="color:{color}">{"+" if v >= 0 else "-"}S/. {abs(float(v)):,.2f}</span>'
@@ -202,7 +221,12 @@ def _comparar_anos(ano: int, ano2: int, pop: int, medida: str) -> list:
         else:
             x["acum_a"] = x["acum_b"] = x["acum_crec"] = ""
         lista.append(x)
-    return lista
+    con = [x for x in lista if x["a"] is not None]
+    ta = sum((x["a"] for x in con), Decimal(0))
+    tb = sum((x["b"] or Decimal(0) for x in con), Decimal(0))
+    total = {"mes": "TOTAL" if len(con) == 12 else f"TOTAL ({len(con)} meses)", "a_t": _s(ta), "b_t": _s(tb),
+             "dif": _sig(ta - tb) if con else "", "crec": _pct(ta, tb)}
+    return lista, total
 
 
 @r.get("/finanzas/estadisticas")
@@ -242,18 +266,18 @@ def estadisticas(request: Request, ano: int = 0, pop: int = 0, vista: str = "", 
               '.es-ley{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-bottom:6px}.es-ley i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}'
               '.es-nota{font-size:11px;color:#707478;margin:4px 0 16px}</style>')
     if vista == "comparar":
-        comp = _comparar_anos(ano, ano2, pop, medida)
+        comp, total = _comparar_anos(ano, ano2, pop, medida)
         nom = "Cobrado del mes" if medida == "mes" else "Ciclo 24 al 23"
         nota = (f"{nom}: {ano} contra {ano2}. Crecimiento = cuánto subió o bajó {ano} respecto de {ano2}. El acumulado suma solo los meses que ya tiene {ano}, "
                 "para comparar el mismo tramo del año. El mes en curso va con punto hueco porque aún no cierra. Pasa el mouse por un punto para ver el monto.")
-        return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=comp,
+        return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=comp, total=total,
                        arriba=form + tabs + _svg_lineas(comp, [("a", str(ano), "#348fe2"), ("b", str(ano2), "#f59c1a")], {"a", "b"}, nota) + estilo,
                        columnas=[("n", "#", ""), ("mes", "Mes", ""), ("a_t", f"{nom} {ano}", ""), ("b_t", f"{nom} {ano2}", ""),
                                  ("dif", "Diferencia", "html"), ("crec", "Crecimiento %", "html"), ("acum_a", f"Acumulado {ano}", ""),
                                  ("acum_b", f"Acumulado {ano2}", ""), ("acum_crec", "Crec. acumulado %", "html")])
     if vista == "curva":
         curva = _curva_corte23(ano, pop)
-        return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=curva,
+        return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=curva, total=_total_curva(curva),
                        arriba=form + tabs + _svg_curva(curva) + estilo,
                        columnas=[("n", "#", ""), ("mes", "Mes", ""), ("cobrado_t", "Cobrado del mes", ""), ("h23_t", "Cobrado al 23", ""),
                                  ("cola_t", "Cola (24 a fin)", ""), ("proy_t", "Proyección ciclo 24 al 23", ""),
@@ -284,7 +308,9 @@ def estadisticas(request: Request, ano: int = 0, pop: int = 0, vista: str = "", 
     barras = "".join(f'<div class="es-b"><div class="es-bar" title="{x["mes"]}: S/. {x["cobrado"]:,.2f}" style="height:{int(220 * float(x["cobrado"]) / techo)}px"></div>'
                      f'<span class="es-m">{x["mes"]}</span></div>' for x in lista)
     arriba = form + tabs + f'<div class="es-g"><div class="es-p">{lineas}<div class="es-bs">{barras}</div></div></div>' + estilo
-    return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=lista, arriba=arriba,
+    total = {"mes": "TOTAL", "total_op": sum(x["total_op"] for x in lista),
+             **{k: _s(sum((x[k] for x in lista), Decimal(0))) for k in ("cobrado", "comision", "ingresos", "egresos", "bruto", "neto")}}
+    return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=lista, arriba=arriba, total=total,
                    columnas=[("n", "#", ""), ("mes", "Mes", ""), ("cobrado", "Cobrado", "soles"), ("comision", "Comisión", "soles"),
                              ("ingresos", "Ingresos", "soles"), ("egresos", "Egresos", "soles"), ("total_op", "Total Op.", "num"),
                              ("bruto", "Bruto", "soles"), ("neto", "Neto", "soles")])
