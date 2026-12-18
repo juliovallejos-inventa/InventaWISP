@@ -43,9 +43,9 @@
 <details class="tk-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos y actas{% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
 {% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, '/erp/tecnico' ~ ('?tec=' ~ tec if tec else '') %}{% include "_erp_fotos.html" %}</details>
 <form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="margin-top:6px">
-{% if o.cliente_id and o.tipo != 'recojo' %}<div style="display:flex;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre){{ '' if o.tipo == 'cambio_equipo' else ' si cambió' }}" value="{{ o.wifi.onu_ssid_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="flex:1">
-<input class="f" name="onu_password_wifi" placeholder="Clave WiFi" value="{{ o.wifi.onu_password_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="flex:1"></div>{% endif %}
-<div style="display:flex;gap:6px;margin-top:4px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="flex:1"><button class="btn prim"><i class="fa-solid fa-check"></i> Cerrar{{ ' y cerrar ticket' if o.ticket_id }}</button></div></form>
+{% if o.cliente_id and o.tipo != 'recojo' %}<div style="display:flex;flex-direction:column;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre){{ '' if o.tipo == 'cambio_equipo' else ' si cambió' }}" value="{{ o.wifi.onu_ssid_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="width:100%;min-width:0">
+<input class="f" name="onu_password_wifi" placeholder="Clave WiFi" value="{{ o.wifi.onu_password_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="width:100%;min-width:0"></div>{% endif %}
+<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="width:100%;min-width:0"><button class="btn prim" style="width:100%;justify-content:center"><i class="fa-solid fa-check"></i> Cerrar{{ ' y cerrar ticket' if o.ticket_id }}</button></div></form>
 </div>{% endmacro %}
 {% if ruta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
 <span><i class="fa-solid fa-map-location-dot" style="color:#348fe2"></i> <b>Ruta del día:</b> {{ nparadas }} {{ 'parada' if nparadas == 1 else 'paradas' }} con coordenadas (en curso, atrasadas y de hoy), desde donde estás.</span>
@@ -59,7 +59,7 @@
 <div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:#00acac">Cerrada {{ o.cerrado.strftime('%H:%M') }}</span></div>
 <div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre }}{% if o.onu_nueva %} · ONU {{ o.onu_nueva }}{% endif %}</div>
 <form method="post" action="/erp/ordenes/{{ o.id }}/wifi"><div class="tk-l2">Puedes corregir el WiFi hasta las 11:59 PM de hoy:</div>
-<div style="display:flex;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre)" value="{{ o.wifi.onu_ssid_wifi or '' }}" style="flex:1"><input class="f" name="onu_password_wifi" placeholder="Clave" value="{{ o.wifi.onu_password_wifi or '' }}" style="flex:1"><button class="btn"><i class="fa-regular fa-floppy-disk"></i></button></div></form>
+<div style="display:flex;flex-direction:column;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre)" value="{{ o.wifi.onu_ssid_wifi or '' }}" style="width:100%;min-width:0"><input class="f" name="onu_password_wifi" placeholder="Clave" value="{{ o.wifi.onu_password_wifi or '' }}" style="width:100%;min-width:0"><button class="btn" style="width:100%;justify-content:center"><i class="fa-regular fa-floppy-disk"></i> Guardar WiFi</button></div></form>
 {% if o.tipo == 'cambio_equipo' %}<div class="tk-rem">{{ revertir(o) }}</div>{% endif %}
 <details class="tk-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos y actas (hasta las 11:59 PM){% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
 {% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, '/erp/tecnico' ~ ('?tec=' ~ tec if tec else '') %}{% include "_erp_fotos.html" %}</details>
