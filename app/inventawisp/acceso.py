@@ -288,6 +288,7 @@ _R = [
     (G, rf"/almacen/kardex/mov/{N}", ["almacen/productos/menu", "crm/campo/tecnico"]),
     (P, rf"/almacen/kardex/mov/{N}/recibir", ["almacen/productos/editar", "crm/campo/tecnico"]),
     (G, r"/almacen/mi-stock", ["crm/campo/tecnico"]),
+    (G, rf"/almacen/a-cargo/{N}", ["almacen/productos/menu", "crm/personal/editar", "crm/campo/tecnico"]),  # además: suyo, o de su alcance
     (G, r"/almacen/kardex/moviles", ["almacen/productos/menu"]),
     (A, rf"/almacen/consumo/(venta|orden)/{N}(/quitar/{N})?", ["almacen/productos/nuevo", "crm/campo/tecnico"]),
     (A, rf"/erp/recojo/{N}(/reprogramar)?", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),

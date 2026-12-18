@@ -731,6 +731,18 @@ def personal_form(request: Request, pid: int = 0):
         entre = ('<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-car"></i> <b>Vehículos asignados en Carros:</b> ' + ", ".join(
             (f'<a href="/carros/vehiculos/{x["id"]}" target="_top"><b>{_h.escape(x["placa"])}</b></a>' if ver else f'<b>{_h.escape(x["placa"])}</b>')
             + f' {_h.escape(x["marca"])} {_h.escape(x["modelo"])}' for x in vs) + '</div>')
+    js_cargo = ""
+    if pid:
+        from . import kardex
+        bc = kardex.a_cargo_de(pid)
+        if bc["items"]:
+            entre += (f'<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-screwdriver-wrench"></i> <b>Bienes a cargo:</b> '
+                      + ", ".join(_h.escape(f'{x["producto"]}' + (f' ×{x["n"]:g}' if x["n"] != 1 else "")) for x in bc["items"][:6])
+                      + (f' y {len(bc["items"]) - 6} más' if len(bc["items"]) > 6 else "")
+                      + f' · valor <b>S/ {bc["total"]:,.2f}</b> <a href="/almacen/a-cargo/{pid}" target="_top"><i class="fa-solid fa-file-signature"></i> Ver acta</a></div>')
+            js_cargo = ("(function(){var s=document.querySelector('[name=activo]');if(!s)return;s.addEventListener('change',function(){if(s.value==='0')"
+                        f"alert('Tiene bienes a cargo por S/ {bc['total']:,.2f}. Antes de darle de baja, registra su devolución en Kardex "
+                        "o considera ese monto en su liquidación (Ver acta).')})})();")
     if pid and _puede(request, "personal/accesos"):
         from . import accesos
         ai = accesos.info(pid)
@@ -784,7 +796,7 @@ def personal_form(request: Request, pid: int = 0):
     abiertos = [0, 2] + ([nombres.index("Rol ERP, equipo y turno")] if con_rol else [nombres.index("Equipo y turno")] if gm is not None else []) + ([nombres.index("Brevete / licencia de conducir")] if v.get("es_chofer") == "1" else [])
     return _pagina(request, "form.html", titulo="Editar personal" if pid else "Registrar personal", grupos=gr, valores=v, entre_html=entre,
                    volver=BASE + "/personal", dos_col=True, ancho=["direccion"], boton="Guardar", nota=nota, acordeon=True, abiertos=abiertos,
-                   extra_js=_JS_DNI.replace("__ID__", str(pid)) + _JS_CEL)
+                   extra_js=_JS_DNI.replace("__ID__", str(pid)) + _JS_CEL + js_cargo)
 
 
 # ---------------------------------------------------------------- cruce con Clientes (usuarios.Vendedor = DNI del vendedor)
@@ -1024,6 +1036,12 @@ async def personal_guardar(request: Request, pid: int = 0):
             accesos.al_guardar_personal(pid, bool(d["activo"]))
     except ValueError as e:
         return _ir(f"{BASE}/personal/{pid or 'nuevo'}", error=str(e))
+    if not nuevo and not d["activo"]:
+        from . import kardex
+        bc = kardex.a_cargo_de(pid)
+        if bc["items"]:
+            return _ir(BASE + "/personal", ok=f"Personal guardado. Ojo: {d['nombre']} aún tiene bienes a cargo por S/ {bc['total']:,.2f}; "
+                                               f"registra su devolución en Kardex o considéralo en su liquidación (acta en /almacen/a-cargo/{pid})")
     return _ir(BASE + "/personal", ok="Personal guardado")
 
 
@@ -1078,6 +1096,10 @@ async def personal_eliminar(request: Request, pid: int):
         return _ir(f"{BASE}/personal/{pid}/eliminar", error="Debe indicar motivo")
     if _vehiculos_de().get(pid):
         return _ir(f"{BASE}/personal/{pid}/eliminar", error="Tiene vehículos asignados en Carros: quita la asignación primero")
+    from . import kardex
+    bc = kardex.a_cargo_de(pid)
+    if bc["items"]:
+        return _ir(f"{BASE}/personal/{pid}/eliminar", error=f"Tiene bienes a cargo por S/ {bc['total']:,.2f}: registra su devolución en Kardex primero")
     if x:
         with engine.begin() as c:
             c.execute(text("DELETE FROM iw_crm_personal WHERE id=:i"), {"i": pid})

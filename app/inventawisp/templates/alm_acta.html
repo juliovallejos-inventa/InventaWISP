@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel ac-p"><div class="panel-cab azul"><i class="fa-solid fa-file-signature"></i>&nbsp; Acta de bienes a cargo</div><div class="panel-cuerpo">
+<div class="ac-bts"><button class="btn prim" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimir acta</button>
+ {% if gestor %}<a class="btn" href="/almacen/kardex/nuevo?tipo=devolucion{% if bc.almacenes %}&origen={{ bc.almacenes[0] }}{% endif %}" target="_top"><i class="fa-solid fa-rotate-left"></i> Registrar devolución</a>{% endif %}</div>
+<div class="ac-doc">
+ <div class="ac-emp"><b>{{ emp.nombre_empresa or '' }}</b>{% if emp.ruc_empresa %}<span>RUC {{ emp.ruc_empresa }}</span>{% endif %}{% if emp.direccion_empresa %}<span>{{ emp.direccion_empresa }}</span>{% endif %}</div>
+ <h2 class="ac-tit">ACTA DE ENTREGA Y CUSTODIA DE BIENES A CARGO</h2>
+ <table class="ac-dat"><tr><td>Trabajador</td><td><b>{{ x.nombre }}</b></td><td>DNI</td><td><b>{{ x.dni or '—' }}</b></td></tr>
+  <tr><td>Puesto</td><td>{{ rol or x.area or '—' }}</td><td>Fecha</td><td>{{ hoy.strftime('%d/%m/%Y') }}</td></tr>
+  <tr><td>Almacén móvil</td><td colspan="3">{{ alm or '—' }}</td></tr></table>
+ <p class="ac-txt">Se deja constancia de que el trabajador indicado tiene a su cargo, para el desempeño de sus funciones, los siguientes bienes de la empresa:</p>
+ <table class="t no-dt ac-t" data-dt="0"><tr><th>#</th><th>Bien</th><th>Categoría</th><th class="c">Cant.</th><th class="r">Valor unit. S/</th><th class="r">Valor S/</th></tr>
+ {% for i in bc["items"] %}<tr><td>{{ loop.index }}</td><td><b>{{ i.producto }}</b>{% if i.series %}<div class="ac-ser">Serie: {{ i.series|join(', ') }}</div>{% endif %}{% if i.desde %}<div class="ac-ser">Recibido: {{ i.desde.strftime('%d/%m/%Y') }}</div>{% endif %}</td>
+  <td>{{ i.categoria }}</td><td class="c">{{ i.n|round(2)|string|replace('.0','') }} {{ i.unidad }}</td><td class="r">{{ '{:,.2f}'.format(i.costo) }}</td><td class="r">{{ '{:,.2f}'.format(i.valor) }}</td></tr>
+ {% else %}<tr><td colspan="6" class="c ac-vac">No tiene bienes a cargo en este momento.</td></tr>{% endfor %}
+ {% if bc["items"] %}<tr class="ac-tot"><td colspan="5" class="r">Valor total a cargo</td><td class="r">S/ {{ '{:,.2f}'.format(bc.total) }}</td></tr>{% endif %}</table>
+ <p class="ac-txt">El trabajador declara recibir los bienes en buen estado y se compromete a usarlos solo en su trabajo, conservarlos y devolverlos al almacén cuando se le solicite o al término de su relación laboral. Los bienes que no devuelva, o que se pierdan o dañen por su descuido, podrán considerarse en su liquidación por el valor indicado, conforme a la normativa laboral vigente.</p>
+ <div class="ac-fir"><div><span></span>Entregado por<br><small>Almacén · nombre y firma</small></div><div><span></span>Recibido por<br><small>{{ x.nombre }} · DNI {{ x.dni or '' }}</small></div></div>
+</div>
+</div></div>
+<style>.ac-p{max-width:900px}.ac-bts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.ac-doc{font-size:13px;line-height:1.5}.ac-emp{display:flex;flex-direction:column;align-items:center;text-align:center}.ac-emp b{font-size:15px}.ac-emp span{font-size:12px;color:#5a6b85}
+.ac-tit{text-align:center;font-size:16px;margin:14px 0 12px;letter-spacing:.3px}
+.ac-dat{width:100%;border-collapse:collapse;margin-bottom:12px}.ac-dat td{padding:5px 8px;border:1px solid var(--borde,#d9dee4)}.ac-dat td:nth-child(odd){color:#5a6b85;width:16%;white-space:nowrap}
+.ac-txt{text-align:justify;margin:10px 0}.ac-t td,.ac-t th{vertical-align:top}.ac-t .r{text-align:right}.ac-ser{font-size:11.5px;color:#5a6b85}.ac-vac{color:#5a6b85;padding:16px}
+.ac-tot td{font-weight:700;border-top:2px solid var(--borde,#c9d0d8)}
+.ac-fir{display:flex;gap:40px;justify-content:space-around;margin-top:70px;text-align:center}.ac-fir>div{flex:1;max-width:280px}.ac-fir span{display:block;border-top:1px solid currentColor;margin-bottom:6px}.ac-fir small{color:#5a6b85}
+@media(max-width:600px){.ac-t{display:block;overflow-x:auto}.ac-fir{flex-direction:column;gap:60px;align-items:center}.ac-fir>div{width:100%}}
+@media print{@page{margin:14mm}body *{visibility:hidden!important}.ac-doc,.ac-doc *{visibility:visible!important;color:#000!important;background:#fff!important}.ac-doc{position:absolute;left:0;top:0;width:100%}.ac-t{display:table}}</style>
+{% endblock %}

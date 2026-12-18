@@ -129,6 +129,56 @@ def _prods() -> dict[int, dict]:
         "FROM productos p LEFT JOIN iw_alm_productos e ON e.producto_id=p.id WHERE p.tipo IN ('producto','accesorio')")}
 
 
+# ---------------------------------------------------------------- bienes a cargo (herramientas, EPP, equipos de medición)
+def cats_a_cargo() -> set[str]:
+    inv.tablas()
+    return {x["nombre"] for x in filas("SELECT nombre FROM iw_alm_categorias WHERE a_cargo=1")}
+
+
+def _costo(p: dict) -> float:
+    for k in ("costo_prom", "costo"):
+        try:
+            v = float(p.get(k) or 0)
+        except (TypeError, ValueError):
+            v = 0.0
+        if v > 0:
+            return v
+    return 0.0
+
+
+def bienes_a_cargo(almacenes: list[int]) -> list[dict]:
+    """Lo de categorías «a cargo» que hay hoy en esos almacenes móviles, con su valor."""
+    alms = [int(a) for a in almacenes if int(a or 0)]
+    cats = cats_a_cargo() if alms and listo() else set()
+    if not cats:
+        return []
+    pr = _prods()
+    res = []
+    for x in filas("SELECT almacen_id, producto_id, SUM(entrada-salida) n, MAX(IF(entrada>0, fecha, NULL)) desde FROM iw_alm_kardex "
+                   f"WHERE almacen_id IN ({','.join(str(a) for a in alms)}) GROUP BY almacen_id, producto_id HAVING n>0.001"):
+        p = pr.get(int(x["producto_id"]))
+        if not p or p["categoria"] not in cats:
+            continue
+        n, cu = round(float(x["n"]), 2), _costo(p)
+        it = {"almacen_id": int(x["almacen_id"]), "producto_id": int(x["producto_id"]), "producto": p["producto"], "categoria": p["categoria"],
+              "unidad": p["unidad"], "control": p["control"], "foto": p.get("foto"), "n": n, "costo": round(cu, 2), "valor": round(n * cu, 2),
+              "desde": x["desde"], "series": []}
+        if p["control"] == "serie":
+            it["series"] = [z["serie"] for z in filas("SELECT serie FROM iw_alm_series WHERE almacen_id=:a AND producto_id=:p AND estado='almacen' "
+                                                       "ORDER BY serie", a=it["almacen_id"], p=it["producto_id"])]
+        res.append(it)
+    res.sort(key=lambda z: (z["categoria"], z["producto"]))
+    return res
+
+
+def a_cargo_de(personal_id: int) -> dict:
+    """Bienes a cargo de una persona (sus almacenes móviles): lo que devuelve, o se considera, al liquidarla."""
+    alms = [int(x["id"]) for x in filas("SELECT id FROM iw_almacenes WHERE tipo='movil' AND responsable_id=:p", p=int(personal_id or 0))] \
+        if listo() else []
+    items = bienes_a_cargo(alms)
+    return {"items": items, "total": round(sum(x["valor"] for x in items), 2), "n": round(sum(x["n"] for x in items), 2), "almacenes": alms}
+
+
 def _serie(s) -> str:
     return "".join(ch for ch in str(s or "").upper() if ch.isalnum() or ch in ":-")[:60]
 
@@ -689,10 +739,13 @@ def mi_stock(request: Request, alm: int = 0):
     a = next((x for x in todos if x["id"] == aid), None)
     pr = _prods()
     items = []
+    cats = cats_a_cargo() if aid else set()
     if aid:
         for x in filas("SELECT producto_id, SUM(entrada-salida) n FROM iw_alm_kardex WHERE almacen_id=:a GROUP BY producto_id HAVING ABS(n)>0.001", a=aid):
             p = pr.get(int(x["producto_id"]), {"producto": "?", "unidad": "", "control": "cantidad", "foto": None})
             it = {**p, "n": round(float(x["n"]), 2), "series": [], "carretes": []}
+            it["a_cargo"] = p.get("categoria") in cats
+            it["valor"] = round(it["n"] * _costo(p), 2)
             if p["control"] == "serie":
                 it["series"] = [s["serie"] for s in filas("SELECT serie FROM iw_alm_series WHERE almacen_id=:a AND producto_id=:p AND estado='almacen' "
                                                           "ORDER BY serie", a=aid, p=x["producto_id"])]
@@ -705,8 +758,36 @@ def mi_stock(request: Request, alm: int = 0):
                  "LEFT JOIN login l ON l.id=m.op WHERE m.destino_id=:a AND m.estado='por_recibir' ORDER BY m.id", a=aid) if aid else []
     ult = filas("SELECT m.*, o.nombre origen, d.nombre destino FROM iw_alm_movs m LEFT JOIN iw_almacenes o ON o.id=m.origen_id "
                 "LEFT JOIN iw_almacenes d ON d.id=m.destino_id WHERE (m.origen_id=:a OR m.destino_id=:a) ORDER BY m.id DESC LIMIT 15", a=aid) if aid else []
-    return inv._pagina(request, "alm_mi_stock.html", titulo="Mi stock", a=a, aid=aid, items=items, pend=pend, ult=ult, gestor=gestor,
+    cargo = [x for x in items if x["a_cargo"]]
+    resumen = []
+    if gestor and not a:  # Kardex › Móviles de técnicos: cuánto tiene a cargo cada uno
+        tot: dict[int, dict] = {}
+        for x in bienes_a_cargo([m["id"] for m in todos]):
+            t = tot.setdefault(x["almacen_id"], {"n": 0.0, "valor": 0.0})
+            t["n"] += x["n"]
+            t["valor"] += x["valor"]
+        resumen = [{**m, **tot[m["id"]]} for m in todos if m["id"] in tot]
+    return inv._pagina(request, "alm_mi_stock.html", titulo="Mi stock", a=a, aid=aid, pend=pend, ult=ult, gestor=gestor, resumen=resumen,
+                       items=[x for x in items if not x["a_cargo"]], cargo=cargo, cargo_total=round(sum(x["valor"] for x in cargo), 2),
                        moviles=todos if gestor else [x for x in todos if x["id"] in mios], tipos=TIPOS, estados=ESTADOS)
+
+
+@r.get("/almacen/a-cargo/{pid:int}")
+def acta_a_cargo(request: Request, pid: int):
+    """Acta de entrega y custodia: lo que la persona tiene hoy a su cargo, con valor y firmas (para entregar y para liquidar)."""
+    tablas()
+    from . import crm
+    x = fila("SELECT p.id, p.nombre, p.dni, p.rol, p.area, p.activo, p.fecha_ingreso, p.fecha_salida FROM iw_crm_personal p WHERE p.id=:i AND p.interno=0",
+             i=pid)
+    bc = a_cargo_de(pid) if x else {"almacenes": []}
+    propio = bool(set(bc["almacenes"]) & set(_mis_moviles(request)))
+    if not x or not (_puede(request, MENU) or propio or (_puede(request, "crm/personal/editar") and crm._en_alcance(request, pid))):
+        return inv._ir("/almacen/mi-stock", error="No puedes ver esa acta")
+    from . import crud, rrhh
+    emp = crud.ajustes_leer(["nombre_empresa", "direccion_empresa", "ruc_empresa"])
+    alm = ", ".join(a["nombre"] for a in _almacenes() if a["id"] in bc["almacenes"])
+    return inv._pagina(request, "alm_acta.html", titulo=f"Acta de bienes a cargo · {x['nombre']}", x=x, bc=bc, emp=emp, alm=alm,
+                       rol=rrhh.ROLES.get(x["rol"] or "", ""), hoy=datetime.now(), gestor=_puede(request, MENU))
 
 
 # ---------------------------------------------------------------- materiales usados en un trabajo (bandeja del técnico)
@@ -765,10 +846,11 @@ def consumo(request: Request, tipo: str, tid: int):
     a = fila("SELECT nombre FROM iw_almacenes WHERE id=:i", i=aid) if aid else None
     pr = _prods()
     stock_ = []
+    cats = cats_a_cargo()
     if aid:
         for x in filas("SELECT producto_id, SUM(entrada-salida) n FROM iw_alm_kardex WHERE almacen_id=:a GROUP BY producto_id HAVING n>0.001", a=aid):
             p = pr.get(int(x["producto_id"]))
-            if p:
+            if p and p["categoria"] not in cats:  # herramientas y EPP son a cargo: no se gastan en un trabajo
                 stock_.append({"id": int(x["producto_id"]), "producto": p["producto"], "control": p["control"], "unidad": p["unidad"],
                                "foto": p.get("foto"), "n": round(float(x["n"]), 2)})
         stock_.sort(key=lambda z: z["producto"])
@@ -792,6 +874,12 @@ async def consumo_guardar(request: Request, tipo: str, tid: int):
         if not aid:
             raise Error("No tienes almacén móvil: pide al almacén que te registre")
         ref = f"{t['titulo']}" + (f" · {t['nombre']}" if t["nombre"] else "")
+        cats, pr = cats_a_cargo(), _prods()
+        for ln in list(datos.get("lineas") or []):
+            p = pr.get(int(ln.get("pid") or 0)) or {}
+            if p.get("categoria") in cats:
+                raise Error(f"«{p['producto']}» es un bien a tu cargo ({p['categoria']}): no se gasta en un trabajo. "
+                            "Si se perdió o se malogró, avisa al almacén para darlo de baja")
         with engine.begin() as c:
             _mid, numero = registrar(c, "salida", {"origen": aid, "referencia": ref[:150], "ref_tipo": t["tipo"], "ref_id": tid,
                                                    "cliente": t["cliente"], "notas": datos.get("notas") or ""},

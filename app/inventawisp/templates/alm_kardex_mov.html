@@ -17,6 +17,7 @@
 {% if gestor and items %}<tr><td style="text-align:right"><b>Total</b></td><td></td><td class="c"><b>{{ '{:,.2f}'.format(total) }}</b></td></tr>{% endif %}</table>
 <p class="vm-pie">Registró: {{ m.quien or '—' }}{% if m.recibido %} · Recibió: {{ m.recibio }} el {{ m.recibido.strftime('%d/%m/%Y %H:%M') }}{% endif %}{% if m.conteo %} · Conteo: {{ m.conteo }}{% endif %}
 {% if m.estado == 'anulado' %}<br><span style="color:#c0392b">Anulado por {{ m.anulo or '—' }} el {{ m.anulado.strftime('%d/%m/%Y %H:%M') }}: {{ m.anulado_motivo }}</span>{% endif %}</p>
+{% if m.tipo in ('entrega', 'devolucion') %}<div class="vm-fir"><div><span></span>{{ 'Entregado por' if m.tipo == 'entrega' else 'Devuelto por' }}<br><small>{{ (m.origen or '')|replace('Móvil – ','') }}</small></div><div><span></span>Recibido por<br><small>{{ (m.dest_resp or m.destino or '')|replace('Móvil – ','') }} · DNI</small></div></div>{% endif %}
 <div class="vm-bts">
  {% if puede_recibir %}<form method="post" action="/almacen/kardex/mov/{{ m.id }}/recibir" onsubmit="return confirm('¿Confirmas que recibiste todo lo de este vale?')"><button class="btn verde vm-big"><i class="fa-solid fa-hand-holding"></i> Recibí todo</button></form>{% endif %}
  <button class="btn" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimir vale</button>
@@ -32,5 +33,6 @@
 .vm-anu summary{list-style:none;cursor:pointer}.vm-anu form{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.vm-anu .f{min-width:240px;flex:1}
 .kx-est{font-size:12px;border-radius:10px;padding:2px 8px;background:#e6f6f1;color:#00807f}.kx-est.e-por_recibir{background:#fff3e0;color:#b06a00}.kx-est.e-anulado{background:#fdecea;color:#c0392b}
 @media(max-width:600px){.vm-bts>*{width:100%}.vm-bts .btn{width:100%;justify-content:center}}
-@media print{.vm-bts,.alm-pasos,.alm-pdesc{display:none!important}}</style>
+.vm-fir{display:none}
+@media print{.vm-bts,.alm-pasos,.alm-pdesc{display:none!important}.vm-fir{display:flex;gap:40px;justify-content:space-around;margin-top:60px;text-align:center}.vm-fir>div{flex:1;max-width:260px}.vm-fir span{display:block;border-top:1px solid #000;margin-bottom:6px}}</style>
 {% endblock %}

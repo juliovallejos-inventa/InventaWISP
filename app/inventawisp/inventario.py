@@ -28,6 +28,7 @@ CONTROL_TXT = {"serie": "Serie", "cantidad": "Cantidad", "metros": "Metros"}
 UNIDADES = ["unidades", "metros", "rollos", "cajas", "kg", "litros", "pares", "juegos"]
 CATEGORIAS = ["Equipos (ONU / Router)", "Cables y fibra", "Conectores y empalmes", "Cajas y splitters", "Herrajes y ferretería",
               "Herramientas", "Equipos de medición", "EPP y uniformes", "Otros"]
+A_CARGO = ("Herramientas", "Equipos de medición", "EPP y uniformes")
 TIPOS_ALM = [("principal", "Principal"), ("zona", "Zona / POP"), ("movil", "Móvil de técnico"), ("cuadrilla", "Cuadrilla")]
 TIPO_ALM_TXT = dict(TIPOS_ALM)
 MAX_FOTOS = 8
@@ -50,6 +51,12 @@ def tablas():
                 if c.execute(text("SHOW TABLES LIKE 'iw_alm_productos'")).first() else []
             for i, n in enumerate(dict.fromkeys(CATEGORIAS + usadas)):
                 c.execute(text("INSERT IGNORE INTO iw_alm_categorias (nombre, orden) VALUES (:n,:o)"), {"n": n, "o": i})
+        # categorías «a cargo»: el técnico las tiene en custodia y las devuelve (no se gastan en un trabajo)
+        nueva = not c.execute(text("SHOW COLUMNS FROM iw_alm_categorias LIKE 'a_cargo'")).first()
+        c.execute(text("ALTER TABLE iw_alm_categorias ADD COLUMN IF NOT EXISTS a_cargo TINYINT NOT NULL DEFAULT 0"))
+        if nueva:
+            for n in A_CARGO:
+                c.execute(text("UPDATE iw_alm_categorias SET a_cargo=1 WHERE nombre=:n"), {"n": n})
         c.execute(text(
             "CREATE TABLE IF NOT EXISTS iw_alm_fotos (id INT AUTO_INCREMENT PRIMARY KEY, producto_id INT NOT NULL, archivo VARCHAR(120) NOT NULL, "
             "principal TINYINT NOT NULL DEFAULT 0, subido_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
@@ -145,7 +152,7 @@ def _categorias() -> list[str]:
 @r.get("/almacen/catalogo/categorias")
 def categorias(request: Request):
     tablas()
-    lista = filas("SELECT c.id, c.nombre, c.orden, (SELECT COUNT(*) FROM iw_alm_productos e WHERE e.categoria=c.nombre) n "
+    lista = filas("SELECT c.id, c.nombre, c.orden, c.a_cargo, (SELECT COUNT(*) FROM iw_alm_productos e WHERE e.categoria=c.nombre) n "
                   "FROM iw_alm_categorias c ORDER BY c.orden, c.nombre")
     sin = int(valor("SELECT COUNT(*) FROM productos p LEFT JOIN iw_alm_productos e ON e.producto_id=p.id "
                     "WHERE p.tipo IN ('producto','accesorio') AND COALESCE(e.categoria,'')=''") or 0)
@@ -163,15 +170,16 @@ async def categoria_guardar(request: Request, kid: int = 0):
     if valor("SELECT id FROM iw_alm_categorias WHERE nombre=:n AND id<>:i", n=nombre, i=kid):
         return _ir("/almacen/catalogo/categorias", error=f"Ya existe la categoría «{nombre}»")
     orden = int(_num(f.get("orden"), 0))
+    ac = 1 if f.get("a_cargo") else 0
     with engine.begin() as c:
         if kid:
             ant = c.execute(text("SELECT nombre FROM iw_alm_categorias WHERE id=:i"), {"i": kid}).scalar()
-            c.execute(text("UPDATE iw_alm_categorias SET nombre=:n, orden=:o WHERE id=:i"), {"n": nombre, "o": orden, "i": kid})
+            c.execute(text("UPDATE iw_alm_categorias SET nombre=:n, orden=:o, a_cargo=:ac WHERE id=:i"), {"n": nombre, "o": orden, "ac": ac, "i": kid})
             if ant and ant != nombre:  # los productos siguen en la categoría renombrada
                 c.execute(text("UPDATE iw_alm_productos SET categoria=:n WHERE categoria=:a"), {"n": nombre, "a": ant})
         else:
             orden = orden or int(c.execute(text("SELECT COALESCE(MAX(orden),0)+1 FROM iw_alm_categorias")).scalar())
-            c.execute(text("INSERT INTO iw_alm_categorias (nombre, orden) VALUES (:n,:o)"), {"n": nombre, "o": orden})
+            c.execute(text("INSERT INTO iw_alm_categorias (nombre, orden, a_cargo) VALUES (:n,:o,:ac)"), {"n": nombre, "o": orden, "ac": ac})
     return _ir("/almacen/catalogo/categorias", ok="Categoría guardada")
 
 
