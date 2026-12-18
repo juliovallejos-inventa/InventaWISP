@@ -2,6 +2,7 @@
 <h1 class="pagina">Equivalencias de vendedor <small>nombres escritos a mano en el campo «Vendedor» del cliente</small></h1>
 <div class="panel"><div class="panel-cab" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
 <span>{{ filas|length }} texto(s) · {{ resueltos }} equivalencia(s) guardadas</span>
+{% if por_pasar %}<form method="post" action="/erp/vendedores/pasar-todos" style="display:inline"><button class="btn" style="background:#348fe2;color:#fff;border-color:#348fe2" onclick="return confirm('Se cambiará el vendedor escrito a mano por el DNI del vendedor en {{ por_pasar }} clientes. Queda registrado el valor anterior. ¿Continuar?')"><i class="fa-solid fa-id-card"></i> Pasar a DNI en las fichas ({{ por_pasar }} clientes)</button></form>{% endif %}
 <span><a class="btn {{ 'prim' if ver == 'pendientes' }}" href="?ver=pendientes">Pendientes</a><a class="btn {{ 'prim' if ver == 'todos' }}" href="?ver=todos">Todos</a></span></div>
 <div style="padding:12px 18px">
 <p style="margin:0 0 10px;color:#5b6b7f">El KPI de clientes y el Reporte de ventas reconocen al vendedor por su DNI. Cuando en el cliente se escribió el nombre

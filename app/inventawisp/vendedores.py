@@ -36,7 +36,24 @@ def tablas():
     with engine.begin() as c:
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_crm_vendedor_alias (texto VARCHAR(120) PRIMARY KEY, personal_id INT NULL, "
                        "auto TINYINT NOT NULL DEFAULT 0, por VARCHAR(60) NOT NULL DEFAULT '', creado DATETIME DEFAULT CURRENT_TIMESTAMP)"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_crm_vendedor_cambios (id INT AUTO_INCREMENT PRIMARY KEY, cliente_id INT NOT NULL, antes VARCHAR(120), "
+                       "despues VARCHAR(30), fecha DATETIME DEFAULT CURRENT_TIMESTAMP, operador INT NOT NULL DEFAULT 0, KEY k_c (cliente_id))"))
     _LISTO = True
+
+
+def pasar_a_dni(c, k: str, pid: int, op: int) -> int:
+    """Reemplaza en la ficha de los clientes el vendedor escrito a mano (texto normalizado k) por el DNI de la persona asignada.
+    Cada cambio queda en iw_crm_vendedor_cambios (valor anterior) para poder deshacerlo."""
+    dni = c.execute(text("SELECT TRIM(dni) FROM iw_crm_personal WHERE id=:p"), {"p": pid}).scalar()
+    if not dni:
+        return 0
+    ids = [(int(x["id"]), x["v"]) for x in c.execute(text("SELECT id, Vendedor v FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>''")).mappings()
+           if _norm_texto(x["v"]) == k and x["v"].strip() != dni]
+    for cid, antes in ids:
+        c.execute(text("INSERT INTO iw_crm_vendedor_cambios (cliente_id, antes, despues, operador) VALUES (:c,:a,:d,:o)"),
+                  {"c": cid, "a": antes[:120], "d": dni, "o": op})
+        c.execute(text("UPDATE usuarios SET Vendedor=:d WHERE id=:c"), {"d": dni, "c": cid})
+    return len(ids)
 
 
 def _candidatos(texto: str, pers: list[dict]) -> list[dict]:
@@ -110,7 +127,9 @@ def pantalla(request: Request, ver: str = "pendientes"):
             continue
         filas_.append({"texto": x["v"], "n": x["n"], "a": a, "sugeridos": [p["id"] for p in _candidatos(x["v"], pers)]})
     resueltos = sum(1 for a in alias.values() if a["personal_id"])
-    return _pagina(request, "erp_vendedores.html", filas=filas_, pers=pers, ver=ver, resueltos=resueltos)
+    por_pasar = sum(int(x["n"]) for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' GROUP BY TRIM(Vendedor)")
+                    if x["v"] not in dnis and (alias.get(_norm_texto(x["v"])) or {}).get("personal_id"))
+    return _pagina(request, "erp_vendedores.html", filas=filas_, pers=pers, ver=ver, resueltos=resueltos, por_pasar=por_pasar)
 
 
 @r.post("/erp/vendedores")
@@ -129,9 +148,26 @@ async def guardar(request: Request):
             c.execute(text("REPLACE INTO iw_crm_vendedor_alias (texto, personal_id, auto, por) VALUES (:t, NULL, 0, 'ignorar')"), {"t": k})
         elif pid:
             c.execute(text("REPLACE INTO iw_crm_vendedor_alias (texto, personal_id, auto, por) VALUES (:t, :p, 0, :u)"), {"t": k, "p": int(pid), "u": usuario})
+            pasados = pasar_a_dni(c, k, int(pid), int(request.state.op["id"]))
         else:
             c.execute(text("DELETE FROM iw_crm_vendedor_alias WHERE texto=:t"), {"t": k})
     _CACHE.clear()
-    crud.log(0, int(request.state.op["id"]), f"Equivalencia de vendedor «{texto}» → {pid or 'sin asignar'}")
+    pasados = locals().get("pasados", 0)
+    crud.log(0, int(request.state.op["id"]), f"Equivalencia de vendedor «{texto}» → {pid or 'sin asignar'}" + (f" · {pasados} clientes pasados a DNI" if pasados else ""))
     vuelta = f.get("ver") or "pendientes"
-    return RedirectResponse(f"/erp/vendedores?ver={quote(vuelta)}&ok=" + quote(f"«{texto}» guardado"), status_code=303)
+    return RedirectResponse(f"/erp/vendedores?ver={quote(vuelta)}&ok=" + quote(f"«{texto}» guardado" + (f": {pasados} clientes ahora tienen el DNI del vendedor" if pasados else "")), status_code=303)
+
+
+@r.post("/erp/vendedores/pasar-todos")
+async def pasar_todos(request: Request):
+    """Aplica a las fichas de los clientes todas las equivalencias ya asignadas."""
+    from . import crud
+    tablas()
+    op = int(request.state.op["id"])
+    n = 0
+    with engine.begin() as c:
+        for a in c.execute(text("SELECT texto, personal_id FROM iw_crm_vendedor_alias WHERE personal_id IS NOT NULL")).mappings().all():
+            n += pasar_a_dni(c, a["texto"], int(a["personal_id"]), op)
+    _CACHE.clear()
+    crud.log(0, op, f"Equivalencias de vendedor aplicadas: {n} clientes pasaron del nombre escrito al DNI del vendedor")
+    return RedirectResponse("/erp/vendedores?ver=todos&ok=" + quote(f"{n} clientes ahora tienen el DNI de su vendedor"), status_code=303)
