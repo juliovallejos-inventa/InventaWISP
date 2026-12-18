@@ -72,6 +72,13 @@ def _mensaje(c, m) -> EmailMessage:
     return msg
 
 
+def _marcar_viejos(tope: int):
+    """Los pendientes de antes de encender el envío no salen: se marcan para que no queden como PENDIENTE para siempre."""
+    with engine.begin() as cx:
+        cx.execute(text("UPDATE mail SET estado='no enviado', log='Quedó en la cola antes de activar el envío real: para mandarlo pulsa Reenviar' "
+                        "WHERE estado='pendiente' AND id <= :t"), {"t": tope})
+
+
 def enviar_cola():
     c = _conf()
     if (c.get("correo_envio_real") or "") != "si":
@@ -80,8 +87,11 @@ def enviar_cola():
         return 0
     desde = c.get("correo_envio_desde") or ""
     if not desde.isdigit():  # recién encendido: lo que ya estaba en la cola no sale
-        crud.ajustes_guardar({"correo_envio_desde": str(int(valor("SELECT COALESCE(MAX(id), 0) FROM mail") or 0))})
+        tope = int(valor("SELECT COALESCE(MAX(id), 0) FROM mail") or 0)
+        crud.ajustes_guardar({"correo_envio_desde": str(tope)})
+        _marcar_viejos(tope)
         return 0
+    _marcar_viejos(int(desde))
     if (c.get("correo_autentificacion") or "0") == "1" or not c.get("correo_host") or not c.get("correo_user"):
         return 0
     cupo = _cupo(c)
