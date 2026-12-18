@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel rp"><div class="panel-cab azul">Reportes</div><div class="panel-cuerpo">{% include "_rep_cab.html" %}
+<form method="get" class="rp-fil"><select class="f" name="mes" onchange="this.form.submit()">{% for x in meses %}{% set p = x.split('-') %}<option value="{{ x }}" {{ 'selected' if x == mes }}>{{ mtxt[p[1]|int]|capitalize }} {{ p[0] }}</option>{% endfor %}</select>
+<span class="rp-ay" style="margin:0">Facturas que vencieron en {{ mes_txt }} · corte el {{ corte.strftime('%d/%m/%Y') }} (día de pago + días de gracia)</span></form>
+<div class="rp-kpi"><div class="rp-k"><small>Facturas del mes</small><b>{{ total }}</b></div>
+<div class="rp-k v"><small>Pagaron antes del corte</small><b>{{ antes }}</b><small>{{ (antes * 100 / total)|round|int if total else 0 }}%</small></div>
+<a class="rp-k r {{ 'on' if ver == 'no_corte' }}" href="?mes={{ mes }}&ver=no_corte"><small>No pagaron al corte</small><b>{{ no_corte }}</b><small>{{ (no_corte * 100 / total)|round|int if total else 0 }}% · ver lista</small></a>
+<a class="rp-k v {{ 'on' if ver == 'recuperados' }}" href="?mes={{ mes }}&ver=recuperados"><small>Se recuperaron (pagaron después)</small><b>{{ recup }}</b><small>{{ (recup * 100 / no_corte)|round|int if no_corte else 0 }}% de los que no pagaron · S/ {{ '{:,.2f}'.format(monto_recup) }}</small></a>
+<div class="rp-k r"><small>Siguen sin pagar</small><b>{{ sin }}</b><small>S/ {{ '{:,.2f}'.format(monto_sin) }}</small></div></div>
+<div class="rp-kpi"><a class="rp-k a {{ 'on' if ver == 'sin_activo' }}" href="?mes={{ mes }}&ver=sin_activo"><small>Sin pagar y hoy ACTIVOS</small><b>{{ sin_est.ACTIVO }}</b><small>reactivados o con promesa</small></a>
+<a class="rp-k r {{ 'on' if ver == 'sin_suspendido' }}" href="?mes={{ mes }}&ver=sin_suspendido"><small>Sin pagar y SUSPENDIDOS</small><b>{{ sin_est.SUSPENDIDO }}</b><small>prospectos de retiro</small></a>
+<a class="rp-k {{ 'on' if ver == 'sin_retirado' }}" href="?mes={{ mes }}&ver=sin_retirado"><small>Sin pagar y ya RETIRADOS</small><b>{{ sin_est.RETIRADO }}</b><small>no se recuperaron</small></a></div>
+{% if curva %}<h4 style="margin:6px 0">Recuperación día a día desde el corte</h4>
+<div class="rp-tw"><svg viewBox="0 0 {{ 40 + curva|length * 12 }} 170" style="min-width:{{ [curva|length * 12 + 40, 300]|max }}px;width:100%;height:190px">
+{% set mx = [no_corte, 1]|max %}<line x1="36" y1="140" x2="{{ 40 + curva|length * 12 }}" y2="140" stroke="#ccd3dc"/>
+<text x="0" y="14" font-size="10" fill="#7a8699">{{ no_corte }}</text><text x="0" y="140" font-size="10" fill="#7a8699">0</text>
+{% for c in curva %}{% set h = (c.ac * 125 / mx)|round(1) %}<rect x="{{ 40 + loop.index0 * 12 }}" y="{{ 140 - h }}" width="9" height="{{ h }}" rx="2" fill="#00acac"><title>{{ c.d.strftime('%d/%m') }}: {{ c.n }} pagaron ese día · {{ c.ac }} recuperados · faltan {{ c.pend }}</title></rect>
+{% if loop.index0 % 7 == 0 %}<text x="{{ 40 + loop.index0 * 12 }}" y="156" font-size="9" fill="#7a8699">{{ c.d.strftime('%d/%m') }}</text>{% endif %}{% endfor %}</svg></div>
+<p class="rp-ay">Cada barra es el acumulado de clientes que pagaron después del corte (pasa el dedo o el mouse para ver el día).</p>{% endif %}
+{% if ver %}<h4 style="margin:14px 0 6px">{{ {'no_corte':'No pagaron al corte','recuperados':'Se recuperaron','sin_activo':'Sin pagar y activos','sin_suspendido':'Sin pagar y suspendidos','sin_retirado':'Sin pagar y retirados'}[ver] }}: {{ detalle|length }}
+{% if exportar %}<a class="btn" style="margin-left:8px" href="/erp/reportes/cobranza.csv?mes={{ mes }}&ver={{ ver }}"><i class="fa-solid fa-file-excel"></i> Excel</a>{% endif %}</h4>
+<div class="rp-tw"><table class="rp-t no-dt"><tr><th>Nº</th><th>Cliente</th><th>Celular</th><th class="n">Monto</th><th>Pagó el</th><th class="n">Días después del corte</th><th>Hoy</th></tr>
+{% for x in detalle %}<tr><td><a href="/clientes/{{ x.idcliente }}">{{ x.idcliente }}</a></td><td>{{ x.nombre }}</td><td>{% if x.movil %}<a href="https://wa.me/51{{ x.movil|replace(' ','') }}" target="_blank"><i class="fa-brands fa-whatsapp"></i> {{ x.movil }}</a>{% endif %}</td>
+<td class="n">S/ {{ '{:,.2f}'.format(x.total|float) }}</td><td>{{ x.pago_ok.strftime('%d/%m/%Y') if x.pago_ok else '—' }}</td><td class="n">{{ (x.pago_ok - x.corte).days if x.pago_ok else (hoy - x.corte).days ~ ' sin pagar' }}</td><td>{{ x.est_cli|capitalize }}</td></tr>{% endfor %}</table></div>{% endif %}
+</div></div>{% endblock %}

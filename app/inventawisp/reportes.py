@@ -1,0 +1,183 @@
+"""ERP › Reportes (Julio 18/12/2026). Permiso «Reportes» (crm/reportes): de inicio jefe de ventas, coordinador y admin.
+
+1. Suspendidos y retirados por antigüedad: cuántos meses llevan (desde tblavisouser.fecha_suspendido / fecha_retirado),
+   con su deuda, para cobranza y recojo.
+2. Cobranza del mes: las facturas que vencen en el mes (día de pago) y, a la fecha de corte (vencimiento + días de gracia
+   de cada cliente), cuántas no se pagaron; luego, día a día, cuántas se recuperaron y cuántas siguen sin pagar (y en qué
+   estado está hoy ese cliente: activo, suspendido o retirado = prospecto de retiro / retirado).
+"""
+import csv
+import io
+from datetime import date, datetime, timedelta
+
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+
+from .db import filas
+
+r = APIRouter()
+BASE = "/erp/reportes"
+MESES_TXT = ["", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def _pagina(request, nombre, **ctx):
+    from .main import pagina
+    return pagina(request, nombre, **ctx)
+
+
+def _puede(request, p: str) -> bool:
+    from . import acceso
+    return acceso.puede_permiso(getattr(request.state, "op", None), "crm/reportes/" + p)
+
+
+def _meses(desde, hoy: date) -> int:
+    if not desde:
+        return -1
+    d = desde.date() if isinstance(desde, datetime) else desde
+    m = (hoy.year - d.year) * 12 + hoy.month - d.month - (1 if hoy.day < d.day else 0)
+    return max(0, m)
+
+
+# ---------------------------------------------------------------- 1. suspendidos y retirados
+def _bajas(estado: str) -> list[dict]:
+    est = ("SUSPENDIDO", "RETIRADO") if estado == "ambos" else (estado.upper(),)
+    hoy = date.today()
+    out = []
+    for x in filas(
+            "SELECT u.id, u.nombre, u.cedula, u.movil, u.telefono, u.direccion_principal, u.estado, "
+            "IF(u.estado='RETIRADO', a.fecha_retirado, DATE(a.fecha_suspendido)) desde, "
+            "(SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado' AND f.total>0) n_deuda, "
+            "(SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda, "
+            "(SELECT MAX(f.pago) FROM facturas f WHERE f.idcliente=u.id AND f.estado='pagado') ult_pago "
+            "FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado IN (" + ",".join(f"'{e}'" for e in est) + ")"):
+        x = dict(x)
+        if x["desde"] and str(x["desde"]).startswith("0000"):
+            x["desde"] = None
+        if x["ult_pago"] and str(x["ult_pago"]).startswith("0000"):
+            x["ult_pago"] = None
+        x["meses"] = _meses(x["desde"], hoy)
+        out.append(x)
+    return out
+
+
+def _filtrar(lista, mmin: int, mmax: int, q: str, deuda: str):
+    q = q.strip().lower()
+    return [x for x in lista if x["meses"] >= mmin and (mmax < 0 or x["meses"] <= mmax)
+            and (not q or q in f"{x['nombre']} {x['cedula']} {x['direccion_principal']} {x['id']}".lower())
+            and (deuda != "con" or float(x["deuda"] or 0) > 0) and (deuda != "sin" or float(x["deuda"] or 0) <= 0)]
+
+
+@r.get(BASE)
+def inicio(request: Request):
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(BASE + "/bajas", status_code=303)
+
+
+@r.get(BASE + "/bajas")
+def bajas(request: Request, estado: str = "SUSPENDIDO", mmin: int = 1, mmax: int = -1, q: str = "", deuda: str = "", orden: str = "meses"):
+    if estado not in ("SUSPENDIDO", "RETIRADO", "ambos"):
+        estado = "SUSPENDIDO"
+    todos = _bajas(estado)
+    tramos = []
+    for i, (a, b, t) in enumerate([(0, 0, "Menos de 1 mes"), (1, 1, "1 mes"), (2, 2, "2 meses"), (3, 3, "3 meses"), (4, 4, "4 meses"),
+                                   (5, 5, "5 meses"), (6, 11, "6 a 11 meses"), (12, -1, "12 meses o más"), (-1, -1, "Sin fecha")]):
+        xs = [x for x in todos if (x["meses"] == -1 if a == -1 else x["meses"] >= a and (b < 0 or x["meses"] <= b))]
+        tramos.append({"t": t, "a": a, "b": b, "n": len(xs), "deuda": sum(float(x["deuda"] or 0) for x in xs),
+                       "con_deuda": sum(1 for x in xs if float(x["deuda"] or 0) > 0)})
+    lista = _filtrar(todos, mmin, mmax, q, deuda)
+    lista.sort(key=(lambda x: -float(x["deuda"] or 0)) if orden == "deuda" else (lambda x: (-x["meses"], x["nombre"] or "")))
+    return _pagina(request, "rep_bajas.html", titulo="Reporte: suspendidos y retirados", tab="bajas", estado=estado, mmin=mmin, mmax=mmax,
+                   q=q, deuda=deuda, orden=orden, lista=lista[:1500], total=len(lista), tramos=tramos,
+                   suma=sum(float(x["deuda"] or 0) for x in lista), exportar=_puede(request, "exportar"))
+
+
+@r.get(BASE + "/bajas.csv")
+def bajas_csv(request: Request, estado: str = "SUSPENDIDO", mmin: int = 1, mmax: int = -1, q: str = "", deuda: str = ""):
+    if estado not in ("SUSPENDIDO", "RETIRADO", "ambos"):
+        estado = "SUSPENDIDO"
+    lista = sorted(_filtrar(_bajas(estado), mmin, mmax, q, deuda), key=lambda x: (-x["meses"], x["nombre"] or ""))
+    b = io.StringIO()
+    w = csv.writer(b, delimiter=";")
+    w.writerow(["Nº", "Cliente", "DNI/RUC", "Celular", "Teléfono", "Dirección", "Estado", "Desde", "Meses", "Facturas impagas", "Deuda", "Último pago"])
+    for x in lista:
+        w.writerow([x["id"], x["nombre"], x["cedula"], x["movil"], x["telefono"], x["direccion_principal"], x["estado"],
+                    x["desde"].strftime("%d/%m/%Y") if x["desde"] else "", x["meses"] if x["meses"] >= 0 else "", x["n_deuda"],
+                    f"{float(x['deuda'] or 0):.2f}", x["ult_pago"].strftime("%d/%m/%Y") if x["ult_pago"] else ""])
+    return Response("﻿" + b.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{estado.lower()}_{mmin}m_{date.today():%Y%m%d}.csv"'})
+
+
+# ---------------------------------------------------------------- 2. cobranza del mes
+def _cohorte(anio: int, mes: int) -> list[dict]:
+    ini = date(anio, mes, 1)
+    fin = date(anio + (mes == 12), mes % 12 + 1, 1)
+    out = []
+    for x in filas(
+            "SELECT f.id, f.idcliente, f.vencimiento, f.pago, f.estado, f.total, u.nombre, u.cedula, u.movil, u.estado est_cli, "
+            "COALESCE(a.corteautomatico,0) gracia, a.fecha_suspendido, a.fecha_retirado "
+            "FROM facturas f JOIN usuarios u ON u.id=f.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id "
+            "WHERE f.tipo=2 AND f.estado<>'anulado' AND f.total>0 AND f.vencimiento>=:i AND f.vencimiento<:f", i=ini, f=fin):
+        x = dict(x)
+        x["corte"] = x["vencimiento"] + timedelta(days=int(x["gracia"] or 0))
+        pagada = x["estado"] == "pagado" and x["pago"] and not str(x["pago"]).startswith("0000")
+        x["pago_ok"] = x["pago"] if pagada else None
+        x["al_corte"] = bool(pagada and x["pago"] < x["corte"])  # pagó antes del corte
+        out.append(x)
+    return out
+
+
+@r.get(BASE + "/cobranza")
+def cobranza(request: Request, mes: str = "", ver: str = ""):
+    hoy = date.today()
+    try:
+        anio, m = (int(p) for p in (mes or f"{hoy:%Y-%m}").split("-")[:2])
+        date(anio, m, 1)
+    except ValueError:
+        anio, m = hoy.year, hoy.month
+    xs = _cohorte(anio, m)
+    cortes = sorted({x["corte"] for x in xs})
+    corte = max(cortes, key=lambda d: sum(1 for x in xs if x["corte"] == d)) if cortes else date(anio, m, 4)
+    total = len(xs)
+    antes = [x for x in xs if x["al_corte"]]
+    no_corte = [x for x in xs if not x["al_corte"]]
+    recup = [x for x in no_corte if x["pago_ok"]]
+    sin = [x for x in no_corte if not x["pago_ok"]]
+    sin_est = {e: [x for x in sin if x["est_cli"] == e] for e in ("ACTIVO", "SUSPENDIDO", "RETIRADO")}
+    # curva: por día desde el corte, cuántos de los que no pagaron al corte ya se recuperaron
+    curva, ac = [], 0
+    if no_corte:
+        dmax = max([x["pago_ok"] for x in recup] + [min(hoy, date(anio + (m == 12), m % 12 + 1, 1) + timedelta(days=60)), corte])
+        d = corte
+        por_dia = {}
+        for x in recup:
+            por_dia[max(x["pago_ok"], corte)] = por_dia.get(max(x["pago_ok"], corte), 0) + 1
+        while d <= min(dmax, hoy) and len(curva) < 120:
+            ac += por_dia.get(d, 0)
+            curva.append({"d": d, "n": por_dia.get(d, 0), "ac": ac, "pend": len(no_corte) - ac})
+            d += timedelta(days=1)
+    detalle = {"recuperados": recup, "sin_activo": sin_est["ACTIVO"], "sin_suspendido": sin_est["SUSPENDIDO"],
+               "sin_retirado": sin_est["RETIRADO"], "no_corte": no_corte}.get(ver, [])
+    detalle = sorted(detalle, key=lambda x: (x["pago_ok"] or date.max, x["nombre"] or ""))
+    meses = [f"{hoy.year + (hoy.month - 1 - i) // 12}-{(hoy.month - 1 - i) % 12 + 1:02d}" for i in range(-1, 18)]
+    return _pagina(request, "rep_cobranza.html", titulo="Reporte: cobranza del mes", tab="cobranza", mes=f"{anio}-{m:02d}", meses=meses,
+                   mes_txt=f"{MESES_TXT[m]} {anio}", total=total, antes=len(antes), no_corte=len(no_corte), recup=len(recup), sin=len(sin),
+                   sin_est={k: len(v) for k, v in sin_est.items()}, monto_sin=sum(float(x["total"]) for x in sin),
+                   monto_recup=sum(float(x["total"]) for x in recup), corte=corte, curva=curva, ver=ver, detalle=detalle, hoy=hoy,
+                   mtxt=MESES_TXT, exportar=_puede(request, "exportar"))
+
+
+@r.get(BASE + "/cobranza.csv")
+def cobranza_csv(request: Request, mes: str = "", ver: str = "no_corte"):
+    anio, m = (int(p) for p in mes.split("-")[:2])
+    xs = [x for x in _cohorte(anio, m) if not x["al_corte"]]
+    sel = {"recuperados": [x for x in xs if x["pago_ok"]], "sin_activo": [x for x in xs if not x["pago_ok"] and x["est_cli"] == "ACTIVO"],
+           "sin_suspendido": [x for x in xs if not x["pago_ok"] and x["est_cli"] == "SUSPENDIDO"],
+           "sin_retirado": [x for x in xs if not x["pago_ok"] and x["est_cli"] == "RETIRADO"]}.get(ver, xs)
+    b = io.StringIO()
+    w = csv.writer(b, delimiter=";")
+    w.writerow(["Nº cliente", "Cliente", "DNI/RUC", "Celular", "Factura", "Vence", "Corte", "Monto", "Pagó el", "Estado del cliente hoy"])
+    for x in sel:
+        w.writerow([x["idcliente"], x["nombre"], x["cedula"], x["movil"], x["id"], x["vencimiento"].strftime("%d/%m/%Y"), x["corte"].strftime("%d/%m/%Y"),
+                    f"{float(x['total']):.2f}", x["pago_ok"].strftime("%d/%m/%Y") if x["pago_ok"] else "", x["est_cli"]])
+    return Response("﻿" + b.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="cobranza_{mes}_{ver}.csv"'})

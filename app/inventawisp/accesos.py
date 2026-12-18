@@ -29,8 +29,9 @@ _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/s
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR,
-    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar", "crm/personal/brevete"],
-    "coordinador": ["crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
+    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar", "crm/personal/brevete",
+                                   "crm/reportes/menu", "crm/reportes/exportar"],
+    "coordinador": ["crm/reportes/menu", "crm/reportes/exportar", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
                     # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
                     "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
                     "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/editar-instalacion",
@@ -325,13 +326,13 @@ def sugerencias():
     return gente, libres
 
 
-def sumar_permisos(lid: int, rol: str):
+def sumar_permisos(lid: int, rol: str, solo: list[str] | None = None):
     """Agrega a un operador existente los permisos del ERP de su rol, sin quitarle nada de lo que ya tiene."""
     from . import phpser
     d = phpser.loads(valor("SELECT acceso FROM login WHERE id=:i", i=lid) or "") or {}
     if not isinstance(d, dict):
         d = {}
-    for perm in PERFILES.get(rol or "", []):
+    for perm in (solo if solo is not None else PERFILES.get(rol or "", [])):
         cur = d
         ks = perm.split("/")
         for k in ks[:-1]:

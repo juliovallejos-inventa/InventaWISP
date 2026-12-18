@@ -1265,3 +1265,6 @@ app.include_router(_tesoreria.r)
 
 from . import recojo as _recojo  # noqa: E402
 app.include_router(_recojo.r)
+
+from . import reportes as _reportes  # noqa: E402
+app.include_router(_reportes.r)

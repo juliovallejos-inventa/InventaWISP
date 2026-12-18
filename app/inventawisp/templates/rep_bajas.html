@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel rp"><div class="panel-cab azul">Reportes</div><div class="panel-cuerpo">{% include "_rep_cab.html" %}
+<form method="get" class="rp-fil"><select class="f" name="estado" onchange="this.form.submit()">{% for k, t in [('SUSPENDIDO','Suspendidos'),('RETIRADO','Retirados'),('ambos','Suspendidos y retirados')] %}<option value="{{ k }}" {{ 'selected' if k == estado }}>{{ t }}</option>{% endfor %}</select>
+<label>Con más de <input class="f" type="number" name="mmin" min="0" value="{{ mmin }}" style="width:70px;min-width:0"> meses</label>
+<label>hasta <input class="f" type="number" name="mmax" min="-1" value="{{ mmax if mmax >= 0 else '' }}" placeholder="sin tope" style="width:90px;min-width:0"></label>
+<select class="f" name="deuda"><option value="">Con o sin deuda</option><option value="con" {{ 'selected' if deuda == 'con' }}>Solo con deuda</option><option value="sin" {{ 'selected' if deuda == 'sin' }}>Sin deuda</option></select>
+<select class="f" name="orden"><option value="meses">Ordenar por meses</option><option value="deuda" {{ 'selected' if orden == 'deuda' }}>Ordenar por deuda</option></select>
+<input class="f" type="search" name="q" value="{{ q }}" placeholder="Nombre, DNI, dirección…"><button class="btn azul">Ver</button>
+{% if exportar %}<a class="btn" href="/erp/reportes/bajas.csv?estado={{ estado }}&mmin={{ mmin }}&mmax={{ mmax }}&deuda={{ deuda }}&q={{ q|urlencode }}"><i class="fa-solid fa-file-excel"></i> Excel</a>{% endif %}</form>
+<div class="rp-tw"><table class="rp-t no-dt" style="min-width:520px"><tr><th>Tiempo {{ 'suspendido' if estado == 'SUSPENDIDO' else 'retirado' if estado == 'RETIRADO' else 'de baja' }}</th><th class="n">Clientes</th><th class="n">Con deuda</th><th class="n">Deuda total</th></tr>
+{% for t in tramos %}{% if t.n %}<tr class="{{ 'on' if t.a == mmin and t.b == mmax }}"><td><a href="?estado={{ estado }}&mmin={{ t.a }}&mmax={{ t.b }}&deuda={{ deuda }}">{{ t.t }}</a></td><td class="n">{{ t.n }}</td><td class="n">{{ t.con_deuda }}</td><td class="n">S/ {{ '{:,.2f}'.format(t.deuda) }}</td></tr>{% endif %}{% endfor %}
+<tr><td><b>Total</b></td><td class="n"><b>{{ tramos|sum(attribute='n') }}</b></td><td class="n"><b>{{ tramos|sum(attribute='con_deuda') }}</b></td><td class="n"><b>S/ {{ '{:,.2f}'.format(tramos|sum(attribute='deuda')) }}</b></td></tr></table></div>
+<p class="rp-ay">Se cuenta desde la fecha de suspensión o de retiro que guarda el sistema. Clic en un tramo para ver la lista.</p>
+<h4 style="margin:14px 0 6px">{{ total }} cliente{{ 's' if total != 1 }} · deuda S/ {{ '{:,.2f}'.format(suma) }}{% if total > lista|length %} <small>(se muestran {{ lista|length }}; el Excel trae todos)</small>{% endif %}</h4>
+<div class="rp-tw"><table class="rp-t no-dt"><tr><th>Nº</th><th>Cliente</th><th>Celular</th><th>Estado</th><th>Desde</th><th class="n">Meses</th><th class="n">Facturas impagas</th><th class="n">Deuda</th><th>Último pago</th></tr>
+{% for x in lista %}<tr><td><a href="/clientes/{{ x.id }}">{{ x.id }}</a></td><td>{{ x.nombre }}<br><small style="color:#7a8699">{{ x.cedula }} · {{ (x.direccion_principal or '')[:45] }}</small></td>
+<td>{% if x.movil %}<a href="https://wa.me/51{{ x.movil|replace(' ','') }}" target="_blank"><i class="fa-brands fa-whatsapp"></i> {{ x.movil }}</a>{% endif %}</td><td>{{ x.estado|capitalize }}</td>
+<td>{{ x.desde.strftime('%d/%m/%Y') if x.desde else '—' }}</td><td class="n">{{ x.meses if x.meses >= 0 else '—' }}</td><td class="n">{{ x.n_deuda }}</td><td class="n">{{ 'S/ {:,.2f}'.format(x.deuda|float) if x.deuda|float else '—' }}</td>
+<td>{{ x.ult_pago.strftime('%d/%m/%Y') if x.ult_pago else '—' }}</td></tr>{% else %}<tr><td colspan="9" style="color:#7a8699">No hay clientes con ese filtro.</td></tr>{% endfor %}</table></div>
+</div></div>{% endblock %}
