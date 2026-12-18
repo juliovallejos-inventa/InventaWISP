@@ -53,6 +53,10 @@ def tablas():
             "CREATE TABLE IF NOT EXISTS iw_fin_fijos_pagos (id INT AUTO_INCREMENT PRIMARY KEY, fijo_id INT NOT NULL, vence DATE NOT NULL, "
             "pagado DATE NOT NULL, monto DECIMAL(12,2) NOT NULL, operacion VARCHAR(60) NOT NULL DEFAULT '', pagado_por INT NOT NULL DEFAULT 0, "
             "UNIQUE KEY u (fijo_id, vence)) DEFAULT CHARSET=utf8mb4"))
+        # categoría de los pagos fijos (para agrupar y ordenar)
+        if not c.execute(text("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='iw_fin_fijos' "
+                              "AND COLUMN_NAME='categoria'")).scalar():
+            c.execute(text("ALTER TABLE iw_fin_fijos ADD COLUMN categoria VARCHAR(60) NOT NULL DEFAULT '' AFTER beneficiario"))
 
 
 # ---------------------------------------------------------------- utilidades
@@ -406,23 +410,51 @@ def cxp_anular(xid: int):
 
 # ---------------------------------------------------------------- pagos fijos recurrentes
 @r.get(BASE + "/fijos")
-def fijos(request: Request):
+def fijos(request: Request, ver: str = "pendientes", agrupar: str = ""):
+    ver = ver if ver in ("pendientes", "pagados", "todos") else "pendientes"
+    agrupar = agrupar if agrupar in ("beneficiario", "categoria") else ""
     tablas()
     hoy = date.today()
     lista = []
     for f in filas("SELECT * FROM iw_fin_fijos ORDER BY activo DESC, dia, concepto"):
         f = dict(f)
         pagos = {p["vence"]: p for p in filas("SELECT * FROM iw_fin_fijos_pagos WHERE fijo_id=:f", f=f["id"])}
-        # del mes pasado a 2 meses adelante (para poder pagar por adelantado) + los vencidos más antiguos que siguen sin pagar
+        # hasta 2 meses adelante (para pagar por adelantado). Pendientes: lo que falta pagar, incluidos vencidos antiguos;
+        # Pagados: lo pagado del último año; Todos: del último año, pagado o no (y los vencidos más antiguos sin pagar)
         ini_mes = date(hoy.year, hoy.month, 1)
+        hace_un_ano = _sumar_meses(ini_mes, -12)
+
+        def _ve(d):
+            if ver == "pendientes":
+                return d not in pagos
+            if ver == "pagados":
+                return d in pagos and d >= hace_un_ano
+            return d >= hace_un_ano or d not in pagos
         f["periodos"] = [{"vence": d, "pago": pagos.get(d), "alerta": "" if d in pagos else _alerta(d, hoy)}
-                         for d in _ocurrencias(f, _sumar_meses(ini_mes, -24), _sumar_meses(hoy, 2))
-                         if d >= _sumar_meses(ini_mes, -1) or d not in pagos]
+                         for d in _ocurrencias(f, _sumar_meses(ini_mes, -24), _sumar_meses(hoy, 2)) if _ve(d)]
+        if ver == "pagados":
+            f["periodos"].reverse()
         f["proximo"] = None
         f["frec"] = FRECS.get(int(f["cada"]), "")
         lista.append(f)
     mensual = sum(float(f["monto"]) / int(f["cada"] or 1) for f in lista if f["activo"])
-    return _pagina(request, "fin_fijos.html", titulo="Pagos fijos", tab="fijos", lista=lista, frecs=FRECS, hoy=hoy, mensual=mensual,
+    # agrupar por a quién se paga o por categoría: grupos en orden alfabético, con subtotal mensual y lo que falta pagar
+    grupos = []
+    if agrupar:
+        por = {}
+        for f in lista:
+            por.setdefault((f.get(agrupar) or "").strip() or "(sin " + ("beneficiario" if agrupar == "beneficiario" else "categoría") + ")", []).append(f)
+        for k in sorted(por, key=lambda x: (x.startswith("(sin "), x.lower())):
+            g = por[k]
+            grupos.append({"nombre": k, "lista": g, "mensual": sum(float(f["monto"]) / int(f["cada"] or 1) for f in g if f["activo"]),
+                           "pendiente": sum(float(f["monto"]) for f in g if f["activo"] for p in f["periodos"]
+                                            if not p["pago"] and p["vence"] <= hoy + timedelta(days=AVISO_DIAS))})
+    else:
+        grupos = [{"nombre": "", "lista": lista}]
+    categorias = sorted({(f.get("categoria") or "").strip() for f in lista} - {""}, key=str.lower)
+    por_pagar = sum(float(f["monto"]) for f in lista if f["activo"] for p in f["periodos"] if not p["pago"] and p["vence"] <= hoy + timedelta(days=AVISO_DIAS))
+    return _pagina(request, "fin_fijos.html", titulo="Pagos fijos", tab="fijos", lista=lista, frecs=FRECS, hoy=hoy, mensual=mensual, ver=ver, por_pagar=por_pagar, agrupar=agrupar, grupos=grupos,
+                   categorias=categorias, aqui=request.url.path + (("?" + request.url.query) if request.url.query else ""),
                    editar=_puede(request, "editar"), pagar_ok=_puede(request, "pagar"))
 
 
@@ -431,7 +463,7 @@ def fijos(request: Request):
 async def fijo_guardar(request: Request, fid: int = 0):
     f = await request.form()
     tablas()
-    d = {"c": _txt(f.get("concepto"), 150), "b": _txt(f.get("beneficiario"), 150), "m": _num(f.get("monto")),
+    d = {"c": _txt(f.get("concepto"), 150), "b": _txt(f.get("beneficiario"), 150), "cat": _txt(f.get("categoria"), 60), "m": _num(f.get("monto")),
          "di": max(1, min(31, int(_num(f.get("dia"), 1)))), "ca": int(_num(f.get("cada"), 1)) if int(_num(f.get("cada"), 1)) in FRECS else 1,
          "i": _fecha(f.get("inicio")) or date.today().replace(day=1), "fi": _fecha(f.get("fin")), "cu": _txt(f.get("cuenta"), 100),
          "n": str(f.get("notas") or "")[:2000], "a": 0 if fid and not f.get("activo") else 1}
@@ -439,11 +471,11 @@ async def fijo_guardar(request: Request, fid: int = 0):
         return _ir(BASE + "/fijos", error="Pon el concepto y el monto")
     with engine.begin() as c:
         if fid:
-            c.execute(text("UPDATE iw_fin_fijos SET concepto=:c, beneficiario=:b, monto=:m, dia=:di, cada=:ca, inicio=:i, fin=:fi, cuenta=:cu, notas=:n, activo=:a "
+            c.execute(text("UPDATE iw_fin_fijos SET concepto=:c, beneficiario=:b, categoria=:cat, monto=:m, dia=:di, cada=:ca, inicio=:i, fin=:fi, cuenta=:cu, notas=:n, activo=:a "
                            "WHERE id=:id"), {**d, "id": fid})
         else:
-            c.execute(text("INSERT INTO iw_fin_fijos (concepto, beneficiario, monto, dia, cada, inicio, fin, cuenta, notas, creado_por) "
-                           "VALUES (:c,:b,:m,:di,:ca,:i,:fi,:cu,:n,:o)"), {**d, "o": _op(request)})
+            c.execute(text("INSERT INTO iw_fin_fijos (concepto, beneficiario, categoria, monto, dia, cada, inicio, fin, cuenta, notas, creado_por) "
+                           "VALUES (:c,:b,:cat,:m,:di,:ca,:i,:fi,:cu,:n,:o)"), {**d, "o": _op(request)})
     return _ir(BASE + "/fijos", ok="Guardado")
 
 

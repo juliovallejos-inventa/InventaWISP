@@ -2,6 +2,7 @@
 <div class="panel fn"><div class="panel-cab azul">Finanzas internas</div><div class="panel-cuerpo">{% include "_fin_cab.html" %}
 {% macro campos(f) %}<label>Concepto *<input class="f" name="concepto" value="{{ f.concepto if f else '' }}" required placeholder="Alquiler local, luz, internet mayorista…"></label>
 <label>A quién se paga<input class="f" name="beneficiario" value="{{ f.beneficiario if f else '' }}"></label>
+<label>Categoría<input class="f" name="categoria" list="fn-cats" value="{{ f.categoria or '' if f else '' }}" placeholder="Alquiler, Servicios, Internet…"></label>
 <label>Monto *<input class="f" type="number" step="0.01" name="monto" value="{{ '%.2f'|format(f.monto|float) if f else '' }}" required></label>
 <label>Día de pago<input class="f" type="number" min="1" max="31" name="dia" value="{{ f.dia if f else 1 }}"></label>
 <label>Frecuencia<select class="f" name="cada">{% for k, t in frecs.items() %}<option value="{{ k }}" {{ 'selected' if f and f.cada == k }}>{{ t }}</option>{% endfor %}</select></label>
@@ -9,18 +10,22 @@
 <label>Hasta (opcional)<input class="f" type="date" name="fin" value="{{ f.fin.isoformat() if f and f.fin else '' }}"></label>
 <label>Cuenta o medio de pago<input class="f" name="cuenta" value="{{ f.cuenta if f else '' }}"></label>
 <label class="full">Notas<input class="f" name="notas" value="{{ f.notas or '' if f else '' }}"></label>{% endmacro %}
+<datalist id="fn-cats">{% for c in categorias %}<option value="{{ c }}">{% endfor %}{% for c in ['Alquiler', 'Servicios', 'Internet mayorista', 'Seguros', 'Software'] if c not in categorias %}<option value="{{ c }}">{% endfor %}</datalist>
 {% if editar %}<details class="fn-new"{% if not lista %} open{% endif %}><summary><i class="fa-solid fa-plus"></i> Nuevo pago fijo (alquiler, servicio…)</summary>
 <form method="post" action="/erp/finanzas/fijos/nuevo" class="fn-f">{{ campos(None) }}<div class="full"><button class="btn azul">Guardar</button></div></form></details>{% endif %}
-{% if lista %}<p><b>Total mensual equivalente: {{ s(mensual) }}</b></p>{% endif %}
-{% for f in lista %}<div class="fn-i" style="display:block{{ ';opacity:.55' if not f.activo }}"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-<span class="ic"><i class="fa-solid fa-repeat"></i></span><div class="tx"><b>{{ f.concepto }}</b>{% if not f.activo %} <small style="display:inline">(inactivo)</small>{% endif %}<small>{{ f.beneficiario }}{% if f.beneficiario %} · {% endif %}{{ f.frec }}, día {{ f.dia }}{% if f.cuenta %} · {{ f.cuenta }}{% endif %}</small></div>
+{% if lista %}<form method="get" style="margin-bottom:10px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><select class="f" name="ver" onchange="this.form.submit()" style="max-width:200px">{% for k, t in [('pendientes','Pendientes'),('pagados','Pagados'),('todos','Todos')] %}<option value="{{ k }}" {{ 'selected' if k == ver }}>{{ t }}</option>{% endfor %}</select>
+<select class="f" name="agrupar" onchange="this.form.submit()" style="max-width:240px">{% for k, t in [('','Sin agrupar'),('beneficiario','Agrupar por a quién se paga'),('categoria','Agrupar por categoría')] %}<option value="{{ k }}" {{ 'selected' if k == agrupar }}>{{ t }}</option>{% endfor %}</select>
+<b>Por pagar (vencido y por vencer): {{ s(por_pagar) }}</b><b>Total mensual equivalente: {{ s(mensual) }}</b></form>{% endif %}
+{% for g in grupos %}{% if g.nombre %}<div class="fn-g" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 6px"><span>{{ g.nombre }} <small style="font-weight:400;color:#667386">({{ g.lista|length }})</small></span><span style="font-weight:400;font-size:12px;color:#667386">Mensual {{ s(g.mensual) }} · Por pagar {{ s(g.pendiente) }}</span></div>{% endif %}
+{% for f in g.lista %}<div class="fn-i" style="display:block{{ ';opacity:.55' if not f.activo }}"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+<span class="ic"><i class="fa-solid fa-repeat"></i></span><div class="tx"><b>{{ f.concepto }}</b>{% if not f.activo %} <small style="display:inline">(inactivo)</small>{% endif %}<small>{% if f.categoria and agrupar != 'categoria' %}<span class="fn-al" style="background:#e8eefb;color:#2f6fd6">{{ f.categoria }}</span> {% endif %}{{ f.beneficiario }}{% if f.beneficiario %} · {% endif %}{{ f.frec }}, día {{ f.dia }}{% if f.cuenta %} · {{ f.cuenta }}{% endif %}</small></div>
 <div class="mt">{{ s(f.monto) }}</div></div>
-{% if not f.periodos %}<p class="fn-vacio" style="padding:8px 0 2px"><i class="fa-solid fa-check" style="color:#008a8a"></i> Al día{% if f.proximo and f.activo %} · próximo pago {{ f.proximo.strftime('%d/%m/%Y') }}{% endif %}</p>{% endif %}
+{% if not f.periodos %}<p class="fn-vacio" style="padding:8px 0 2px">{% if ver == 'pendientes' %}<i class="fa-solid fa-check" style="color:#008a8a"></i> Al día, nada pendiente{% else %}Sin pagos en este periodo{% endif %}</p>{% endif %}
 <div class="fn-tw"><table class="fn-t no-dt" style="margin-top:8px">{% for p in f.periodos %}<tr class="{{ 'pag' if p.pago else p.alerta }}"><td>{{ p.vence.strftime('%d/%m/%Y') }}</td>
 <td>{% if p.pago %}<i class="fa-solid fa-check" style="color:#008a8a"></i> Pagado {{ p.pago.pagado.strftime('%d/%m/%Y') }} · {{ s(p.pago.monto) }}{% if p.pago.operacion %} · Op. {{ p.pago.operacion }}{% endif %}{% else %}Pendiente{{ alerta(p.alerta) }}{% endif %}</td>
-<td class="n">{% if not p.pago and pagar_ok and f.activo %}{{ pagar('fijo', f.id, f.monto, '/erp/finanzas/fijos', p.vence.isoformat()) }}{% elif p.pago and pagar_ok %}<form method="post" action="/erp/finanzas/despagar" onsubmit="return confirm('¿Deshacer este pago?')"><input type="hidden" name="clase" value="fijo"><input type="hidden" name="id" value="{{ p.pago.id }}"><input type="hidden" name="volver" value="/erp/finanzas/fijos"><button class="btn-s" style="border-color:#aaa;color:#6e6e6e">Deshacer</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+<td class="n">{% if not p.pago and pagar_ok and f.activo %}{{ pagar('fijo', f.id, f.monto, aqui, p.vence.isoformat()) }}{% elif p.pago and pagar_ok %}<form method="post" action="/erp/finanzas/despagar" onsubmit="return confirm('¿Deshacer este pago?')"><input type="hidden" name="clase" value="fijo"><input type="hidden" name="id" value="{{ p.pago.id }}"><input type="hidden" name="volver" value="{{ aqui }}"><button class="btn-s" style="border-color:#aaa;color:#6e6e6e">Deshacer</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
 {% if editar %}<details style="margin-top:8px"><summary class="btn-s" style="border-color:#aaa;color:#666">Editar</summary><form method="post" action="/erp/finanzas/fijos/{{ f.id }}" class="fn-f">{{ campos(f) }}
 <label><span><input type="checkbox" name="activo" value="1" {{ 'checked' if f.activo }}> Activo</span></label><div class="full"><button class="btn azul">Guardar</button></div></form>
 <form method="post" action="/erp/finanzas/fijos/{{ f.id }}/eliminar" onsubmit="return confirm('¿Eliminar este pago fijo?')" style="margin-top:6px"><button class="btn" style="color:#c9372c">Eliminar</button></form></details>{% endif %}</div>
-{% else %}<p class="fn-vacio">Todavía no hay pagos fijos.</p>{% endfor %}
+{% endfor %}{% endfor %}{% if not lista %}<p class="fn-vacio">Todavía no hay pagos fijos.</p>{% endif %}
 </div></div>{% endblock %}
