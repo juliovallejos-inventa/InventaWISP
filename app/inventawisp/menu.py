@@ -11,7 +11,7 @@ MENU = [
     ("ERP", "fa-solid fa-chart-pie", None, [
         ("Mi trabajo", "#grupo"), ("Mi agenda", "/erp/tecnico"), ("Mi stock", "/almacen/mi-stock"), ("Mi panel de ventas", "/erp/vendedor"),
         ("Ventas", "#grupo"), ("Jefatura de ventas", "/erp/jefatura"), ("Supervisión", "/erp/supervisor"), ("Metas y resultados", "/erp/metas"),
-        ("Reportes de ventas", "/erp/ventas"),
+        ("Reportes de ventas", "/erp/ventas"), ("Clientes nuevos sin pagar", "/erp/reportes/nuevos"),
         ("Operaciones de campo", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"), ("Solicitudes del técnico", "/erp/solicitudes"),
         ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
         ("Recojo de equipos", "/erp/recojos"),

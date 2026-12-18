@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel rp"><div class="panel-cab azul">Reportes</div><div class="panel-cuerpo">{% include "_rep_cab.html" %}
+<p class="rp-ay" style="margin-top:0">Clientes <b>instalados del {{ ini.strftime('%d/%m/%Y') }} al {{ fin.strftime('%d/%m/%Y') }}</b> (los 3 meses anteriores; cada mes se corre solo) y cómo van pagando. <b>Nunca pagó</b>: tiene facturas vencidas y ninguna pagada. <b>Dejó de pagar</b>: pagó alguna y ahora debe.</p>
+<div class="rp-kpi"><a class="rp-k {{ 'on' if ver == 'todos' }}" href="?ver=todos&vendedor={{ vendedor }}"><small>Instalados en esos 3 meses</small><b>{{ total }}</b><small>ver todos</small></a>
+<a class="rp-k r {{ 'on' if ver == 'Nunca pagó' }}" href="?ver=Nunca pagó&vendedor={{ vendedor }}"><small>Nunca pagaron</small><b>{{ tot['Nunca pagó']|length }}</b><small>S/ {{ '{:,.2f}'.format(tot['Nunca pagó']|sum(attribute='deuda')|float) }}</small></a>
+<a class="rp-k a {{ 'on' if ver == 'Dejó de pagar' }}" href="?ver=Dejó de pagar&vendedor={{ vendedor }}"><small>Dejaron de pagar</small><b>{{ tot['Dejó de pagar']|length }}</b><small>S/ {{ '{:,.2f}'.format(tot['Dejó de pagar']|sum(attribute='deuda')|float) }}</small></a>
+<a class="rp-k v {{ 'on' if ver == 'Al día' }}" href="?ver=Al día&vendedor={{ vendedor }}"><small>Al día</small><b>{{ tot['Al día']|length }}</b><small>{{ ((tot['Al día']|length) * 100 / total)|round|int if total else 0 }}%</small></a></div>
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="hidden" name="ver" value="{{ ver }}">
+<select class="f" name="vendedor" style="width:auto" onchange="this.form.submit()"><option value="0">Todos los vendedores</option>{% for i, n in vendedores %}<option value="{{ i }}" {{ 'selected' if i == vendedor }}>{{ n }}</option>{% endfor %}</select>
+{% if exportar %}<a class="btn" href="/erp/reportes/nuevos.csv"><i class="fa-solid fa-file-excel"></i> Excel</a>{% endif %}</form>
+<div class="rp-tw"><table class="rp-t no-dt"><tr><th>Nº</th><th>Cliente</th><th>Celular</th><th>Vendedor</th><th>Instalado</th><th>Situación</th><th class="n">Pagadas</th><th class="n">Debe</th><th>Debe desde</th><th>Último pago</th><th>Hoy</th></tr>
+{% for x in xs %}<tr><td><a href="/clientes/{{ x.idcliente }}">{{ x.idcliente }}</a></td><td>{{ x.nombre }}</td>
+<td>{% if x.movil %}<a href="https://wa.me/51{{ x.movil|replace(' ','') }}" target="_blank"><i class="fa-brands fa-whatsapp"></i> {{ x.movil }}</a>{% endif %}</td><td>{{ (x.vendedor or '—')|title }}</td>
+<td>{{ x.instalado.strftime('%d/%m/%Y') }}</td><td style="font-weight:600;color:{{ {'Nunca pagó':'#e05545','Dejó de pagar':'#d98a00','Al día':'#00a3a3'}[x.situacion] }}">{{ x.situacion }}</td>
+<td class="n">{{ x.pagadas|int }}</td><td class="n">{{ 'S/ {:,.2f}'.format(x.deuda|float) if x.deuda else '—' }}</td><td>{{ x.debe_desde.strftime('%d/%m/%Y') if x.debe_desde else '—' }}</td>
+<td>{{ x.ult_pago.strftime('%d/%m/%Y') if x.ult_pago else 'Nunca' }}</td><td>{{ x.est_cli|capitalize }}</td></tr>
+{% else %}<tr><td colspan="11" style="color:#7a8699">No hay clientes en este filtro.</td></tr>{% endfor %}</table></div>
+</div></div>{% endblock %}

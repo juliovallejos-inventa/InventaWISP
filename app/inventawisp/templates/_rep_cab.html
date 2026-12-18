@@ -1,6 +1,7 @@
-<div class="cat-tabs"><a href="/erp/reportes/bajas" class="{{ 'on' if tab == 'bajas' }}"><i class="fa-solid fa-user-clock"></i> Suspendidos y retirados</a>
+<div class="cat-tabs">{% if puede("crm/reportes/menu") or (op and op.id == 1) %}<a href="/erp/reportes/bajas" class="{{ 'on' if tab == 'bajas' }}"><i class="fa-solid fa-user-clock"></i> Suspendidos y retirados</a>
 <a href="/erp/reportes/cobranza" class="{{ 'on' if tab == 'cobranza' }}"><i class="fa-solid fa-chart-line"></i> Cobranza del mes</a>
-<a href="/erp/reportes/activos-deuda" class="{{ 'on' if tab == 'activos' }}"><i class="fa-solid fa-user-check"></i> Activos con deuda</a></div>
+<a href="/erp/reportes/activos-deuda" class="{{ 'on' if tab == 'activos' }}"><i class="fa-solid fa-user-check"></i> Activos con deuda</a>{% endif %}
+<a href="/erp/reportes/nuevos" class="{{ 'on' if tab == 'nuevos' }}"><i class="fa-solid fa-user-plus"></i> Clientes nuevos sin pagar</a></div>
 <style>.rp{max-width:1150px}.cat-tabs{display:flex;gap:4px;border-bottom:1px solid var(--borde,#e2e7eb);margin:0 0 14px;overflow-x:auto;white-space:nowrap}.cat-tabs a{padding:9px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none;flex:none}
 .cat-tabs a.on{background:var(--fondo-panel,#fff);border-color:var(--borde,#e2e7eb);color:#2f6fd6;font-weight:600}
 .rp-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.rp-k{border:1px solid var(--borde,#e2e7eb);border-radius:12px;padding:11px 13px;text-decoration:none;color:inherit;display:block}

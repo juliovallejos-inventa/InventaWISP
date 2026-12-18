@@ -382,7 +382,7 @@ def calcular(op) -> list[dict]:
     rol = (me["rol"] if me else "") or ("admin_erp" if _libre(op) else "")
     cfg = {k: v for (k, r_), v in config().items() if r_ == rol} if rol else {}
     out = []
-    for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
+    for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_nuevos, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
                     (_caja, (op,)), (_almacen, (op,)), (_carros, (op,))):
         out += [x for x in _seguro(f, *args) if cfg.get(x["t"], True)]
     # alertas asignadas a mano a este rol aunque sus permisos no las den
@@ -392,6 +392,7 @@ def calcular(op) -> list[dict]:
         try:
             for f in (_ventas_generales, _coordinador, _cobranza, _caja, _almacen, _carros):
                 out += [x for x in _seguro(f, op) if x["t"] in extra]
+            out += [x for x in _seguro(_nuevos, op, me) if x["t"] in extra]
         finally:
             _FORZAR.reset(tk)
     return out
@@ -408,6 +409,27 @@ def config() -> dict:
     _CFG[1] = {(x["tipo"], x["rol"]): bool(x["activo"]) for x in filas("SELECT tipo, rol, activo FROM iw_alertas_roles")}
     _CFG[0] = time.time()
     return _CFG[1]
+
+
+def _nuevos(op, me):
+    """Clientes instalados en los 3 meses anteriores que nunca pagaron o dejaron de pagar (Julio 18/12)."""
+    rol = (me["rol"] if me else "") or ("admin_erp" if _libre(op) else "")
+    if not _FORZAR.get() and rol not in ("admin_erp", "vendedor", "supervisor", "jefe_ventas", "coordinador") and not _libre(op) \
+            and not (not rol and (_p(op, "crm/reportes/menu") or _p(op, "crm/campo/validar"))):
+        return []
+    from . import reportes
+    alc = None if _FORZAR.get() else reportes.alcance_ventas(op)
+    xs = reportes.nuevos_sin_pagar(alc, solo_problema=True)
+    if not xs:
+        return []
+    nun = [x for x in xs if x["situacion"] == "Nunca pagó"]
+    dej = [x for x in xs if x["situacion"] == "Dejó de pagar"]
+    ini, fin = reportes.ventana_nuevos()
+    quien = "Tus clientes" if rol == "vendedor" else ("Clientes de tu equipo" if rol in ("supervisor", "jefe_ventas") and alc is not None else "Clientes")
+    deuda = sum(float(x["deuda"] or 0) for x in xs)
+    return [_a("rojo" if nun else "ambar", "fa-user-plus", f"{quien} nuevos sin pagar: {len(nun)} nunca pagaron · {len(dej)} dejaron de pagar",
+               f"Instalados de {reportes.MESES_TXT[ini.month]} a {reportes.MESES_TXT[(fin - timedelta(days=1)).month]} · deben {_s(deuda)} · "
+               + ", ".join((x["nombre"] or "").title() for x in xs[:4]) + ("…" if len(xs) > 4 else ""), "/erp/reportes/nuevos", "Clientes nuevos")]
 
 
 def _clave(x) -> str:
@@ -593,6 +615,8 @@ def pantalla(request: Request, usuario: int = 0):
 # Catálogo de alertas (Julio 18/12): tipo, grupo, nombre, colores, regla por defecto, personal, (grupo, ícono) que la generan.
 # regla = ("rol", [roles]) o ("perm", [permisos: basta uno]). personal=True: depende de la persona (su meta, su agenda): solo se puede quitar.
 CATALOGO = [
+    ("nue_pago", "Clientes nuevos", "Clientes instalados en los 3 meses anteriores que nunca pagaron o dejaron de pagar (el vendedor ve los suyos, supervisor y jefe su equipo)",
+     "rojo si alguno nunca pagó, ámbar", ("rol", ["admin_erp", "vendedor", "supervisor", "jefe_ventas", "coordinador"]), False, [("Clientes nuevos", "fa-user-plus")]),
     ("cob_recup", "Cobranza", "Por cobrar recuperable (activos con deuda y suspendidos de menos de 3 meses)", "ámbar", ("perm", ["crm/reportes/menu"]), False, [("Cobranza", "fa-file-invoice-dollar")]),
     ("cob_corte", "Cobranza", "Clientes del corte de este mes que siguen sin pagar", "rojo si >50 suspendidos, ámbar", ("perm", ["crm/reportes/menu"]), False, [("Cobranza", "fa-user-slash")]),
     ("caja_venc", "Pagos de la empresa", "Pagos vencidos (préstamos, proveedores, pagos fijos)", "rojo", ("perm", ["crm/tesoreria/menu"]), False, [("Finanzas internas", "fa-building-columns")]),

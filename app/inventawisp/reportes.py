@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
-from .db import filas
+from .db import filas, valor
 
 r = APIRouter()
 BASE = "/erp/reportes"
@@ -247,3 +247,83 @@ def activos_deuda_csv(request: Request, mmin: int = 0, q: str = ""):
                     x["ult_pago"].strftime("%d/%m/%Y") if x["ult_pago"] else "", x["react"], x["promesa"].strftime("%d/%m/%Y") if x["promesa"] else "", x["tipo"]])
     return Response("﻿" + b.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="activos_con_deuda_{date.today():%Y%m%d}.csv"'})
+
+
+# ---------------------------------------------------------------- clientes nuevos (instalados en los últimos 3 meses) que no pagan (Julio 18/12)
+def ventana_nuevos(hoy: date | None = None) -> tuple[date, date]:
+    """Los 3 meses completos anteriores al actual: en diciembre, del 1 de septiembre al 30 de noviembre."""
+    hoy = hoy or date.today()
+    m = hoy.month - 3
+    ini = date(hoy.year + (m - 1) // 12, (m - 1) % 12 + 1, 1)
+    return ini, date(hoy.year, hoy.month, 1)
+
+
+def alcance_ventas(op) -> list[int] | None:
+    """None = todos; si no, los vendedores (ids de ficha) que ve: él mismo y su equipo."""
+    from . import acceso
+    from . import ventas_campo as vc
+    if not op or acceso.es_libre(op) or acceso.puede_permiso(op, "crm/campo/admin") or acceso.puede_permiso(op, "crm/reportes/menu"):
+        return None
+    me = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 AND activo=1", o=int(op["id"]))
+    if not me:
+        return []
+    return list({int(me), *[int(i) for i in vc.equipo_de(int(me))]})
+
+
+def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False) -> list[dict]:
+    ini, fin = ventana_nuevos()
+    if alc is not None and not alc:
+        return []
+    filtro = "" if alc is None else f" AND v.vendedor_id IN ({','.join(str(int(i)) for i in alc)})"
+    xs = [dict(x) for x in filas(
+        "SELECT v.cliente_id idcliente, MIN(v.instalado) instalado, MAX(v.vendedor_id) vendedor_id, u.nombre, u.movil, u.cedula, u.estado est_cli, "
+        "p.nombre vendedor FROM iw_erp_ventas v JOIN usuarios u ON u.id=v.cliente_id LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
+        f"WHERE v.estado='instalada' AND v.instalado>=:i AND v.instalado<:f AND v.cliente_id>0{filtro} GROUP BY v.cliente_id", i=ini, f=fin)]
+    if not xs:
+        return []
+    ids = ",".join(str(int(x["idcliente"])) for x in xs)
+    fac = {int(x["idcliente"]): x for x in filas(
+        "SELECT idcliente, SUM(estado='pagado') pagadas, SUM(estado='No pagado' AND total>0 AND vencimiento<CURDATE()) vencidas, "
+        "SUM(IF(estado='No pagado' AND total>0 AND vencimiento<CURDATE(), total, 0)) deuda, MAX(IF(estado='pagado', pago, NULL)) ult_pago, "
+        "MIN(IF(estado='No pagado' AND total>0 AND vencimiento<CURDATE(), vencimiento, NULL)) debe_desde, COUNT(*) emitidas, "
+        "SUM(vencimiento<:i) previas "
+        f"FROM facturas WHERE tipo=2 AND estado<>'anulado' AND idcliente IN ({ids}) GROUP BY idcliente", i=ini - timedelta(days=31))}
+    out = []
+    for x in xs:
+        f = fac.get(int(x["idcliente"])) or {}
+        if int(f.get("previas") or 0):
+            continue  # ya era cliente antes (migración o servicio adicional): no es un cliente nuevo
+        x.update({k: f.get(k) for k in ("pagadas", "vencidas", "deuda", "ult_pago", "debe_desde", "emitidas")})
+        pag, ven = int(x["pagadas"] or 0), int(x["vencidas"] or 0)
+        x["situacion"] = "Nunca pagó" if ven and not pag else "Dejó de pagar" if ven else "Al día"
+        if solo_problema and x["situacion"] == "Al día":
+            continue
+        out.append(x)
+    orden = {"Nunca pagó": 0, "Dejó de pagar": 1, "Al día": 2}
+    return sorted(out, key=lambda x: (orden[x["situacion"]], -(float(x["deuda"] or 0)), x["nombre"] or ""))
+
+
+@r.get(BASE + "/nuevos")
+def nuevos(request: Request, ver: str = "problema", vendedor: int = 0):
+    alc = alcance_ventas(getattr(request.state, "op", None))
+    xs = nuevos_sin_pagar(alc)
+    vendedores = sorted({(int(x["vendedor_id"] or -1), (x["vendedor"] or "Sin vendedor").title()) for x in xs}, key=lambda v: v[1])
+    tot = {s: [x for x in xs if x["situacion"] == s] for s in ("Nunca pagó", "Dejó de pagar", "Al día")}
+    sel = [x for x in xs if (ver == "todos" or (ver == "problema" and x["situacion"] != "Al día") or x["situacion"] == ver) and (not vendedor or int(x["vendedor_id"] or -1) == vendedor)]
+    ini, fin = ventana_nuevos()
+    return _pagina(request, "rep_nuevos.html", titulo="Reporte: clientes nuevos sin pagar", tab="nuevos", xs=sel, tot=tot, total=len(xs), ver=ver,
+                   vendedor=vendedor, vendedores=vendedores, ini=ini, fin=fin - timedelta(days=1), mtxt=MESES_TXT, exportar=_puede(request, "exportar") or alc is not None)
+
+
+@r.get(BASE + "/nuevos.csv")
+def nuevos_csv(request: Request):
+    xs = nuevos_sin_pagar(alcance_ventas(getattr(request.state, "op", None)))
+    b = io.StringIO()
+    w = csv.writer(b, delimiter=";")
+    w.writerow(["Nº cliente", "Cliente", "DNI/RUC", "Celular", "Vendedor", "Instalado", "Estado hoy", "Situación", "Facturas pagadas", "Vencidas sin pagar", "Deuda", "Debe desde", "Último pago"])
+    for x in xs:
+        w.writerow([x["idcliente"], x["nombre"], x["cedula"], x["movil"], x["vendedor"] or "", x["instalado"].strftime("%d/%m/%Y"), x["est_cli"], x["situacion"],
+                    int(x["pagadas"] or 0), int(x["vencidas"] or 0), f"{float(x['deuda'] or 0):.2f}", x["debe_desde"].strftime("%d/%m/%Y") if x["debe_desde"] else "",
+                    x["ult_pago"].strftime("%d/%m/%Y") if x["ult_pago"] else ""])
+    return Response("﻿" + b.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="clientes_nuevos_sin_pagar_{date.today():%Y%m%d}.csv"'})
