@@ -289,6 +289,12 @@ def lista(request: Request, ver: str = "validar"):
         o["items"] = items(o["id"])
         o["intentos"] = its.get(int(o["id"]), [])
         o["vendedor"] = vend.get(int(o["cliente_id"] or 0), "")
+        b = o.get("baja")
+        if b and not str(b).startswith("0000"):
+            hoy = datetime.now().date()
+            o["mes_baja"] = (hoy.year - b.year) * 12 + hoy.month - b.month
+        else:
+            o["mes_baja"] = None
         out.append(o)
     cuenta = {"validar": valor("SELECT COUNT(DISTINCT o.id) FROM iw_erp_ordenes o JOIN iw_recojo_items i ON i.orden_id=o.id WHERE o.tipo='recojo' "
                                "AND o.estado='cerrada' AND i.estado IN ('recogido','danado') AND i.validado IS NULL"),
@@ -301,7 +307,8 @@ def lista(request: Request, ver: str = "validar"):
     alms = [a for a in k._almacenes() if a["tipo"] != "movil"]
     from .main import pagina
     return pagina(request, "rec_lista.html", titulo="Recojo de equipos", ver=ver, ords=out, est=EST, cuenta=cuenta, prods=prods, onu=onu,
-                  alms=alms, dias=dias_suspendido(), marca=vc._puede(request, "ordenes") or vc._puede(request, "admin"), validar=k._puede(request, "almacen/productos/nuevo"),
+                  alms=alms, dias=dias_suspendido(), marca=vc._puede(request, "ordenes") or vc._puede(request, "admin"),
+                  ver_cli=_ver_clientes(request), validar=k._puede(request, "almacen/productos/nuevo"),
                   ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 
@@ -546,3 +553,8 @@ def vendedores_de(cids: list[int]) -> dict[int, str]:
             nom = por_dni.get(d) or por_dni.get(v) or ("Oficina" if v.lower() == "oficina" else (v if not v.isdigit() else f"DNI {v}"))
             out[int(x["id"])] = nom
     return out
+
+
+def _ver_clientes(request) -> bool:
+    from . import acceso
+    return acceso.puede_permiso(request.state.op, "clientes/usuarios/menu")
