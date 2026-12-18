@@ -191,7 +191,7 @@ function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hid
  box.innerHTML='<b><i class="fa-solid fa-satellite-dish"></i> Autorizar en InventaOLT</b>'+
  '<div class="tk-ay">OLT <b>'+esc(r.olt)+'</b> · puerto <b>'+esc(r.puerto)+'</b> · ID <b>'+esc(r.onu_id||'sin libre')+'</b>'+(r.detalle?' · '+esc(r.detalle):'')+'</div>'+
  (r.aviso?'<div class="tk-ay" style="color:#c9372c"><b>'+esc(r.aviso)+'</b></div>':'')+(sv.pppoe?'<div class="tk-ay">PPPoE <b>'+esc(sv.pppoe)+'</b> · plan '+esc(sv.plan)+' ('+esc(sv.plan_mbps)+' Mbps)</div>':'<div class="tk-ay" style="color:#c9372c">El servicio aún no tiene PPPoE: la oficina debe asignar los recursos.</div>')+
- '<div class="tk-2"><label>Tipo de ONU<select class="f" id="auttipo">'+(r.tipos||[]).map(t=>'<option'+(t===r.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+(r.tipo&&!(r.tipos||[]).includes(r.tipo)?'<option selected>'+esc(r.tipo)+'</option>':'')+'</select></label>'+
+ '<div class="tk-2"><label>Tipo de ONU<select class="f" id="auttipo">'+(r.tipo?'':'<option value="" selected>Elige el modelo de la etiqueta…</option>')+(r.tipos||[]).map(t=>'<option'+(t===r.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+(r.tipo&&!(r.tipos||[]).includes(r.tipo)?'<option selected>'+esc(r.tipo)+'</option>':'')+'</select></label>'+
  '<label>VLAN<input class="f" id="autvlan" value="'+esc(r.vlan)+'" inputmode="numeric"></label></div>'+
  '<button type="button" class="btn verde tk-grande" id="autbt" '+(sv.pppoe&&r.onu_id?'':'disabled')+'><i class="fa-solid fa-bolt"></i> Autorizar en InventaOLT</button>';
  document.getElementById('autbt').onclick=async()=>{if(!confirm('¿Autorizar la ONU '+r.sn+' en '+r.olt+' '+r.puerto+' con el PPPoE '+(sv.pppoe||'')+'?'))return;

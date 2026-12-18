@@ -501,18 +501,35 @@ async def onu_autorizar(request: Request, vid: int):
     try:
         sug = olt.sugerencia_autorizar(sn)
         if not sug:
+            ya = olt.ya_en_olt(sn)
+            if ya:  # un intento anterior sí la autorizó (aunque respondiera error): no reautorizar, solo vincular
+                olt.registrar(sn, sv["id"], "INTERNET", vc._op(request), "api")
+                return JSONResponse({"ok": True, "aviso": "", "texto": f"Esta ONU ya está autorizada en {ya.get('olt') or ''} {ya.get('puerto') or ''}:{ya.get('onu_id') or ''}. "
+                                     "No la vuelvas a autorizar: ya quedó vinculada a este cliente. Pulsa validar para ver su estado."})
             return JSONResponse({"ok": False, "error": "Esa ONU ya no aparece como pendiente en ninguna OLT: vuelve a validar"})
         tipo = str(form.get("tipo") or sug["tipo"] or "").strip()
         vlan = str(form.get("vlan") or sug["vlan"] or "").strip()
-        if not tipo or not vlan or not sug["onu_id"]:
-            return JSONResponse({"ok": False, "error": "Falta el tipo de ONU, la VLAN o no hay ID libre en el puerto"})
+        if not tipo:
+            return JSONResponse({"ok": False, "error": "La OLT no reconoce el modelo: elige el tipo de ONU según la etiqueta del equipo"})
+        if not vlan or not sug["onu_id"]:
+            return JSONResponse({"ok": False, "error": "Falta la VLAN o no hay ID libre en el puerto"})
         r_ = olt._post("/api/v1/autorizar", {
             "olt_id": sug["olt_id"], "puerto": sug["puerto"], "onu_id": sug["onu_id"], "sn": sn, "tipo": tipo, "vlan": vlan,
             "nombre": sv["pppoe"].split("@")[0], "descripcion": sv["nombre"][:60], "plan_mbps": sv["plan_mbps"], "modo": "router",
             "pppoe_usuario": sv["pppoe"], "pppoe_clave": sv["_clave"], "id_externo": sv["id"]})
     except Exception as e:  # noqa: BLE001
         crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: ERROR {e}")
-        return JSONResponse({"ok": False, "error": str(e)})
+        # el error pudo llegar después de crearla en la OLT (18/12: HTTP 500 al guardar): se consulta antes de decir que falló
+        try:
+            ya = olt.ya_en_olt(sn)
+        except Exception:  # noqa: BLE001
+            ya = None
+        if ya:
+            olt.registrar(sn, sv["id"], "INTERNET", vc._op(request), "api")
+            return JSONResponse({"ok": True, "aviso": str(e), "texto": f"InventaOLT respondió con error ({e}), pero la ONU sí quedó autorizada en "
+                                 f"{ya.get('olt') or ''} {ya.get('puerto') or ''}:{ya.get('onu_id') or ''}. NO la vuelvas a autorizar; pulsa validar para ver su estado."})
+        return JSONResponse({"ok": False, "error": f"{e}. No reintentes todavía: pulsa validar en un minuto para ver si quedó autorizada, "
+                                                   "y si no aparece avisa a la oficina."})
     finally:
         _AUTORIZANDO.pop(sn, None)
     if isinstance(r_, dict):  # rechazo por señal baja: InventaOLT autoriza y luego la elimina, pero responde ok=true con un aviso

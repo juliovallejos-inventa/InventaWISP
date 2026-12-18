@@ -91,8 +91,14 @@ def sugerencia_autorizar(sn: str) -> dict | None:
     tipos = sorted({str(t.get("nombre")) for t in (_opcional("/api/v1/tipos_onu") or []) if t.get("nombre")})
     sids = [int(o["servicio_id"]) for o in vecinas if o.get("servicio_id")]
     router = Counter(int(x["nodo"]) for x in filas(f"SELECT nodo FROM tblservicios WHERE id IN ({','.join(map(str, sids))})") if x["nodo"]).most_common(1) if sids else []
+    # tipo: el que reporta la OLT; si es «unknown», el tipo_sugerido de InventaOLT; si tampoco hay, el técnico lo confirma en la etiqueta
+    # (no se adivina por las vecinas: 18/12 una HWTC G24AT se autorizó como XC220-G3)
+    t_olt = str(pend.get("tipo") or "").strip()
+    t_sug = str(pend.get("tipo_sugerido") or "").strip()
+    t = t_olt if t_olt and t_olt.lower() != "unknown" and t_olt in tipos else t_sug if t_sug in tipos else ""
     return {"olt_id": oid, "olt": pend.get("olt") or "", "puerto": pto, "onu_id": libre, "router_habitual": router[0][0] if router else 0, "detalle": pend.get("detalle") or "",
-            "vlan": vlan[0][0] if vlan else "", "tipo": tipo[0][0] if tipo else "", "tipos": tipos}
+            "vlan": vlan[0][0] if vlan else "", "tipo": t, "tipo_vecinas": tipo[0][0] if tipo else "", "tipos": tipos,
+            "tipo_confirmar": not t}
 
 
 def datos_ficha(servicio_id: int) -> dict:
@@ -140,6 +146,12 @@ def ubicacion_servicio(servicio_id: int, coord: str) -> str:
             if e:
                 errs.append(e)
     return "; ".join(errs)
+
+
+def ya_en_olt(sn: str) -> dict | None:
+    """La ONU con esa serie si ya está autorizada en InventaOLT (lista recién pedida)."""
+    sn = (sn or "").strip().upper()
+    return next((o for o in datos(forzar=True)["onus"] if (o.get("sn") or "").strip().upper().replace("-", "") == sn), None)
 
 
 def pendientes() -> list[dict]:
