@@ -1,13 +1,13 @@
 {% extends "base.html" %}{% from "_fin.html" import pagar, alerta, s with context %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="panel fn"><div class="panel-cab azul"><a href="/erp/finanzas/prestamos" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a> {{ p.entidad }} · {{ tipos[p.tipo] }}{% if p.estado == 'cancelado' %} · Cancelado{% endif %}</div><div class="panel-cuerpo">{% include "_fin_cab.html" %}
-<div class="fn-kpi"><div class="fn-k"><small>Recibido</small><b>{{ s(p.monto) }}</b><small>{{ p.desembolso.strftime('%d/%m/%Y') if p.desembolso else '' }}</small></div>
+<div class="fn-kpi"><div class="fn-k"><small>Recibido</small><b>{{ s(p.monto) }}</b><small>{{ p.desembolso.strftime('%d/%m/%Y') if p.desembolso else '' }}{% if res.gracia and res.gracia > 31 %} · 1.ª cuota a los {{ res.gracia }} días (gracia){% endif %}</small></div>
 <div class="fn-k"><small>Total a pagar</small><b>{{ s(res.total_cron) }}</b><small>{% if p.monto|float > 0 %}costo {{ s(res.total_cron - p.monto|float) }}{% endif %}</small></div>
 <div class="fn-k"><small>Pagado</small><b>{{ s(res.pagado) }}</b><small>{{ res.pagadas }} cuota{{ 's' if res.pagadas != 1 }}</small></div>
 <div class="fn-k r"><small>Falta pagar</small><b>{{ s(res.pendiente) }}</b><small>quedan {{ res.quedan }} cuota{{ 's' if res.quedan != 1 }}</small></div>
 {% if res.prox %}<div class="fn-k a"><small>Va la cuota {{ res.prox.numero }} de {{ cuotas|length }}</small><b>{{ s(res.prox.monto) }}</b><small>vence {{ res.prox.vence.strftime('%d/%m/%Y') }}</small></div>{% endif %}</div>
 <form method="post" action="/erp/finanzas/prestamos/{{ p.id }}">
 {% if editar %}<div class="fn-f" style="margin-bottom:14px"><label>Entidad<input class="f" name="entidad" value="{{ p.entidad }}"></label><label>Descripción<input class="f" name="descripcion" value="{{ p.descripcion }}"></label>
-<label>N° préstamo<input class="f" name="numero" value="{{ p.numero }}"></label><label>Tasa<input class="f" name="tasa" value="{{ p.tasa }}"></label><label class="full">Notas<input class="f" name="notas" value="{{ p.notas or '' }}"></label></div>{% endif %}
+<label>N° préstamo<input class="f" name="numero" value="{{ p.numero }}"></label><label>Tasa<input class="f" name="tasa" value="{{ p.tasa }}"></label><label>Cambiar día de pago de las cuotas pendientes<input class="f" type="number" min="1" max="31" name="nuevo_dia" placeholder="Ej. 25 (opcional)"></label><label class="full">Notas<input class="f" name="notas" value="{{ p.notas or '' }}"></label></div>{% endif %}
 <div class="fn-tw"><table class="fn-t no-dt"><tr><th>N°</th><th>Vence</th><th class="n">Cuota</th><th>Estado</th><th></th></tr>
 {% for c in cuotas %}<tr class="{{ 'pag' if c.pagado else c.alerta }}"><td>{{ c.numero }}</td>
 <td>{% if editar and not c.pagado %}<input class="f" type="date" name="v_{{ c.id }}" value="{{ c.vence.isoformat() }}">{% else %}{{ c.vence.strftime('%d/%m/%Y') }}{% endif %}</td>

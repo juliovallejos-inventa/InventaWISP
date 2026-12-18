@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel rc"><div class="panel-cab azul"><a href="/erp/tecnico" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a> Equipos a recoger</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="rc-cab"><b>Recojo Nº {{ o.id }}</b><span>{{ o.nombre }}</span><small>{{ o.direccion }}{% if o.telefono %} · <a href="tel:{{ o.telefono }}">{{ o.telefono }}</a>{% endif %}</small><small>{{ o.detalle }}</small></div>
+<form method="post">
+{% for x in items %}<div class="rc-i" data-e="{{ x.estado }}"><div class="rc-t"><i class="fa-solid fa-hard-drive"></i><div><b>{{ x.descripcion }}</b>{% if x.serie %}<code>{{ x.serie }}</code>{% endif %}
+{% if x.validado %}<small style="color:#00acac">Validado por almacén</small>{% endif %}</div></div>
+{% if abierta and not x.validado %}<div class="rc-b">{% for k in ['recogido','danado','no_entrego'] %}<label class="rc-op" style="--c:{{ est[k][1] }}"><input type="radio" name="est_{{ x.id }}" value="{{ k }}" {{ 'checked' if x.estado == k }}><span>{{ est[k][0] }}</span></label>{% endfor %}</div>
+<input class="f" name="nota_{{ x.id }}" value="{{ x.nota }}" placeholder="Nota (opcional): estado, accesorios, motivo…" style="margin-top:6px">
+{% if not x.serie or not x.descripcion.startswith('ONU') %}<button class="rc-x" name="quitar" value="{{ x.id }}" formnovalidate onclick="return confirm('¿Quitar este equipo de la lista?')" title="Quitar"><i class="fa-solid fa-xmark"></i></button>{% endif %}
+{% else %}<span class="lbl" style="background:{{ est[x.estado][1] }}">{{ est[x.estado][0] }}</span>{% if x.nota %} <small>{{ x.nota }}</small>{% endif %}{% endif %}</div>{% endfor %}
+{% if abierta %}<div class="rc-n"><b><i class="fa-solid fa-plus"></i> ¿Recogiste algo más? (router, fuente, otro equipo)</b>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input class="f" name="nuevo_desc" placeholder="Qué es (Router, fuente…)" style="flex:1;min-width:140px">
+<input class="f" name="nuevo_serie" id="rc-sn" placeholder="Serie (opcional)" style="flex:1;min-width:140px"></div></div>
+<p class="rc-ay">Las fotos del equipo y del acta van en <b>Fotos y actas</b> de la orden, en tu agenda. Cuando marques todo, cierra la orden desde tu agenda: el almacén valida lo que entregues.</p>
+<button class="btn prim" style="width:100%;height:46px"><i class="fa-solid fa-check"></i> Guardar</button>{% endif %}
+</form></div></div>
+<style>.rc{max-width:640px}.rc-cab{background:#f4f7fb;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:grid;gap:2px}.rc-cab small{color:#7a8699}
+.rc-i{position:relative;border:1px solid var(--borde,#e2e7eb);border-radius:12px;padding:12px;margin-bottom:10px}.rc-i[data-e=recogido]{border-left:4px solid #00acac}.rc-i[data-e=no_entrego]{border-left:4px solid #e05545}.rc-i[data-e=danado]{border-left:4px solid #f59c1a}
+.rc-t{display:flex;gap:10px;align-items:center;padding-right:28px}.rc-t>i{font-size:20px;color:#5a6b85}.rc-t code{display:block;font-size:13px}
+.rc-b{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.rc-op input{display:none}.rc-op span{display:block;text-align:center;padding:9px 4px;border:1px solid var(--borde,#e2e7eb);border-radius:9px;font-size:12.5px;cursor:pointer}
+.rc-op input:checked+span{background:var(--c);border-color:var(--c);color:#fff;font-weight:600}
+.rc-x{position:absolute;top:8px;right:8px;border:0;background:none;color:#a0a8b5;font-size:16px;cursor:pointer}
+.rc-n{border:1px dashed #9bb7e6;border-radius:12px;padding:12px;margin:6px 0 10px}.rc-ay{font-size:12.5px;color:#7a8699}</style>
+{% endblock %}

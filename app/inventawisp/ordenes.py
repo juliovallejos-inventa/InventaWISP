@@ -25,14 +25,14 @@ from .db import engine, fila, filas, valor
 r = APIRouter()
 BASE = "/erp/ordenes"
 TIPOS = {"averia": "Avería", "mantenimiento": "Mantenimiento", "instalacion": "Instalación", "planta_externa": "Trabajo de planta externa",
-         "planta_interna": "Trabajo de planta interna", "cambio_equipo": "Cambio de equipo / ONU", "otro": "Otro trabajo"}
+         "planta_interna": "Trabajo de planta interna", "cambio_equipo": "Cambio de equipo / ONU", "recojo": "Recojo de equipos", "otro": "Otro trabajo"}
 DE_PLANTA = ("planta_externa", "planta_interna")
 ESTADOS = {"pendiente": ("Por asignar", "#f59c1a"), "asignada": ("Asignada", "#348fe2"), "en_curso": ("En curso", "#727cb6"),
            "cerrada": ("Cerrada", "#00acac"), "anulada": ("Anulada", "#8a96a3")}
 PRIORIDADES = {"normal": "Normal", "alta": "Alta", "urgente": "Urgente"}
 # a qué meta del técnico suma cada tipo (ERP › Jefatura de planta)
 ACTIVIDAD = {"averia": "averias", "instalacion": "instalaciones", "mantenimiento": "otras", "planta_externa": "otras",
-             "planta_interna": "otras", "cambio_equipo": "averias", "otro": "otras"}
+             "planta_interna": "otras", "cambio_equipo": "averias", "recojo": "otras", "otro": "otras"}
 # tipos que se piden desde un ticket de soporte (Julio 07/12)
 TIPOS_TICKET = ("averia", "mantenimiento", "cambio_equipo", "otro")
 MOTIVOS_CAMBIO = {"malograda": "Malograda / no enciende", "senal": "Sin señal / LOS", "mejora": "Mejora de equipo",
@@ -463,7 +463,15 @@ async def cerrar(request: Request, oid: int):
         nota = (form.get("nota") or "").strip()[:3000]
         if not nota:
             raise ValueError("Escribe qué se hizo para cerrar la orden")
-        wifi = _wifi_form(form)
+        wifi = _wifi_form(form) if o["tipo"] != "recojo" else {}
+        if o["tipo"] == "recojo":
+            from . import recojo
+            falta = recojo.pendientes_de_marcar(oid)
+            if falta:
+                raise ValueError(f"Marca los equipos en «Equipos a recoger» (faltan {falta}) antes de cerrar")
+            rs = recojo.items(oid)
+            nota += " · Recogidos: " + str(sum(1 for x in rs if x["estado"] in ("recogido", "danado"))) + \
+                f" · No entregó: {sum(1 for x in rs if x['estado'] == 'no_entrego')}"
         if o["tipo"] == "cambio_equipo":  # lo cierra el técnico con el WiFi nuevo; el estado de la ONU queda solo como dato (Julio 07/12)
             if not wifi.get("onu_ssid_wifi") or not wifi.get("onu_password_wifi"):
                 raise ValueError("Anota el WiFi nuevo (nombre y clave) para cerrar el cambio de equipo")

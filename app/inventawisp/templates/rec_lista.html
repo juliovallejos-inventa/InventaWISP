@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel rl"><div class="panel-cab azul">Recojo de equipos</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<p class="rl-ay">Cuando un cliente se <b>retira</b>, o lleva <b>{{ dias }} días suspendido</b>, se crea sola una orden «Recojo de equipos» (en Órdenes de trabajo, para asignarla a un técnico). El técnico marca cada equipo y cierra; aquí el almacén <b>valida</b> lo que recibe y entra al stock por Kardex. Si el cliente se reactiva antes, la orden se anula sola.</p>
+<div class="cat-tabs"><a href="?ver=validar" class="{{ 'on' if ver == 'validar' }}">Por validar ({{ cuenta.validar }})</a><a href="?ver=abiertas" class="{{ 'on' if ver == 'abiertas' }}">En curso ({{ cuenta.abiertas }})</a>
+<a href="?ver=no_devueltos" class="{{ 'on' if ver == 'no_devueltos' }}">No devueltos ({{ cuenta.no_devueltos }})</a><a href="?ver=historial" class="{{ 'on' if ver == 'historial' }}">Historial</a></div>
+{% if ver == 'abiertas' %}<details class="rl-new"><summary><i class="fa-solid fa-plus"></i> Crear recojo a mano · días de suspensión</summary>
+<form method="post" action="/erp/recojos/crear" class="rl-f"><input class="f" name="cliente" placeholder="Nº de cliente o DNI" required><input class="f" name="motivo" placeholder="Motivo (opcional)"><button class="btn azul">Crear recojo</button></form>
+<form method="post" action="/erp/recojos/ajustes" class="rl-f"><label>Crear el recojo cuando el cliente lleve <input class="f" type="number" min="0" max="365" name="dias" value="{{ dias }}" style="width:80px"> días suspendido</label><button class="btn">Guardar</button></form></details>{% endif %}
+{% for o in ords %}<div class="rl-o"><div class="rl-h"><div><b>Nº {{ o.id }} · {{ o.nombre }}</b><small>{{ o.direccion }}</small>
+<small>{% if o.ntecnico %}Técnico: {{ o.ntecnico }} · {% endif %}{{ 'Cerrada ' ~ o.cerrado.strftime('%d/%m/%Y') if o.cerrado else 'Creada ' ~ o.creado.strftime('%d/%m/%Y') }}{% if o.estado != 'cerrada' %} · <b>{{ {'pendiente':'Por asignar','asignada':'Asignada','en_curso':'En curso'}[o.estado] }}</b>{% endif %}</small></div>
+{% if o.cliente_id %}<a class="btn-s" href="/clientes/{{ o.cliente_id }}">Cliente</a>{% endif %}</div>
+{% if ver == 'validar' and validar %}<form method="post" action="/erp/recojos/{{ o.id }}/validar">{% endif %}
+<table class="rl-t no-dt">{% for x in o['items'] %}<tr><td><b>{{ x.descripcion }}</b>{% if x.serie %} <code>{{ x.serie }}</code>{% endif %}{% if x.nota %}<small>{{ x.nota }}</small>{% endif %}</td>
+<td><span class="lbl" style="background:{{ est[x.estado][1] }}">{{ est[x.estado][0] }}</span>{% if x.validado %} <small style="color:#00acac">✓ validado{{ ' · ' ~ x.producto if x.mov_id and x.producto }}</small>{% endif %}</td>
+{% if ver == 'validar' and validar %}<td>{% if x.estado in ('recogido','danado') and not x.validado %}<select class="f" name="prod_{{ x.id }}"><option value="0">Sin entrar al stock</option>
+{% for p in prods %}{% if p.control != 'metros' %}<option value="{{ p.id }}" {{ 'selected' if p.id == x.producto_id or (not x.producto_id and x.serie and p.id == onu) }}>{{ p.producto }}{{ ' (serie)' if p.control == 'serie' }}</option>{% endif %}{% endfor %}</select>{% endif %}</td>{% endif %}</tr>{% endfor %}</table>
+{% if ver == 'validar' and validar %}<div class="rl-f"><select class="f" name="almacen">{% for a in alms %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% else %}<option value="0">Primero crea un almacén</option>{% endfor %}</select>
+<button class="btn azul"><i class="fa-solid fa-check-double"></i> Validar: lo recibí</button></div></form>{% endif %}</div>
+{% else %}<p class="rl-v">{{ {'validar':'No hay recojos esperando validación.','abiertas':'No hay recojos en curso.','no_devueltos':'Ningún cliente quedó debiendo equipos.'}.get(ver, 'Sin registros.') }}</p>{% endfor %}
+</div></div>
+<style>.rl{max-width:950px}.rl-ay{font-size:13px;color:#5a6b85;background:#f4f7fb;border-radius:10px;padding:10px 12px}
+.cat-tabs{display:flex;gap:4px;border-bottom:1px solid var(--borde,#e2e7eb);margin:0 0 14px;overflow-x:auto;white-space:nowrap}.cat-tabs a{padding:9px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none;flex:none}
+.cat-tabs a.on{background:var(--fondo-panel,#fff);border-color:var(--borde,#e2e7eb);color:#2f6fd6;font-weight:600}
+.rl-o{border:1px solid var(--borde,#e2e7eb);border-radius:12px;padding:12px;margin-bottom:10px}.rl-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.rl-h small{display:block;color:#7a8699}
+.btn-s{padding:5px 10px;border-radius:8px;border:1px solid #2f6fd6;color:#2f6fd6;font-size:12.5px;text-decoration:none;white-space:nowrap}
+table.rl-t{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}.rl-t td{padding:6px 4px;border-top:1px solid var(--borde,#e2e7eb);vertical-align:middle}.rl-t small{display:block;color:#7a8699}.rl-t select{max-width:230px}
+.rl-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.rl-f .f{flex:1;min-width:150px}.rl-new{border:1px dashed #9bb7e6;border-radius:12px;padding:10px 12px;margin-bottom:12px}.rl-new summary{cursor:pointer;color:#2f6fd6;font-weight:600}.rl-v{color:#7a8699}
+@media(max-width:640px){.rl-t tr{display:grid;gap:4px;padding:6px 0;border-top:1px solid var(--borde,#e2e7eb)}.rl-t td{border:0;padding:0}.rl-t select{max-width:none;width:100%}}</style>
+{% endblock %}

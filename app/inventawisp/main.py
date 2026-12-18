@@ -1262,3 +1262,6 @@ app.include_router(_kardex.r)
 
 from . import tesoreria as _tesoreria  # noqa: E402
 app.include_router(_tesoreria.r)
+
+from . import recojo as _recojo  # noqa: E402
+app.include_router(_recojo.r)

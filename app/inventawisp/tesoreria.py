@@ -293,6 +293,7 @@ async def prestamo_nuevo(request: Request):
         return _ir(BASE + "/prestamos", error="Pon el total a pagar o el monto de la cuota")
     cada = int(_num(f.get("cada"), 1)) if int(_num(f.get("cada"), 1)) in FRECS else 1
     base_c = cuota or round(total / n, 2)
+    dia = int(_num(f.get("dia"), 0)) or primera.day  # día de pago de la 2.ª cuota en adelante
     with engine.begin() as c:
         pid = int(c.execute(text(
             "INSERT INTO iw_fin_prestamos (tipo, entidad, descripcion, numero, monto, total, n_cuotas, desembolso, tasa, notas, creado_por) "
@@ -305,7 +306,7 @@ async def prestamo_nuevo(request: Request):
             m = base_c if i < n - 1 else round(total - acum, 2)  # la última ajusta los céntimos
             acum = round(acum + m, 2)
             c.execute(text("INSERT INTO iw_fin_cuotas (prestamo_id, numero, vence, monto) VALUES (:p,:n,:v,:m)"),
-                      {"p": pid, "n": i + 1, "v": _sumar_meses(primera, i * cada, primera.day), "m": m})
+                      {"p": pid, "n": i + 1, "v": primera if i == 0 else _sumar_meses(primera, i * cada, dia), "m": m})
     return _ir(f"{BASE}/prestamos/{pid}", ok="Préstamo registrado: revisa que fechas y montos coincidan con el cronograma del banco")
 
 
@@ -321,7 +322,8 @@ def prestamo(request: Request, pid: int):
         x["alerta"] = "" if x["pagado"] else _alerta(x["vence"], hoy)
     res = {"pagadas": sum(1 for x in cuotas if x["pagado"]), "quedan": sum(1 for x in cuotas if not x["pagado"]),
            "pagado": sum(float(x["monto_pagado"] or 0) for x in cuotas), "pendiente": sum(float(x["monto"]) for x in cuotas if not x["pagado"]),
-           "prox": next((x for x in cuotas if not x["pagado"]), None), "total_cron": sum(float(x["monto"]) for x in cuotas)}
+           "prox": next((x for x in cuotas if not x["pagado"]), None), "total_cron": sum(float(x["monto"]) for x in cuotas),
+           "gracia": (cuotas[0]["vence"] - p["desembolso"]).days if cuotas and p["desembolso"] else None}
     return _pagina(request, "fin_prestamo.html", titulo=p["entidad"], tab="prestamos", p=p, cuotas=cuotas, res=res, tipos=TIPOS_PR, hoy=hoy,
                    editar=_puede(request, "editar"), pagar_ok=_puede(request, "pagar"))
 
@@ -339,6 +341,11 @@ async def prestamo_guardar(request: Request, pid: int):
                 c.execute(text("UPDATE iw_fin_cuotas SET vence=:v WHERE id=:i AND prestamo_id=:p AND pagado IS NULL"), {"v": _fecha(v), "i": int(k[2:]), "p": pid})
             elif k.startswith("m_") and _num(v) > 0:
                 c.execute(text("UPDATE iw_fin_cuotas SET monto=:m WHERE id=:i AND prestamo_id=:p AND pagado IS NULL"), {"m": _num(v), "i": int(k[2:]), "p": pid})
+        nd = int(_num(f.get("nuevo_dia"), 0))
+        if 1 <= nd <= 31:  # el banco cambió el día de pago: mueve todas las cuotas pendientes a ese día
+            for q in c.execute(text("SELECT id, vence FROM iw_fin_cuotas WHERE prestamo_id=:p AND pagado IS NULL"), {"p": pid}).mappings().all():
+                v = q["vence"]
+                c.execute(text("UPDATE iw_fin_cuotas SET vence=:v WHERE id=:i"), {"v": date(v.year, v.month, min(nd, calendar.monthrange(v.year, v.month)[1])), "i": q["id"]})
         c.execute(text("UPDATE iw_fin_prestamos SET total=(SELECT SUM(monto) FROM iw_fin_cuotas WHERE prestamo_id=:i) WHERE id=:i"), {"i": pid})
     return _ir(f"{BASE}/prestamos/{pid}", ok="Guardado")
 

@@ -171,6 +171,11 @@ def _bucle():
                     radius.sincronizar()
             except Exception:  # noqa: BLE001
                 pass
+            try:  # órdenes de recojo de equipos (retirados y suspendidos)
+                from . import recojo
+                recojo.barrido()
+            except Exception:  # noqa: BLE001
+                pass
         try:
             m = modo()
             if m != "apagado":

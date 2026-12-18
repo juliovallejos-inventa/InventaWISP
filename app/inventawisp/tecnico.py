@@ -155,6 +155,9 @@ def agenda(request: Request, tec: int = 0):
     from . import kardex as _kx
     for o in ords:
         o["n_mat"] = len(_kx.materiales_de("orden", int(o["id"])))
+        if o["tipo"] == "recojo":
+            from . import recojo as _rc
+            o["rec"] = _rc.resumen(int(o["id"])) if _rc.pendientes_de_marcar(int(o["id"])) >= 0 else {}
     ords_hoy = ordenes.cerradas_hoy(lid)
     fh = fotos.de("orden", [o["id"] for o in ords_hoy])
     for o in ords_hoy:

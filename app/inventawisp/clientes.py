@@ -343,19 +343,25 @@ async def cambiar_estado(request: Request, cid: int, accion: str):
     mk_txt = ""
     if nuevo == "RETIRADO":
         mk_txt = "; ".join(t for t in (provision.seguro(provision.baja, int(x["id"])) for x in filas("SELECT id FROM tblservicios WHERE idcliente=:i", i=cid)) if t)
+    from . import ordenes as _od, recojo as _rc
+    _rc.tablas()
+    _od.tablas()
     with engine.begin() as c:
+        if nuevo == "RETIRADO":
+            _rc.al_retirar(c, cid)  # orden de recojo con la ONU de sus servicios, antes de borrarlos
         c.execute(text("UPDATE usuarios SET estado=:e WHERE id=:i"), {"e": nuevo, "i": cid})
         if nuevo == "SUSPENDIDO":
             c.execute(text("UPDATE tblavisouser SET fecha_suspendido=NOW() WHERE cliente=:i"), {"i": cid})
         if nuevo == "RETIRADO":
             import json as _j
-            servs = [dict(x._mapping) for x in c.execute(text("SELECT id, idperfil, nodo, pppuser, ip, costo, descripcion FROM tblservicios WHERE idcliente=:i"), {"i": cid})]
+            servs = [dict(x._mapping) for x in c.execute(text("SELECT id, idperfil, nodo, pppuser, ip, costo, descripcion, onu_sn FROM tblservicios WHERE idcliente=:i"), {"i": cid})]
             c.execute(text("UPDATE tblavisouser SET fecha_retirado=CURDATE(), data_retirado=:d WHERE cliente=:i"),
                       {"d": _j.dumps(servs, default=str), "i": cid})
             c.execute(text("DELETE FROM tblservicios WHERE idcliente=:i"), {"i": cid})
             c.execute(text("UPDATE almacen SET userid=0, estado='disponible', fecha_salida='0000-00-00' WHERE userid=:i AND estado='comodato'"), {"i": cid})
             if form.get("instalacion"):
                 c.execute(text("DELETE FROM instalaciones WHERE userid=:i"), {"i": cid})
+    from .recojo import barrido_fondo; barrido_fondo()  # noqa: E702
     texto = {"SUSPENDIDO": "Servicio Suspendido", "ACTIVO": "Servicio Activado", "RETIRADO": "Cliente Retirado"}[nuevo]
     if nuevo != "RETIRADO":
         __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
@@ -1013,6 +1019,7 @@ async def masivo(request: Request):
         from . import provision
         __import__("inventawisp.radius", fromlist=["x"]).cliente_cambio_async(cid)
         mk_txt = provision.seguro(provision.estado_cliente, cid, nuevo == "SUSPENDIDO")
+        from .recojo import barrido_fondo; barrido_fondo()  # noqa: E702
         crud.log(cid, _op(request), ("Servicio Suspendido" if nuevo == "SUSPENDIDO" else "Servicio Activado") +
                  (f" (masivo) | {mk_txt}" if mk_txt else " (masivo, pendiente de aplicar en el MikroTik)"))
     return _ir(crud.volver_ref(request, "/clientes"), ok=f"{len(ids)} usuario(s) {nuevo.lower()}(s). El detalle del MikroTik queda en el log de cada cliente.")
