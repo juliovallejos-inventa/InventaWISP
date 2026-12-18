@@ -522,7 +522,16 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
         with engine.begin() as cx:
             cx.execute(text("DELETE FROM iw_ajustes WHERE clave=:k"), {"k": clave})
         return RedirectResponse("/clientes?estado=", status_code=303)
-    if not qp:
+    # Julio 18/12: ventas (supervisor, jefe de ventas, vendedor) no ven la lista de clientes: solo el que buscan
+    solo_busca = False
+    try:
+        _lid = int(request.state.op.get("id") or 0)
+        solo_busca = _lid != 1 and (valor("SELECT COALESCE(NULLIF(a.perfil, ''), p.rol) FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+                                          "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id WHERE l.id=:i LIMIT 1", i=_lid) or "") \
+            in ("supervisor", "jefe_ventas", "vendedor")
+    except Exception:  # noqa: BLE001
+        pass
+    if not qp and not solo_busca:
         prev = valor("SELECT valor FROM iw_ajustes WHERE clave=:k", k=clave)
         if prev:
             return RedirectResponse("/clientes?" + prev, status_code=303)
@@ -550,6 +559,10 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
     _rr = acceso.sql_routers(request.state.op, "u.id")
     if _rr:
         cond.append(_rr)
+    if solo_busca:
+        exportar = ""
+        if len(q.strip()) < 3:
+            cond.append("1=0")
     where = " AND ".join(cond)
     hav = (" HAVING " + " AND ".join(having)) if having else ""
     base = ("FROM usuarios u LEFT JOIN tblservicios s ON s.idcliente=u.id LEFT JOIN server sv ON sv.id=s.nodo "
@@ -569,6 +582,8 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
         total = valor(f"SELECT COUNT(*) FROM ({campos}{base} WHERE {where} GROUP BY u.id{hav}) x", **p)
     else:
         total = valor(f"SELECT COUNT(DISTINCT u.id) {base} WHERE {where}", **p)
+    if solo_busca and total == 1:
+        return RedirectResponse(f"/clientes/{valor(f'SELECT u.id {base} WHERE {where} LIMIT 1', **p)}", status_code=303)
     por_pag = n if n in (15, 25, 50, 100) else 15
     if exportar:
         por_pag, pagina_n = 100000, 1
@@ -595,6 +610,9 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
             x["ultimo_pago"], x["ultimo_vencimiento"] = e.get("ultimo_pago"), e.get("ultimo_vencimiento")
     if exportar:
         return _exportar_clientes(lista, exportar, request.query_params.get("cols", ""))
+    if solo_busca and not q.strip():
+        return pagina(request, "clientes.html", lista=[], total=0, total_filas=0, q=q, estado=estado, etiquetas=CLIENTES_ETIQUETAS, fc=filtros_col,
+                      orden=orden, dir=dir, ok="Busca al cliente por su DNI, nombre, Nº o usuario PPPoE", error="", pagina_n=1, por_pag=por_pag, paginas=0)
     return pagina(request, "clientes.html", lista=lista, total=total, total_filas=total, q=q, estado=estado,
                   etiquetas=CLIENTES_ETIQUETAS, fc=filtros_col, orden=orden, dir=dir, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
                   pagina_n=max(pagina_n, 1), por_pag=por_pag, paginas=(total + por_pag - 1) // por_pag)
