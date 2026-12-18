@@ -1257,6 +1257,8 @@ async def factura_enviar(request: Request, fid: int):
         return JSONResponse({"estado": "ok", "salida": f"Comprobante {p_.get('serie', '')}-{p_.get('numero', '')} enviado a SUNAT"})
     from .diseno import correo_html
     asunto, cuerpo = correo_html(fid, "pago")
+    if tipo == "factura":  # el asunto decía «Recibo» también en la confirmación con formato Factura
+        asunto = asunto.replace("Recibo N°", "Factura N°")
     destino = valor("SELECT correo FROM usuarios WHERE id=:i", i=cid) or ""
     if not destino:
         return JSONResponse({"estado": "error", "salida": "El cliente no tiene correo registrado"})
