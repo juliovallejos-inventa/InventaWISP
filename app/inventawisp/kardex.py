@@ -673,6 +673,7 @@ def aplicar_conteo(request: Request, cid: int):
 
 
 # ---------------------------------------------------------------- el técnico: mi stock
+@r.get("/almacen/kardex/moviles")
 @r.get("/almacen/mi-stock")
 def mi_stock(request: Request, alm: int = 0):
     tablas()

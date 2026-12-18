@@ -245,12 +245,12 @@ def tema_de(op) -> dict:
 
 
 def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
-    from .menu import marcar
+    from .menu import filtrar, marcar
     op = getattr(request.state, "op", None)
     from . import acceso
     status = ctx.pop("status_code", 200)
     from .accesos import menu_de
-    return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": menu_de(op, marcar(request.url.path, request.url.query)),
+    return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": filtrar(menu_de(op, marcar(request.url.path, request.url.query)), op),
                                                          "tema": tema_de(op) if op else TEMA_DEF, "acceso_js": acceso.reglas_js(op),
                                                          "puede": lambda p: acceso.puede_permiso(op, p),
                                                          "ver_como": _ver_como(request), **ctx}, status_code=status)

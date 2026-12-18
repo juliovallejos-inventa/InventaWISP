@@ -6,7 +6,7 @@
  <a class="kx-a" href="/almacen/kardex/nuevo?tipo={{ k }}" style="--c:{{ t[3] }}"><i class="fa-solid {{ t[2] }}"></i><span>{{ t[1] }}</span></a>{% endfor %}</div>
 <div class="cat-tabs"><a href="/almacen/kardex" class="{{ 'on' if tab == 'stock' }}"><i class="fa-solid fa-boxes-stacked"></i> Stock</a>
  <a href="/almacen/kardex/movimientos" class="{{ 'on' if tab == 'movs' }}"><i class="fa-solid fa-list"></i> Movimientos</a>
- <a href="/almacen/mi-stock"><i class="fa-solid fa-truck-pickup"></i> Móviles de técnicos</a></div>
+ <a href="/almacen/kardex/moviles"><i class="fa-solid fa-truck-pickup"></i> Móviles de técnicos</a></div>
 {% if tab == 'stock' %}
 {% if pendientes %}<div class="aviso" style="background:#fff8ee;color:#b06a00"><i class="fa-solid fa-hourglass-half"></i> {{ pendientes }} entrega{{ 's' if pendientes != 1 }} a técnicos esperando su «Recibí». <a href="/almacen/kardex/movimientos?estado=por_recibir">Ver</a></div>{% endif %}
 <form method="get" class="kx-fil"><select class="f" name="alm" onchange="this.form.submit()"><option value="0">Todos los almacenes</option>{% for a in alms %}<option value="{{ a.id }}" {{ 'selected' if a.id == alm }}>{{ a.nombre }}</option>{% endfor %}</select>

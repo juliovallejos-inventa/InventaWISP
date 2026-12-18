@@ -9,14 +9,15 @@ MENU = [
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", "/mapa"), ("Anuncios", "/anuncios"),
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
     ("ERP", "fa-solid fa-chart-pie", None, [
-        ("Administración", "#grupo"), ("Administración ERP", "/erp/organizacion"), ("Personal", "/erp/personal"),
-        ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"), ("KPI clientes", "/erp/kpi"), ("Equivalencias de vendedor", "/erp/vendedores"),
-        ("Coordinación", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"), ("Solicitudes del técnico", "/erp/solicitudes"),
-        ("Ventas", "#grupo"), ("Metas y resultados", "/erp/metas"), ("Ventas (jefatura)", "/erp/jefatura"), ("Supervisor", "/erp/supervisor"),
-        ("Vendedor", "/erp/vendedor"), ("Reportes de ventas", "/erp/ventas"),
-        ("Técnicos", "#grupo"), ("Técnico", "/erp/tecnico"), ("Mi stock", "/almacen/mi-stock"),
-        ("Planta", "#grupo"), ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
-        ("Almacén", "#grupo"), ("Carros", "/carros")]),
+        ("Mi trabajo", "#grupo"), ("Mi agenda", "/erp/tecnico"), ("Mi stock", "/almacen/mi-stock"), ("Mi panel de ventas", "/erp/vendedor"),
+        ("Ventas", "#grupo"), ("Jefatura de ventas", "/erp/jefatura"), ("Supervisión", "/erp/supervisor"), ("Metas y resultados", "/erp/metas"),
+        ("Reportes de ventas", "/erp/ventas"),
+        ("Operaciones de campo", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"), ("Solicitudes del técnico", "/erp/solicitudes"),
+        ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
+        ("Recursos humanos", "#grupo"), ("Personal", "/erp/personal"), ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"),
+        ("Equivalencias de vendedor", "/erp/vendedores"),
+        ("Flota", "#grupo"), ("Carros", "/carros"),
+        ("Indicadores y ajustes", "#grupo"), ("KPI clientes", "/erp/kpi"), ("Configuración ERP", "/erp/organizacion")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),
@@ -53,4 +54,30 @@ def marcar(ruta: str, query: str = ""):
         else:
             out.append({"nombre": nombre, "icono": icono, "url": url, "subs": None,
                         "activo": url is not None and (ruta == url or (url != "/" and ruta.startswith(url)))})
+    return out
+
+
+def filtrar(menu: list, op) -> list:
+    """Quita del menú lo que los permisos del usuario no le abren, los subtítulos que quedan vacíos y las secciones sin nada."""
+    from . import acceso
+    if not op or acceso.es_libre(op):
+        return menu
+    ve = lambda u: acceso.puede(op, "GET", u.split("?")[0])  # noqa: E731
+    out = []
+    for m in menu:
+        if not m.get("subs"):
+            if not m.get("url") or m["url"] == "/" or ve(m["url"]):
+                out.append(m)
+            continue
+        subs, pend = [], None
+        for n, u, a in m["subs"]:
+            if u and u.startswith("#"):
+                pend = (n, u, a)
+            elif u and ve(u):
+                if pend:
+                    subs.append(pend)
+                    pend = None
+                subs.append((n, u, a))
+        if subs:
+            out.append({**m, "subs": subs})
     return out
