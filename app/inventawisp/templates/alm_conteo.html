@@ -18,7 +18,7 @@
   <div id="cn-serie" hidden><button type="button" class="btn prim cn-esc" id="cn-esc"><i class="fa-solid fa-barcode"></i> Escanear serie</button>
    <div class="cn-fila"><input class="f" id="cn-s" placeholder="o escribe la serie / MAC" autocapitalize="characters" autocomplete="off"><button type="button" class="btn" id="cn-add-s"><i class="fa-solid fa-plus"></i></button></div></div>
   <div id="cn-cant" hidden><div class="cn-fila"><input class="f" id="cn-n" type="number" step="any" min="0" inputmode="decimal" placeholder="Cantidad"><span id="cn-u" class="cn-u"></span><button type="button" class="btn prim" id="cn-add-n"><i class="fa-solid fa-plus"></i> Agregar</button></div></div>
-  <div id="cn-met" hidden class="cn-met"><i class="fa-solid fa-circle-info"></i> Los cables se cuentan por carrete: registra cada bobina en <a href="/almacen/carretes/nuevo">Carretes</a> con este almacén.
+  <div id="cn-met" hidden class="cn-met"><i class="fa-solid fa-circle-info"></i> Los cables se cuentan por carrete: registra cada bobina en <a href="/almacen/catalogo/carretes/nuevo">Carretes</a> con este almacén.
    {% if car %}<br><small>Ya registrados aquí: {% for k in car %}{{ k.etiqueta }} ({{ k.metros|float|round(0)|int }} m){{ ', ' if not loop.last }}{% endfor %}</small>{% endif %}</div>
   <div id="cn-msg" class="cn-msg"></div><div id="cn-cam"></div>
  </div>

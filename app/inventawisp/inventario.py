@@ -353,7 +353,7 @@ def almacen_eliminar(aid: int):
 
 
 # ================================================================ CARRETES (bobinas de drop, carretes de fibra y retazos)
-CARP_CAR = "/archivos/almacen/carretes"
+CARP_CAR = "/archivos/almacen/catalogo/carretes"
 EST_CAR = {"disponible": "Disponible", "en_uso": "En uso", "agotado": "Agotado", "baja": "De baja"}
 
 
@@ -399,7 +399,7 @@ def _sugerir_etiqueta(pid: int, retazo: bool = False) -> str:
     return f"{pref}-{n:03d}"
 
 
-@r.get("/almacen/carretes")
+@r.get("/almacen/catalogo/carretes")
 def carretes(request: Request, prod: int = 0, alm: int = 0, ver: str = "vigentes"):
     tablas_carretes()
     cond, p = ["1=1"], {}
@@ -425,8 +425,8 @@ def carretes(request: Request, prod: int = 0, alm: int = 0, ver: str = "vigentes
                    alms=_almacenes_act(), prod=prod, alm=alm, ver=ver)
 
 
-@r.get("/almacen/carretes/nuevo")
-@r.get("/almacen/carretes/{cid:int}")
+@r.get("/almacen/catalogo/carretes/nuevo")
+@r.get("/almacen/catalogo/carretes/{cid:int}")
 def carrete_ver(request: Request, cid: int = 0, prod: int = 0, origen: int = 0):
     tablas_carretes()
     v = {"producto_id": prod, "almacen_id": 0, "estado": "disponible", "es_retazo": 0, "origen_id": 0}
@@ -434,7 +434,7 @@ def carrete_ver(request: Request, cid: int = 0, prod: int = 0, origen: int = 0):
     if cid:
         x = fila("SELECT c.*, pr.producto FROM iw_alm_carretes c LEFT JOIN productos pr ON pr.id=c.producto_id WHERE c.id=:i", i=cid)
         if not x:
-            return _ir("/almacen/carretes", error="Ese carrete no existe")
+            return _ir("/almacen/catalogo/carretes", error="Ese carrete no existe")
         v = dict(x)
         movs = filas("SELECT m.*, l.nombre quien FROM iw_alm_carrete_mov m LEFT JOIN login l ON l.id=m.op WHERE m.carrete_id=:c ORDER BY m.id DESC", c=cid)
         fotos_ = filas("SELECT * FROM iw_alm_carrete_fotos WHERE carrete_id=:c ORDER BY principal DESC, id", c=cid)
@@ -450,13 +450,13 @@ def carrete_ver(request: Request, cid: int = 0, prod: int = 0, origen: int = 0):
                    v=v, cid=cid, prods=_prod_metros(), alms=_almacenes_act(), movs=movs, fotos=fotos_, hijos=hijos, est=EST_CAR, max_fotos=MAX_FOTOS)
 
 
-@r.get("/almacen/carretes/etiqueta")
+@r.get("/almacen/catalogo/carretes/etiqueta")
 def carrete_etiqueta(prod: int, retazo: int = 0):
     tablas_carretes()
     return {"etiqueta": _sugerir_etiqueta(prod, bool(retazo))}
 
 
-@r.post("/almacen/carretes/nuevo")
+@r.post("/almacen/catalogo/carretes/nuevo")
 async def carrete_crear(request: Request):
     tablas_carretes()
     f = await request.form()
@@ -464,7 +464,7 @@ async def carrete_crear(request: Request):
     pid, origen = int(_num(f.get("producto_id"))), int(_num(f.get("origen_id")))
     et = _txt(f.get("etiqueta"), 40).upper()
     metros = round(_num(f.get("metros")), 2)
-    volver = "/almacen/carretes/nuevo" + (f"?origen={origen}" if origen else f"?prod={pid}" if pid else "")
+    volver = "/almacen/catalogo/carretes/nuevo" + (f"?origen={origen}" if origen else f"?prod={pid}" if pid else "")
     if not pid or not valor("SELECT 1 FROM iw_alm_productos WHERE producto_id=:p AND control='metros'", p=pid):
         return _ir(volver, error="Elige el producto (en el Catálogo debe estar «Por metros»)")
     if not et:
@@ -481,7 +481,7 @@ async def carrete_crear(request: Request):
         if origen:
             o = c.execute(text("SELECT etiqueta, metros FROM iw_alm_carretes WHERE id=:i FOR UPDATE"), {"i": origen}).mappings().first()
             if not o:
-                return _ir("/almacen/carretes", error="El carrete de origen no existe")
+                return _ir("/almacen/catalogo/carretes", error="El carrete de origen no existe")
             if metros > float(o["metros"]) + 0.001:
                 return _ir(volver, error=f"El carrete {o['etiqueta']} solo tiene {float(o['metros']):g} m")
         cid = int(c.execute(text(
@@ -496,11 +496,11 @@ async def carrete_crear(request: Request):
             _mov(c, cid, "alta", metros, metros, "Registro inicial" + (f" · marca {d['ki']:g}" if d["ki"] is not None else ""), op)
     archivos = [x for x in f.getlist("fotos") if getattr(x, "filename", "")]
     n = await _guardar_fotos(cid, archivos, op, "iw_alm_carrete_fotos", "carrete_id", CARP_CAR) if archivos else 0
-    return _ir("/almacen/carretes/nuevo?prod=%d" % pid if f.get("otro") else "/almacen/carretes",
+    return _ir("/almacen/catalogo/carretes/nuevo?prod=%d" % pid if f.get("otro") else "/almacen/catalogo/carretes",
                ok=f"{'Retazo' if origen else 'Carrete'} {et} registrado" + (f" con foto" if n else ""))
 
 
-@r.post("/almacen/carretes/{cid:int}")
+@r.post("/almacen/catalogo/carretes/{cid:int}")
 async def carrete_guardar(request: Request, cid: int):
     """Datos generales, traslado y ajuste de metros (con motivo) de un carrete ya registrado."""
     tablas_carretes()
@@ -508,14 +508,14 @@ async def carrete_guardar(request: Request, cid: int):
     op = _op(request)
     x = fila("SELECT * FROM iw_alm_carretes WHERE id=:i", i=cid)
     if not x:
-        return _ir("/almacen/carretes", error="Ese carrete no existe")
+        return _ir("/almacen/catalogo/carretes", error="Ese carrete no existe")
     alm = int(_num(f.get("almacen_id")))
     nuevo_m = round(_num(f.get("metros"), float(x["metros"])), 2)
     motivo = _txt(f.get("motivo"), 150)
     estado = str(f.get("estado") or x["estado"])
     estado = estado if estado in EST_CAR else x["estado"]
     if abs(nuevo_m - float(x["metros"])) > 0.001 and not motivo:
-        return _ir(f"/almacen/carretes/{cid}", error="Para cambiar los metros escribe el motivo (medición, merma, error…)")
+        return _ir(f"/almacen/catalogo/carretes/{cid}", error="Para cambiar los metros escribe el motivo (medición, merma, error…)")
     mf = f.get("marca_fin")
     with engine.begin() as c:
         if alm != int(x["almacen_id"]):
@@ -535,10 +535,10 @@ async def carrete_guardar(request: Request, cid: int):
     archivos = [y for y in f.getlist("fotos") if getattr(y, "filename", "")]
     if archivos:
         await _guardar_fotos(cid, archivos, op, "iw_alm_carrete_fotos", "carrete_id", CARP_CAR)
-    return _ir(f"/almacen/carretes/{cid}", ok="Guardado")
+    return _ir(f"/almacen/catalogo/carretes/{cid}", ok="Guardado")
 
 
-@r.post("/almacen/carretes/{cid:int}/descargar")
+@r.post("/almacen/catalogo/carretes/{cid:int}/descargar")
 async def carrete_descargar(request: Request, cid: int):
     """Descarga lo usado: por metros o por la marca de metraje final (diferencia con la última marca)."""
     tablas_carretes()
@@ -548,21 +548,21 @@ async def carrete_descargar(request: Request, cid: int):
     with engine.begin() as c:
         x = c.execute(text("SELECT * FROM iw_alm_carretes WHERE id=:i FOR UPDATE"), {"i": cid}).mappings().first()
         if not x:
-            return _ir("/almacen/carretes", error="Ese carrete no existe")
+            return _ir("/almacen/catalogo/carretes", error="Ese carrete no existe")
         marca = str(f.get("marca") or "").strip()
         ult = x["marca_fin"] if x["marca_fin"] is not None else x["marca_ini"]
         if marca:
             if ult is None:
-                return _ir(f"/almacen/carretes/{cid}", error="Este carrete no tiene marca de inicio: descarga por metros")
+                return _ir(f"/almacen/catalogo/carretes/{cid}", error="Este carrete no tiene marca de inicio: descarga por metros")
             usados = round(abs(_num(marca) - float(ult)), 2)
         else:
             usados = round(_num(f.get("metros")), 2)
         if usados <= 0:
-            return _ir(f"/almacen/carretes/{cid}", error="Pon los metros usados o la marca de metraje final")
+            return _ir(f"/almacen/catalogo/carretes/{cid}", error="Pon los metros usados o la marca de metraje final")
         if usados > float(x["metros"]) + 0.001:
-            return _ir(f"/almacen/carretes/{cid}", error=f"Solo quedan {float(x['metros']):g} m en este carrete")
+            return _ir(f"/almacen/catalogo/carretes/{cid}", error=f"Solo quedan {float(x['metros']):g} m en este carrete")
         if not destino:
-            return _ir(f"/almacen/carretes/{cid}", error="Escribe en qué se usó (cliente, orden, tramo…)")
+            return _ir(f"/almacen/catalogo/carretes/{cid}", error="Escribe en qué se usó (cliente, orden, tramo…)")
         saldo = round(float(x["metros"]) - usados, 2)
         det = destino + (f" · marca {float(ult):g} → {_num(marca):g}" if marca else "")
         c.execute(text("UPDATE iw_alm_carretes SET metros=:s, marca_fin=COALESCE(:k, marca_fin), "
@@ -572,10 +572,10 @@ async def carrete_descargar(request: Request, cid: int):
     archivos = [y for y in f.getlist("fotos") if getattr(y, "filename", "")]
     if archivos:
         await _guardar_fotos(cid, archivos, op, "iw_alm_carrete_fotos", "carrete_id", CARP_CAR)
-    return _ir(f"/almacen/carretes/{cid}", ok=f"Descargados {usados:g} m; quedan {saldo:g} m")
+    return _ir(f"/almacen/catalogo/carretes/{cid}", ok=f"Descargados {usados:g} m; quedan {saldo:g} m")
 
 
-@r.get("/almacen/carretes/foto/{fid:int}")
+@r.get("/almacen/catalogo/carretes/foto/{fid:int}")
 def carrete_foto(fid: int, t: int = 0):
     x = fila("SELECT carrete_id, archivo FROM iw_alm_carrete_fotos WHERE id=:i", i=fid)
     if not x:
@@ -587,7 +587,7 @@ def carrete_foto(fid: int, t: int = 0):
     return Response(status_code=404)
 
 
-@r.post("/almacen/carretes/{cid:int}/foto/{fid:int}/eliminar")
+@r.post("/almacen/catalogo/carretes/{cid:int}/foto/{fid:int}/eliminar")
 def carrete_foto_eliminar(cid: int, fid: int):
     x = fila("SELECT archivo, principal FROM iw_alm_carrete_fotos WHERE id=:i AND carrete_id=:c", i=fid, c=cid)
     if x:
@@ -600,14 +600,14 @@ def carrete_foto_eliminar(cid: int, fid: int):
             c.execute(text("DELETE FROM iw_alm_carrete_fotos WHERE id=:i"), {"i": fid})
             if x["principal"]:
                 c.execute(text("UPDATE iw_alm_carrete_fotos SET principal=1 WHERE carrete_id=:c ORDER BY id LIMIT 1"), {"c": cid})
-    return _ir(f"/almacen/carretes/{cid}", ok="Foto eliminada")
+    return _ir(f"/almacen/catalogo/carretes/{cid}", ok="Foto eliminada")
 
 
-@r.post("/almacen/carretes/{cid:int}/eliminar")
+@r.post("/almacen/catalogo/carretes/{cid:int}/eliminar")
 def carrete_eliminar(cid: int):
     if valor("SELECT COUNT(*) FROM iw_alm_carretes WHERE origen_id=:c", c=cid) or \
             valor("SELECT COUNT(*) FROM iw_alm_carrete_mov WHERE carrete_id=:c AND tipo NOT IN ('alta','traslado','estado')", c=cid):
-        return _ir(f"/almacen/carretes/{cid}", error="Tiene movimientos o retazos: márcalo «De baja» en vez de eliminarlo")
+        return _ir(f"/almacen/catalogo/carretes/{cid}", error="Tiene movimientos o retazos: márcalo «De baja» en vez de eliminarlo")
     x = fila("SELECT origen_id, metros_ini, etiqueta FROM iw_alm_carretes WHERE id=:i", i=cid)
     for ft in filas("SELECT id FROM iw_alm_carrete_fotos WHERE carrete_id=:c", c=cid):
         carrete_foto_eliminar(cid, int(ft["id"]))
@@ -619,7 +619,7 @@ def carrete_eliminar(cid: int):
             _mov(c, x["origen_id"], "ajuste", float(x["metros_ini"]), float(s or 0), f"Se anuló el retazo {x['etiqueta']}", 0)
         c.execute(text("DELETE FROM iw_alm_carrete_mov WHERE carrete_id=:c"), {"c": cid})
         c.execute(text("DELETE FROM iw_alm_carretes WHERE id=:c"), {"c": cid})
-    return _ir("/almacen/carretes", ok="Eliminado")
+    return _ir("/almacen/catalogo/carretes", ok="Eliminado")
 
 
 # ================================================================ CONTEO DE INVENTARIO (celular + escáner)

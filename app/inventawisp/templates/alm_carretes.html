@@ -1,10 +1,13 @@
 {% extends "base.html" %}{% block titulo %}Carretes y retazos{% endblock %}{% block cuerpo %}
-<div class="panel"><div class="panel-cab azul">Carretes y retazos</div><div class="panel-cuerpo">
+<div class="panel"><div class="panel-cab azul">Catálogo de productos</div><div class="panel-cuerpo">
+<div class="cat-tabs"><a href="/almacen/catalogo" class="{{ 'on' if 'car' == 'prod' }}"><i class="fa-solid fa-box"></i> Productos</a><a href="/almacen/catalogo/carretes" class="{{ 'on' if 'car' == 'car' }}"><i class="fa-solid fa-compact-disc"></i> Carretes y retazos</a></div>
+<style>.cat-tabs{display:flex;gap:4px;border-bottom:1px solid var(--borde,#e2e7eb);margin:-4px 0 14px}.cat-tabs a{padding:9px 16px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none}
+.cat-tabs a.on{background:var(--fondo-panel,#fff);border-color:var(--borde,#e2e7eb);color:#2f6fd6;font-weight:600}@media(max-width:600px){.cat-tabs a{flex:1;text-align:center;padding:9px 6px}}</style>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if not prods %}<div class="aviso err">Primero crea en <a href="/almacen/catalogo/nuevo">Catálogo</a> los cables «Por metros» (por ejemplo Cable drop, Fibra 8 hilos, Fibra 12 hilos).</div>{% endif %}
 {% if tot %}<div class="cr-tot">{% for t in tot %}<a href="?prod={{ t.id }}" class="{{ 'on' if prod == t.id }}{{ ' bajo' if t.stock_min and t.metros < t.stock_min }}"><b>{{ '{:,.0f}'.format(t.metros|float).replace(',', ' ') }} m</b><span>{{ t.producto }}</span><small>{{ t.carretes|int }} carrete{{ 's' if t.carretes != 1 }}{% if t.retazos %} · {{ t.retazos|int }} retazo{{ 's' if t.retazos != 1 }}{% endif %}</small></a>{% endfor %}</div>{% endif %}
 <div class="ac-barra">
- <a class="btn prim" href="/almacen/carretes/nuevo{{ '?prod=%d'|format(prod) if prod }}"><i class="fa-solid fa-plus"></i> Nuevo carrete</a>
+ <a class="btn prim" href="/almacen/catalogo/carretes/nuevo{{ '?prod=%d'|format(prod) if prod }}"><i class="fa-solid fa-plus"></i> Nuevo carrete</a>
  <input class="f" id="ac-q" type="search" placeholder="Buscar etiqueta…" autocomplete="off">
  <form method="get" style="display:contents" onchange="this.submit()">
   <select class="f" name="prod"><option value="0">Todos los cables</option>{% for p in prods %}<option value="{{ p.id }}" {{ 'selected' if p.id == prod }}>{{ p.producto }}</option>{% endfor %}</select>
@@ -13,8 +16,8 @@
  </form>
 </div>
 <div class="cr-lista">
-{% for x in lista %}<a class="cr-it{{ ' off' if x.estado in ('agotado','baja') }}" href="/almacen/carretes/{{ x.id }}" data-q="{{ (x.etiqueta ~ ' ' ~ (x.producto or '') ~ ' ' ~ (x.almacen or ''))|lower }}">
- <div class="cr-img">{% if x.foto %}<img loading="lazy" src="/almacen/carretes/foto/{{ x.foto }}?t=1" alt="">{% else %}<i class="fa-solid {{ 'fa-scissors' if x.es_retazo else 'fa-compact-disc' }}"></i>{% endif %}</div>
+{% for x in lista %}<a class="cr-it{{ ' off' if x.estado in ('agotado','baja') }}" href="/almacen/catalogo/carretes/{{ x.id }}" data-q="{{ (x.etiqueta ~ ' ' ~ (x.producto or '') ~ ' ' ~ (x.almacen or ''))|lower }}">
+ <div class="cr-img">{% if x.foto %}<img loading="lazy" src="/almacen/catalogo/carretes/foto/{{ x.foto }}?t=1" alt="">{% else %}<i class="fa-solid {{ 'fa-scissors' if x.es_retazo else 'fa-compact-disc' }}"></i>{% endif %}</div>
  <div class="cr-d"><div class="cr-l1"><b>{{ x.etiqueta }}</b>{% if x.es_retazo %}<span class="cr-r">RETAZO{% if x.origen %} de {{ x.origen }}{% endif %}</span>{% endif %}{% if x.estado != 'disponible' %}<span class="cr-e e-{{ x.estado }}">{{ x.est_txt }}</span>{% endif %}</div>
  <small>{{ x.producto }} · <i class="fa-solid fa-warehouse"></i> {{ x.almacen or 'Sin almacén' }}{% if x.ubicacion %} · {{ x.ubicacion }}{% endif %}</small>
  <div class="cr-bar"><i style="width:{{ x.pct }}%"></i></div>

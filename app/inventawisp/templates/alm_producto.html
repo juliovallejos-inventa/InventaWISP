@@ -21,6 +21,7 @@
 </div>
 <div class="ap-sec"><b><i class="fa-solid fa-list-check"></i> Cómo se controla</b></div>
 <div class="ap-ctl">{% for k, t in controles %}<label><input type="radio" name="control" value="{{ k }}" {{ 'checked' if v.control == k }}><span><i class="fa-solid {{ {'serie':'fa-barcode','cantidad':'fa-hashtag','metros':'fa-ruler-horizontal'}[k] }}"></i><b>{{ t.split(' (')[0] }}</b><small>{{ t.split(' (')[1][:-1] if ' (' in t else '' }}</small></span></label>{% endfor %}</div>
+{% if pid and v.control == 'metros' %}<p style="margin:-4px 0 12px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/almacen/catalogo/carretes?prod={{ pid }}"><i class="fa-solid fa-compact-disc"></i> Ver sus carretes</a><a class="btn" href="/almacen/catalogo/carretes/nuevo?prod={{ pid }}"><i class="fa-solid fa-plus"></i> Nuevo carrete</a></p>{% endif %}
 {% if pid and stock %}<p class="ap-nota">Ya tiene {{ stock|round(2)|string|replace('.0','') }} en stock: no se puede pasar de «Serie» a «Cantidad/Metros» ni al revés.</p>{% endif %}
 <div class="ap-g">
  <label class="ap-c" id="ap-uni">Unidad<select class="f" name="unidad">{% for u in unidades %}<option {{ 'selected' if v.unidad == u }}>{{ u }}</option>{% endfor %}</select></label>
