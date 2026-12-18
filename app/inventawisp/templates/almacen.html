@@ -3,7 +3,7 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="panel alm-p"><div class="panel-cab gris">Productos</div><div class="panel-cuerpo">
 <div class="dt-barra-extra" hidden><a class="btn prim" href="/almacen/nuevo" data-modal="sm"><i class="fa-solid fa-plus"></i> Nuevo</a>
-<form class="grupo" onchange="this.submit()" style="margin:0;gap:6px;display:flex"><select class="f" name="estado"><option value="">Estado</option>{% for v,t in [('disponible','Disponible'),('no disponible','No disponibles'),('comodato','Comodato')] %}<option value="{{ v }}" {{ 'selected' if v==estado }}>{{ t }}</option>{% endfor %}</select>
+<form class="alm-fil" onchange="this.submit()"><select class="f" name="estado"><option value="">Estado</option>{% for v,t in [('disponible','Disponible'),('no disponible','No disponibles'),('comodato','Comodato')] %}<option value="{{ v }}" {{ 'selected' if v==estado }}>{{ t }}</option>{% endfor %}</select>
 <select class="f" name="cat"><option value="0">Categoría</option>{% for x in cats %}<option value="{{ x.id }}" {{ 'selected' if x.id==cat }}>{{ x.producto }}</option>{% endfor %}</select></form></div>
 <table class="t" data-dt="1"><tr><th>ID</th><th>Producto</th><th>Proveedor</th><th>Nº Serie</th><th>Nº MAC</th><th>Costo</th><th>Estado</th><th>Cliente</th><th>Ingreso</th><th>Salida</th><th></th></tr>
 {% for x in lista %}<tr><td>{{ x.id }}</td><td>{{ x.producto or '' }}</td><td>{{ x.proveedor or '' }}</td><td>{{ x.serial_producto or '' }}</td><td>{{ x.mac_producto or '' }}</td><td>{{ x.costo|soles }}</td>
@@ -16,6 +16,6 @@
 <td class="acc"><a href="/almacen/accesorios/{{ x.id }}" data-modal="sm" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a><form method="post" action="/almacen/accesorios/{{ x.id }}/eliminar" style="display:inline" onsubmit="return confirm('¿Eliminar este accesorio?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>{% endfor %}</table>
 <a class="btn prim" id="acc-nuevo" href="/almacen/accesorios/nuevo" data-modal="sm" hidden><i class="fa-solid fa-plus"></i> Nuevo</a>
 </div></div></div></div>
-<style>.alm-p{border:1px solid var(--borde);margin-bottom:18px}</style>
+<style>.alm-p{border:1px solid var(--borde);margin-bottom:18px}.alm-p .dt-extra{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}.alm-fil{display:inline-flex;gap:8px;margin:0;flex-wrap:wrap}.alm-fil .f{width:auto;min-width:130px}.alm-p .panel-cuerpo{overflow-x:auto}@media(max-width:600px){.alm-p .dt-extra{display:contents}.alm-fil{width:100%}.alm-fil .f{flex:1 1 0}}</style>
 <script>document.addEventListener('DOMContentLoaded',()=>{});setTimeout(()=>{const b=document.querySelector('#t-acc')?.closest('.panel-cuerpo').querySelector('.dt-bar .dt-extra');const n=document.getElementById('acc-nuevo');if(b&&n){n.hidden=false;b.append(n)}},50)</script>
 {% endblock %}
