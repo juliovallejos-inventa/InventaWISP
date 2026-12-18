@@ -41,8 +41,43 @@ def _cmd(api, palabras):
 
 
 def _servicio(sid: int):
-    return fila("SELECT s.id, s.idcliente, s.nodo, s.pppuser, s.ppppass, s.ip, p.profile, p.plan, u.nombre, u.estado "
+    return fila("SELECT s.id, s.idcliente, s.nodo, s.pppuser, s.ppppass, s.ip, p.profile, p.plan, s.idperfil, p.velocidad, p.limitat, u.nombre, u.estado "
                 "FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.id=:i", i=sid)
+
+
+def _vel(v: str) -> str:
+    """500000K → 500M, 1000000K → 1G (como los perfiles que crea MikroWISP)."""
+    v = (v or "").strip().upper()
+    try:
+        k = int(float(v[:-1]) * (1000 if v.endswith("M") else 1000000 if v.endswith("G") else 1)) if v[-1:] in "KMG" else int(int(v) / 1000)
+    except (ValueError, IndexError):
+        return ""
+    return f"{k // 1000000}G" if k >= 1000000 and k % 1000000 == 0 else f"{k // 1000}M" if k >= 1000 and k % 1000 == 0 else f"{k}k"
+
+
+def _perfil(api, s) -> str:
+    """Perfil PPP del plan; si el plan no tiene uno, el «Mkws_profile_<plan>» que usa MikroWISP (se crea con la velocidad del plan)."""
+    if s["profile"]:
+        return s["profile"]
+    nombre = f"Mkws_profile_{int(s['idperfil'] or 0)}"
+    perfiles = api.leer("/ppp/profile/print")
+    if any(p.get("name") == nombre for p in perfiles):
+        return nombre
+    partes = [x for x in str(s.get("velocidad") or "").split("/")]
+    if len(partes) != 2 or not all(_vel(x) for x in partes) or not int(s["idperfil"] or 0):
+        return ""
+    sub, baj = _vel(partes[0]), _vel(partes[1])
+    pct = int(s.get("limitat") or 0)
+    def _min(x):
+        n = int(x[:-1]) * (1000 if x.endswith("G") else 1)
+        return _vel(f"{max(1, n * pct // 100)}M") if pct else "0"
+    rate = f"{sub}/{baj} 0/0 0/0 0/0 8 {_min(sub)}/{_min(baj)}" if pct else f"{sub}/{baj}"
+    locales = [p.get("local-address") for p in perfiles if p.get("local-address")]
+    campos = {"name": nombre, "rate-limit": rate}
+    if locales:
+        campos["local-address"] = max(set(locales), key=locales.count)
+    _cmd(api, ["/ppp/profile/add"] + [f"={k}={v}" for k, v in campos.items()])
+    return nombre
 
 
 def _registro(sid: int):
@@ -59,10 +94,13 @@ def alta(sid: int) -> str:
         rt = valor("SELECT nodo FROM server WHERE id=:i", i=int(s["nodo"] or 0)) or f"Nº {s['nodo']}"
         return (f"MikroTik: el router {rt} no tiene alta automática; el usuario PPPoE {s['pppuser']} NO se creó en el router "
                 "(créalo a mano o pide que se active ese router)")
-    if not s["profile"]:
-        return f"MikroTik: el plan {s['plan']} no tiene perfil PPP; el usuario PPPoE {s['pppuser']} NO se creó en el router"
+    if not s["profile"] and not _vel(str(s.get("velocidad") or "").split("/")[0]):
+        return f"MikroTik: el plan {s['plan']} no tiene perfil PPP ni velocidad; el usuario PPPoE {s['pppuser']} NO se creó en el router"
     api = mk.conectar(int(s["nodo"]))
     try:
+        s = {**s, "profile": _perfil(api, s)}
+        if not s["profile"]:
+            return f"MikroTik: el plan {s['plan']} no tiene perfil PPP; el usuario PPPoE {s['pppuser']} NO se creó en el router"
         if api.leer("/ppp/secret/print", f"?name={s['pppuser']}"):
             return f"MikroTik: ya existe un secret {s['pppuser']} en el router; no se tocó"
         ip = (s["ip"] or "").split(",")[0].strip()
@@ -108,7 +146,7 @@ def actualizar(sid: int, antes: dict) -> str:
         if not sec:
             return f"MikroTik: no se encontró el secret {reg['pppuser']}"
         ip = (s["ip"] or "").split(",")[0].strip()
-        campos = {"name": s["pppuser"], "password": s["ppppass"] or "", "profile": s["profile"] or sec[0].get("profile", "")}
+        campos = {"name": s["pppuser"], "password": s["ppppass"] or "", "profile": _perfil(api, s) or sec[0].get("profile", "")}
         if ip:
             campos["remote-address"] = ip
         _cmd(api, ["/ppp/secret/set", f"=.id={sec[0]['.id']}"] + [f"={k}={v}" for k, v in campos.items()])
