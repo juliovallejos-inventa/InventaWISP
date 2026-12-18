@@ -1,0 +1,114 @@
+"""Envío real de la cola de correos (tabla mail) por el servidor de Ajustes › Servidor de correo (Julio, 18/12).
+
+Solo sale lo que entra a la cola DESPUÉS de encenderlo: al activarlo se anota el último Nº de correo y lo anterior
+(pendientes viejos) no se envía. Al apagarlo, la marca se borra; al volver a encenderlo empieza otra vez desde ese momento.
+Respeta el «Límite de envío» de Ajustes. Corre dentro del reloj de automatico (cada ~30 s).
+"""
+import html
+import smtplib
+import ssl
+from datetime import datetime, timedelta
+from email.message import EmailMessage
+from email.utils import formataddr
+
+from sqlalchemy import text
+
+from . import crud
+from .db import engine, filas, valor
+
+CLAVES = ["correo_envio_real", "correo_envio_desde", "correo_host", "correo_port", "correo_user", "correo_secure", "correo_aun", "correo_pass",
+          "correo_autentificacion", "limite_mail", "valor_limite_mail", "correo_firma"]
+
+
+def _conf():
+    return crud.ajustes_leer(CLAVES)
+
+
+def activo() -> bool:
+    return (_conf().get("correo_envio_real") or "") == "si"
+
+
+def _cupo(c) -> int:
+    """Cuántos se pueden mandar ahora según el límite de Ajustes."""
+    lim, n = c.get("limite_mail") or "libre", int(c.get("valor_limite_mail") or 0)
+    if lim == "libre" or n <= 0:
+        return 20
+    ventana = {"dia": timedelta(days=1), "hora": timedelta(hours=1), "minuto": timedelta(minutes=1)}.get(lim, timedelta(days=1))
+    hechos = int(valor("SELECT COUNT(*) FROM mail WHERE estado='enviado' AND enviado >= :d", d=datetime.now() - ventana) or 0)
+    return max(0, min(20, n - hechos))
+
+
+def _servidor(c):
+    seg, host = c.get("correo_secure") or "ssl", c.get("correo_host") or ""
+    puerto = int(c.get("correo_port") or (465 if seg == "ssl" else 587))
+    ctx = ssl.create_default_context()
+    if seg == "ssl":
+        srv = smtplib.SMTP_SSL(host, puerto, timeout=25, context=ctx)
+    else:
+        srv = smtplib.SMTP(host, puerto, timeout=25)
+        srv.ehlo()
+        if seg == "tls":
+            srv.starttls(context=ctx)
+            srv.ehlo()
+    if (c.get("correo_aun") or "true") == "true":
+        srv.login(c.get("correo_user") or "", c.get("correo_pass") or "")
+    return srv
+
+
+def _mensaje(c, m) -> EmailMessage:
+    cuerpo = m["cuerpo"] or ""
+    if "&lt;" in cuerpo[:200]:  # MikroWISP guarda el HTML escapado
+        cuerpo = html.unescape(cuerpo)
+    usuario = c.get("correo_user") or ""
+    msg = EmailMessage()
+    msg["Subject"] = (m["asunto"] or "Inventa").replace("\n", " ")[:250]
+    msg["From"] = formataddr(("Inventa Telecom", usuario))
+    rem = (m["mailremitente"] or "").strip()
+    if rem and rem.lower() != usuario.lower():
+        msg["Reply-To"] = rem
+    msg["To"] = m["maildestino"]
+    msg.set_content("Para ver este mensaje abre el correo en un programa que muestre HTML.")
+    msg.add_alternative(cuerpo, subtype="html")
+    return msg
+
+
+def enviar_cola():
+    c = _conf()
+    if (c.get("correo_envio_real") or "") != "si":
+        if c.get("correo_envio_desde"):
+            crud.ajustes_guardar({"correo_envio_desde": ""})
+        return 0
+    desde = c.get("correo_envio_desde") or ""
+    if not desde.isdigit():  # recién encendido: lo que ya estaba en la cola no sale
+        crud.ajustes_guardar({"correo_envio_desde": str(int(valor("SELECT COALESCE(MAX(id), 0) FROM mail") or 0))})
+        return 0
+    if (c.get("correo_autentificacion") or "0") == "1" or not c.get("correo_host") or not c.get("correo_user"):
+        return 0
+    cupo = _cupo(c)
+    if not cupo:
+        return 0
+    cola = filas("SELECT * FROM mail WHERE estado='pendiente' AND id > :d AND maildestino LIKE '%@%' ORDER BY id LIMIT :n", d=int(desde), n=cupo)
+    if not cola:
+        return 0
+    n = 0
+    try:
+        srv = _servidor(c)
+    except Exception as e:  # noqa: BLE001  (servidor caído o clave mala: se reintenta en la próxima vuelta)
+        with engine.begin() as cx:
+            cx.execute(text("UPDATE mail SET log=:l WHERE id IN :ids".replace(":ids", "(" + ",".join(str(int(m["id"])) for m in cola) + ")")),
+                       {"l": f"Sin conexión con el servidor de correo: {type(e).__name__}"[:250]})
+        return 0
+    with srv:
+        for m in cola:
+            try:
+                srv.send_message(_mensaje(c, m))
+                est, log = "enviado", f"Enviado por {c.get('correo_host')} el {datetime.now():%d/%m/%Y %H:%M}"
+                n += 1
+            except smtplib.SMTPRecipientsRefused:
+                est, log = "error", "El servidor rechazó la dirección de destino"
+            except Exception as e:  # noqa: BLE001
+                est, log = "error", f"No se pudo enviar: {type(e).__name__}: {str(e)[:150]}"
+            with engine.begin() as cx:
+                cx.execute(text("UPDATE mail SET estado=:e, log=:l, enviado=IF(:e='enviado', NOW(), enviado) WHERE id=:i"),
+                           {"e": est, "l": log[:250], "i": int(m["id"])})
+    return n

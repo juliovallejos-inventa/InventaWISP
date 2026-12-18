@@ -176,6 +176,11 @@ def _bucle():
                 recojo.barrido()
             except Exception:  # noqa: BLE001
                 pass
+        try:  # cola de correos (solo si está encendido el envío real en Ajustes › Servidor de correo)
+            from . import envio_correo
+            envio_correo.enviar_cola()
+        except Exception:  # noqa: BLE001
+            pass
         try:
             m = modo()
             if m != "apagado":

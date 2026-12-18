@@ -755,7 +755,7 @@ async def correo_enviar(request: Request):
             for k, v in datos.items():
                 b, a_ = b.replace("{" + k + "}", str(v or "")), a_.replace("{" + k + "}", str(v or ""))
             c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                           "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', 0)"),
+                           "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'En cola', '', 0)"),
                       {"u": u["id"], "a": a_[:250], "b": b, "r": remitente, "d": u["correo"].split(",")[0].strip()})
             hechos += 1
     return _ir("/correos", ok=f"{hechos} correos quedaron en la cola como PENDIENTE (el envío real está desactivado)")
@@ -1133,7 +1133,7 @@ async def nuevo_correo(request: Request, cid: int):
     remitente = form.get("remitente") or valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
     with engine.begin() as c:
         c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                       "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', 0)"),
+                       "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'En cola', '', 0)"),
                   {"u": cid, "a": (form.get("asunto") or "")[:250], "b": form.get("cuerpo") or "", "r": remitente, "d": destino})
     crud.log(cid, _op(request), f"Correo registrado (pendiente de envío) a {destino}")
     return _ir(f"/clientes/{cid}?tab=mensajes", ok="Correo guardado como PENDIENTE. El envío real se activa al pasar a producción.")
@@ -1265,10 +1265,11 @@ async def factura_enviar(request: Request, fid: int):
     remitente = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
     with engine.begin() as c:
         c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', :f)"),
+                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'En cola', '', :f)"),
                   {"u": cid, "a": asunto[:250], "b": cuerpo, "adj": tipo, "r": remitente, "d": destino, "f": fid})
     crud.log(cid, _op(request), f"Confirmación de pago ({tipo}) de la factura {fid} registrada para {destino}")
-    return JSONResponse({"estado": "ok", "salida": f"Correo con el {tipo} guardado como PENDIENTE para {destino}"})
+    from .envio_correo import activo as _env_on
+    return JSONResponse({"estado": "ok", "salida": (f"Correo con el {tipo} en cola: sale en menos de un minuto a {destino}" if _env_on() else f"Correo con el {tipo} guardado como PENDIENTE para {destino} (el envío de correos está apagado)")})
 
 
 # ---------------------------------------------------------------- Saldos (Facturación > Saldos > Agregar saldo)

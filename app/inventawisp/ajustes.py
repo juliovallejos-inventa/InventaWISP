@@ -131,6 +131,9 @@ PAGINAS = {
                                ayuda="Se usa en facturas, recibos y contratos")]),
     ]),
     "correo": ("Configuración correo", "Servidor de correo", [
+        ("Envío de correos", [
+            Campo("correo_envio_real", "Enviar correos a los clientes", "select", [("no", "NO (solo se guardan en la cola)"), ("si", "SI, enviar de verdad")],
+                  ayuda="Al encenderlo solo salen los correos nuevos; los que ya estaban pendientes no se envían.")]),
         ("Datos del servidor correo", [
             Campo("correo_autentificacion", "Tipo de autenticación", "select", [("0", "Usuario y Contraseña"), ("1", "OAuth2 Google Gmail")]),
             Campo("correo_host", "Host/servidor"), Campo("correo_secure", "Seguridad", "select", [("ssl", "SSL"), ("tls", "TLS"), ("libre", "NINGUNO")]),

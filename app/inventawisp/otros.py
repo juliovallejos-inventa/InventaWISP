@@ -499,7 +499,7 @@ async def ticket_crear(request: Request):
         if form.get("email") and "@" in correo:  # «Enviar email al cliente»: queda en cola (envío real desactivado)
             with engine.begin() as c:
                 c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                               "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', 0)"),
+                               "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'En cola', '', 0)"),
                           {"u": cid, "a": f"Ticket de soporte #{tid:07d} - {(form.get('asunto') or '')[:150]}",
                            "b": form.get("mensaje") or "", "r": valor("SELECT value FROM tblconfiguration WHERE setting='correo_soporte'") or "", "d": correo})
     except Exception as e:  # noqa: BLE001

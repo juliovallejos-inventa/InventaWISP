@@ -439,7 +439,7 @@ async def herramientas_email(request: Request):
                 continue
             asunto, cuerpo = correo_html(fid, "factura")
             c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                           "VALUES (:u, :a, :b, 'factura', NOW(), 'pendiente', :r, :d, 'Envío desactivado en Inventa ISP (copia de prueba)', '', :f)"),
+                           "VALUES (:u, :a, :b, 'factura', NOW(), 'pendiente', :r, :d, 'En cola', '', :f)"),
                       {"u": u["id"], "a": asunto[:250], "b": cuerpo, "r": remitente.get("value") or "", "d": u["correo"].strip(), "f": fid})
             hechos += 1
     return _pagina(request, "herramientas_facturas.html", titulo="Herramientas Facturas", pops=[], resultado=
