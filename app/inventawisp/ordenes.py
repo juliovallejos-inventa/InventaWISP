@@ -859,6 +859,10 @@ def equipo(request: Request, oid: int, sn: str = "", ant: str = ""):
     if act:
         r_["actual"] = {k: act.get(k) for k in ("sn", "olt", "olt_id", "puerto", "onu_id", "tipo", "estado", "senal", "servicio_id")}
         r_["actual"]["pppoe_olt"] = act.get("pppoe_olt")
+        if act.get("pppoe_olt") is False:  # Julio 18/12: sin PPPoE en la OLT se usan el usuario y la clave del servicio
+            sv = fila("SELECT pppuser, ppppass FROM tblservicios WHERE id=:s", s=int(act["servicio_id"])) or {}
+            if sv.get("pppuser") and sv.get("ppppass"):
+                r_["actual"]["pppoe_servicio"] = {"usuario": sv["pppuser"], "clave": sv["ppppass"]}
         try:
             r_["tipos"] = sorted({str(x.get("nombre")) for x in (olt._get("/api/v1/tipos_onu") or []) if x.get("nombre")})
         except Exception:  # noqa: BLE001
@@ -1021,9 +1025,16 @@ async def reemplazar(request: Request, oid: int):
                                                        "Revisa la etiqueta del equipo: si es otro, avisa a coordinación"})
         if act["sn"] == sn:
             return JSONResponse({"ok": False, "error": "Esa es la serie de la ONU actual: escanea la nueva"})
+        wan_manual = None
         if act.get("pppoe_olt") is False:  # lo de PIMENTEL: sin PPPoE en la OLT, la nueva quedaría sin internet
-            return JSONResponse({"ok": False, "error": "La ONU actual no tiene el PPPoE guardado en la OLT: el reemplazo la dejaría sin internet. "
-                                                       "Pide a la oficina que lo revise en InventaOLT antes de cambiar"})
+            sv = fila("SELECT pppuser, ppppass FROM tblservicios WHERE id=:s", s=int(act["servicio_id"])) or {}
+            if not (sv.get("pppuser") and sv.get("ppppass")):
+                return JSONResponse({"ok": False, "error": "La ONU actual no tiene el PPPoE guardado en la OLT y el servicio tampoco tiene usuario y clave "
+                                                           "PPPoE: el reemplazo la dejaría sin internet. Pide a la oficina que lo revise antes de cambiar"})
+            if str(form.get("wan_manual") or "") != "1":
+                return JSONResponse({"ok": False, "error": "La OLT no tiene el PPPoE de esta ONU: confirma que lo configurarás en la ONU nueva con el "
+                                                           "usuario y la clave del servicio"})
+            wan_manual = sv["pppuser"]
         tipo = str(form.get("tipo") or act.get("tipo") or "").strip()
         r_ = olt._post("/api/v1/onu/cambio", {"olt": act["olt_id"], "olt_id": act["olt_id"], "puerto": act["puerto"], "onu_id": act["onu_id"],
                                               "onu": f"{act['puerto']}:{act['onu_id']}", "accion": "reemplazar", "sn": sn, "tipo": tipo})
@@ -1039,7 +1050,8 @@ async def reemplazar(request: Request, oid: int):
     aviso = str(r_.get("aviso") or "") if isinstance(r_, dict) else ""
     lugar = f"{act.get('olt') or ''} {act['puerto']}:{act['onu_id']}".strip()
     txt = (f"Equipo reemplazado: {act['sn']} ({act.get('tipo') or '?'}) -> {sn} ({tipo or '?'}) en {lugar}. "
-           f"Motivo: {MOTIVOS_CAMBIO[motivo]}" + (f". Nota: {nota}" if nota else "") + (f". Aviso InventaOLT: {aviso}" if aviso else ""))
+           f"Motivo: {MOTIVOS_CAMBIO[motivo]}" + (f". Nota: {nota}" if nota else "") + (f". Aviso InventaOLT: {aviso}" if aviso else "")
+           + (f". PPPoE {wan_manual} a configurar en la ONU nueva (la OLT no lo tenía)" if wan_manual else ""))
     with engine.begin() as c:
         c.execute(text("UPDATE iw_erp_ordenes SET onu_vieja=:v, onu_nueva=:n, tipo_viejo=:tv, tipo_nuevo=:tn, reemplazado=NOW(), "
                        "detalle=CONCAT(COALESCE(detalle,''), :d) WHERE id=:i"),
@@ -1051,6 +1063,9 @@ async def reemplazar(request: Request, oid: int):
     _al_ticket(oid, vc._op(request), txt)
     if o.get("cambio_estado") == "aprobado":
         avisar_orden(request, oid, "cambio_hecho", txt)
+    if wan_manual:
+        return JSONResponse({"ok": True, "wan_manual": True, "aviso": aviso, "texto": txt + " AHORA entra a la página de la ONU nueva y configura la "
+                             "conexión PPPoE con el usuario y la clave del servicio; luego pulsa «Verificar», anota el WiFi y cierra la orden."})
     return JSONResponse({"ok": True, "texto": txt + " Espera un minuto y pulsa «Verificar». Luego anota el WiFi nuevo y cierra la orden: eso cierra el ticket.",
                          "aviso": aviso})
 
