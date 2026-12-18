@@ -4,11 +4,13 @@
 {% if coord %}<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-plus"></i> Nueva orden de trabajo</div><div class="panel-cuerpo">
 <form method="post" action="/erp/ordenes/nueva" class="ot-f">
 <label>Tipo<br><select class="f" name="tipo" required onchange="otTipo(this)"><option value="">— Elige —</option>{% for k, n in tipos.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
-<label>Cliente (Nº o DNI)<br><input class="f" name="cliente" placeholder="opcional"></label>
+<label style="flex:2 1 280px;position:relative">Cliente (DNI, Nº o nombre)<br><input class="f" name="cliente" id="otcli" placeholder="opcional: escribe para buscar en la cartera" autocomplete="off"><div id="otdd" class="ot-dd" hidden></div></label>
+<label class="ot-sv" hidden>Servicio<br><select class="f" name="servicio_id" id="otsv"></select></label>
+<div id="otch" class="ot-ch" hidden style="flex:1 1 100%"></div>
 <label>Nombre<br><input class="f" name="nombre" placeholder="si no es cliente"></label>
 <label style="flex:2 1 260px">Dirección<br><input class="f" name="direccion" placeholder="se toma la del cliente si la dejas vacía"></label>
 <label>Teléfono<br><input class="f" name="telefono"></label>
-<label style="flex:2 1 260px">Coordenadas<br><input class="f" name="coordenadas" placeholder="-6.7714,-79.8409 o enlace de Google Maps (si es cliente se toman las de su servicio)"></label>
+<label style="flex:2 1 260px">Coordenadas<br><input class="f" name="coordenadas" id="otgps" placeholder="-6.7714,-79.8409 o enlace de Google Maps (si es cliente se toman las de su servicio)"><small id="otgpsm" class="ot-ay"></small></label>
 <label>Prioridad<br><select class="f" name="prioridad">{% for k, n in prioridades.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
 <label>Fecha y hora<br><input class="f" type="datetime-local" name="fecha_prog"></label>
 <label class="ot-tec">Técnico<br><select class="f" name="tecnico_id" data-buscar><option value="">— Asignar después —</option>{% for t in tec_todos %}<option value="{{ t.id }}">{{ t.nombre }}{% if t.funciones %} ({{ t.funciones }}){% endif %}</option>{% endfor %}</select></label>
@@ -25,7 +27,16 @@
 <td>{{ o.tipo_txt }}{% if o.prioridad != 'normal' %}<br><span class="lbl" style="background:{{ '#ff5b57' if o.prioridad == 'urgente' else '#f59c1a' }}">{{ o.prioridad }}</span>{% endif %}{% if o.fecha_prog %}<br><small>{{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</small>{% endif %}</td>
 <td>{% if o.cliente_id %}<a href="/clientes/{{ o.cliente_id }}">{{ o.nombre }}</a> <small>Nº {{ o.cliente_id }}</small>{% else %}{{ o.nombre }}{% endif %}<br><small>{{ o.direccion }}{% if o.telefono %} · {{ o.telefono }}{% endif %}</small>
 {% if o.coordenadas %}<br><a href="https://www.google.com/maps/search/?api=1&query={{ o.coordenadas }}" target="_blank"><small><i class="fa-solid fa-map-pin"></i> {{ o.coordenadas }}</small></a>{% elif o.estado in ('pendiente','asignada','en_curso') %}<br><small style="color:#a86b00">Sin coordenadas</small>{% endif %}
-{% if o.estado in ('pendiente','asignada','en_curso') and (coord or (o.de_planta and jefe)) %}<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="ot-gps" onsubmit="const m=prompt('Coordenadas (latitud,longitud) o enlace de Google Maps', this.coordenadas.value);if(!m)return false;this.coordenadas.value=m"><input type="hidden" name="volver" value="ordenes"><input type="hidden" name="coordenadas" value="{{ o.coordenadas }}"><button class="btn chico" title="Poner o cambiar coordenadas"><i class="fa-solid fa-map-pin"></i></button></form>{% endif %}</td>
+{% if o.estado in ('pendiente','asignada','en_curso') and (coord or (o.de_planta and jefe)) %}<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="ot-gps" onsubmit="const m=prompt('Coordenadas (latitud,longitud) o enlace de Google Maps', this.coordenadas.value);if(!m)return false;this.coordenadas.value=m"><input type="hidden" name="volver" value="ordenes"><input type="hidden" name="coordenadas" value="{{ o.coordenadas }}"><button class="btn chico" title="Poner o cambiar coordenadas"><i class="fa-solid fa-map-pin"></i></button></form>{% endif %}
+{% if coord and o.ubic_estado == 'pendiente' and o.ubic_nueva %}<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion/aplicar" class="ot-ub"><input type="hidden" name="volver" value="{{ volver_url }}">
+<b><i class="fa-solid fa-location-dot" style="color:#c9372c"></i> Ubicación nueva del técnico</b> <small>· {{ o.ubic_ntec or '' }} · {{ o.ubic_fecha.strftime('%d/%m %H:%M') if o.ubic_fecha }}{% if o.ubic_prec %} · ±{{ o.ubic_prec }} m{% endif %}{% if o.ubic_motivo_txt %} · {{ o.ubic_motivo_txt|lower }}{% endif %}{% if o.ubic_nota %} · «{{ o.ubic_nota }}»{% endif %}</small>
+<div style="display:grid;grid-template-columns:70px 1fr;gap:2px 8px;margin:6px 0">{% if o.ubic_anterior %}<span style="color:#6b7785">Anterior</span><span>{{ o.ubic_anterior }} <a target="_blank" href="https://www.google.com/maps/search/?api=1&query={{ o.ubic_anterior }}">ver</a></span>{% endif %}
+<span style="color:#6b7785">Nueva</span><span><b>{{ o.ubic_nueva }}</b> <a target="_blank" href="https://www.google.com/maps/search/?api=1&query={{ o.ubic_nueva }}">ver en el mapa</a>{% if o.ubic_dist is not none and o.ubic_anterior %} · a {{ o.ubic_dist }} m de la anterior{% endif %}</span></div>
+{% if o.ubic_svs|length == 1 %}{% set x = o.ubic_svs[0] %}<input type="hidden" name="servicio" value="{{ x.id }}"><div style="margin-bottom:6px">Se aplicará al servicio <b>{{ x.txt }}</b> (es su único servicio).</div>
+{% else %}<div style="font-weight:600;margin-bottom:2px">¿A qué servicio se aplica?</div>{% for x in o.ubic_svs %}<label><input type="checkbox" name="servicio" value="{{ x.id }}" {{ 'checked' if x.es_orden }}> <span><b>{{ x.txt }}</b><br><small style="color:#6b7785">{{ x.direccion or 'sin dirección' }} · {{ ('ubicación ' ~ x.coordenadas ~ (' (a ' ~ x.dist ~ ' m)' if x.dist is not none else '')) if x.coordenadas else 'sin ubicación' }}{% if x.es_orden %} · es el de esta orden{% endif %}{% if x.estado and x.estado != 'ACTIVO' %} · {{ x.estado|lower }}{% endif %}</small></span></label>{% endfor %}{% endif %}
+<div style="display:flex;gap:6px;margin-top:4px"><button class="btn verde chico" style="padding:5px 10px"><i class="fa-solid fa-check"></i> Aplicar{{ ' al servicio' if o.ubic_svs|length == 1 }}</button>
+<button class="btn chico" style="padding:5px 10px" formaction="/erp/ordenes/{{ o.id }}/ubicacion/descartar" formnovalidate onclick="return confirm('¿Descartar esta ubicación?')">Descartar</button></div></form>
+{% elif o.ubic_estado == 'aplicada' %}<br><small style="color:#00807f"><i class="fa-solid fa-check"></i> Ubicación del técnico aplicada al servicio {{ o.ubic_servicios|replace(',', ', ') }}</small>{% endif %}</td>
 <td style="max-width:320px;white-space:pre-line;font-size:12.5px">{{ o.detalle }}{% if o.nota_cierre %}<div style="color:#00807f;margin-top:4px"><b>Cierre:</b> {{ o.nota_cierre }}</div>{% endif %}
 <details class="ot-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos{% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
 {% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, volver_url %}{% include "_erp_fotos.html" %}</details></td>
@@ -36,9 +47,44 @@
 <td class="c"><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span>{% if coord and o.estado in ('pendiente','asignada','en_curso') %}<form method="post" action="/erp/ordenes/{{ o.id }}/anular" style="margin-top:4px" onsubmit="const m=prompt('Motivo para anular');if(!m)return false;this.motivo.value=m"><input type="hidden" name="motivo"><button class="btn chico" title="Anular"><i class="fa-solid fa-ban"></i></button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="c">No hay órdenes {{ 'abiertas' if ver == 'abiertas' else '' }}.</td></tr>{% endfor %}
 </table></div></div></div>
-<script>function otTipo(s){const pl=['planta_externa','planta_interna'].includes(s.value);document.querySelector('.ot-tec').style.display=pl?'none':'';document.querySelector('.ot-pl').style.display=pl?'':'none'}</script>
+<script>
+/* Nueva orden: busca en la cartera y llena los datos (Julio, 18/12) */
+(function(){const q=document.getElementById('otcli');if(!q)return;const dd=document.getElementById('otdd'),sv=document.getElementById('otsv'),ch=document.getElementById('otch'),f=q.form;
+ const E=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));let t=null,res=[],cli=null;
+ const campos=['nombre','direccion','telefono'],gps=document.getElementById('otgps'),gm=document.getElementById('otgpsm');
+ const pon=(n,v)=>{f[n].value=v||'';f[n].classList.toggle('ot-auto',!!v)};
+ const aviso=()=>{if(!cli){ch.hidden=true;return}const s=cli.servicios.find(x=>String(x.id)===sv.value)||{};ch.hidden=false;
+  ch.className='ot-ch '+(s.gps||!cli.servicios.length?'ok':'am');
+  ch.innerHTML=(s.gps||!cli.servicios.length?'<span class="ot-lb">Cliente del sistema</span> Datos traídos de su ficha. Puedes corregir dirección o teléfono para esta orden.':'<span class="ot-lb am">Sin ubicación</span> Este servicio no tiene GPS. El técnico la tomará en la visita y te llegará a la orden para asignarla.')+' <a href="javascript:;" id="otqu">Quitar cliente</a>';
+  document.getElementById('otqu').onclick=quitar};
+ const servicio=()=>{const s=cli.servicios.find(x=>String(x.id)===sv.value)||{};pon('coordenadas',s.gps);gm.textContent=s.gps?'Del servicio Nº '+s.id:'';aviso()};
+ function elegir(u){cli=u;dd.hidden=true;q.value=String(u.id);q.title=u.nombre;q.classList.add('ot-auto');pon('nombre',u.nombre);pon('direccion',u.direccion);pon('telefono',u.telefono);
+  sv.innerHTML=u.servicios.map(x=>'<option value="'+x.id+'">'+E(x.txt)+(x.estado&&x.estado!=='ACTIVO'?' ('+E(x.estado.toLowerCase())+')':'')+'</option>').join('');
+  sv.closest('label').hidden=!u.servicios.length;if(u.servicios.length)servicio();else{pon('coordenadas','');aviso()}
+  document.querySelector('.ot-sel')?.remove();const b=document.createElement('div');b.className='ot-sel ot-ay';b.textContent='Nº '+u.id+' · '+u.nombre+' · DNI '+u.dni;q.after(b)}
+ function quitar(){cli=null;q.value='';q.classList.remove('ot-auto');document.querySelector('.ot-sel')?.remove();campos.concat('coordenadas').forEach(n=>pon(n,''));gm.textContent='';sv.innerHTML='';sv.closest('label').hidden=true;ch.hidden=true;q.focus()}
+ function nuevo(){cli=null;dd.hidden=true;const n=q.value;q.value='';sv.closest('label').hidden=true;ch.hidden=false;ch.className='ot-ch gr';
+  ch.innerHTML='<span class="ot-lb gr">No es cliente</span> No está en la cartera. Llena nombre, dirección y teléfono. El técnico tomará la ubicación en el lugar.';
+  if(!/^\d+$/.test(n)&&!f.nombre.value)f.nombre.value=n;f.nombre.focus()}
+ async function buscar(){const v=q.value.trim();if(v.length<3){dd.hidden=true;return}
+  try{res=await (await fetch('/erp/ordenes/cliente.json?q='+encodeURIComponent(v))).json()}catch(e){return}
+  dd.innerHTML=res.map((u,i)=>'<div data-i="'+i+'"><b>'+E(u.nombre)+'</b> · DNI '+E(u.dni)+' · Nº '+u.id+'<small>'+E(u.direccion)+(u.telefono?' · '+E(u.telefono):'')+' · '+u.servicios.length+' servicio'+(u.servicios.length===1?'':'s')+(u.servicios.length?(u.servicios.some(s=>s.gps)?' · con ubicación GPS':' · sin ubicación GPS'):'')+'</small></div>').join('')+'<div data-n="1" class="ot-dn">+ No está en el sistema: llenar los datos a mano</div>';
+  dd.hidden=false}
+ q.addEventListener('input',()=>{if(cli){cli=null;document.querySelector('.ot-sel')?.remove();q.classList.remove('ot-auto');ch.hidden=true;sv.closest('label').hidden=true}clearTimeout(t);t=setTimeout(buscar,300)});
+ dd.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i],[data-n]');if(!d)return;e.preventDefault();d.dataset.n?nuevo():elegir(res[+d.dataset.i])});
+ q.addEventListener('blur',()=>setTimeout(()=>dd.hidden=true,150));sv.onchange=servicio;
+ q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!dd.hidden&&res.length){e.preventDefault();elegir(res[0])}})})();
+function otTipo(s){const pl=['planta_externa','planta_interna'].includes(s.value);document.querySelector('.ot-tec').style.display=pl?'none':'';document.querySelector('.ot-pl').style.display=pl?'':'none'}</script>
 <style>.ot-f{display:flex;flex-wrap:wrap;gap:10px}.ot-f label{flex:1 1 180px;font-size:12.5px}.ot-f .f{width:100%}.ot-ay{color:#707478;font-size:12px}
 .ot-fot{margin-top:6px;white-space:normal}.ot-fot summary{cursor:pointer;color:#348fe2;font-size:12px}
-.ot-gps{display:inline}.ot-as{display:flex;flex-direction:column;gap:4px;min-width:200px}</style>
+.ot-gps{display:inline}
+.ot-dd{position:absolute;z-index:50;left:0;right:0;top:100%;background:var(--fondo-panel,#fff);border:1px solid var(--borde,#cfd6de);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:330px;overflow:auto;font-weight:400}
+.ot-dd div{padding:8px 10px;border-bottom:1px solid var(--borde,#eef1f4);cursor:pointer}.ot-dd div:hover{background:rgba(47,111,214,.08)}.ot-dd small{display:block;color:#6b7785}.ot-dd .ot-dn{color:#2f6fd6;font-weight:600}
+.ot-auto{background:rgba(47,111,214,.07)!important;border-color:#9dc0f2!important}.ot-sel{margin-top:3px}
+.ot-ch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid #cfe3d4;background:rgba(46,125,50,.06);border-radius:6px;padding:8px 10px;font-size:12.5px}
+.ot-ch.am{border-color:#f0d9a8;background:rgba(184,110,0,.07)}.ot-ch.gr{border-color:var(--borde,#d9dee4);background:rgba(123,135,148,.07)}.ot-ch a{margin-left:auto}
+.ot-lb{font-size:11px;font-weight:700;padding:2px 7px;border-radius:10px;color:#fff;background:#2e7d32}.ot-lb.am{background:#b86e00}.ot-lb.gr{background:#7b8794}
+.ot-ub{border:1px solid #f0d9a8;background:rgba(184,110,0,.07);border-radius:6px;padding:8px 10px;margin-top:6px;font-size:12.5px;max-width:520px}
+.ot-ub label{display:flex;gap:8px;align-items:flex-start;padding:5px 8px;border:1px solid var(--borde,#d9dee4);border-radius:6px;margin:4px 0;cursor:pointer;font-weight:400}.ot-ub label b{font-weight:600}.ot-as{display:flex;flex-direction:column;gap:4px;min-width:200px}</style>
 {% include "_erp_fotos_js.html" %}
 {% endblock %}

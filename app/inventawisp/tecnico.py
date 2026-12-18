@@ -150,6 +150,7 @@ def agenda(request: Request, tec: int = 0):
     fts = fotos.de("orden", [o["id"] for o in ords])
     for o in ords:
         o["dest"] = o.get("coordenadas") or ""
+        o["gps_cli"] = ordenes._gps_cliente(int(o.get("cliente_id") or 0), int(o.get("servicio_id") or 0)) if o.get("cliente_id") else ""
         o["fotos"] = fts.get(int(o["id"]), [])
     for o in ords:
         o["wifi"] = ordenes.wifi_de(o) if o.get("cliente_id") else {}
@@ -178,7 +179,7 @@ def agenda(request: Request, tec: int = 0):
     alm_pend = kardex.pendientes_login(lid)
     return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", alm_pend=alm_pend, grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
                       ords=ords, ords_planta=ords_planta, ords_otras=ords_otras, funciones=funciones, ruta=ruta, nparadas=len(paradas),
-                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS, motivos=ordenes.MOTIVOS_CAMBIO, ords_hoy=ords_hoy, hoy_d=hoy)
+                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS, motivos=ordenes.MOTIVOS_CAMBIO, motivos_ubic=ordenes.MOTIVOS_UBIC, ords_hoy=ords_hoy, hoy_d=hoy)
 
 
 # ---------------------------------------------------------------- trabajo

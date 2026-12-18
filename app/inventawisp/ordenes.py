@@ -58,6 +58,12 @@ def tablas():
         c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS reemplazado DATETIME NULL"))
         c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS tipo_viejo VARCHAR(40) NOT NULL DEFAULT ''"))
         c.execute(text("ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS tipo_nuevo VARCHAR(40) NOT NULL DEFAULT ''"))
+        # ubicación del cliente que toma el técnico y coordinación aplica a uno o varios servicios (Julio, 18/12)
+        for col in ("servicio_id INT NULL", "ubic_nueva VARCHAR(60) NOT NULL DEFAULT ''", "ubic_anterior VARCHAR(60) NOT NULL DEFAULT ''",
+                    "ubic_prec INT NULL", "ubic_motivo VARCHAR(60) NOT NULL DEFAULT ''", "ubic_nota VARCHAR(250) NOT NULL DEFAULT ''",
+                    "ubic_por INT NULL", "ubic_fecha DATETIME NULL", "ubic_estado VARCHAR(12) NOT NULL DEFAULT ''",
+                    "ubic_aplico INT NULL", "ubic_servicios VARCHAR(120) NOT NULL DEFAULT ''"):
+            c.execute(text(f"ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS {col}"))
 
 
 def gps_txt(s) -> str:
@@ -74,10 +80,33 @@ def gps_txt(s) -> str:
     return f"{la:.7f},{lo:.7f}"
 
 
-def _gps_cliente(cid: int) -> str:
+MOTIVOS_UBIC = {"sin_ubicacion": "No tenía ubicación", "mal_ubicada": "Estaba mal ubicada", "mudanza": "El cliente se mudó",
+                "otro_punto": "Equipo en otro punto de la casa"}
+
+
+def _servicios_cli(cid: int) -> list[dict]:
+    if not cid:
+        return []
+    return [dict(x) for x in filas("SELECT s.id, s.descripcion, s.pppuser, s.coordenadas, s.direccion, '' estado, p.plan FROM tblservicios s "
+                                   "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=:c ORDER BY s.id", c=int(cid))]
+
+
+def _dist_m(a: str, b: str):
+    import math
+    try:
+        (la1, lo1), (la2, lo2) = [tuple(float(v) for v in x.split(",")[:2]) for x in (a, b)]
+    except Exception:  # noqa: BLE001
+        return None
+    k = math.pi / 180
+    h = math.sin((la2 - la1) * k / 2) ** 2 + math.cos(la1 * k) * math.cos(la2 * k) * math.sin((lo2 - lo1) * k / 2) ** 2
+    return round(2 * 6371000 * math.asin(math.sqrt(h)))
+
+
+def _gps_cliente(cid: int, sid: int = 0) -> str:
     if not cid:
         return ""
-    g = valor("SELECT coordenadas FROM tblservicios WHERE idcliente=:c AND coordenadas LIKE '%,%' ORDER BY id DESC LIMIT 1", c=int(cid))
+    g = (valor("SELECT coordenadas FROM tblservicios WHERE id=:s AND idcliente=:c AND coordenadas LIKE '%,%'", s=int(sid), c=int(cid)) if sid else None) \
+        or valor("SELECT coordenadas FROM tblservicios WHERE idcliente=:c AND coordenadas LIKE '%,%' ORDER BY id DESC LIMIT 1", c=int(cid))
     try:
         return gps_txt(g)
     except ValueError:
@@ -271,6 +300,18 @@ def lista(request: Request, solo_planta: bool = False):
     fts = fotos.de("orden", [o["id"] for o in ordenes])
     for o in ordenes:
         o["fotos"] = fts.get(int(o["id"]), [])
+        if o.get("ubic_estado") == "pendiente" and o.get("ubic_nueva"):
+            o["ubic_ntec"] = valor("SELECT nombre FROM login WHERE id=:i", i=int(o["ubic_por"] or 0)) or ""
+            o["ubic_motivo_txt"] = MOTIVOS_UBIC.get(o["ubic_motivo"] or "", "")
+            o["ubic_dist"] = _dist_m(o["ubic_anterior"], o["ubic_nueva"]) if o["ubic_anterior"] else None
+            svs = _servicios_cli(int(o["cliente_id"] or 0))
+            sid = int(o.get("servicio_id") or 0) or (int(svs[0]["id"]) if len(svs) == 1 else 0)
+            for x in svs:
+                x["txt"] = f"Nº {x['id']} · {x['plan'] or x['descripcion'] or ''} · {x['pppuser'] or ''}".strip(" ·")
+                x["es_orden"] = int(x["id"]) == sid
+                x["dist"] = _dist_m(x["coordenadas"], o["ubic_nueva"]) if "," in (x["coordenadas"] or "") else None
+                x["coordenadas"] = x["coordenadas"] if "," in (x["coordenadas"] or "") else ""
+            o["ubic_svs"] = svs
     return vc._pagina(request, "erp_ordenes.html", f_cats=fotos.CATEGORIAS, volver_url=str(request.url.path) + ("?" + request.url.query if request.url.query else ""), titulo="Órdenes de trabajo" if coord else "Bandeja de planta", ordenes=ordenes,
                       ver=ver, tipo=tipo, tipos=TIPOS, bandeja=bandeja, de_planta=DE_PLANTA, prioridades=PRIORIDADES, coord=coord, jefe=jefe,
                       jefes=jefes, tec_todos=_tecnicos() if coord else [], tec_jefe=_tecnicos(int(jefe["id"])) if jefe else [])
@@ -312,7 +353,10 @@ async def nueva(request: Request):
             d["nombre"] = d["nombre"] or (u["nombre"] or "")[:180]
             d["direccion"] = d["direccion"] or (u["direccion_principal"] or "")[:250]
             d["telefono"] = d["telefono"] or (u["movil"] or u["telefono"] or "")[:60]
-            d["coordenadas"] = d["coordenadas"] or _gps_cliente(int(u["id"]))
+            sid = g("servicio_id")
+            if sid.isdigit() and any(int(x["id"]) == int(sid) for x in _servicios_cli(int(u["id"]))):
+                d["servicio_id"] = int(sid)
+            d["coordenadas"] = d["coordenadas"] or _gps_cliente(int(u["id"]), int(d.get("servicio_id") or 0))
         if not d["nombre"] and not d["direccion"]:
             raise ValueError("Pon el cliente (Nº o DNI) o al menos el nombre y la dirección del trabajo")
         if not d["detalle"]:
@@ -447,12 +491,83 @@ async def ubicacion(request: Request, oid: int):
         g = gps_txt(form.get("coordenadas"))
         if not g:
             raise ValueError("Toma la ubicación con el GPS o pega las coordenadas")
+        o = fila("SELECT cliente_id, servicio_id, coordenadas FROM iw_erp_ordenes WHERE id=:i", i=oid) or {}
         with engine.begin() as c:
             c.execute(text("UPDATE iw_erp_ordenes SET coordenadas=:g WHERE id=:i"), {"g": g, "i": oid})
+            if str(form.get("para_cliente") or "") == "1" and int(o.get("cliente_id") or 0):
+                # queda pendiente: coordinación decide a qué servicio del cliente aplicarla
+                mot = str(form.get("motivo") or "")
+                prec = str(form.get("precision") or "")
+                c.execute(text("UPDATE iw_erp_ordenes SET ubic_nueva=:g, ubic_anterior=:a, ubic_prec=:p, ubic_motivo=:m, ubic_nota=:n, ubic_por=:o, "
+                               "ubic_fecha=NOW(), ubic_estado='pendiente', ubic_aplico=NULL, ubic_servicios='' WHERE id=:i"),
+                          {"g": g, "a": _gps_cliente(int(o["cliente_id"]), int(o.get("servicio_id") or 0)), "p": int(prec) if prec.isdigit() else None,
+                           "m": mot if mot in MOTIVOS_UBIC else "", "n": " ".join(str(form.get("nota") or "").split())[:250], "o": vc._op(request), "i": oid})
         _a_tarea(oid)
     except ValueError as e:
         return vc._ir(volver, error=str(e))
     return vc._ir(volver, ok=f"Ubicación de la orden Nº {oid} guardada")
+
+
+@r.post(BASE + "/{oid:int}/ubicacion/{accion:str}")
+async def ubicacion_cliente(request: Request, oid: int, accion: str):
+    """Coordinación aplica la ubicación que tomó el técnico a uno o varios servicios del cliente, o la descarta."""
+    from . import crud
+    tablas()
+    form = await request.form()
+    volver = str(form.get("volver") or "") or BASE
+    if not volver.startswith("/erp/"):
+        volver = BASE
+    coord, _j, _m = _quien(request)
+    o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    if not coord or not o or accion not in ("aplicar", "descartar"):
+        return vc._ir(volver, error="Solo coordinación aplica la ubicación al servicio del cliente")
+    if o["ubic_estado"] != "pendiente" or not o["ubic_nueva"]:
+        return vc._ir(volver, error="Esa ubicación ya fue revisada")
+    cid = int(o["cliente_id"] or 0)
+    if accion == "descartar":
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ordenes SET ubic_estado='descartada', ubic_aplico=:u WHERE id=:i"), {"u": vc._op(request), "i": oid})
+        crud.log(cid, vc._op(request), f"Orden Nº {oid}: ubicación del técnico {o['ubic_nueva']} descartada")
+        return vc._ir(volver, ok=f"Ubicación de la orden Nº {oid} descartada")
+    propios = {int(x["id"]): x for x in _servicios_cli(cid)}
+    sel = [int(x) for x in form.getlist("servicio") if str(x).isdigit() and int(x) in propios]
+    if not sel:
+        return vc._ir(volver, error="Marca al menos un servicio")
+    with engine.begin() as c:
+        for sid in sel:
+            c.execute(text("UPDATE tblservicios SET coordenadas=:g WHERE id=:s AND idcliente=:c"), {"g": o["ubic_nueva"], "s": sid, "c": cid})
+        c.execute(text("UPDATE iw_erp_ordenes SET ubic_estado='aplicada', ubic_aplico=:u, ubic_servicios=:s WHERE id=:i"),
+                  {"u": vc._op(request), "s": ",".join(map(str, sel)), "i": oid})
+    tec = valor("SELECT nombre FROM login WHERE id=:i", i=int(o["ubic_por"] or 0)) or ""
+    for sid in sel:
+        crud.log(cid, vc._op(request), f"Servicio Nº {sid}: ubicación {propios[sid]['coordenadas'] or 'vacía'} → {o['ubic_nueva']} "
+                                       f"(tomada por {tec} en la orden Nº {oid}" + (f", {MOTIVOS_UBIC.get(o['ubic_motivo'])}" if o["ubic_motivo"] else "") + ")")
+    return vc._ir(volver, ok=f"Ubicación aplicada a {len(sel)} servicio(s)")
+
+
+@r.get(BASE + "/cliente.json")
+def cliente_json(request: Request, q: str = ""):
+    """Buscador de la cartera para «Nueva orden de trabajo»: DNI, Nº o nombre."""
+    from fastapi.responses import JSONResponse
+    coord, _j, _m = _quien(request)
+    q = " ".join(q.split())[:60]
+    if not coord or len(q) < 3:
+        return JSONResponse([])
+    if q.isdigit():
+        rows = filas("SELECT id, nombre, cedula, direccion_principal, movil, telefono, estado FROM usuarios WHERE id=:i OR cedula LIKE :c "
+                     "ORDER BY id=:i DESC, cedula=:q DESC LIMIT 8", i=int(q), c=q + "%", q=q)
+    else:
+        rows = filas("SELECT id, nombre, cedula, direccion_principal, movil, telefono, estado FROM usuarios WHERE nombre LIKE :n "
+                     "ORDER BY estado='ACTIVO' DESC, nombre LIMIT 8", n="%" + q.replace("%", "") + "%")
+    out = []
+    for u in rows:
+        sv = _servicios_cli(int(u["id"]))
+        out.append({"id": int(u["id"]), "nombre": u["nombre"] or "", "dni": u["cedula"] or "", "direccion": u["direccion_principal"] or "",
+                    "telefono": " / ".join(x for x in (u["movil"], u["telefono"]) if x), "estado": u["estado"] or "",
+                    "servicios": [{"id": int(x["id"]), "txt": f"Nº {x['id']} · {x['plan'] or x['descripcion'] or ''} · {x['pppuser'] or ''}".strip(" ·"),
+                                   "gps": x["coordenadas"] if "," in (x["coordenadas"] or "") else "", "dir": x["direccion"] or "", "estado": x["estado"] or ""}
+                                  for x in sv]})
+    return JSONResponse(out)
 
 
 @r.post(BASE + "/{oid:int}/cerrar")

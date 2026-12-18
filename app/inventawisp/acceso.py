@@ -95,6 +95,8 @@ _R = [
     (A, rf"/erp/fotos/({N}|{N}/eliminar|{N}/editar|(venta|orden)/{N}/subir)", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/planta", "crm/campo/admin",
                                                               "crm/campo/asignar", "crm/campo/validar", "crm/campo/vendedor", "crm/campo/supervisor",
                                                               "crm/campo/jefatura"]),
+    (P, rf"/erp/ordenes/{N}/ubicacion/(aplicar|descartar)", ["crm/campo/ordenes", "crm/campo/admin"]),
+    (G, r"/erp/ordenes/cliente\.json", ["crm/campo/ordenes", "crm/campo/admin"]),
     (P, rf"/erp/ordenes/{N}/ubicacion", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/planta", "crm/campo/admin"]),
     (P, rf"/erp/ordenes/{N}/(iniciar|cerrar|reemplazar|revertir|wifi)", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),
     (G, rf"/erp/ordenes/{N}/equipo\.json", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),

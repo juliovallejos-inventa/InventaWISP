@@ -27,8 +27,17 @@
 {% else %}<div class="tk-l2" style="color:#6b7785">Pulsa Iniciar para poder reemplazar el equipo.</div>{% endif %}
 <div class="tk-remb" hidden></div><small class="tk-remm"></small></div>{% endif %}
 <div class="tk-acc">{% if o.dest %}<a class="btn" target="_blank" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination={{ o.dest }}"><i class="fa-solid fa-route"></i> Cómo llegar</a>{% endif %}
-<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="tk-gps-f"><input type="hidden" name="coordenadas"><button type="button" class="btn" onclick="tkGps(this)" title="Guarda dónde estás ahora como ubicación de este trabajo (poste, caja, nodo…)"><i class="fa-solid fa-crosshairs"></i> {{ 'Corregir ubicación' if o.dest else 'Marcar ubicación aquí' }}</button></form>
+{% if o.cliente_id and not o.de_planta %}{% if o.gps_cli and o.ubic_estado != 'pendiente' %}<button type="button" class="btn" onclick="const u=this.closest('.tk-acc').nextElementSibling;u.hidden=!u.hidden"><i class="fa-solid fa-location-dot"></i> Actualizar ubicación</button>{% endif %}
+{% else %}<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="tk-gps-f"><input type="hidden" name="coordenadas"><button type="button" class="btn" onclick="tkGps(this)" title="Guarda dónde estás ahora como ubicación de este trabajo (poste, caja, nodo…)"><i class="fa-solid fa-crosshairs"></i> {{ 'Corregir ubicación' if o.dest else 'Marcar ubicación aquí' }}</button></form>{% endif %}
 {% if o.estado == 'asignada' %}<form method="post" action="/erp/ordenes/{{ o.id }}/iniciar" style="display:inline"><button class="btn"><i class="fa-solid fa-play"></i> Iniciar</button></form>{% endif %}</div>
+{% if o.cliente_id and not o.de_planta %}<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="tk-ubc{{ ' am' if not o.gps_cli and o.ubic_estado != 'pendiente' }}" {{ 'hidden' if o.gps_cli and o.ubic_estado != 'pendiente' }}>
+<input type="hidden" name="coordenadas"><input type="hidden" name="precision"><input type="hidden" name="para_cliente" value="1">
+{% if o.ubic_estado == 'pendiente' %}<b style="color:#00807f"><i class="fa-solid fa-check"></i> Ubicación enviada a coordinación</b><br><small>{{ o.ubic_nueva }} · {{ o.ubic_fecha.strftime('%d/%m %H:%M') if o.ubic_fecha }}. Si te equivocaste, vuelve a tomarla.</small><input type="hidden" name="motivo" value="{{ o.ubic_motivo }}">
+{% elif not o.gps_cli %}<b>Este cliente no tiene ubicación</b><br><small>Párate junto a la ONU y pulsa Tomar. Se guarda en la orden y llega a coordinación, que la asigna al servicio del cliente.</small><input type="hidden" name="motivo" value="sin_ubicacion">
+{% else %}<b>Actualizar ubicación del cliente</b><br><small>Ubicación actual: {{ o.gps_cli }}</small>
+<label style="display:block;font-size:12px;font-weight:600;margin-top:6px">Motivo<select class="f" name="motivo">{% for k, n in motivos_ubic.items() if k != 'sin_ubicacion' %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>{% endif %}
+<input class="f" name="nota" maxlength="250" placeholder="Nota para coordinación (opcional)" style="margin-top:6px">
+<button type="button" class="btn verde" style="width:100%;margin-top:6px;height:42px" onclick="tkGps(this)"><i class="fa-solid fa-location-crosshairs"></i> {{ 'Volver a tomar' if o.ubic_estado == 'pendiente' else 'Tomar y enviar ubicación' }}</button></form>{% endif %}
 {% if o.tipo == 'recojo' %}<a class="btn tk-mat" href="/erp/recojo/{{ o.id }}" style="border-color:#f59c1a;color:#c27100"><i class="fa-solid fa-box-open"></i> Equipos a recoger ({{ o.rec.marcados }} de {{ o.rec.total }} marcados)</a>
 {% else %}<a class="btn tk-mat" href="/almacen/consumo/orden/{{ o.id }}"><i class="fa-solid fa-boxes-stacked"></i> Materiales usados{% if o.n_mat %} ({{ o.n_mat }}){% endif %}</a>{% endif %}
 <details class="tk-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos y actas{% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
@@ -86,10 +95,11 @@
 window.tkOcupado=false;setTimeout(function re(){window.tkOcupado||document.querySelector('.ft-n:not(:empty)')?setTimeout(re,30000):location.reload()},120000);
 function tkGps(b){if(!navigator.geolocation){alert('Este navegador no da la ubicación');return}
 window.tkOcupado=true;const t=b.innerHTML;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando GPS…';
-navigator.geolocation.getCurrentPosition(p=>{const f=b.form;f.coordenadas.value=p.coords.latitude.toFixed(7)+','+p.coords.longitude.toFixed(7);
+navigator.geolocation.getCurrentPosition(p=>{const f=b.form;f.coordenadas.value=p.coords.latitude.toFixed(7)+','+p.coords.longitude.toFixed(7);if(f.precision)f.precision.value=Math.round(p.coords.accuracy);
 if(p.coords.accuracy>30&&!confirm('El GPS da ±'+Math.round(p.coords.accuracy)+' m. ¿Guardar igual?')){b.disabled=false;b.innerHTML=t;window.tkOcupado=false;return}f.submit()},
 e=>{alert('No se pudo leer el GPS: '+e.message);b.disabled=false;b.innerHTML=t;window.tkOcupado=false},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
 </script>
+<style>.tk-ubc{border:1px solid #cfe3d4;background:rgba(46,125,50,.06);border-radius:8px;padding:10px;margin:8px 0;font-size:13px}.tk-ubc.am{border-color:#f0d9a8;background:rgba(184,110,0,.08)}.tk-ubc small{color:#5b6672}</style>
 {% include "_escaner_js.html" %}
 <script>
 /* Cambio de equipo (Julio 07/12): ONU nueva en el lugar de la vieja con el mismo PPPoE (reemplazo de InventaOLT) */
