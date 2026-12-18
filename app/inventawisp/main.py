@@ -256,13 +256,33 @@ def tema_de(op) -> dict:
     return t
 
 
+def _contadores(menu, op):
+    """Número de pendientes junto al ítem del menú (Julio 18/12: cambios de equipo por aprobar, solo para coordinación)."""
+    try:
+        from . import acceso
+        if not op or not acceso.puede(op, "POST", "/erp/ordenes/1/cambio/aprobar"):
+            return menu
+        from .ordenes import cambios_por_aprobar
+        n = cambios_por_aprobar()
+        if not n:
+            return menu
+        for m in menu:
+            subs = m.get("subs") if isinstance(m, dict) else None
+            for i, it in enumerate(subs or []):
+                if isinstance(it, (list, tuple)) and len(it) > 1 and it[1] == "/erp/ordenes":
+                    subs[i] = (f"{it[0]} ({n} por aprobar)",) + tuple(it[1:])
+    except Exception:  # noqa: BLE001
+        pass
+    return menu
+
+
 def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     from .menu import filtrar, marcar
     op = getattr(request.state, "op", None)
     from . import acceso
     status = ctx.pop("status_code", 200)
     from .accesos import menu_de
-    return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": filtrar(menu_de(op, marcar(request.url.path, request.url.query)), op),
+    return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": _contadores(filtrar(menu_de(op, marcar(request.url.path, request.url.query)), op), op),
                                                          "tema": tema_de(op) if op else TEMA_DEF, "acceso_js": acceso.reglas_js(op),
                                                          "puede": lambda p: acceso.puede_permiso(op, p),
                                                          "ver_como": _ver_como(request), **ctx}, status_code=status)

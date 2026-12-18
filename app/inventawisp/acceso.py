@@ -98,6 +98,8 @@ _R = [
     (P, rf"/erp/ordenes/{N}/ubicacion/(aplicar|descartar)", ["crm/campo/ordenes", "crm/campo/admin"]),
     (G, r"/erp/ordenes/cliente\.json", ["crm/campo/ordenes", "crm/campo/admin"]),
     (P, rf"/erp/ordenes/{N}/ubicacion", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/planta", "crm/campo/admin"]),
+    (P, rf"/erp/ordenes/{N}/cambio/(aprobar|rechazar)", ["crm/campo/ordenes", "crm/campo/admin"]),  # solo coordinación (Julio 18/12)
+    (P, rf"/erp/ordenes/{N}/cambio/pedir", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),
     (P, rf"/erp/ordenes/{N}/(iniciar|cerrar|reemplazar|revertir|wifi)", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),
     (G, rf"/erp/ordenes/{N}/equipo\.json", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),
     (P, rf"/erp/ordenes/{N}/asignar", ["crm/campo/ordenes", "crm/campo/planta", "crm/campo/admin"]),

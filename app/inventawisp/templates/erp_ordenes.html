@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / {{ 'Coordinación' if coord else 'Planta' }} / {{ titulo }}</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if coord and cambios and ver != 'cambios' %}<div class="aviso" style="background:#fff4e0;border-color:#f59c1a"><i class="fa-solid fa-right-left"></i> Hay <b>{{ cambios|length }}</b> cambio{{ 's' if cambios|length > 1 }} de equipo esperando tu aprobación. <a href="?ver=cambios"><b>Revisar ahora</b></a></div>{% endif %}
 {% if coord %}<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-plus"></i> Nueva orden de trabajo</div><div class="panel-cuerpo">
 <form method="post" action="/erp/ordenes/nueva" class="ot-f">
 <label>Tipo<br><select class="f" name="tipo" required onchange="otTipo(this)"><option value="">— Elige —</option>{% for k, n in tipos.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
@@ -21,9 +22,30 @@
 
 <div class="panel"><div class="panel-cab azul">{{ 'Bandeja de planta' if bandeja or not coord else 'Órdenes' }}<span class="der">
 <select class="f" style="height:24px;padding:0 6px" onchange="location='?ver={{ ver }}{{ '&bandeja=planta' if bandeja }}&tipo='+this.value"><option value="">Todos los tipos</option>{% for k, n in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == tipo }}>{{ n }}</option>{% endfor %}</select></span></div><div class="panel-cuerpo">
-<div class="pestanas">{% for k, n in [('abiertas', 'Abiertas'), ('cerradas', 'Cerradas y anuladas'), ('todas', 'Todas')] %}<a href="?ver={{ k }}{{ '&bandeja=planta' if bandeja }}{{ '&tipo=' ~ tipo if tipo }}" class="{{ 'act' if k == ver }}">{{ n }}</a>{% endfor %}</div>
-<div style="overflow-x:auto"><table class="t no-dt"><tr><th>Nº</th><th>Trabajo</th><th>Cliente / lugar</th><th>Detalle</th><th>Técnico</th><th class="c">Estado</th></tr>
-{% for o in ordenes %}<tr><td><b>{{ o.id }}</b><br><small style="color:#6b7785">{{ o.creado.strftime('%d/%m %H:%M') if o.creado }}</small>{% if o.tarea_id %}<br><a href="/tareas/{{ o.tarea_id }}" title="Ver en Tareas"><small><i class="fa-regular fa-calendar-check"></i> Tarea {{ o.tarea_id }}</small></a>{% endif %}</td>
+<div class="pestanas">{% if coord %}<a href="?ver=cambios" class="{{ 'act' if ver == 'cambios' }}">Cambios por aprobar{% if cambios %} <span class="lbl" style="background:#e05545">{{ cambios|length }}</span>{% endif %}</a>{% endif %}{% for k, n in [('abiertas', 'Abiertas'), ('cerradas', 'Cerradas y anuladas'), ('todas', 'Todas')] %}<a href="?ver={{ k }}{{ '&bandeja=planta' if bandeja }}{{ '&tipo=' ~ tipo if tipo }}" class="{{ 'act' if k == ver }}">{{ n }}</a>{% endfor %}</div>
+{% if ver == 'cambios' %}<div class="cb-g">
+{% for o in cambios %}<div class="cb-c">
+<div class="cb-h"><b>{{ o.tipo_txt }} Nº {{ o.id }} · {% if o.cliente_id %}<a href="/clientes/{{ o.cliente_id }}">{{ o.nombre }}</a>{% else %}{{ o.nombre }}{% endif %}</b><small>hace {{ o.mins }} min</small></div>
+<div class="cb-m">Técnico: {{ o.ntecnico or '—' }}{% if o.cliente_id %} · Cliente Nº {{ o.cliente_id }}{% endif %}{% if o.direccion %} · {{ o.direccion }}{% endif %}</div>
+<div class="cb-kv"><span>ONU actual</span>{% if o.act %}<b>{{ o.act.sn }}{% if o.act.tipo %} · {{ o.act.tipo }}{% endif %}</b><span>En la OLT</span><span style="color:{{ '#2e7d32' if o.act.en_linea else '#c9372c' }};font-weight:600">{{ o.act.estado or '?' }}{% if o.act.senal %} · {{ o.act.senal }} dBm{% endif %}</span><span>Puerto</span><span>{{ o.act.olt }} {{ o.act.puerto }}:{{ o.act.onu_id }}</span>{% else %}<span style="color:#c9372c">No la encuentro en InventaOLT: el técnico no podrá reemplazarla hasta que se vincule</span>{% endif %}
+<span>Motivo</span><span>{{ motivos_cambio.get(o.cambio_motivo, o.cambio_motivo) }}</span><span>Nota</span><span>{{ o.cambio_nota }}</span></div>
+{% if o.act and o.act.en_linea %}<div class="cb-w"><i class="fa-solid fa-triangle-exclamation"></i> La ONU está en línea: revisa bien antes de aprobar</div>{% endif %}
+<div class="cb-m"><a href="?ver=abiertas#o{{ o.id }}">Ver detalle de la actividad (fotos y registro)</a>{% if o.ticket_id %} · <a href="/tickets/{{ o.ticket_id }}">Ticket #{{ o.ticket_id }}</a>{% endif %}</div>
+<div class="cb-b"><form method="post" action="/erp/ordenes/{{ o.id }}/cambio/aprobar" onsubmit="return confirm('¿Aprobar el cambio de equipo de la orden Nº {{ o.id }}?')"><button class="btn verde"><i class="fa-solid fa-check"></i> Aprobar</button></form>
+<form method="post" action="/erp/ordenes/{{ o.id }}/cambio/rechazar" onsubmit="const m=prompt('¿Por qué rechazas el cambio? (lo verá el técnico)');if(!m)return false;this.motivo.value=m"><input type="hidden" name="motivo"><button class="btn"><i class="fa-solid fa-xmark"></i> Rechazar…</button></form></div>
+</div>{% else %}<div class="cb-v"><i class="fa-regular fa-circle-check"></i> No hay cambios de equipo esperando aprobación.</div>{% endfor %}</div>
+{% if cambios_hoy %}<h4 style="margin:14px 0 6px">Resueltos hoy</h4><div style="overflow-x:auto"><table class="t no-dt"><tr><th>Orden</th><th>Cliente</th><th>Técnico</th><th>Resultado</th><th>Por</th><th>Reemplazo</th></tr>
+{% for o in cambios_hoy %}<tr><td>Nº {{ o.id }}</td><td>{{ o.nombre }}</td><td>{{ o.ntecnico or '—' }}</td>
+<td><span class="lbl" style="background:{{ '#43a047' if o.cambio_estado == 'aprobado' else '#e05545' }}">{{ o.cambio_estado|upper }}</span>{% if o.cambio_rechazo %}<br><small>{{ o.cambio_rechazo }}</small>{% endif %}</td>
+<td>{{ o.nresolvio or '—' }}<br><small>{{ o.cambio_resuelto.strftime('%H:%M') if o.cambio_resuelto }}</small></td>
+<td>{% if o.onu_nueva %}<span style="color:#2e7d32">{{ o.onu_vieja }} → <b>{{ o.onu_nueva }}</b></span>{% elif o.cambio_estado == 'aprobado' %}<small>Pendiente del técnico</small>{% else %}—{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+<style>.cb-g{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.cb-c{border:1px solid var(--borde,#e2e7eb);border-left:5px solid #f59c1a;border-radius:8px;padding:12px}
+.cb-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.cb-h small,.cb-m{color:#6b7785;font-size:12.5px}.cb-m{margin-top:4px}
+.cb-kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:13px;margin-top:8px}.cb-kv>span:nth-child(odd){color:#6b7785}
+.cb-w{margin-top:8px;color:#b26a00;font-weight:600;font-size:13px}.cb-b{display:flex;gap:8px;margin-top:10px}.cb-b form{flex:1}.cb-b .btn{width:100%;justify-content:center}
+.cb-v{color:#6b7785;padding:16px}</style>
+{% else %}<div style="overflow-x:auto"><table class="t no-dt"><tr><th>Nº</th><th>Trabajo</th><th>Cliente / lugar</th><th>Detalle</th><th>Técnico</th><th class="c">Estado</th></tr>
+{% for o in ordenes %}<tr id="o{{ o.id }}"><td><b>{{ o.id }}</b><br><small style="color:#6b7785">{{ o.creado.strftime('%d/%m %H:%M') if o.creado }}</small>{% if o.tarea_id %}<br><a href="/tareas/{{ o.tarea_id }}" title="Ver en Tareas"><small><i class="fa-regular fa-calendar-check"></i> Tarea {{ o.tarea_id }}</small></a>{% endif %}</td>
 <td>{{ o.tipo_txt }}{% if o.prioridad != 'normal' %}<br><span class="lbl" style="background:{{ '#ff5b57' if o.prioridad == 'urgente' else '#f59c1a' }}">{{ o.prioridad }}</span>{% endif %}{% if o.fecha_prog %}<br><small>{{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</small>{% endif %}</td>
 <td>{% if o.cliente_id %}<a href="/clientes/{{ o.cliente_id }}">{{ o.nombre }}</a> <small>Nº {{ o.cliente_id }}</small>{% else %}{{ o.nombre }}{% endif %}<br><small>{{ o.direccion }}{% if o.telefono %} · {{ o.telefono }}{% endif %}</small>
 {% if o.coordenadas %}<br><a href="https://www.google.com/maps/search/?api=1&query={{ o.coordenadas }}" target="_blank"><small><i class="fa-solid fa-map-pin"></i> {{ o.coordenadas }}</small></a>{% elif o.estado in ('pendiente','asignada','en_curso') %}<br><small style="color:#a86b00">Sin coordenadas</small>{% endif %}
@@ -46,7 +68,7 @@
 {% elif o.ntecnico %}{{ o.ntecnico }}{% elif o.de_planta %}<small>En bandeja de {{ o.njefe or 'planta' }}</small>{% else %}—{% endif %}</td>
 <td class="c"><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span>{% if coord and o.estado in ('pendiente','asignada','en_curso') %}<form method="post" action="/erp/ordenes/{{ o.id }}/anular" style="margin-top:4px" onsubmit="const m=prompt('Motivo para anular');if(!m)return false;this.motivo.value=m"><input type="hidden" name="motivo"><button class="btn chico" title="Anular"><i class="fa-solid fa-ban"></i></button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="c">No hay órdenes {{ 'abiertas' if ver == 'abiertas' else '' }}.</td></tr>{% endfor %}
-</table></div></div></div>
+</table></div>{% endif %}</div></div>
 <script>
 /* Nueva orden: busca en la cartera y llena los datos (Julio, 18/12) */
 (function(){const q=document.getElementById('otcli');if(!q)return;const dd=document.getElementById('otdd'),sv=document.getElementById('otsv'),ch=document.getElementById('otch'),f=q.form;

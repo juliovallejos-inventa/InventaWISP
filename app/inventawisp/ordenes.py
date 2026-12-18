@@ -62,7 +62,12 @@ def tablas():
         for col in ("servicio_id INT NULL", "ubic_nueva VARCHAR(60) NOT NULL DEFAULT ''", "ubic_anterior VARCHAR(60) NOT NULL DEFAULT ''",
                     "ubic_prec INT NULL", "ubic_motivo VARCHAR(60) NOT NULL DEFAULT ''", "ubic_nota VARCHAR(250) NOT NULL DEFAULT ''",
                     "ubic_por INT NULL", "ubic_fecha DATETIME NULL", "ubic_estado VARCHAR(12) NOT NULL DEFAULT ''",
-                    "ubic_aplico INT NULL", "ubic_servicios VARCHAR(120) NOT NULL DEFAULT ''"):
+                    "ubic_aplico INT NULL", "ubic_servicios VARCHAR(120) NOT NULL DEFAULT ''",
+                    # cambio de equipo pedido desde una avería y aprobado por coordinación (Julio, 18/12)
+                    "cambio_estado VARCHAR(12) NOT NULL DEFAULT ''", "cambio_motivo VARCHAR(20) NOT NULL DEFAULT ''",
+                    "cambio_nota VARCHAR(500) NOT NULL DEFAULT ''", "cambio_pedido DATETIME NULL", "cambio_por INT NULL",
+                    "cambio_resuelto DATETIME NULL", "cambio_resolvio INT NULL", "cambio_rechazo VARCHAR(300) NOT NULL DEFAULT ''",
+                    "cambio_recordado DATETIME NULL"):
             c.execute(text(f"ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS {col}"))
 
 
@@ -276,7 +281,8 @@ def lista(request: Request, solo_planta: bool = False):
     if not coord and not jefe:
         return vc._ir("/erp/tecnico", error="Órdenes de trabajo es para coordinación y jefes de planta")
     q = request.query_params
-    ver = q.get("ver") if q.get("ver") in ("abiertas", "cerradas", "todas") else "abiertas"
+    ver = q.get("ver") if q.get("ver") in ("abiertas", "cerradas", "todas", "cambios") else "abiertas"
+    cambios, cambios_hoy = (_bandeja_cambios() if coord else ([], []))
     cond = ["1=1"]
     if jefe and not coord:  # bandeja del jefe de planta: lo de planta que le llega y lo de sus técnicos
         cond.append(f"(o.tipo IN ('planta_externa','planta_interna') AND (o.jefe_planta_id IS NULL OR o.jefe_planta_id={int(jefe['id'])}) "
@@ -286,6 +292,8 @@ def lista(request: Request, solo_planta: bool = False):
         cond.append("o.estado IN ('pendiente','asignada','en_curso')")
     elif ver == "cerradas":
         cond.append("o.estado IN ('cerrada','anulada')")
+    elif ver == "cambios":
+        cond.append("0")
     tipo = q.get("tipo", "")
     p = {}
     bandeja = solo_planta or q.get("bandeja") == "planta"
@@ -313,7 +321,7 @@ def lista(request: Request, solo_planta: bool = False):
                 x["coordenadas"] = x["coordenadas"] if "," in (x["coordenadas"] or "") else ""
             o["ubic_svs"] = svs
     return vc._pagina(request, "erp_ordenes.html", f_cats=fotos.CATEGORIAS, volver_url=str(request.url.path) + ("?" + request.url.query if request.url.query else ""), titulo="Órdenes de trabajo" if coord else "Bandeja de planta", ordenes=ordenes,
-                      ver=ver, tipo=tipo, tipos=TIPOS, bandeja=bandeja, de_planta=DE_PLANTA, prioridades=PRIORIDADES, coord=coord, jefe=jefe,
+                      ver=ver, cambios=cambios, cambios_hoy=cambios_hoy, motivos_cambio=MOTIVOS_CAMBIO, tipo=tipo, tipos=TIPOS, bandeja=bandeja, de_planta=DE_PLANTA, prioridades=PRIORIDADES, coord=coord, jefe=jefe,
                       jefes=jefes, tec_todos=_tecnicos() if coord else [], tec_jefe=_tecnicos(int(jefe["id"])) if jefe else [])
 
 
@@ -516,8 +524,11 @@ async def ubicacion(request: Request, oid: int):
 
 
 # ---------------------------------------------------------------- aviso al grupo de técnicos (Julio, 18/12)
-EVENTOS_ORDEN = {"creada": "Orden creada sin técnico", "asignada": "Técnico asignado", "en_curso": "Técnico inició", "cerrada": "Cerrada", "anulada": "Anulada"}
-_EMO_O = {"creada": "🆕", "asignada": "👷", "en_curso": "🔧", "cerrada": "✅", "anulada": "❌"}
+EVENTOS_ORDEN = {"creada": "Orden creada sin técnico", "asignada": "Técnico asignado", "en_curso": "Técnico inició", "cerrada": "Cerrada", "anulada": "Anulada",
+                 "cambio_pedido": "Cambio de equipo solicitado", "cambio_aprobado": "Cambio de equipo aprobado",
+                 "cambio_rechazado": "Cambio de equipo rechazado", "cambio_hecho": "Equipo reemplazado"}
+_EMO_O = {"creada": "🆕", "asignada": "👷", "en_curso": "🔧", "cerrada": "✅", "anulada": "❌", "cambio_pedido": "🔁", "cambio_aprobado": "👍",
+          "cambio_rechazado": "✋", "cambio_hecho": "🔄"}
 
 
 def eventos_orden() -> list[str]:
@@ -556,9 +567,12 @@ def avisar_orden(request, oid: int, evento: str, extra: str = ""):
             lin.append(f"<b>Trabajo:</b> {e(o['detalle'][:400])}")
         if evento in ("cerrada", "anulada") and o["nota_cierre"]:
             lin.append(f"<b>{'Qué se hizo' if evento == 'cerrada' else 'Motivo'}:</b> {e(o['nota_cierre'][:400])}")
+        if evento.startswith("cambio_") and o.get("cambio_motivo"):
+            lin.append(f"<b>Motivo:</b> {e(MOTIVOS_CAMBIO.get(o['cambio_motivo'], o['cambio_motivo']))}"
+                       + (f" · {e(o['cambio_nota'][:300])}" if o.get("cambio_nota") else ""))
         if extra:
             lin.append(f"<i>{e(extra[:300])}</i>")
-        quien = valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or ""
+        quien = (valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or "") if request is not None else "Inventa ISP"
         lin.append(f"Por: {e(quien)}")
         texto = "\n".join(lin)
         threading.Thread(target=lambda: vc._tg_enviar(conf["token"], conf["chat"], texto), daemon=True).start()
@@ -646,7 +660,7 @@ async def cerrar(request: Request, oid: int):
             rs = recojo.items(oid)
             nota += " · Recogidos: " + str(sum(1 for x in rs if x["estado"] in ("recogido", "danado"))) + \
                 f" · No entregó: {sum(1 for x in rs if x['estado'] == 'no_entrego')}"
-        if o["tipo"] == "cambio_equipo":  # lo cierra el técnico con el WiFi nuevo; el estado de la ONU queda solo como dato (Julio 07/12)
+        if o["tipo"] == "cambio_equipo" or o.get("onu_nueva"):  # lo cierra el técnico con el WiFi nuevo; el estado de la ONU queda solo como dato (Julio 07/12)
             if not wifi.get("onu_ssid_wifi") or not wifi.get("onu_password_wifi"):
                 raise ValueError("Anota el WiFi nuevo (nombre y clave) para cerrar el cambio de equipo")
             if o.get("onu_nueva"):
@@ -845,6 +859,107 @@ def equipo(request: Request, oid: int, sn: str = ""):
 _REEMPLAZANDO: dict = {}
 
 
+# ---------------------------------------------------------------- pedir cambio de equipo desde una avería (Julio, 18/12)
+def cambios_por_aprobar() -> int:
+    tablas()
+    return int(valor("SELECT COUNT(*) FROM iw_erp_ordenes WHERE cambio_estado='solicitado' AND estado IN ('asignada','en_curso')") or 0)
+
+
+@r.post(BASE + "/{oid:int}/cambio/pedir")
+async def cambio_pedir(request: Request, oid: int):
+    """El técnico, en una avería en curso, pide cambiar el equipo del cliente; queda esperando al coordinador."""
+    from . import crud
+    tablas()
+    form = await request.form()
+    try:
+        o = _mia(request, oid)
+        if o["estado"] != "en_curso":
+            raise ValueError("Primero pulsa Iniciar")
+        if o["tipo"] == "cambio_equipo" or not o["cliente_id"]:
+            raise ValueError("Esta orden no admite pedir cambio de equipo")
+        if o.get("onu_nueva"):
+            raise ValueError("El equipo ya se reemplazó")
+        if o.get("cambio_estado") in ("solicitado", "aprobado"):
+            raise ValueError("El cambio ya está pedido")
+        motivo = str(form.get("motivo") or "")
+        nota = " ".join(str(form.get("nota") or "").split())[:500]
+        if motivo not in MOTIVOS_CAMBIO:
+            raise ValueError("Elige el motivo del cambio")
+        if not nota:
+            raise ValueError("Escribe en la nota qué revisaste y por qué hay que cambiar el equipo")
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ordenes SET cambio_estado='solicitado', cambio_motivo=:m, cambio_nota=:n, cambio_pedido=NOW(), "
+                           "cambio_por=:u, cambio_resuelto=NULL, cambio_resolvio=NULL, cambio_rechazo='', cambio_recordado=NULL WHERE id=:i"),
+                      {"m": motivo, "n": nota, "u": vc._op(request), "i": oid})
+        txt = f"Cambio de equipo solicitado ({MOTIVOS_CAMBIO[motivo]}): {nota}"
+        crud.log(int(o["cliente_id"]), vc._op(request), f"Orden Nº {oid}: {txt}"[:500])
+        _al_ticket(oid, vc._op(request), txt)
+    except ValueError as e:
+        return vc._ir("/erp/tecnico", error=str(e))
+    avisar_orden(request, oid, "cambio_pedido")
+    return vc._ir("/erp/tecnico", ok="Cambio de equipo pedido: espera la aprobación del coordinador")
+
+
+@r.post(BASE + "/{oid:int}/cambio/{accion:str}")
+async def cambio_resolver(request: Request, oid: int, accion: str):
+    """El coordinador aprueba o rechaza el cambio de equipo pedido por el técnico."""
+    from . import crud
+    tablas()
+    form = await request.form()
+    volver = BASE + "?ver=cambios"
+    if accion not in ("aprobar", "rechazar"):
+        return vc._ir(volver, error="Acción no válida")
+    if not _quien(request)[0]:
+        return vc._ir(volver, error="Solo el coordinador aprueba los cambios de equipo")
+    o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    if not o or o["cambio_estado"] != "solicitado":
+        return vc._ir(volver, error="Ese pedido de cambio ya no está pendiente")
+    motivo = " ".join(str(form.get("motivo") or "").split())[:300]
+    if accion == "rechazar" and not motivo:
+        return vc._ir(volver, error="Escribe por qué rechazas el cambio")
+    est = "aprobado" if accion == "aprobar" else "rechazado"
+    with engine.begin() as c:
+        n = c.execute(text("UPDATE iw_erp_ordenes SET cambio_estado=:e, cambio_resuelto=NOW(), cambio_resolvio=:u, cambio_rechazo=:r "
+                           "WHERE id=:i AND cambio_estado='solicitado'"), {"e": est, "u": vc._op(request), "r": motivo, "i": oid}).rowcount
+    if not n:
+        return vc._ir(volver, error="Ese pedido de cambio ya no está pendiente")
+    txt = "Cambio de equipo aprobado por coordinación" if est == "aprobado" else f"Cambio de equipo rechazado: {motivo}"
+    crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: {txt}"[:500])
+    _al_ticket(oid, vc._op(request), txt)
+    avisar_orden(request, oid, "cambio_" + est, "" if est == "aprobado" else f"Motivo: {motivo}")
+    return vc._ir(volver, ok=f"Orden Nº {oid}: {txt}")
+
+
+def _bandeja_cambios():
+    """Pedidos de cambio de equipo por aprobar (con la ONU actual según InventaOLT) y los resueltos hoy."""
+    pend = filas(SELECT + "WHERE o.cambio_estado='solicitado' AND o.estado IN ('asignada','en_curso') ORDER BY o.cambio_pedido")
+    hoy = filas(SELECT.replace("FROM iw_erp_ordenes o ", ", r.nombre nresolvio FROM iw_erp_ordenes o LEFT JOIN login r ON r.id=o.cambio_resolvio ")
+                + "WHERE o.cambio_estado IN ('aprobado','rechazado') AND DATE(o.cambio_resuelto)=CURDATE() ORDER BY o.cambio_resuelto DESC")
+    for o in pend:
+        o["act"] = None
+        try:
+            a = _onu_actual(o)
+            if a:
+                est = str(a.get("estado") or "")
+                o["act"] = {**{k: a.get(k) for k in ("sn", "tipo", "olt", "puerto", "onu_id", "estado", "senal")},
+                            "en_linea": est.lower() in ("working", "online", "en línea", "en linea", "activa", "ok")}
+        except Exception:  # noqa: BLE001
+            pass
+        o["mins"] = int((datetime.now() - o["cambio_pedido"]).total_seconds() // 60) if o.get("cambio_pedido") else 0
+    return pend, hoy
+
+
+def recordar_cambios():
+    """Recordatorio al grupo si un pedido de cambio lleva 30 min sin respuesta (una vez cada 30 min por pedido)."""
+    tablas()
+    for o in filas("SELECT id, cambio_pedido FROM iw_erp_ordenes WHERE cambio_estado='solicitado' AND estado IN ('asignada','en_curso') "
+                   "AND cambio_pedido < NOW() - INTERVAL 30 MINUTE AND (cambio_recordado IS NULL OR cambio_recordado < NOW() - INTERVAL 30 MINUTE)"):
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ordenes SET cambio_recordado=NOW() WHERE id=:i"), {"i": o["id"]})
+        mins = int((datetime.now() - o["cambio_pedido"]).total_seconds() // 60)
+        avisar_orden(None, int(o["id"]), "cambio_pedido", f"⏰ Recordatorio: lleva {mins} min esperando la aprobación del coordinador")
+
+
 @r.post(BASE + "/{oid:int}/reemplazar")
 async def reemplazar(request: Request, oid: int):
     """Pone la ONU nueva en el lugar de la vieja (misma OLT/puerto/ID, mismo PPPoE y configuración) con
@@ -858,8 +973,8 @@ async def reemplazar(request: Request, oid: int):
         o = _mia(request, oid)
     except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e)})
-    if o["tipo"] != "cambio_equipo":
-        return JSONResponse({"ok": False, "error": "Esta orden no es de cambio de equipo"})
+    if o["tipo"] != "cambio_equipo" and o.get("cambio_estado") != "aprobado":
+        return JSONResponse({"ok": False, "error": "El cambio de equipo aún no está aprobado por coordinación"})
     if o["estado"] != "en_curso":
         return JSONResponse({"ok": False, "error": "Primero pulsa Iniciar"})
     if o.get("onu_nueva"):
@@ -869,6 +984,11 @@ async def reemplazar(request: Request, oid: int):
     nota = " ".join(str(form.get("nota") or "").split())[:500]
     if len(sn) < 8:
         return JSONResponse({"ok": False, "error": "Escanea o escribe la serie de la ONU nueva"})
+    if o.get("cambio_estado") == "aprobado" and motivo not in MOTIVOS_CAMBIO:
+        motivo, nota = o["cambio_motivo"], nota or o.get("cambio_nota") or ""
+    vieja = "".join(ch for ch in str(form.get("sn_anterior") or "").upper() if ch.isalnum())
+    if len(vieja) < 8:
+        return JSONResponse({"ok": False, "error": "Escribe o escanea la serie del equipo que retiras"})
     if motivo not in MOTIVOS_CAMBIO:
         return JSONResponse({"ok": False, "error": "Elige el motivo del cambio"})
     if motivo == "otro" and not nota:
@@ -880,6 +1000,9 @@ async def reemplazar(request: Request, oid: int):
         act = _onu_actual(o)
         if not act:
             return JSONResponse({"ok": False, "error": "No encuentro la ONU actual del cliente en InventaOLT: pide a la oficina que la vincule"})
+        if vieja != act["sn"]:
+            return JSONResponse({"ok": False, "error": f"La serie del equipo que retiras ({vieja}) no coincide con la ONU del servicio. "
+                                                       "Revisa la etiqueta del equipo: si es otro, avisa a coordinación"})
         if act["sn"] == sn:
             return JSONResponse({"ok": False, "error": "Esa es la serie de la ONU actual: escanea la nueva"})
         if act.get("pppoe_olt") is False:  # lo de PIMENTEL: sin PPPoE en la OLT, la nueva quedaría sin internet
@@ -910,6 +1033,8 @@ async def reemplazar(request: Request, oid: int):
     olt.registrar(sn, act["servicio_id"], "INTERNET", vc._op(request), "api")
     crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: {txt}"[:500])
     _al_ticket(oid, vc._op(request), txt)
+    if o.get("cambio_estado") == "aprobado":
+        avisar_orden(request, oid, "cambio_hecho", txt)
     return JSONResponse({"ok": True, "texto": txt + " Espera un minuto y pulsa «Verificar». Luego anota el WiFi nuevo y cierra la orden: eso cierra el ticket.",
                          "aviso": aviso})
 

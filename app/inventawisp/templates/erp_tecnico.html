@@ -20,7 +20,16 @@
 {% if o.fecha_prog %}<div class="tk-l2"><i class="fa-regular fa-clock"></i> {{ o.fecha_prog.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
 <div class="tk-l3" style="color:#333;white-space:pre-line">{{ o.detalle }}</div>
 {% if o.ticket_id %}<div class="tk-l2"><i class="fa-solid fa-ticket"></i> Ticket de soporte #{{ o.ticket_id }}: lo que hagas aquí queda anotado en el ticket y al cerrar la orden se cierra.</div>{% endif %}
-{% if o.tipo == 'cambio_equipo' %}<div class="tk-rem" data-oid="{{ o.id }}">
+{% if o.tipo not in ('cambio_equipo', 'recojo') and o.cliente_id and not o.de_planta and not o.onu_nueva %}
+{% if o.cambio_estado == 'solicitado' %}<div class="tk-rem"><div class="tk-l2" style="color:#b26a00"><i class="fa-solid fa-hourglass-half"></i> <b>Cambio de equipo pedido</b>{% if o.cambio_pedido %} a las {{ o.cambio_pedido.strftime('%I:%M %p').lower() }}{% endif %}: esperando la aprobación del coordinador. Mientras tanto puedes seguir revisando.</div></div>
+{% elif o.cambio_estado != 'aprobado' and o.estado == 'en_curso' %}{% if o.cambio_estado == 'rechazado' %}<div class="tk-l2" style="color:#c9372c"><i class="fa-solid fa-xmark"></i> Coordinación rechazó el cambio de equipo: {{ o.cambio_rechazo }}</div>{% endif %}
+<details class="tk-fot"><summary><i class="fa-solid fa-right-left"></i> ¿Hay que cambiar el equipo? Pedir cambio</summary>
+<form method="post" action="/erp/ordenes/{{ o.id }}/cambio/pedir" class="tk-rem" style="display:flex;flex-direction:column;gap:6px">
+<select class="f" name="motivo" required><option value="">Motivo del cambio…</option>{% for k, n in motivos.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select>
+<input class="f" name="nota" required placeholder="Qué revisaste y por qué hay que cambiarlo (obligatorio)">
+<button class="btn naranja" style="width:100%;justify-content:center"><i class="fa-solid fa-paper-plane"></i> Pedir cambio de equipo al coordinador</button></form></details>{% endif %}{% endif %}
+{% if o.tipo == 'cambio_equipo' or o.cambio_estado == 'aprobado' %}<div class="tk-rem" data-oid="{{ o.id }}" data-mot="{{ o.cambio_motivo if o.cambio_estado == 'aprobado' else '' }}">
+{% if o.cambio_estado == 'aprobado' and not o.onu_nueva %}<div class="tk-l2" style="color:#2e7d32"><i class="fa-solid fa-check"></i> <b>Cambio de equipo aprobado por coordinación.</b> Valida la serie del equipo que retiras y registra el nuevo.</div>{% endif %}
 {% if o.onu_nueva %}<div class="tk-l2" style="color:#2e7d32"><i class="fa-solid fa-right-left"></i> Equipo cambiado: {{ o.onu_vieja }} → <b>{{ o.onu_nueva }}</b></div>
 <button type="button" class="btn" onclick="tkVerif(this,{{ o.id }})"><i class="fa-solid fa-circle-check"></i> Verificar ONU nueva</button>{{ revertir(o) }}
 {% elif o.estado == 'en_curso' %}<button type="button" class="btn naranja" onclick="tkRem(this,{{ o.id }})"><i class="fa-solid fa-right-left"></i> Reemplazar equipo</button>
@@ -43,8 +52,8 @@
 <details class="tk-fot" {{ 'open' if o.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos y actas{% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
 {% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, '/erp/tecnico' ~ ('?tec=' ~ tec if tec else '') %}{% include "_erp_fotos.html" %}</details>
 <form method="post" action="/erp/ordenes/{{ o.id }}/cerrar" style="margin-top:6px">
-{% if o.cliente_id and o.tipo != 'recojo' %}<div style="display:flex;flex-direction:column;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre){{ '' if o.tipo == 'cambio_equipo' else ' si cambió' }}" value="{{ o.wifi.onu_ssid_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="width:100%;min-width:0">
-<input class="f" name="onu_password_wifi" placeholder="Clave WiFi" value="{{ o.wifi.onu_password_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' }} style="width:100%;min-width:0"></div>{% endif %}
+{% if o.cliente_id and o.tipo != 'recojo' %}<div style="display:flex;flex-direction:column;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre){{ ' nuevo' if o.tipo == 'cambio_equipo' or o.onu_nueva else ' si cambió' }}" value="{{ o.wifi.onu_ssid_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' or o.onu_nueva }} style="width:100%;min-width:0">
+<input class="f" name="onu_password_wifi" placeholder="Clave WiFi" value="{{ o.wifi.onu_password_wifi or '' }}" {{ 'required' if o.tipo == 'cambio_equipo' or o.onu_nueva }} style="width:100%;min-width:0"></div>{% endif %}
 <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="width:100%;min-width:0"><button class="btn prim" style="width:100%;justify-content:center"><i class="fa-solid fa-check"></i> Cerrar{{ ' y cerrar ticket' if o.ticket_id }}</button></div></form>
 </div>{% endmacro %}
 {% if ruta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
@@ -112,22 +121,29 @@ async function tkRem(b,oid){const w=b.closest('.tk-rem'),box=w.querySelector('.t
  if(!r.actual){m.textContent='No encuentro la ONU actual del cliente en InventaOLT: pide a la oficina que la vincule.';m.style.color='#e05545';return}
  const a=r.actual;b.hidden=true;box.hidden=false;m.textContent='';
  box.innerHTML='<div class="tk-l2"><b>ONU actual:</b> '+tkE(a.sn)+' · '+tkE(a.tipo)+' · '+tkE(a.olt)+' '+tkE(a.puerto)+':'+tkE(a.onu_id)+' · '+tkE(a.estado)+(a.senal?' '+tkE(a.senal)+' dBm':'')+'</div>'+
+  '<label class="tk-l2"><b>Paso 1 ·</b> Serie del equipo que retiras (de su etiqueta)<span style="display:flex;gap:6px"><input class="f tk-ant" placeholder="Escribe o escanea la serie" autocapitalize="characters" style="flex:1"><button type="button" class="btn verde tk-esc2"><i class="fa-solid fa-barcode"></i></button></span></label><div class="tk-cam2" hidden></div><small class="tk-antm" style="display:block"></small>'+
   (a.pppoe_olt===false?'<div class="tk-l2" style="color:#c9372c"><b>Ojo:</b> no tiene el PPPoE guardado en la OLT; el reemplazo no se permitirá.</div>':'')+
-  '<label class="tk-l2">Serie de la ONU nueva<span style="display:flex;gap:6px"><input class="f tk-sn" placeholder="GPON SN, ej. XPON23830A10" autocapitalize="characters" style="flex:1"><button type="button" class="btn verde tk-esc"><i class="fa-solid fa-barcode"></i></button></span></label><div class="tk-cam" hidden></div>'+
+  '<label class="tk-l2"><b>Paso 2 ·</b> Serie de la ONU nueva<span style="display:flex;gap:6px"><input class="f tk-sn" placeholder="GPON SN, ej. XPON23830A10" autocapitalize="characters" style="flex:1"><button type="button" class="btn verde tk-esc"><i class="fa-solid fa-barcode"></i></button></span></label><div class="tk-cam" hidden></div>'+
   '<label class="tk-l2">Tipo de ONU<select class="f tk-tipo">'+(r.tipos||[]).map(x=>'<option'+(x===a.tipo?' selected':'')+'>'+tkE(x)+'</option>').join('')+(a.tipo&&!(r.tipos||[]).includes(a.tipo)?'<option selected>'+tkE(a.tipo)+'</option>':'')+'</select></label>'+
-  '<label class="tk-l2">Motivo<select class="f tk-mot"><option value="">Elige el motivo…</option>'+Object.entries(MOT).map(([k,v])=>'<option value="'+k+'">'+tkE(v)+'</option>').join('')+'</select></label>'+
-  '<input class="f tk-nota" placeholder="Nota (obligatoria si el motivo es Otro)">'+
+  '<label class="tk-l2"'+(w.dataset.mot?' hidden':'')+'>Motivo<select class="f tk-mot"><option value="">Elige el motivo…</option>'+Object.entries(MOT).map(([k,v])=>'<option value="'+k+'">'+tkE(v)+'</option>').join('')+'</select></label>'+
+  (w.dataset.mot?'':'<input class="f tk-nota" placeholder="Nota (obligatoria si el motivo es Otro)">')+
   '<button type="button" class="btn verde tk-go" style="margin-top:6px"><i class="fa-solid fa-bolt"></i> Reemplazar en InventaOLT</button>';
- const sn=box.querySelector('.tk-sn'),go=box.querySelector('.tk-go'),cam=box.querySelector('.tk-cam');
+ const sn=box.querySelector('.tk-sn'),go=box.querySelector('.tk-go'),cam=box.querySelector('.tk-cam'),ant=box.querySelector('.tk-ant'),antm=box.querySelector('.tk-antm');
+ if(w.dataset.mot)box.querySelector('.tk-mot').value=w.dataset.mot;
+ const lim=x=>String(x||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+ const chk=()=>{const v=lim(ant.value);if(v.length<8){antm.textContent='';return false}const ok=v===lim(a.sn);antm.textContent=ok?'✓ Coincide con la ONU del servicio':'✗ No coincide con la ONU del servicio ('+a.sn+'). Revisa la etiqueta; si es otro equipo, avisa a coordinación.';antm.style.color=ok?'#2e7d32':'#e05545';return ok};
+ ant.oninput=chk;
+ box.querySelector('.tk-esc2').onclick=()=>{iwEscaner.abrir(box.querySelector('.tk-cam2'),s=>{ant.value=s;chk()},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},{pendientes:{}})};
  box.querySelector('.tk-esc').onclick=()=>{const op={pendientes:{}};const L=iwEscaner.abrir(cam,s=>{sn.value=s},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},op);
   fetch('/erp/tecnico/pendientes.json').then(r=>r.json()).then(p=>{Object.assign(op.pendientes,p||{});L.refrescar()}).catch(()=>{})};
- go.onclick=async()=>{const v=sn.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),mo=box.querySelector('.tk-mot').value,no=box.querySelector('.tk-nota').value;
+ go.onclick=async()=>{const v=sn.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),mo=box.querySelector('.tk-mot').value,no=(box.querySelector('.tk-nota')||{}).value||'';
+  if(!chk()){m.textContent='Paso 1: escribe o escanea la serie del equipo que retiras (debe coincidir con la del servicio)';m.style.color='#e05545';return}
   if(v.length<8){m.textContent='Escanea o escribe la serie de la ONU nueva';m.style.color='#e05545';return}
   if(!mo){m.textContent='Elige el motivo';m.style.color='#e05545';return}
   if(!confirm('¿Reemplazar la ONU '+a.sn+' por '+v+' en '+a.olt+' '+a.puerto+':'+a.onu_id+'? Mantiene el mismo PPPoE y configuración.'))return;
   box.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);go.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Reemplazando… espera la respuesta de la OLT';
   const t0=Date.now(),rel=setInterval(()=>{m.textContent='⏳ Reemplazando en la OLT… '+Math.round((Date.now()-t0)/1000)+' s. No cierres ni vuelvas a pulsar.';m.style.color='#1a79fe'},1000);
-  const fd=new FormData();fd.append('sn',v);fd.append('tipo',box.querySelector('.tk-tipo').value);fd.append('motivo',mo);fd.append('nota',no);
+  const fd=new FormData();fd.append('sn',v);fd.append('sn_anterior',lim(ant.value));fd.append('tipo',box.querySelector('.tk-tipo').value);fd.append('motivo',mo);fd.append('nota',no);
   try{const x=await (await fetch('/erp/ordenes/'+oid+'/reemplazar',{method:'POST',body:fd})).json();clearInterval(rel);
    if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+tkE(x.texto)+'</b><br><button type="button" class="btn" onclick="tkVerif(this,'+oid+')"><i class="fa-solid fa-circle-check"></i> Verificar ONU nueva</button>';m.textContent=''}
    else{box.querySelectorAll('input,select,button').forEach(x=>x.disabled=false);go.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar';m.textContent='✗ '+x.error;m.style.color='#e05545'}}

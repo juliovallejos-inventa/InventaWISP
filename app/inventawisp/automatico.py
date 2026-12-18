@@ -176,6 +176,12 @@ def _bucle():
                 recojo.barrido()
             except Exception:  # noqa: BLE001
                 pass
+        if vuelta % 4 == 1:  # cada ~2 minutos: recordatorio de cambios de equipo sin aprobar (30 min)
+            try:
+                from . import ordenes
+                ordenes.recordar_cambios()
+            except Exception:  # noqa: BLE001
+                pass
         try:  # cola de correos (solo si está encendido el envío real en Ajustes › Servidor de correo)
             from . import envio_correo
             envio_correo.enviar_cola()
