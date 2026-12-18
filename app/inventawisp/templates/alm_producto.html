@@ -15,7 +15,7 @@
 <div class="ap-sec"><b><i class="fa-solid fa-box"></i> Datos del producto</b></div>
 <div class="ap-g">
  <label class="ap-c ancho">Nombre *<input class="f" name="producto" value="{{ v.producto or '' }}" required maxlength="150" placeholder="Ej. ONU Huawei HG8145V5, Cable drop 1 hilo, Conector SC/APC"></label>
- <label class="ap-c">Categoría<input class="f" name="categoria" list="ap-cats" value="{{ v.categoria or '' }}" maxlength="60" placeholder="Elige o escribe una nueva"><datalist id="ap-cats">{% for c in categorias %}<option value="{{ c }}">{% endfor %}</datalist></label>
+ <label class="ap-c">Categoría <a href="/almacen/catalogo/categorias" style="font-size:11px">(administrar)</a><select class="f" name="categoria"><option value="">— Sin categoría —</option>{% for c in categorias %}<option {{ 'selected' if c == v.categoria }}>{{ c }}</option>{% endfor %}{% if v.categoria and v.categoria not in categorias %}<option selected>{{ v.categoria }}</option>{% endif %}</select></label>
  <label class="ap-c">Código interno / de barras<input class="f" name="codigo" value="{{ v.codigo or '' }}" maxlength="60" placeholder="Opcional"></label>
  <label class="ap-c">Marca<input class="f" name="marca" value="{{ v.marca or '' }}" maxlength="80"></label>
  <label class="ap-c">Modelo<input class="f" name="modelo" value="{{ v.modelo or '' }}" maxlength="80"></label>

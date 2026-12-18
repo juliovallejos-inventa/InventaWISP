@@ -258,9 +258,10 @@ _R = [
     (A, r"/sunat(/.*)?", ["ajustes/facturaelectronica"]),
     (G, r"/ciclo", ["modulos/ciclo/menu"]),
     # ---------------- Almacén
-    (G, r"/almacen/(catalogo|almacenes|catalogo/carretes|catalogo/carretes/etiqueta|conteos)", ["almacen/productos/menu", "almacen/categorias/menu"]),
+    (G, r"/almacen/(catalogo|almacenes|catalogo/carretes|catalogo/carretes/etiqueta|catalogo/categorias|conteos)", ["almacen/productos/menu", "almacen/categorias/menu"]),
     (G, rf"/almacen/(catalogo|catalogo/carretes)/foto/{N}", ["almacen/productos/menu", "almacen/categorias/menu"]),
     (A, r"/almacen/(catalogo|almacenes|catalogo/carretes|conteos)/nuevo", ["almacen/productos/nuevo", "almacen/categorias/nuevo"]),
+    (P, rf"/almacen/catalogo/categorias(/{N}|/{N}/eliminar)?", ["almacen/productos/editar", "almacen/categorias/editar"]),
     (G, rf"/almacen/conteos/{N}(/excel)?", ["almacen/productos/menu", "almacen/categorias/menu"]),
     (P, rf"/almacen/conteos/{N}/(item|item/{N}/eliminar|estado)", ["almacen/productos/nuevo", "almacen/productos/editar"]),
     (P, rf"/almacen/(catalogo|almacenes|catalogo/carretes)/{N}/eliminar", ["almacen/productos/eliminar", "almacen/categorias/eliminar"]),

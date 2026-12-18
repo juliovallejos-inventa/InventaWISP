@@ -26,7 +26,7 @@ CARPETA = "/archivos/almacen/productos"
 CONTROLES = [("serie", "Por serie / MAC (ONU, router…)"), ("cantidad", "Por cantidad (conectores, cajas…)"), ("metros", "Por metros (cable)")]
 CONTROL_TXT = {"serie": "Serie", "cantidad": "Cantidad", "metros": "Metros"}
 UNIDADES = ["unidades", "metros", "rollos", "cajas", "kg", "litros", "pares", "juegos"]
-CATEGORIAS = ["Equipos (ONU / Router)", "Cables", "Conectores y empalmes", "Cajas y splitters", "Herrajes y ferretería",
+CATEGORIAS = ["Equipos (ONU / Router)", "Cables y fibra", "Conectores y empalmes", "Cajas y splitters", "Herrajes y ferretería",
               "Herramientas", "Equipos de medición", "EPP y uniformes", "Otros"]
 TIPOS_ALM = [("principal", "Principal"), ("zona", "Zona / POP"), ("movil", "Móvil de técnico"), ("cuadrilla", "Cuadrilla")]
 TIPO_ALM_TXT = dict(TIPOS_ALM)
@@ -41,6 +41,14 @@ def tablas():
             "marca VARCHAR(80) NOT NULL DEFAULT '', modelo VARCHAR(80) NOT NULL DEFAULT '', stock_min DECIMAL(12,2) NOT NULL DEFAULT 0, "
             "activo TINYINT NOT NULL DEFAULT 1, creado_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
             "actualizado DATETIME NULL) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_alm_categorias (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(60) NOT NULL, orden INT NOT NULL DEFAULT 0, "
+            "UNIQUE KEY u_n (nombre)) DEFAULT CHARSET=utf8mb4"))
+        if not c.execute(text("SELECT COUNT(*) FROM iw_alm_categorias")).scalar():
+            usadas = [x[0] for x in c.execute(text("SELECT DISTINCT categoria FROM iw_alm_productos WHERE categoria<>''")).fetchall()] \
+                if c.execute(text("SHOW TABLES LIKE 'iw_alm_productos'")).first() else []
+            for i, n in enumerate(dict.fromkeys(CATEGORIAS + usadas)):
+                c.execute(text("INSERT IGNORE INTO iw_alm_categorias (nombre, orden) VALUES (:n,:o)"), {"n": n, "o": i})
         c.execute(text(
             "CREATE TABLE IF NOT EXISTS iw_alm_fotos (id INT AUTO_INCREMENT PRIMARY KEY, producto_id INT NOT NULL, archivo VARCHAR(120) NOT NULL, "
             "principal TINYINT NOT NULL DEFAULT 0, subido_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
@@ -121,6 +129,53 @@ def _fotos(pids) -> dict[int, list]:
     return res
 
 
+def _categorias() -> list[str]:
+    return [x["nombre"] for x in filas("SELECT nombre FROM iw_alm_categorias ORDER BY orden, nombre")]
+
+
+@r.get("/almacen/catalogo/categorias")
+def categorias(request: Request):
+    tablas()
+    lista = filas("SELECT c.id, c.nombre, c.orden, (SELECT COUNT(*) FROM iw_alm_productos e WHERE e.categoria=c.nombre) n "
+                  "FROM iw_alm_categorias c ORDER BY c.orden, c.nombre")
+    sin = int(valor("SELECT COUNT(*) FROM productos p LEFT JOIN iw_alm_productos e ON e.producto_id=p.id "
+                    "WHERE p.tipo IN ('producto','accesorio') AND COALESCE(e.categoria,'')=''") or 0)
+    return _pagina(request, "alm_categorias.html", paso="catalogo", titulo="Categorías", lista=lista, sin=sin)
+
+
+@r.post("/almacen/catalogo/categorias")
+@r.post("/almacen/catalogo/categorias/{kid:int}")
+async def categoria_guardar(request: Request, kid: int = 0):
+    tablas()
+    f = await request.form()
+    nombre = _txt(f.get("nombre"), 60)
+    if not nombre:
+        return _ir("/almacen/catalogo/categorias", error="Escribe el nombre de la categoría")
+    if valor("SELECT id FROM iw_alm_categorias WHERE nombre=:n AND id<>:i", n=nombre, i=kid):
+        return _ir("/almacen/catalogo/categorias", error=f"Ya existe la categoría «{nombre}»")
+    orden = int(_num(f.get("orden"), 0))
+    with engine.begin() as c:
+        if kid:
+            ant = c.execute(text("SELECT nombre FROM iw_alm_categorias WHERE id=:i"), {"i": kid}).scalar()
+            c.execute(text("UPDATE iw_alm_categorias SET nombre=:n, orden=:o WHERE id=:i"), {"n": nombre, "o": orden, "i": kid})
+            if ant and ant != nombre:  # los productos siguen en la categoría renombrada
+                c.execute(text("UPDATE iw_alm_productos SET categoria=:n WHERE categoria=:a"), {"n": nombre, "a": ant})
+        else:
+            orden = orden or int(c.execute(text("SELECT COALESCE(MAX(orden),0)+1 FROM iw_alm_categorias")).scalar())
+            c.execute(text("INSERT INTO iw_alm_categorias (nombre, orden) VALUES (:n,:o)"), {"n": nombre, "o": orden})
+    return _ir("/almacen/catalogo/categorias", ok="Categoría guardada")
+
+
+@r.post("/almacen/catalogo/categorias/{kid:int}/eliminar")
+def categoria_eliminar(kid: int):
+    n = valor("SELECT nombre FROM iw_alm_categorias WHERE id=:i", i=kid)
+    if n and valor("SELECT COUNT(*) FROM iw_alm_productos WHERE categoria=:n", n=n):
+        return _ir("/almacen/catalogo/categorias", error=f"«{n}» tiene productos: muévelos a otra categoría antes de eliminarla")
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_alm_categorias WHERE id=:i"), {"i": kid})
+    return _ir("/almacen/catalogo/categorias", ok="Categoría eliminada")
+
+
 @r.get("/almacen/catalogo")
 def catalogo(request: Request, cat: str = "", ver: str = "activos"):
     tablas()
@@ -129,7 +184,7 @@ def catalogo(request: Request, cat: str = "", ver: str = "activos"):
         "COALESCE(e.activo,1) activo FROM productos p LEFT JOIN iw_alm_productos e ON e.producto_id=p.id "
         "WHERE p.tipo IN ('producto','accesorio') ORDER BY p.producto")]
     st, fts = _stock(), _fotos([x["id"] for x in lista])
-    cats = sorted({x["categoria"] for x in lista if x["categoria"]} | set(CATEGORIAS), key=lambda c: (c == "Otros", c))
+    cats = _categorias()
     for x in lista:
         x["control"] = x["control"] or ("serie" if x["tipo"] == "producto" else "cantidad")
         x["unidad"] = x["unidad"] or x["medida"] or "unidades"
@@ -158,10 +213,9 @@ def producto_ver(request: Request, pid: int = 0):
         v = dict(p)
         v["control"] = v["control"] or ("serie" if v["tipo"] == "producto" else "cantidad")
         v["unidad"] = v["unidad"] or v["medida"] or "unidades"
-    usados = [x["categoria"] for x in filas("SELECT DISTINCT categoria FROM iw_alm_productos WHERE categoria<>''")]
     return _pagina(request, "alm_producto.html", paso="catalogo", titulo=("Editar producto" if pid else "Nuevo producto"), v=v, pid=pid,
                    fotos=_fotos([pid]).get(pid, []) if pid else [], controles=CONTROLES, unidades=UNIDADES,
-                   categorias=sorted(set(CATEGORIAS) | set(usados)), stock=_stock().get(pid, 0) if pid else 0, max_fotos=MAX_FOTOS)
+                   categorias=_categorias(), stock=_stock().get(pid, 0) if pid else 0, max_fotos=MAX_FOTOS)
 
 
 async def _guardar_fotos(pid: int, archivos, op: int, tabla: str = "iw_alm_fotos", col: str = "producto_id", carpeta_base: str = CARPETA) -> int:
@@ -210,6 +264,8 @@ async def producto_guardar(request: Request, pid: int = 0):
     ext = {"categoria": _txt(f.get("categoria"), 60), "control": control, "unidad": unidad, "codigo": _txt(f.get("codigo"), 60),
            "marca": _txt(f.get("marca"), 80), "modelo": _txt(f.get("modelo"), 80), "stock_min": max(0.0, _num(f.get("stock_min"))),
            "activo": 1 if f.get("activo") else 0}
+    if ext["categoria"] and ext["categoria"] not in _categorias():
+        return _ir(f"/almacen/catalogo/{pid or 'nuevo'}", error="Elige una categoría de la lista (se crean en la pestaña Categorías)")
     if ext["codigo"] and valor("SELECT producto_id FROM iw_alm_productos WHERE codigo=:c AND producto_id<>:p", c=ext["codigo"], p=pid):
         return _ir(f"/almacen/catalogo/{pid or 'nuevo'}", error=f"El código {ext['codigo']} ya lo tiene otro producto")
     with engine.begin() as c:
