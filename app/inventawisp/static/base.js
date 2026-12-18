@@ -103,7 +103,7 @@ async function alCargar(sinPop){if(!sinPop){if(window.alPopHecho)sinPop=true;win
  document.body.appendChild(m);fetch('/erp/alertas/log/mostradas',{method:'POST',body:new URLSearchParams({claves:JSON.stringify(pops.map(x=>[x.clave,x.nivel,x.titulo]))})});
  const fin=()=>{if(!m.querySelector('.al-i'))m.remove()};
  m.querySelectorAll('.al-ml button').forEach(b=>b.onclick=()=>{const it=b.closest('.al-i');alAcc('cerrar',decodeURIComponent(b.dataset.c),b.dataset.n,it.querySelector('b').textContent);it.remove();fin()});
- m.querySelector('#al-ok').onclick=()=>{m.querySelectorAll('.al-ml .al-i').forEach(it=>{const b=it.querySelector('button');alAcc('cerrar',decodeURIComponent(b.dataset.c),b.dataset.n,it.querySelector('b').textContent)});m.remove()}}
+ m.querySelector('#al-ok').onclick=()=>{m.querySelectorAll('.al-ml .al-i').forEach(it=>{const b=it.querySelector('button');alAcc('cerrar',decodeURIComponent(b.dataset.c),b.dataset.n,it.querySelector('b').textContent)});m.remove()};const alEsc=e=>{if(e.key==='Escape'){if(document.body.contains(m))m.querySelector('#al-ok').click();document.removeEventListener('keydown',alEsc)}};document.addEventListener('keydown',alEsc)}
 setTimeout(alCargar,800);setInterval(()=>alCargar(true),300000);
 (async()=>{try{const t=(await (await fetch('/mi-cuenta/timeout.json')).json()).timeout;if(!t)return;let h;const r=()=>{clearTimeout(h);h=setTimeout(()=>location='/salir',t*60000)};['mousemove','keydown','click','scroll'].forEach(e=>document.addEventListener(e,r,{passive:true}));r()}catch(e){}})();
 ;
