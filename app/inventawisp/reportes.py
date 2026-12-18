@@ -88,8 +88,10 @@ def bajas(request: Request, estado: str = "SUSPENDIDO", mmin: int = 1, mmax: int
     lista.sort(key=(lambda x: -float(x["deuda"] or 0)) if orden == "deuda" else (lambda x: (-x["meses"], x["nombre"] or "")))
     from . import recojo
     eq = recojo.estado_equipos([int(x["id"]) for x in lista[:1500]])
+    vend = recojo.vendedores_de([int(x["id"]) for x in lista[:1500]])
     for x in lista[:1500]:
         x["eq"] = eq.get(int(x["id"]))
+        x["vendedor"] = vend.get(int(x["id"]), "")
         # desde este año: retirados, o suspendidos hace 3 meses o más (los más antiguos no se persiguen salvo que tengan orden)
         x["pide_eq"] = bool(x["eq"]) or (bool(x["desde"]) and x["desde"].year == date.today().year and (x["estado"] == "RETIRADO" or x["meses"] >= 3))
     from . import acceso

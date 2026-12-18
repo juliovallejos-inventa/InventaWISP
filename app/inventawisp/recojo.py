@@ -281,10 +281,12 @@ def lista(request: Request, ver: str = "validar"):
         ords = filas(base + "AND o.estado='cerrada' ORDER BY o.cerrado DESC LIMIT 200")
     out = []
     its = intentos([int(o["id"]) for o in ords])
+    vend = vendedores_de([int(o["cliente_id"]) for o in ords if o["cliente_id"]])
     for o in ords:
         o = dict(o)
         o["items"] = items(o["id"])
         o["intentos"] = its.get(int(o["id"]), [])
+        o["vendedor"] = vend.get(int(o["cliente_id"] or 0), "")
         out.append(o)
     cuenta = {"validar": valor("SELECT COUNT(DISTINCT o.id) FROM iw_erp_ordenes o JOIN iw_recojo_items i ON i.orden_id=o.id WHERE o.tipo='recojo' "
                                "AND o.estado='cerrada' AND i.estado IN ('recogido','danado') AND i.validado IS NULL"),
@@ -520,3 +522,12 @@ async def reprogramar(request: Request, oid: int):
     except ValueError as e:
         return vc._ir(f"/erp/recojo/{oid}", error=str(e))
     return vc._ir(volver, ok=f"Recojo Nº {oid} devuelto a coordinación para reprogramar")
+
+
+def vendedores_de(cids: list[int]) -> dict[int, str]:
+    """Quién le vendió a cada cliente (su última venta instalada), para que ayude a contactarlo."""
+    if not cids:
+        return {}
+    return {int(x["cliente_id"]): x["nombre"] for x in filas(
+        "SELECT v.cliente_id, p.nombre FROM iw_erp_ventas v JOIN iw_crm_personal p ON p.id=v.vendedor_id "
+        f"WHERE v.id IN (SELECT MAX(id) FROM iw_erp_ventas WHERE cliente_id IN ({','.join(str(int(c)) for c in cids)}) GROUP BY cliente_id)")}
