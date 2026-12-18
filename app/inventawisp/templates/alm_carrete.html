@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel ap"><div class="panel-cab azul"><a href="/almacen/carretes" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ titulo }}{% if cid and v.es_retazo %} <small style="opacity:.7">(retazo)</small>{% endif %}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if cid %}<div class="cr-res"><div><b>{{ v.metros|float|round(2)|string|replace('.0','') }} m</b><small>quedan de {{ v.metros_ini|float|round(2)|string|replace('.0','') }} m</small></div>
+<div><b style="font-size:15px">{{ v.producto }}</b><small>{{ est[v.estado] }}</small></div>
+{% if v.estado in ('disponible','en_uso') and v.metros > 0 %}<a class="btn" href="/almacen/carretes/nuevo?origen={{ cid }}"><i class="fa-solid fa-scissors"></i> Cortar retazo</a>{% endif %}</div>{% endif %}
+<div class="ap-sec"><b><i class="fa-solid fa-camera"></i> Fotos</b> <small>de la etiqueta y de la marca de metraje</small></div>
+<div class="ap-fotos">
+{% for f in fotos %}<div class="ap-ft{{ ' pri' if f.principal }}"><a href="/almacen/carretes/foto/{{ f.id }}" target="_blank"><img src="/almacen/carretes/foto/{{ f.id }}?t=1" alt=""></a>
+ <form method="post" action="/almacen/carretes/{{ cid }}/foto/{{ f.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta foto?')"><button class="ap-x" title="Eliminar"><i class="fa-solid fa-xmark"></i></button></form></div>{% endfor %}
+<span id="ap-nuevas" style="display:contents"></span>
+<label class="ap-add cam"><input type="file" accept="image/*" capture="environment" hidden data-ft><i class="fa-solid fa-camera"></i><span>Tomar foto</span></label>
+<label class="ap-add"><input type="file" accept="image/*" multiple hidden data-ft><i class="fa-regular fa-images"></i><span>Galería</span></label>
+</div>
+<form method="post" enctype="multipart/form-data" id="ap-f" autocomplete="off" action="{{ '/almacen/carretes/%d'|format(cid) if cid else '/almacen/carretes/nuevo' }}">
+<input type="hidden" name="origen_id" value="{{ v.origen_id or 0 }}">
+<div class="ap-g">
+{% if cid %}
+ <label class="ap-c">Etiqueta<input class="f" value="{{ v.etiqueta }}" disabled></label>
+ <label class="ap-c">Estado<select class="f" name="estado">{% for k, t in est.items() %}<option value="{{ k }}" {{ 'selected' if v.estado == k }}>{{ t }}</option>{% endfor %}</select></label>
+{% else %}
+ {% if v.origen_id %}<p class="ap-c ancho" style="font-size:13px;color:#d9822b;margin:0"><i class="fa-solid fa-scissors"></i> Retazo cortado de <b>{{ v.origen }}</b>, que tiene {{ v.origen_metros|float|round(2)|string|replace('.0','') }} m. Los metros se descuentan de ese carrete.</p><input type="hidden" name="producto_id" value="{{ v.producto_id }}">
+ {% else %}<label class="ap-c">Cable *<select class="f" name="producto_id" id="cr-p" required><option value="">Elige…</option>{% for p in prods %}<option value="{{ p.id }}" {{ 'selected' if p.id == v.producto_id }}>{{ p.producto }}</option>{% endfor %}</select></label>{% endif %}
+ <label class="ap-c">Etiqueta *<input class="f" name="etiqueta" id="cr-et" value="{{ v.etiqueta or '' }}" maxlength="40" style="text-transform:uppercase" placeholder="Se sugiere sola"></label>
+{% endif %}
+ <label class="ap-c">Almacén<select class="f" name="almacen_id"><option value="0">— Sin almacén —</option>{% for a in alms %}<option value="{{ a.id }}" {{ 'selected' if a.id == v.almacen_id }}>{{ a.nombre }}</option>{% endfor %}</select></label>
+ <label class="ap-c">Ubicación<input class="f" name="ubicacion" value="{{ v.ubicacion or '' }}" maxlength="80" placeholder="Estante, zona…"></label>
+ <label class="ap-c">{{ 'Metros actuales' if cid else 'Metros que tiene *' }}<input class="f" name="metros" type="number" step="0.01" min="0" inputmode="decimal" value="{{ (v.metros|float|round(2)|string|replace('.0','')) if cid else '' }}" {{ 'required' if not cid }} id="cr-m" data-orig="{{ v.metros or '' }}"></label>
+ {% if cid %}<label class="ap-c" id="cr-mot" style="display:none">Motivo del cambio de metros *<input class="f" name="motivo" maxlength="150" placeholder="Medición, merma, error al registrar…"></label>{% endif %}
+ {% if not cid %}<label class="ap-c">Marca de metraje al inicio<input class="f" name="marca_ini" type="number" step="1" inputmode="numeric" placeholder="Número impreso en el cable"></label>{% else %}
+ <label class="ap-c">Marca de metraje{% if v.marca_ini is not none %} (inicio {{ v.marca_ini|float|round(0)|int }}){% endif %}<input class="f" name="marca_fin" type="number" step="1" inputmode="numeric" value="{{ v.marca_fin|float|round(0)|int if v.marca_fin is not none else '' }}" placeholder="Marca actual (fin)"></label>{% endif %}
+ <label class="ap-c ancho">Notas<textarea class="f" name="notas" rows="2">{{ v.notas or '' }}</textarea></label>
+</div>
+<div class="ap-pie"><a class="btn" href="/almacen/carretes">Cancelar</a>
+ {% if not cid %}<button class="btn" name="otro" value="1" type="submit"><i class="fa-solid fa-plus"></i> Guardar y registrar otro</button>{% endif %}
+ <button class="btn prim" type="submit"><i class="fa-solid fa-check"></i> Guardar</button></div>
+</form>
+{% if hijos %}<div class="ap-sec" style="margin-top:18px"><b><i class="fa-solid fa-scissors"></i> Retazos cortados de este carrete</b></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">{% for h in hijos %}<a class="btn" href="/almacen/carretes/{{ h.id }}">{{ h.etiqueta }} · {{ h.metros|float|round(2)|string|replace('.0','') }} m</a>{% endfor %}</div>{% endif %}
+{% if movs %}<div class="ap-sec" style="margin-top:18px"><b><i class="fa-solid fa-clock-rotate-left"></i> Historial</b></div>
+<div style="overflow-x:auto"><table class="t cr-h" data-dt="0"><tr><th>Fecha</th><th>Movimiento</th><th class="c">Metros</th><th class="c">Saldo</th><th>Quién</th></tr>
+{% for m in movs %}<tr><td>{{ m.creado.strftime('%d/%m/%Y %H:%M') }}</td><td><b>{{ m.tipo|capitalize }}</b><br><small>{{ m.detalle }}</small></td><td class="c">{{ ('+' if m.metros > 0 else '') ~ (m.metros|float|round(2)|string|replace('.0','')) if m.metros else '' }}</td><td class="c">{{ m.saldo|float|round(2)|string|replace('.0','') }}</td><td>{{ m.quien or '' }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if cid %}<form method="post" action="/almacen/carretes/{{ cid }}/eliminar" onsubmit="return confirm('¿Eliminar este registro?{{ ' Los metros vuelven al carrete de origen.' if v.origen_id }}')" style="margin-top:14px;text-align:right">
+<button class="btn" style="color:#e05545"><i class="fa-regular fa-trash-can"></i> Eliminar (solo si fue un error)</button></form>{% endif %}
+</div></div>
+{% include "_erp_fotos_js.html" %}
+<style>
+.ap{max-width:860px}.ap-sec{margin:6px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--borde,#e2e7eb);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ap-sec small{color:#707478;font-size:11px}
+.cr-res{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:#f3f7fe;margin-bottom:16px}.cr-res div{display:flex;flex-direction:column}.cr-res b{font-size:24px;color:#2f6fd6}.cr-res small{color:#707478;font-size:12px}.cr-res .btn{margin-left:auto}
+.ap-fotos{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.ap-ft,.ap-add{width:110px;height:110px;border-radius:10px;position:relative;flex:0 0 auto}
+.ap-ft img{width:110px;height:110px;object-fit:cover;border-radius:10px;border:1px solid var(--borde,#e2e7eb);display:block}.ap-ft form{position:absolute;top:4px;right:4px;margin:0}
+.ap-x{border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:26px;height:26px;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.ap-ft .nueva{position:absolute;bottom:4px;left:4px;background:#00807f;color:#fff;font-size:10px;padding:1px 6px;border-radius:8px}
+.ap-add{border:2px dashed #b6c2c9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;color:#5a6b85;font-size:12px;margin:0}.ap-add i{font-size:24px}.ap-add.cam{border-color:#2f6fd6;color:#2f6fd6;background:#f3f7fe}
+.ap-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-bottom:16px}.ap-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5a6b85;margin:0}.ap-c.ancho{grid-column:1/-1}
+.ap-pie{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--borde,#e2e7eb);padding-top:14px}.cr-h small{color:#707478}
+@media(max-width:600px){.ap-g{grid-template-columns:1fr}.ap-ft,.ap-add,.ap-ft img{width:calc(33.3vw - 26px);height:calc(33.3vw - 26px)}.ap-pie .btn{flex:1 1 auto;justify-content:center}.cr-res .btn{margin-left:0;width:100%;justify-content:center}}
+</style>
+<script>(()=>{const f=document.getElementById('ap-f'),caja=document.getElementById('ap-nuevas');let pend=[];const MAX={{ max_fotos - fotos|length }};
+const pintar=()=>{caja.innerHTML='';pend.forEach((x,i)=>{const d=document.createElement('div');d.className='ap-ft';
+ d.innerHTML='<img src="'+URL.createObjectURL(x)+'"><span class="nueva">nueva</span><div style="position:absolute;top:4px;right:4px"><button type="button" class="ap-x"><i class="fa-solid fa-xmark"></i></button></div>';
+ d.querySelector('button').onclick=()=>{pend.splice(i,1);pintar()};caja.append(d)});document.querySelectorAll('.ap-add').forEach(a=>a.style.display=pend.length>=MAX?'none':'')};
+document.querySelectorAll('input[data-ft]').forEach(inp=>inp.onchange=()=>{for(const x of inp.files)if(pend.length<MAX)pend.push(x);inp.value='';pintar()});pintar();
+const p=document.getElementById('cr-p'),et=document.getElementById('cr-et');if(p&&et)p.onchange=async()=>{if(!p.value)return;const r=await fetch('/almacen/carretes/etiqueta?prod='+p.value);et.value=(await r.json()).etiqueta};
+const m=document.getElementById('cr-m'),mot=document.getElementById('cr-mot');if(m&&mot)m.oninput=()=>{const c=Math.abs(parseFloat(m.value||0)-parseFloat(m.dataset.orig||0))>0.001;mot.style.display=c?'':'none';mot.querySelector('input').required=c};
+f.addEventListener('submit',async e=>{if(!pend.length||!window.fetch)return;e.preventDefault();const bts=f.querySelectorAll('button[type=submit]');bts.forEach(b=>b.disabled=true);
+ const bt=e.submitter||bts[bts.length-1],t0=bt.innerHTML;try{const fd=new FormData(f);if(e.submitter&&e.submitter.name)fd.append(e.submitter.name,e.submitter.value);let i=0;
+ for(const x of pend){bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Foto '+(++i)+'/'+pend.length;fd.append('fotos',await iwAchicar(x))}
+ bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Guardando…';const r=await fetch(f.action,{method:'POST',body:fd,credentials:'same-origin'});location.href=r.url}
+ catch(err){alert('No se pudo guardar: '+err.message);bts.forEach(b=>b.disabled=false);bt.innerHTML=t0}})})()</script>
+{% endblock %}

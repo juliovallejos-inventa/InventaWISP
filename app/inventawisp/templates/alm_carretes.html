@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block titulo %}Carretes y retazos{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Carretes y retazos</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if not prods %}<div class="aviso err">Primero crea en <a href="/almacen/catalogo/nuevo">Catálogo</a> los cables «Por metros» (por ejemplo Cable drop, Fibra 8 hilos, Fibra 12 hilos).</div>{% endif %}
+{% if tot %}<div class="cr-tot">{% for t in tot %}<a href="?prod={{ t.id }}" class="{{ 'on' if prod == t.id }}{{ ' bajo' if t.stock_min and t.metros < t.stock_min }}"><b>{{ '{:,.0f}'.format(t.metros|float).replace(',', ' ') }} m</b><span>{{ t.producto }}</span><small>{{ t.carretes|int }} carrete{{ 's' if t.carretes != 1 }}{% if t.retazos %} · {{ t.retazos|int }} retazo{{ 's' if t.retazos != 1 }}{% endif %}</small></a>{% endfor %}</div>{% endif %}
+<div class="ac-barra">
+ <a class="btn prim" href="/almacen/carretes/nuevo{{ '?prod=%d'|format(prod) if prod }}"><i class="fa-solid fa-plus"></i> Nuevo carrete</a>
+ <input class="f" id="ac-q" type="search" placeholder="Buscar etiqueta…" autocomplete="off">
+ <form method="get" style="display:contents" onchange="this.submit()">
+  <select class="f" name="prod"><option value="0">Todos los cables</option>{% for p in prods %}<option value="{{ p.id }}" {{ 'selected' if p.id == prod }}>{{ p.producto }}</option>{% endfor %}</select>
+  <select class="f" name="alm"><option value="0">Todos los almacenes</option>{% for a in alms %}<option value="{{ a.id }}" {{ 'selected' if a.id == alm }}>{{ a.nombre }}</option>{% endfor %}</select>
+  <select class="f" name="ver"><option value="vigentes">Con metros</option><option value="todos" {{ 'selected' if ver == 'todos' }}>Todos (agotados y de baja)</option></select>
+ </form>
+</div>
+<div class="cr-lista">
+{% for x in lista %}<a class="cr-it{{ ' off' if x.estado in ('agotado','baja') }}" href="/almacen/carretes/{{ x.id }}" data-q="{{ (x.etiqueta ~ ' ' ~ (x.producto or '') ~ ' ' ~ (x.almacen or ''))|lower }}">
+ <div class="cr-img">{% if x.foto %}<img loading="lazy" src="/almacen/carretes/foto/{{ x.foto }}?t=1" alt="">{% else %}<i class="fa-solid {{ 'fa-scissors' if x.es_retazo else 'fa-compact-disc' }}"></i>{% endif %}</div>
+ <div class="cr-d"><div class="cr-l1"><b>{{ x.etiqueta }}</b>{% if x.es_retazo %}<span class="cr-r">RETAZO{% if x.origen %} de {{ x.origen }}{% endif %}</span>{% endif %}{% if x.estado != 'disponible' %}<span class="cr-e e-{{ x.estado }}">{{ x.est_txt }}</span>{% endif %}</div>
+ <small>{{ x.producto }} · <i class="fa-solid fa-warehouse"></i> {{ x.almacen or 'Sin almacén' }}{% if x.ubicacion %} · {{ x.ubicacion }}{% endif %}</small>
+ <div class="cr-bar"><i style="width:{{ x.pct }}%"></i></div>
+ <small><b>{{ x.metros|float|round(2)|string|replace('.0','') }} m</b> de {{ x.metros_ini|float|round(2)|string|replace('.0','') }} m{% if x.marca_ini is not none %} · marca {{ x.marca_ini|float|round(0)|int }}{% if x.marca_fin is not none %} → {{ x.marca_fin|float|round(0)|int }}{% endif %}{% endif %}</small></div></a>
+{% else %}<p class="ac-vacio">No hay carretes registrados{{ ' con ese filtro' if prod or alm }}.</p>{% endfor %}
+</div><p class="ac-vacio" id="ac-nada" hidden>Nada coincide con la búsqueda.</p>
+</div></div>
+<style>
+.cr-tot{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.cr-tot a{border:1px solid var(--borde,#e2e7eb);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;color:inherit;text-decoration:none}
+.cr-tot a.on{border:2px solid #2f6fd6;background:#f3f7fe}.cr-tot b{font-size:20px;color:#2f6fd6}.cr-tot a.bajo b{color:#e05545}.cr-tot span{font-size:13px;font-weight:600}.cr-tot small{color:#707478;font-size:11px}
+.ac-barra{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center}.ac-barra .f{width:auto;flex:1 1 160px;max-width:260px}.ac-barra #ac-q{flex:2 1 180px}
+.cr-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+.cr-it{display:flex;gap:12px;padding:10px;border:1px solid var(--borde,#e2e7eb);border-radius:10px;color:inherit;text-decoration:none;align-items:center}
+.cr-it:hover{box-shadow:0 4px 14px rgba(0,0,0,.08)}.cr-it.off{opacity:.55}
+.cr-img{width:64px;height:64px;flex:0 0 64px;border-radius:8px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;font-size:24px;overflow:hidden}.cr-img img{width:100%;height:100%;object-fit:cover}
+.cr-d{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.cr-d small{color:#707478;font-size:12px}.cr-l1{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cr-r{font-size:10px;background:#fff3e0;color:#d9822b;padding:1px 6px;border-radius:8px;font-weight:600}.cr-e{font-size:10px;background:#eef1f4;color:#5a6b85;padding:1px 6px;border-radius:8px}.e-en_uso{background:#e8f0fd;color:#2f6fd6}
+.cr-bar{height:6px;background:#eef1f4;border-radius:4px;overflow:hidden}.cr-bar i{display:block;height:100%;background:#00a389}
+.ac-vacio{color:#707478;padding:20px;text-align:center;grid-column:1/-1}
+@media(max-width:600px){.cr-lista{grid-template-columns:1fr}.cr-tot{grid-template-columns:1fr 1fr}.ac-barra .f{max-width:none}}
+</style>
+<script>(()=>{const q=document.getElementById('ac-q'),cs=[...document.querySelectorAll('.cr-it')],n=document.getElementById('ac-nada');
+q.addEventListener('input',()=>{const t=q.value.trim().toLowerCase();let k=0;cs.forEach(c=>{const s=!t||c.dataset.q.includes(t);c.hidden=!s;k+=s});n.hidden=!!k||!cs.length})})()</script>
+{% endblock %}
