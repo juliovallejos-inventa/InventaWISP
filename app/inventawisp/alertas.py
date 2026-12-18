@@ -29,7 +29,11 @@ TTL = 180
 
 
 def _a(nivel, icono, titulo, detalle="", url="", grupo=""):
-    return {"nivel": nivel, "icono": icono, "titulo": titulo, "detalle": detalle, "url": url, "grupo": grupo}
+    return {"nivel": nivel, "icono": icono, "titulo": titulo, "detalle": detalle, "url": url, "grupo": grupo, "t": TIPO_DE.get((grupo, icono), "")}
+
+
+import contextvars  # noqa: E402
+_FORZAR = contextvars.ContextVar("alertas_forzar", default=False)  # al forzar, se ignoran los permisos (alerta asignada al rol a mano)
 
 
 def _s(v) -> str:
@@ -38,11 +42,15 @@ def _s(v) -> str:
 
 def _p(op, perm) -> bool:
     from . import acceso
+    if _FORZAR.get():
+        return True
     return acceso.puede_permiso(op, perm)
 
 
 def _libre(op) -> bool:
     from . import acceso
+    if _FORZAR.get():
+        return False
     return acceso.es_libre(op)
 
 
@@ -303,7 +311,7 @@ def _almacen(op):
     except Exception:  # noqa: BLE001
         rv = 0
     if rv:
-        out.append(_a("ambar", "fa-box-open", f"{rv} recojos de equipos por validar", "El técnico ya los trajo: valida para que entren al stock", "/erp/recojos", G))
+        out.append(_a("ambar", "fa-truck-ramp-box", f"{rv} recojos de equipos por validar", "El técnico ya los trajo: valida para que entren al stock", "/erp/recojos", G))
     return out
 
 
@@ -371,11 +379,35 @@ def calcular(op) -> list[dict]:
     if not op:
         return []
     me = fila("SELECT id, nombre, rol FROM iw_crm_personal WHERE operador_id=:o AND interno=0 AND activo=1", o=int(op["id"]))
+    rol = (me["rol"] if me else "") or ("admin_erp" if _libre(op) else "")
+    cfg = {k: v for (k, r_), v in config().items() if r_ == rol} if rol else {}
     out = []
     for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
                     (_caja, (op,)), (_almacen, (op,)), (_carros, (op,))):
-        out += _seguro(f, *args)
+        out += [x for x in _seguro(f, *args) if cfg.get(x["t"], True)]
+    # alertas asignadas a mano a este rol aunque sus permisos no las den
+    extra = {k for k, v in cfg.items() if v} - {x["t"] for x in out}
+    if extra:
+        tk = _FORZAR.set(True)
+        try:
+            for f in (_ventas_generales, _coordinador, _cobranza, _caja, _almacen, _carros):
+                out += [x for x in _seguro(f, op) if x["t"] in extra]
+        finally:
+            _FORZAR.reset(tk)
     return out
+
+
+_CFG: list = [0.0, {}]
+
+
+def config() -> dict:
+    """Ajustes de Alertas por rol: {(tipo, rol): True/False} solo donde difiere de lo que dan los permisos."""
+    if time.time() - _CFG[0] < 60:
+        return _CFG[1]
+    tablas()
+    _CFG[1] = {(x["tipo"], x["rol"]): bool(x["activo"]) for x in filas("SELECT tipo, rol, activo FROM iw_alertas_roles")}
+    _CFG[0] = time.time()
+    return _CFG[1]
 
 
 def _clave(x) -> str:
@@ -390,6 +422,8 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_alertas_log (id INT AUTO_INCREMENT PRIMARY KEY, login_id INT NOT NULL, fecha DATETIME NOT NULL, "
                        "accion VARCHAR(10) NOT NULL, clave VARCHAR(150) NOT NULL DEFAULT '', nivel VARCHAR(6) NOT NULL DEFAULT '', titulo VARCHAR(255) NOT NULL DEFAULT '', "
                        "ip VARCHAR(45) NOT NULL DEFAULT '', KEY k_l (login_id, fecha), KEY k_f (fecha)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_alertas_roles (tipo VARCHAR(30) NOT NULL, rol VARCHAR(30) NOT NULL, activo TINYINT NOT NULL, "
+                       "por INT NOT NULL DEFAULT 0, fecha DATETIME NULL, PRIMARY KEY (tipo, rol)) DEFAULT CHARSET=utf8mb4"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_alertas_vistas (login_id INT NOT NULL, clave VARCHAR(150) NOT NULL, accion VARCHAR(8) NOT NULL, "
                        "nivel VARCHAR(6) NOT NULL DEFAULT '', fecha DATE NOT NULL, PRIMARY KEY (login_id, clave, accion)) DEFAULT CHARSET=utf8mb4"))
 
@@ -556,60 +590,107 @@ def pantalla(request: Request, usuario: int = 0):
                   n_ambar=sum(1 for x in items if x["nivel"] == "ambar"), total=len(items))
 
 
-# Catálogo de alertas: qué alerta recibe cada rol y por qué permiso (Julio 18/12). Mantener en sincronía con los generadores de arriba.
-# (grupo, alerta, colores posibles, regla) · regla = ("rol", [roles]) o ("perm", [permisos: basta uno])
+# Catálogo de alertas (Julio 18/12): tipo, grupo, nombre, colores, regla por defecto, personal, (grupo, ícono) que la generan.
+# regla = ("rol", [roles]) o ("perm", [permisos: basta uno]). personal=True: depende de la persona (su meta, su agenda): solo se puede quitar.
 CATALOGO = [
-    ("Cobranza", "Por cobrar recuperable (activos con deuda y suspendidos de menos de 3 meses)", "ámbar", ("perm", ["crm/reportes/menu"])),
-    ("Cobranza", "Clientes del corte de este mes que siguen sin pagar", "rojo si >50 suspendidos, ámbar", ("perm", ["crm/reportes/menu"])),
-    ("Pagos de la empresa", "Pagos vencidos (préstamos, proveedores, pagos fijos)", "rojo", ("perm", ["crm/tesoreria/menu"])),
-    ("Pagos de la empresa", "Pagos que vencen en los próximos 7 días", "ámbar", ("perm", ["crm/tesoreria/menu"])),
-    ("Ventas del mes", "Meta general vs ritmo del mes, o «No hay meta»", "verde · ámbar · rojo", ("perm", ["crm/campo/admin"])),
-    ("Ventas del mes", "Instaladas vs el mes pasado a la misma fecha (empresa)", "verde · ámbar · rojo", ("perm", ["crm/campo/admin"])),
-    ("Ventas del mes", "Preventas que esperan validación más de un día", "ámbar", ("perm", ["crm/campo/admin"])),
-    ("Mi meta", "Su meta de instalaciones: avance, faltan, cuántas por día", "verde · ámbar · rojo", ("rol", ["jefe_ventas", "supervisor", "vendedor"])),
-    ("Mi meta", "Su meta en soles", "verde · ámbar · rojo", ("rol", ["jefe_ventas", "supervisor", "vendedor"])),
-    ("Mi meta", "Instaladas vs el mes pasado a la misma fecha (suyas o de su equipo)", "verde · ámbar", ("rol", ["jefe_ventas", "supervisor", "vendedor"])),
-    ("Mi meta", "Vendedores de su equipo sin instalaciones (desde el día 7)", "ámbar", ("rol", ["jefe_ventas", "supervisor"])),
-    ("Mi meta", "Sus ventas en agenda de instalación y en bandeja", "azul", ("rol", ["vendedor"])),
-    ("Zonas y rutas", "Zonas sin visitar hace más de 14 días", "ámbar", ("rol", ["jefe_ventas", "supervisor"])),
-    ("Zonas y rutas", "Equipos sin ruta para el siguiente día hábil", "ámbar", ("rol", ["jefe_ventas", "supervisor"])),
-    ("Mi bandeja", "Preventas por validar", "ámbar", ("perm", ["crm/campo/validar"])),
-    ("Mi bandeja", "Instalaciones por asignar técnico / con fecha pasada", "ámbar · rojo", ("perm", ["crm/campo/asignar"])),
-    ("Mi bandeja", "Órdenes de trabajo por asignar (rojo si hay urgentes)", "ámbar · rojo", ("perm", ["crm/campo/ordenes"])),
-    ("Mi bandeja", "Recojos de equipos por asignar", "ámbar", ("perm", ["crm/campo/ordenes"])),
-    ("Mi bandeja", "Solicitudes de técnicos sin responder", "ámbar", ("perm", ["crm/campo/ordenes"])),
-    ("Mi bandeja", "Promesas de pago que vencen hoy / vencidas", "ámbar · rojo", ("perm", ["crm/campo/validar", "crm/campo/asignar", "crm/campo/ordenes"])),
-    ("Planta", "Trabajos de planta en su bandeja sin asignar", "ámbar", ("perm", ["crm/campo/planta"])),
-    ("Almacén", "Productos agotados", "rojo", ("perm", ["almacen/productos/menu"])),
-    ("Almacén", "Productos en el mínimo o por debajo", "ámbar", ("perm", ["almacen/productos/menu"])),
-    ("Almacén", "Entregas a técnicos sin «Recibí» hace más de un día", "ámbar", ("perm", ["almacen/productos/menu"])),
-    ("Almacén", "Recojos de equipos por validar", "ámbar", ("perm", ["almacen/productos/menu"])),
-    ("Carros", "Documentos (SOAT, revisión) vencidos o por vencer en 30 días", "rojo · ámbar", ("perm", ["modulos/carros/dashboard_view"])),
-    ("Carros", "Mantenimientos atrasados o de esta semana", "rojo · ámbar", ("perm", ["modulos/carros/dashboard_view"])),
-    ("Mi trabajo (técnico)", "Órdenes de trabajo abiertas (rojo si hay urgentes)", "azul · rojo", ("perm", ["crm/campo/tecnico"])),
-    ("Mi trabajo (técnico)", "Instalaciones asignadas", "azul", ("perm", ["crm/campo/tecnico"])),
-    ("Mi trabajo (técnico)", "Material entregado por confirmar («Recibí»)", "ámbar", ("perm", ["crm/campo/tecnico"])),
-    ("Mi trabajo (técnico)", "Productos en su móvil", "azul", ("perm", ["crm/campo/tecnico"])),
+    ("cob_recup", "Cobranza", "Por cobrar recuperable (activos con deuda y suspendidos de menos de 3 meses)", "ámbar", ("perm", ["crm/reportes/menu"]), False, [("Cobranza", "fa-file-invoice-dollar")]),
+    ("cob_corte", "Cobranza", "Clientes del corte de este mes que siguen sin pagar", "rojo si >50 suspendidos, ámbar", ("perm", ["crm/reportes/menu"]), False, [("Cobranza", "fa-user-slash")]),
+    ("caja_venc", "Pagos de la empresa", "Pagos vencidos (préstamos, proveedores, pagos fijos)", "rojo", ("perm", ["crm/tesoreria/menu"]), False, [("Finanzas internas", "fa-building-columns")]),
+    ("caja_prox", "Pagos de la empresa", "Pagos que vencen en los próximos 7 días", "ámbar", ("perm", ["crm/tesoreria/menu"]), False, [("Finanzas internas", "fa-calendar-day")]),
+    ("ven_meta", "Ventas del mes", "Meta general vs ritmo del mes, o «No hay meta»", "verde · ámbar · rojo", ("perm", ["crm/campo/admin"]), False, [("Ventas del mes", "fa-bullseye")]),
+    ("ven_mes", "Ventas del mes", "Instaladas vs el mes pasado a la misma fecha (empresa)", "verde · ámbar · rojo", ("perm", ["crm/campo/admin"]), False, [("Ventas del mes", "fa-chart-line")]),
+    ("ven_prev", "Ventas del mes", "Preventas que esperan validación más de un día", "ámbar", ("perm", ["crm/campo/admin"]), False, [("Ventas del mes", "fa-hourglass-half")]),
+    ("mm_meta", "Mi meta", "Su meta de instalaciones: avance, faltan, cuántas por día", "azul · verde · ámbar · rojo", ("rol", ["jefe_ventas", "supervisor", "vendedor"]), True, [("Mi meta", "fa-bullseye")]),
+    ("mm_soles", "Mi meta", "Su meta en soles", "verde · ámbar · rojo", ("rol", ["jefe_ventas", "supervisor", "vendedor"]), True, [("Mi meta", "fa-sack-dollar")]),
+    ("mm_mes", "Mi meta", "Instaladas vs el mes pasado a la misma fecha (suyas o de su equipo)", "verde · ámbar", ("rol", ["jefe_ventas", "supervisor", "vendedor"]), True, [("Mi meta", "fa-chart-line")]),
+    ("mm_ceros", "Mi meta", "Vendedores de su equipo sin instalaciones (desde el día 7)", "ámbar", ("rol", ["jefe_ventas", "supervisor"]), True, [("Mi meta", "fa-user-clock")]),
+    ("mm_curso", "Mi meta", "Sus ventas en agenda de instalación y en bandeja", "azul", ("rol", ["vendedor"]), True, [("Mi meta", "fa-list-check")]),
+    ("zon_vis", "Zonas y rutas", "Zonas sin visitar hace más de 14 días", "ámbar", ("rol", ["jefe_ventas", "supervisor"]), True, [("Zonas y rutas", "fa-map-location-dot")]),
+    ("zon_ruta", "Zonas y rutas", "Equipos sin ruta para el siguiente día hábil", "ámbar", ("rol", ["jefe_ventas", "supervisor"]), True, [("Zonas y rutas", "fa-route")]),
+    ("co_val", "Coordinación", "Preventas por validar", "ámbar", ("perm", ["crm/campo/validar"]), False, [("Coordinación", "fa-clipboard-check")]),
+    ("co_asig", "Coordinación", "Instalaciones por asignar técnico / con fecha pasada", "ámbar · rojo", ("perm", ["crm/campo/asignar"]), False, [("Coordinación", "fa-user-gear"), ("Coordinación", "fa-calendar-xmark")]),
+    ("co_ord", "Coordinación", "Órdenes de trabajo por asignar (rojo si hay urgentes)", "ámbar · rojo", ("perm", ["crm/campo/ordenes"]), False, [("Coordinación", "fa-screwdriver-wrench")]),
+    ("co_rec", "Coordinación", "Recojos de equipos por asignar", "ámbar", ("perm", ["crm/campo/ordenes"]), False, [("Coordinación", "fa-box-open")]),
+    ("co_sol", "Coordinación", "Solicitudes de técnicos sin responder", "ámbar", ("perm", ["crm/campo/ordenes"]), False, [("Coordinación", "fa-hand")]),
+    ("co_prom", "Coordinación", "Promesas de pago que vencen hoy / vencidas", "ámbar · rojo", ("perm", ["crm/campo/validar", "crm/campo/asignar", "crm/campo/ordenes"]), False, [("Cobros", "fa-handshake"), ("Cobros", "fa-handshake-slash")]),
+    ("co_ok", "Coordinación", "«Tu bandeja está al día»", "verde", ("perm", ["crm/campo/validar", "crm/campo/asignar", "crm/campo/ordenes"]), False, [("Coordinación", "fa-circle-check")]),
+    ("pla_band", "Planta", "Trabajos de planta en su bandeja sin asignar", "ámbar", ("perm", ["crm/campo/planta"]), True, [("Planta", "fa-tower-cell")]),
+    ("alm_agot", "Almacén", "Productos agotados", "rojo", ("perm", ["almacen/productos/menu"]), False, [("Almacén", "fa-box-open")]),
+    ("alm_min", "Almacén", "Productos en el mínimo o por debajo", "ámbar", ("perm", ["almacen/productos/menu"]), False, [("Almacén", "fa-boxes-stacked")]),
+    ("alm_ent", "Almacén", "Entregas a técnicos sin «Recibí» hace más de un día", "ámbar", ("perm", ["almacen/productos/menu"]), False, [("Almacén", "fa-people-carry-box")]),
+    ("alm_rec", "Almacén", "Recojos de equipos por validar", "ámbar", ("perm", ["almacen/productos/menu"]), False, [("Almacén", "fa-truck-ramp-box")]),
+    ("car_doc", "Carros", "Documentos (SOAT, revisión) vencidos o por vencer en 30 días", "rojo · ámbar", ("perm", ["modulos/carros/dashboard_view"]), False, [("Carros", "fa-file-circle-exclamation"), ("Carros", "fa-car")]),
+    ("car_mant", "Carros", "Mantenimientos atrasados o de esta semana", "rojo · ámbar", ("perm", ["modulos/carros/dashboard_view"]), False, [("Carros", "fa-screwdriver-wrench")]),
+    ("tec_ord", "Mi trabajo (técnico)", "Órdenes de trabajo abiertas (rojo si hay urgentes)", "azul · rojo", ("perm", ["crm/campo/tecnico"]), True, [("Mi trabajo", "fa-screwdriver-wrench")]),
+    ("tec_inst", "Mi trabajo (técnico)", "Instalaciones asignadas", "azul", ("perm", ["crm/campo/tecnico"]), True, [("Mi trabajo", "fa-house-signal")]),
+    ("tec_ent", "Mi trabajo (técnico)", "Material entregado por confirmar («Recibí»)", "ámbar", ("perm", ["crm/campo/tecnico"]), True, [("Mi trabajo", "fa-people-carry-box")]),
+    ("tec_movil", "Mi trabajo (técnico)", "Productos en su móvil", "azul", ("perm", ["crm/campo/tecnico"]), True, [("Mi trabajo", "fa-truck-pickup")]),
+    ("tec_ok", "Mi trabajo (técnico)", "«No tienes trabajos pendientes»", "verde", ("perm", ["crm/campo/tecnico"]), True, [("Mi trabajo", "fa-circle-check")]),
 ]
+TIPO_DE = {gi: c[0] for c in CATALOGO for gi in c[6]}
+
+
+def _por_defecto(c, rol: str) -> bool:
+    from . import accesos
+    tipo, vals = c[4]
+    perf = accesos.PERFILES.get(rol, [])
+    if c[1].startswith("Mi trabajo") and "crm/campo/admin" in perf:
+        return False
+    return (rol in vals) if tipo == "rol" else any(v in perf for v in vals)
+
+
+def _matriz():
+    from . import accesos
+    roles = list(accesos.TIPOS_ERP)
+    cfg = config()
+    out = []
+    for c in CATALOGO:
+        tipo, vals = c[4]
+        quien = ("Rol: " + ", ".join(dict(accesos.TIPOS_ERP).get(v, v).replace(" ERP", "") for v in vals)) if tipo == "rol" else \
+            "Permiso: " + " o ".join(accesos.ETIQUETAS.get(v, {"crm/reportes/menu": "Reportes", "crm/tesoreria/menu": "Finanzas internas"}.get(v, v)) for v in vals)
+        celdas = {}
+        for k, _ in roles:
+            d = _por_defecto(c, k)
+            v = cfg.get((c[0], k), d)
+            celdas[k] = {"on": v, "def": d, "cambiado": v != d, "bloq": c[5] and not d}
+        out.append({"tipo": c[0], "grupo": c[1], "nombre": c[2], "colores": c[3], "quien": quien, "personal": c[5], "celdas": celdas})
+    return roles, out
 
 
 @r.get("/erp/alertas/roles")
-def por_rol(request: Request):
-    from . import accesos
-    roles = [(k, t) for k, t in accesos.TIPOS_ERP]
-    filas_ = []
-    for g, nom, col, (tipo, vals) in CATALOGO:
-        celdas = {}
-        for k, _ in roles:
-            perf = accesos.PERFILES.get(k, [])
-            celdas[k] = (k in vals) if tipo == "rol" else any(v in perf for v in vals)
-            if g.startswith("Mi trabajo") and "crm/campo/admin" in perf:
-                celdas[k] = False
-        quien = ("Rol: " + ", ".join(dict(accesos.TIPOS_ERP).get(v, v).replace(" ERP", "") for v in vals)) if tipo == "rol" else \
-            "Permiso: " + " o ".join(accesos.ETIQUETAS.get(v, {"crm/reportes/menu": "Reportes", "crm/tesoreria/menu": "Finanzas internas"}.get(v, v)) for v in vals)
-        filas_.append({"grupo": g, "nombre": nom, "colores": col, "quien": quien, "celdas": celdas})
+def por_rol(request: Request, ok: str = ""):
+    roles, filas_ = _matriz()
     gente = {}
     for u in filas("SELECT l.id, l.nombre, p.rol FROM login l JOIN iw_crm_personal p ON p.operador_id=l.id AND p.interno=0 AND p.activo=1 ORDER BY l.nombre"):
         gente.setdefault(u["rol"], []).append(u)
     from .main import pagina
-    return pagina(request, "alertas_roles.html", titulo="Alertas por rol", roles=roles, filas=filas_, gente=gente)
+    return pagina(request, "alertas_roles.html", titulo="Alertas por rol", roles=roles, filas=filas_, gente=gente, ok=ok,
+                  cambios=sum(1 for f in filas_ for c in f["celdas"].values() if c["cambiado"]))
+
+
+@r.post("/erp/alertas/roles/guardar")
+async def por_rol_guardar(request: Request):
+    from fastapi.responses import RedirectResponse
+    from sqlalchemy import text
+    from .db import engine
+    op = getattr(request.state, "op", None)
+    f = await request.form()
+    roles, filas_ = _matriz()
+    restablecer = f.get("restablecer") == "1"
+    n = 0
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_alertas_roles"))
+        if not restablecer:
+            for fi in filas_:
+                for k, _ in roles:
+                    ce = fi["celdas"][k]
+                    v = f.get(f"{fi['tipo']}__{k}") == "1"
+                    if ce["bloq"]:
+                        v = False
+                    if v != ce["def"]:
+                        c.execute(text("INSERT INTO iw_alertas_roles (tipo, rol, activo, por, fecha) VALUES (:t, :r, :a, :p, NOW())"),
+                                  {"t": fi["tipo"], "r": k, "a": int(v), "p": int(op["id"]) if op else 0})
+                        n += 1
+    _CFG[0] = 0
+    _CACHE.clear()
+    return RedirectResponse("/erp/alertas/roles?ok=" + ("restablecido" if restablecer else "guardado"), status_code=303)
