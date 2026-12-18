@@ -73,6 +73,8 @@ def _cpe_de(fid) -> dict | None:
 
 
 plantillas.env.globals["cpe_de"] = _cpe_de
+from .fotos import puede_editar as _foto_editar  # noqa: E402
+plantillas.env.globals["foto_editar"] = _foto_editar
 plantillas.env.filters["fecha"] = fecha
 plantillas.env.filters["fromjson"] = lambda v: json.loads(v) if v else {}
 

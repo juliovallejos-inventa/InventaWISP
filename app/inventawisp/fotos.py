@@ -189,6 +189,56 @@ def ver(request: Request, fid: int, descargar: int = 0):
     return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
+def puede_editar(request) -> bool:
+    """Recortar y girar fotos ya subidas: coordinación / administración (Julio, 18/12)."""
+    from . import acceso
+    op = getattr(request.state, "op", None)
+    return bool(op) and (acceso.es_libre(op) or vc._puede(request, "admin") or vc._puede(request, "ordenes") or vc._puede(request, "asignar"))
+
+
+@r.post(BASE + "/{fid:int}/editar")
+async def editar(request: Request, fid: int):
+    """Reemplaza la foto por la versión recortada/girada en el visor. El original queda como respaldo (.orig.jpg)."""
+    from fastapi.responses import JSONResponse
+    from . import crud
+    tablas()
+    f = fila("SELECT * FROM iw_erp_fotos WHERE id=:i", i=fid)
+    if not f or not permitido(request, f["tipo"], int(f["ref_id"])):
+        return JSONResponse({"ok": False, "error": "La foto no existe"})
+    if not puede_editar(request):
+        return JSONResponse({"ok": False, "error": "Solo coordinación puede editar las fotos"})
+    form = await request.form()
+    up = form.get("imagen")
+    datos = await up.read() if up is not None and hasattr(up, "read") else b""
+    if not datos or len(datos) > MAX_BYTES:
+        return JSONResponse({"ok": False, "error": "No llegó la imagen editada"})
+    try:
+        jpg, w, h = optimizar(datos)
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": "La imagen editada no es válida"})
+    base = os.path.realpath(CARPETA)
+    p = os.path.realpath(os.path.join(base, f["archivo"]))
+    if not p.startswith(base + os.sep) or not os.path.isfile(p):
+        return JSONResponse({"ok": False, "error": "No encuentro el archivo de la foto"})
+    orig = p[:-4] + ".orig.jpg"
+    if not os.path.exists(orig):
+        os.replace(p, orig)
+    with open(p + ".tmp", "wb") as fh:
+        fh.write(jpg)
+    os.replace(p + ".tmp", p)
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_erp_fotos SET bytes=:b, ancho=:w, alto=:h WHERE id=:i"), {"b": len(jpg), "w": w, "h": h, "i": fid})
+    cid = 0
+    if f["tipo"] == "orden":
+        cid = int((fila("SELECT cliente_id FROM iw_erp_ordenes WHERE id=:i", i=f["ref_id"]) or {}).get("cliente_id") or 0)
+    else:
+        cid = int((vc._venta(int(f["ref_id"])) or {}).get("cliente_id") or 0)
+        with engine.begin() as c:
+            vc._log(c, int(f["ref_id"]), vc._op(request), "", f"Foto {CATEGORIAS.get(f['categoria'], 'foto')} recortada/girada por coordinación")
+    crud.log(cid, vc._op(request), f"ERP: foto Nº {fid} editada (recorte/giro)")
+    return JSONResponse({"ok": True, "v": len(jpg)})
+
+
 @r.post(BASE + "/{fid:int}/eliminar")
 async def eliminar(request: Request, fid: int):
     """La borra quien la subió (hasta 24 h después) o coordinación / administración."""
