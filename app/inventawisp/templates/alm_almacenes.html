@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block titulo %}Almacenes{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Almacenes</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><a class="btn prim" href="/almacen/almacenes/nuevo"><i class="fa-solid fa-plus"></i> Nuevo almacén</a>
+<small style="color:#707478">Crea todos los que necesites: principal, por zona o POP, uno móvil por técnico o por cuadrilla. Cada uno tendrá su propio stock y Kardex.</small></div>
+<div class="aa-grid">
+{% for x in lista %}<a class="aa-card t-{{ x.tipo }}{{ ' off' if not x.activo }}" href="/almacen/almacenes/{{ x.id }}">
+ <i class="fa-solid {{ {'principal':'fa-warehouse','zona':'fa-tower-broadcast','movil':'fa-truck-pickup','cuadrilla':'fa-people-group'}.get(x.tipo,'fa-warehouse') }} aa-ic"></i>
+ <div><b>{{ x.nombre }}</b>{% if not x.activo %} <span class="aa-off">INACTIVO</span>{% endif %}
+ <small>{{ x.tipo_txt }}{% if x.responsable %} · <i class="fa-regular fa-user"></i> {{ x.responsable }}{% endif %}</small>
+ {% if x.direccion %}<small><i class="fa-solid fa-location-dot"></i> {{ x.direccion }}</small>{% endif %}
+ <small>{{ x.nubic }} ubicacion{{ 'es' if x.nubic != 1 }}</small></div></a>
+{% else %}<p style="color:#707478;padding:20px;text-align:center;grid-column:1/-1">Todavía no hay almacenes. Pulsa «Nuevo almacén».</p>{% endfor %}
+</div></div></div>
+<style>.aa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.aa-card{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--borde,#e2e7eb);border-left:4px solid #2f6fd6;border-radius:10px;color:inherit;text-decoration:none}
+.aa-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.08)}.aa-card.off{opacity:.55}.aa-card div{display:flex;flex-direction:column;gap:3px;min-width:0}.aa-card small{color:#707478;font-size:12px}
+.aa-ic{font-size:22px;color:#2f6fd6;width:28px;text-align:center;margin-top:2px}.t-zona{border-left-color:#00807f}.t-zona .aa-ic{color:#00807f}
+.t-movil{border-left-color:#d9822b}.t-movil .aa-ic{color:#d9822b}.t-cuadrilla{border-left-color:#7b5cc4}.t-cuadrilla .aa-ic{color:#7b5cc4}
+.aa-off{background:#707478;color:#fff;font-size:10px;padding:1px 6px;border-radius:4px}</style>
+{% endblock %}

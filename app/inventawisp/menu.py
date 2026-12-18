@@ -21,7 +21,7 @@ MENU = [
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),
         ("Reportes de pago (Portal cliente)", "/finanzas/reportes-pago"), ("Facturación Electrónica", "/sunat"), ("Estadísticas", "/finanzas/estadisticas")]),
-    ("Almacén", "fa-solid fa-cubes", None, [("Tipos de Productos", "/almacen/tipos"), ("Proveedores", "/almacen/proveedores"), ("Productos", "/almacen")]),
+    ("Almacén", "fa-solid fa-cubes", None, [("Catálogo", "/almacen/catalogo"), ("Almacenes", "/almacen/almacenes"), ("Tipos de Productos", "/almacen/tipos"), ("Proveedores", "/almacen/proveedores"), ("Productos", "/almacen")]),
     ("Tickets", "fa-regular fa-life-ring", None, [("Esperando respuesta", "/tickets?action=open"), ("Contestados", "/tickets?action=answered"), ("Cerrados", "/tickets?action=close")]),
     ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", "/mensajeria/enviados"), ("Mensajes recibidos", "/mensajeria/recibidos")]),
     ("Módulos", "fa-solid fa-puzzle-piece", None, [("Pagos BCP", "/bcp"), ("API", "/modulos/api")]),

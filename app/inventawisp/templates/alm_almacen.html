@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel ap" style="max-width:760px"><div class="panel-cab azul"><a href="/almacen/almacenes" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ titulo }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form method="post" autocomplete="off">
+<div class="ap-g">
+ <label class="ap-c ancho">Nombre *<input class="f" name="nombre" value="{{ v.nombre or '' }}" required maxlength="100" placeholder="Ej. Almacén Chiclayo, Almacén Pimentel, Móvil – Juan Pérez"></label>
+ <label class="ap-c">Tipo<select class="f" name="tipo">{% for k, t in tipos %}<option value="{{ k }}" {{ 'selected' if v.tipo == k }}>{{ t }}</option>{% endfor %}</select></label>
+ <label class="ap-c">Responsable<select class="f" name="responsable_id"><option value="0">— Sin responsable —</option>{% for p in personal %}<option value="{{ p.id }}" {{ 'selected' if v.responsable_id == p.id }}>{{ p.nombre }}</option>{% endfor %}</select></label>
+ <label class="ap-c ancho">Dirección<input class="f" name="direccion" value="{{ v.direccion or '' }}" maxlength="255"></label>
+ <label class="ap-c ancho">Ubicaciones (una por línea)<textarea class="f" name="ubicaciones" rows="5" placeholder="Estante A - Fila 1&#10;Estante A - Fila 2&#10;Zona de carretes">{{ ubic }}</textarea><small style="color:#707478">Estantes, filas o zonas para saber dónde está cada producto. Opcional.</small></label>
+ <label class="ap-c ancho">Notas<textarea class="f" name="notas" rows="2">{{ v.notas or '' }}</textarea></label>
+ <label class="ap-sw"><span class="sw az"><input type="checkbox" name="activo" {{ 'checked' if v.activo }}><span></span></span> Activo</label>
+</div>
+<div class="ap-pie"><a class="btn" href="/almacen/almacenes">Cancelar</a><button class="btn prim"><i class="fa-solid fa-check"></i> Guardar</button></div>
+</form>
+{% if aid %}<form method="post" action="/almacen/almacenes/{{ aid }}/eliminar" onsubmit="return confirm('¿Eliminar este almacén?')" style="margin-top:14px;text-align:right">
+<button class="btn" style="color:#e05545"><i class="fa-regular fa-trash-can"></i> Eliminar almacén</button></form>{% endif %}
+</div></div>
+<style>.ap-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-bottom:16px}.ap-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5a6b85;margin:0}.ap-c.ancho{grid-column:1/-1}
+.ap-sw{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:13px;margin:0}.ap-pie{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--borde,#e2e7eb);padding-top:14px}
+@media(max-width:600px){.ap-g{grid-template-columns:1fr}.ap-pie .btn{flex:1 1 auto;justify-content:center}}</style>
+{% endblock %}

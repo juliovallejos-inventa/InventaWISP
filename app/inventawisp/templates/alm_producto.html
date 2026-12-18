@@ -1,0 +1,77 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel ap"><div class="panel-cab azul"><a href="/almacen/catalogo" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ titulo }}{% if pid %} <small style="opacity:.7">#{{ pid }}</small>{% endif %}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="ap-sec"><b><i class="fa-solid fa-camera"></i> Fotos</b> <small>hasta {{ max_fotos }}; la primera es la principal</small></div>
+<div class="ap-fotos" id="ap-fotos">
+{% for f in fotos %}<div class="ap-ft{{ ' pri' if f.principal }}"><a href="/almacen/catalogo/foto/{{ f.id }}" target="_blank"><img src="/almacen/catalogo/foto/{{ f.id }}?t=1" alt=""></a>
+ {% if f.principal %}<span class="ap-pri" title="Foto principal"><i class="fa-solid fa-star"></i></span>{% else %}<form method="post" action="/almacen/catalogo/{{ pid }}/foto/{{ f.id }}/principal"><button class="ap-pri" title="Usar como principal"><i class="fa-regular fa-star"></i></button></form>{% endif %}
+ <form method="post" action="/almacen/catalogo/{{ pid }}/foto/{{ f.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta foto?')"><button class="ap-x" title="Eliminar"><i class="fa-solid fa-xmark"></i></button></form></div>{% endfor %}
+<span id="ap-nuevas" style="display:contents"></span>
+{% if fotos|length < max_fotos %}<label class="ap-add cam"><input type="file" accept="image/*" capture="environment" hidden data-ft><i class="fa-solid fa-camera"></i><span>Tomar foto</span></label>
+<label class="ap-add"><input type="file" accept="image/*" multiple hidden data-ft><i class="fa-regular fa-images"></i><span>Galería</span></label>{% endif %}
+</div>
+<form method="post" enctype="multipart/form-data" id="ap-f" autocomplete="off">
+<div class="ap-sec"><b><i class="fa-solid fa-box"></i> Datos del producto</b></div>
+<div class="ap-g">
+ <label class="ap-c ancho">Nombre *<input class="f" name="producto" value="{{ v.producto or '' }}" required maxlength="150" placeholder="Ej. ONU Huawei HG8145V5, Cable drop 1 hilo, Conector SC/APC"></label>
+ <label class="ap-c">Categoría<input class="f" name="categoria" list="ap-cats" value="{{ v.categoria or '' }}" maxlength="60" placeholder="Elige o escribe una nueva"><datalist id="ap-cats">{% for c in categorias %}<option value="{{ c }}">{% endfor %}</datalist></label>
+ <label class="ap-c">Código interno / de barras<input class="f" name="codigo" value="{{ v.codigo or '' }}" maxlength="60" placeholder="Opcional"></label>
+ <label class="ap-c">Marca<input class="f" name="marca" value="{{ v.marca or '' }}" maxlength="80"></label>
+ <label class="ap-c">Modelo<input class="f" name="modelo" value="{{ v.modelo or '' }}" maxlength="80"></label>
+</div>
+<div class="ap-sec"><b><i class="fa-solid fa-list-check"></i> Cómo se controla</b></div>
+<div class="ap-ctl">{% for k, t in controles %}<label><input type="radio" name="control" value="{{ k }}" {{ 'checked' if v.control == k }}><span><i class="fa-solid {{ {'serie':'fa-barcode','cantidad':'fa-hashtag','metros':'fa-ruler-horizontal'}[k] }}"></i><b>{{ t.split(' (')[0] }}</b><small>{{ t.split(' (')[1][:-1] if ' (' in t else '' }}</small></span></label>{% endfor %}</div>
+{% if pid and stock %}<p class="ap-nota">Ya tiene {{ stock|round(2)|string|replace('.0','') }} en stock: no se puede pasar de «Serie» a «Cantidad/Metros» ni al revés.</p>{% endif %}
+<div class="ap-g">
+ <label class="ap-c" id="ap-uni">Unidad<select class="f" name="unidad">{% for u in unidades %}<option {{ 'selected' if v.unidad == u }}>{{ u }}</option>{% endfor %}</select></label>
+ <label class="ap-c">Stock mínimo (alerta)<input class="f" name="stock_min" type="number" step="any" min="0" inputmode="decimal" value="{{ (v.stock_min or 0)|float|round(2)|string|replace('.0','') }}"></label>
+ <label class="ap-c">Precio referencial (S/)<input class="f" name="costo" type="number" step="0.01" min="0" inputmode="decimal" value="{{ '%.2f'|format((v.costo or 0)|float) }}"></label>
+ <label class="ap-c">Impuesto (%)<input class="f" name="impuesto" type="number" step="0.01" min="0" inputmode="decimal" value="{{ '%.2f'|format((v.impuesto or 0)|float) }}"></label>
+ <label class="ap-c ancho">Descripción / notas<textarea class="f" name="descripcion" rows="2">{{ (v.descripcion or '')|trim }}</textarea></label>
+ <label class="ap-sw"><span class="sw az"><input type="checkbox" name="activo" {{ 'checked' if v.activo }}><span></span></span> Activo (se puede usar en ingresos y salidas)</label>
+</div>
+<div class="ap-pie">
+ <a class="btn" href="/almacen/catalogo">Cancelar</a>
+ <button class="btn" name="seguir" value="1" type="submit"><i class="fa-regular fa-floppy-disk"></i> Guardar y seguir</button>
+ <button class="btn prim" type="submit"><i class="fa-solid fa-check"></i> Guardar</button>
+</div>
+</form>
+{% if pid %}<form method="post" action="/almacen/catalogo/{{ pid }}/eliminar" onsubmit="return confirm('¿Eliminar este producto? Si ya tiene stock, solo se desactiva.')" style="margin-top:14px;text-align:right">
+<button class="btn" style="color:#e05545"><i class="fa-regular fa-trash-can"></i> Eliminar producto</button></form>{% endif %}
+</div></div>
+{% include "_erp_fotos_js.html" %}
+<style>
+.ap{max-width:860px}.ap-sec{margin:6px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--borde,#e2e7eb);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ap-sec small{color:#707478;font-size:11px}
+.ap-fotos{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.ap-ft,.ap-add{width:110px;height:110px;border-radius:10px;position:relative;flex:0 0 auto}
+.ap-ft img{width:110px;height:110px;object-fit:cover;border-radius:10px;border:1px solid var(--borde,#e2e7eb);display:block}.ap-ft.pri img{border:2px solid #f5b300}
+.ap-ft form{position:absolute;margin:0}.ap-ft form:has(.ap-x){top:4px;right:4px}.ap-ft form:has(.ap-pri),.ap-ft>.ap-pri{top:4px;left:4px;position:absolute}
+.ap-x,.ap-pri{border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:26px;height:26px;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.ap-ft>.ap-pri{color:#f5b300}.ap-ft .nueva{position:absolute;bottom:4px;left:4px;background:#00807f;color:#fff;font-size:10px;padding:1px 6px;border-radius:8px}
+.ap-add{border:2px dashed #b6c2c9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;color:#5a6b85;font-size:12px;margin:0}
+.ap-add i{font-size:24px}.ap-add.cam{border-color:#2f6fd6;color:#2f6fd6;background:#f3f7fe}
+.ap-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-bottom:16px}.ap-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5a6b85;margin:0}.ap-c.ancho{grid-column:1/-1}
+.ap-sw{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:13px;margin:0}
+.ap-ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}.ap-ctl label{margin:0;cursor:pointer}.ap-ctl input{display:none}
+.ap-ctl span{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:12px 8px;border:1px solid var(--borde,#e2e7eb);border-radius:10px;height:100%;box-sizing:border-box}
+.ap-ctl i{font-size:20px;color:#8a97a5}.ap-ctl small{font-size:11px;color:#707478}.ap-ctl input:checked+span{border:2px solid #2f6fd6;background:#f3f7fe}.ap-ctl input:checked+span i{color:#2f6fd6}
+.ap-nota{font-size:12px;color:#d9822b;margin:-4px 0 12px}
+.ap-pie{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--borde,#e2e7eb);padding-top:14px}
+@media(max-width:600px){.ap-g{grid-template-columns:1fr}.ap-ctl{grid-template-columns:1fr}.ap-ctl span{flex-direction:row;text-align:left;gap:10px;padding:10px 12px}.ap-ctl small{margin-left:auto}
+ .ap-ft,.ap-add,.ap-ft img{width:calc(33.3vw - 26px);height:calc(33.3vw - 26px)}.ap-pie .btn{flex:1 1 auto;justify-content:center}}
+</style>
+<script>(()=>{const f=document.getElementById('ap-f'),caja=document.getElementById('ap-nuevas'),MAX={{ max_fotos - fotos|length }};let pend=[];
+const uni=document.getElementById('ap-uni'),ctl=()=>{const c=(f.querySelector('input[name=control]:checked')||{}).value;uni.style.display=c==='cantidad'?'':'none'};
+f.querySelectorAll('input[name=control]').forEach(x=>x.onchange=ctl);ctl();
+const pintar=()=>{caja.innerHTML='';pend.forEach((x,i)=>{const d=document.createElement('div');d.className='ap-ft';const u=URL.createObjectURL(x);
+ d.innerHTML='<img src="'+u+'"><span class="nueva">nueva</span><div style="position:absolute;top:4px;right:4px"><button type="button" class="ap-x" title="Quitar"><i class="fa-solid fa-xmark"></i></button></div>';
+ d.querySelector('button').onclick=()=>{pend.splice(i,1);pintar()};caja.append(d)});
+ document.querySelectorAll('.ap-add').forEach(a=>a.style.display=pend.length>=MAX?'none':'')};
+document.querySelectorAll('input[data-ft]').forEach(inp=>inp.onchange=()=>{for(const x of inp.files){if(pend.length<MAX)pend.push(x)}inp.value='';pintar()});
+f.addEventListener('submit',async e=>{if(!pend.length||!window.fetch)return;e.preventDefault();
+ const bts=f.querySelectorAll('button[type=submit]');bts.forEach(b=>b.disabled=true);const bt=e.submitter||bts[bts.length-1],t0=bt.innerHTML;
+ try{const fd=new FormData(f);if(e.submitter&&e.submitter.name)fd.append(e.submitter.name,e.submitter.value);let i=0;
+  for(const x of pend){bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Foto '+(++i)+'/'+pend.length;fd.append('fotos',await iwAchicar(x))}
+  bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Guardando…';const r=await fetch(location.pathname,{method:'POST',body:fd,credentials:'same-origin'});location.href=r.url}
+ catch(err){alert('No se pudo guardar: '+err.message);bts.forEach(b=>b.disabled=false);bt.innerHTML=t0}})})()</script>
+{% endblock %}

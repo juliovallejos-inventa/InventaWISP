@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block titulo %}Catálogo de productos{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Catálogo de productos</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="ac-barra">
+ <a class="btn prim" href="/almacen/catalogo/nuevo"><i class="fa-solid fa-plus"></i> Nuevo producto</a>
+ <input class="f" id="ac-q" type="search" placeholder="Buscar por nombre, código, marca…" autocomplete="off">
+ <form method="get" style="display:contents" onchange="this.submit()">
+  <select class="f" name="cat"><option value="">Todas las categorías</option>{% for c in cats %}<option {{ 'selected' if c == cat }}>{{ c }}</option>{% endfor %}<option {{ 'selected' if cat == 'Sin categoría' }}>Sin categoría</option></select>
+  <select class="f" name="ver"><option value="activos">Activos</option><option value="todos" {{ 'selected' if ver == 'todos' }}>Todos</option></select>
+ </form>
+</div>
+<div class="ac-grid" id="ac-grid">
+{% for x in lista %}<a class="ac-card{{ ' off' if not x.activo }}" href="/almacen/catalogo/{{ x.id }}" data-q="{{ (x.producto ~ ' ' ~ (x.codigo or '') ~ ' ' ~ (x.marca or '') ~ ' ' ~ (x.modelo or '') ~ ' ' ~ (x.categoria or ''))|lower }}">
+ <div class="ac-img">{% if x.foto %}<img loading="lazy" src="/almacen/catalogo/foto/{{ x.foto.id }}?t=1" alt="">{% else %}<i class="fa-solid fa-camera"></i><span>Sin foto</span>{% endif %}
+ {% if x.nfotos > 1 %}<em class="ac-nf"><i class="fa-regular fa-images"></i> {{ x.nfotos }}</em>{% endif %}</div>
+ <div class="ac-info"><b>{{ x.producto }}</b>
+  <small>{{ x.categoria or 'Sin categoría' }}{% if x.marca or x.modelo %} · {{ x.marca or '' }} {{ x.modelo or '' }}{% endif %}</small>
+  <div class="ac-pie"><span class="ac-ctl c-{{ x.control }}">{{ control_txt[x.control] }}</span>
+  <span class="ac-st{{ ' bajo' if x.bajo }}" title="Stock disponible{% if x.stock_min %} (mínimo {{ x.stock_min|float|round(2)|string|replace('.0','') }}){% endif %}">{% if x.bajo %}<i class="fa-solid fa-triangle-exclamation"></i> {% endif %}{{ x.stock|round(2)|string|replace('.0','') }} {{ x.unidad }}</span></div>
+  {% if not x.activo %}<span class="ac-off">INACTIVO</span>{% endif %}</div></a>
+{% else %}<p class="ac-vacio">No hay productos{{ ' en esta categoría' if cat }}. Pulsa «Nuevo producto» y tómale una foto.</p>{% endfor %}
+</div>
+<p class="ac-vacio" id="ac-nada" hidden>Nada coincide con la búsqueda.</p>
+</div></div>
+<style>
+.ac-barra{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center}.ac-barra .f{width:auto;flex:1 1 180px;max-width:320px}.ac-barra #ac-q{flex:2 1 220px}
+.ac-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.ac-card{display:flex;flex-direction:column;border:1px solid var(--borde,#e2e7eb);border-radius:10px;overflow:hidden;background:var(--fondo-panel,#fff);color:inherit;text-decoration:none;position:relative;transition:box-shadow .15s}
+.ac-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.08)}.ac-card.off{opacity:.55}
+.ac-img{aspect-ratio:4/3;background:#f1f4f7;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#a8b3bd;gap:4px;position:relative}
+.ac-img img{width:100%;height:100%;object-fit:cover;display:block}.ac-img i{font-size:26px}.ac-img span{font-size:11px}
+.ac-nf{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:11px;padding:2px 6px;border-radius:10px}
+.ac-info{padding:9px 10px 10px;display:flex;flex-direction:column;gap:3px}.ac-info b{font-size:13px;line-height:1.25}.ac-info small{color:#707478;font-size:11px}
+.ac-pie{display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:6px}
+.ac-ctl{font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;background:#e8f0fd;color:#2f6fd6}.ac-ctl.c-metros{background:#fff3e0;color:#d9822b}.ac-ctl.c-cantidad{background:#e6f6f1;color:#00807f}
+.ac-st{font-size:12px;font-weight:600;white-space:nowrap}.ac-st.bajo{color:#e05545}
+.ac-off{position:absolute;top:8px;left:8px;background:#707478;color:#fff;font-size:10px;padding:2px 6px;border-radius:4px}
+.ac-vacio{color:#707478;padding:20px;text-align:center;grid-column:1/-1}
+@media(max-width:520px){.ac-grid{grid-template-columns:repeat(2,1fr);gap:8px}.ac-barra .f{max-width:none}.ac-info b{font-size:12px}}
+</style>
+<script>(()=>{const q=document.getElementById('ac-q'),cs=[...document.querySelectorAll('.ac-card')],n=document.getElementById('ac-nada');
+q.addEventListener('input',()=>{const t=q.value.trim().toLowerCase();let k=0;cs.forEach(c=>{const s=!t||c.dataset.q.includes(t);c.hidden=!s;k+=s});n.hidden=!!k||!cs.length})})()</script>
+{% endblock %}
