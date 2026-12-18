@@ -14,8 +14,16 @@
 <input class="f" name="nuevo_serie" id="rc-sn" placeholder="Serie (opcional)" style="flex:1;min-width:140px"></div></div>
 <p class="rc-ay">Las fotos del equipo y del acta van en <b>Fotos y actas</b> de la orden, en tu agenda. Cuando marques todo, cierra la orden desde tu agenda: el almacén valida lo que entregues.</p>
 <button class="btn prim" style="width:100%;height:46px"><i class="fa-solid fa-check"></i> Guardar</button>{% endif %}
-</form></div></div>
-<style>.rc{max-width:640px}.rc-cab{background:#f4f7fb;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:grid;gap:2px}.rc-cab small{color:#7a8699}
+</form>
+{% if abierta and o.estado in ('asignada', 'en_curso') %}<details class="rc-rp"><summary><i class="fa-solid fa-calendar-xmark"></i> No pude recoger · reprogramar</summary>
+<form method="post" action="/erp/recojo/{{ o.id }}/reprogramar" style="display:grid;gap:8px;margin-top:10px">
+<select class="f" name="motivo" required><option value="">¿Por qué no se pudo?</option>{% for m in motivos %}<option>{{ m }}</option>{% endfor %}</select>
+<input class="f" name="detalle" placeholder="Detalle (opcional)">
+<label style="font-size:13px">Si el cliente pidió otra fecha: <input class="f" type="date" name="propuesta" style="width:auto"></label>
+<button class="btn" style="background:#f59c1a;color:#fff;border-color:#f59c1a;height:42px" onclick="return confirm('La orden vuelve a coordinación para reprogramarla. ¿Continuar?')"><i class="fa-solid fa-rotate"></i> Devolver para reprogramar</button></form></details>{% endif %}
+{% if intentos %}<div class="rc-ay" style="margin-top:10px"><b>Intentos anteriores:</b>{% for i in intentos %}<br>{{ i.fecha.strftime('%d/%m %H:%M') }} · {{ i.ntec or '' }} · {{ i.motivo }}{% if i.propuesta %} · pidió {{ i.propuesta.strftime('%d/%m') }}{% endif %}{% endfor %}</div>{% endif %}
+</div></div>
+<style>.rc-rp{border:1px solid #f5c98a;border-radius:12px;padding:12px;margin-top:12px}.rc-rp summary{cursor:pointer;font-weight:600;color:#b06d00}.rc{max-width:640px}.rc-cab{background:#f4f7fb;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:grid;gap:2px}.rc-cab small{color:#7a8699}
 .rc-i{position:relative;border:1px solid var(--borde,#e2e7eb);border-radius:12px;padding:12px;margin-bottom:10px}.rc-i[data-e=recogido]{border-left:4px solid #00acac}.rc-i[data-e=no_entrego]{border-left:4px solid #e05545}.rc-i[data-e=danado]{border-left:4px solid #f59c1a}
 .rc-t{display:flex;gap:10px;align-items:center;padding-right:28px}.rc-t>i{font-size:20px;color:#5a6b85}.rc-t code{display:block;font-size:13px}
 .rc-b{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.rc-op input{display:none}.rc-op span{display:block;text-align:center;padding:9px 4px;border:1px solid var(--borde,#e2e7eb);border-radius:9px;font-size:12.5px;cursor:pointer}

@@ -35,6 +35,9 @@ def tablas():
         c.execute(text(
             "CREATE TABLE IF NOT EXISTS iw_recojo_seg (cliente_id INT PRIMARY KEY, estado VARCHAR(12) NOT NULL, desde DATETIME NOT NULL, "
             "orden_id INT NOT NULL DEFAULT 0) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_recojo_intentos (id INT AUTO_INCREMENT PRIMARY KEY, orden_id INT NOT NULL, fecha DATETIME NOT NULL, "
+            "tecnico_id INT NOT NULL DEFAULT 0, motivo VARCHAR(255) NOT NULL DEFAULT '', propuesta DATE NULL, KEY k_o (orden_id)) DEFAULT CHARSET=utf8mb4"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_recojo_cfg (clave VARCHAR(30) PRIMARY KEY, valor VARCHAR(60) NOT NULL) DEFAULT CHARSET=utf8mb4"))
 
 
@@ -216,7 +219,8 @@ def tecnico(request: Request, oid: int):
     with engine.begin() as c:
         _prefill(c, oid, int(o["cliente_id"] or 0))
     from .main import pagina
-    return pagina(request, "rec_tecnico.html", titulo="Equipos a recoger", o=o, items=items(oid), est=EST,
+    return pagina(request, "rec_tecnico.html", titulo="Equipos a recoger", o=o, items=items(oid), est=EST, motivos=MOTIVOS,
+                  intentos=intentos([oid]).get(oid, []),
                   abierta=o["estado"] in ("asignada", "en_curso", "pendiente"), ok=request.query_params.get("ok", ""),
                   error=request.query_params.get("error", ""))
 
@@ -276,9 +280,11 @@ def lista(request: Request, ver: str = "validar"):
     else:
         ords = filas(base + "AND o.estado='cerrada' ORDER BY o.cerrado DESC LIMIT 200")
     out = []
+    its = intentos([int(o["id"]) for o in ords])
     for o in ords:
         o = dict(o)
         o["items"] = items(o["id"])
+        o["intentos"] = its.get(int(o["id"]), [])
         out.append(o)
     cuenta = {"validar": valor("SELECT COUNT(DISTINCT o.id) FROM iw_erp_ordenes o JOIN iw_recojo_items i ON i.orden_id=o.id WHERE o.tipo='recojo' "
                                "AND o.estado='cerrada' AND i.estado IN ('recogido','danado') AND i.validado IS NULL"),
@@ -465,3 +471,52 @@ async def marcar(request: Request, cid: int):
         return vc._ir(volver, error=str(ex))
     return vc._ir(volver, ok=(f"Cliente {cid}: equipo recogido. Pasa a Almacén › Recojos por validar para reingresarlo (OT {oid})" if e == "recogido"
                                else f"Cliente {cid}: marcado como «no entregó el equipo» (OT {oid})"))
+
+
+# ---------------------------------------------------------------- reprogramar: el técnico no pudo recoger (Julio 18/12)
+MOTIVOS = ["Cliente ausente", "No contesta / no abre", "Pidió otra fecha", "Dirección no ubicada", "No quiere devolver por ahora", "Otro"]
+
+
+def intentos(oids: list[int]) -> dict[int, list[dict]]:
+    if not oids:
+        return {}
+    tablas()
+    out: dict[int, list[dict]] = {}
+    for x in filas("SELECT i.*, t.nombre ntec FROM iw_recojo_intentos i LEFT JOIN iw_crm_personal t ON t.id=i.tecnico_id "
+                   f"WHERE i.orden_id IN ({','.join(str(int(o)) for o in oids)}) ORDER BY i.id"):
+        out.setdefault(int(x["orden_id"]), []).append(dict(x))
+    return out
+
+
+@r.post("/erp/recojo/{oid:int}/reprogramar")
+async def reprogramar(request: Request, oid: int):
+    """El técnico no pudo recoger: deja el motivo (y una fecha si el cliente la pidió); la orden vuelve a coordinación para reprogramarla."""
+    tablas()
+    f = await request.form()
+    volver = "/erp/tecnico"
+    try:
+        o = od._mia(request, oid)
+        if o["tipo"] != "recojo" or o["estado"] not in ("asignada", "en_curso"):
+            raise ValueError("Esta orden no se puede reprogramar")
+        mot = " ".join(str(f.get("motivo") or "").split())[:80]
+        det = " ".join(str(f.get("detalle") or "").split())[:170]
+        if not mot:
+            raise ValueError("Elige por qué no se pudo recoger")
+        prop = None
+        if f.get("propuesta"):
+            try:
+                prop = datetime.strptime(str(f.get("propuesta")), "%Y-%m-%d").date()
+            except ValueError:
+                prop = None
+        texto = mot + (f": {det}" if det else "")
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO iw_recojo_intentos (orden_id, fecha, tecnico_id, motivo, propuesta) VALUES (:o,NOW(),:t,:m,:p)"),
+                      {"o": oid, "t": int(o["tecnico_id"] or 0), "m": texto, "p": prop})
+            c.execute(text("UPDATE iw_erp_ordenes SET estado='pendiente', fecha_prog=:p WHERE id=:o"), {"o": oid, "p": prop})
+        od._a_tarea(oid)
+        from . import crud
+        crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Recojo Nº {oid} no realizado: {texto}" + (f" · el cliente pidió el {prop:%d/%m/%Y}" if prop else "")
+                 + " · vuelve a coordinación para reprogramar")
+    except ValueError as e:
+        return vc._ir(f"/erp/recojo/{oid}", error=str(e))
+    return vc._ir(volver, ok=f"Recojo Nº {oid} devuelto a coordinación para reprogramar")

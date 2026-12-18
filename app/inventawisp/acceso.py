@@ -289,7 +289,7 @@ _R = [
     (G, r"/almacen/mi-stock", ["crm/campo/tecnico"]),
     (G, r"/almacen/kardex/moviles", ["almacen/productos/menu"]),
     (A, rf"/almacen/consumo/(venta|orden)/{N}(/quitar/{N})?", ["almacen/productos/nuevo", "crm/campo/tecnico"]),
-    (A, rf"/erp/recojo/{N}", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),
+    (A, rf"/erp/recojo/{N}(/reprogramar)?", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),
     (P, rf"/erp/recojos/{N}/validar", ["almacen/productos/nuevo"]),
     (P, r"/erp/recojos/(ajustes|crear)", ["crm/campo/ordenes", "crm/campo/admin", "almacen/productos/editar"]),
     (P, rf"/erp/recojos/cliente/{N}/marcar", ["crm/campo/ordenes", "crm/campo/admin", "crm/campo/jefatura", "almacen/productos/editar"]),
