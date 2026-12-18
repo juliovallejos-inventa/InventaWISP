@@ -289,9 +289,17 @@ def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False, 
         "SUM(vencimiento<:i) previas, SUM(IF(estado='pagado', total, 0)) cobrado, "
         "SUBSTRING_INDEX(GROUP_CONCAT(estado ORDER BY vencimiento), ',', 1) primera "
         f"FROM facturas WHERE tipo=2 AND estado<>'anulado' AND idcliente IN ({ids}) GROUP BY idcliente", i=ini - timedelta(days=31))}
+    # cobrado en sus primeros 3 meses (facturas que vencieron dentro de los 92 días desde la instalación): comparable entre trimestres
+    p90: dict[int, float] = {}
+    inst = {int(x["idcliente"]): x["instalado"] for x in xs}
+    for f_ in filas(f"SELECT idcliente, vencimiento, total FROM facturas WHERE tipo=2 AND estado='pagado' AND idcliente IN ({ids})"):
+        d0 = inst.get(int(f_["idcliente"]))
+        if d0 and f_["vencimiento"] and f_["vencimiento"] <= (d0.date() if hasattr(d0, "date") else d0) + timedelta(days=92):
+            p90[int(f_["idcliente"])] = p90.get(int(f_["idcliente"]), 0.0) + float(f_["total"] or 0)
     out = []
     for x in xs:
         f = fac.get(int(x["idcliente"])) or {}
+        x["cobrado90"] = p90.get(int(x["idcliente"]), 0.0)
         if int(f.get("previas") or 0):
             continue  # ya era cliente antes (migración o servicio adicional): no es un cliente nuevo
         x.update({k: f.get(k) for k in ("pagadas", "vencidas", "deuda", "ult_pago", "debe_desde", "emitidas", "cobrado", "primera")})
@@ -328,10 +336,10 @@ def kpi_trimestre(xs: list[dict], ini: date, fin: date) -> dict:
          "dejo": c(lambda x: x["situacion"] == "Dejó de pagar"), "primera": c(lambda x: x.get("primera") == "pagado"),
          "activos": c(lambda x: x["est_cli"] == "ACTIVO"), "suspendidos": c(lambda x: x["est_cli"] == "SUSPENDIDO"),
          "retirados": c(lambda x: x["est_cli"] == "RETIRADO"),
-         "cobrado": sum(float(x.get("cobrado") or 0) for x in xs), "deuda": sum(float(x.get("deuda") or 0) for x in xs)}
+         "cobrado": sum(float(x.get("cobrado") or 0) for x in xs), "cobrado90": sum(float(x.get("cobrado90") or 0) for x in xs), "deuda": sum(float(x.get("deuda") or 0) for x in xs)}
     k.update({"p_al_dia": pct(k["al_dia"]), "p_nunca": pct(k["nunca"]), "p_dejo": pct(k["dejo"]), "p_primera": pct(k["primera"]),
               "p_activos": pct(k["activos"]), "p_perdida": pct(k["suspendidos"] + k["retirados"]), "p_moroso": pct(k["nunca"] + k["dejo"]),
-              "ticket": round(k["cobrado"] / n, 2) if n else 0})
+              "ticket": round(k["cobrado"] / n, 2) if n else 0, "ticket90": round(k["cobrado90"] / n, 2) if n else 0})
     meses = {}
     for x in xs:
         meses.setdefault(f"{x['instalado']:%Y-%m}", []).append(x)

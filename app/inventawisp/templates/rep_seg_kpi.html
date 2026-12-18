@@ -10,7 +10,7 @@
 </div><div class="rp-kpi">
 <div class="rp-k v"><small>Siguen activos hoy (retención)</small><b>{{ k.p_activos }}%</b><small>{{ k.activos }} · antes {{ p.p_activos }}% · {{ delta(k.p_activos, p.p_activos, suf=' pts') }}</small></div>
 <div class="rp-k r"><small>Pérdida (suspendidos + retirados)</small><b>{{ k.p_perdida }}%</b><small>{{ k.suspendidos }} susp. · {{ k.retirados }} ret. · antes {{ p.p_perdida }}% · {{ delta(k.p_perdida, p.p_perdida, True, ' pts') }}</small></div>
-<div class="rp-k v"><small>Cobrado a estos clientes</small><b>S/ {{ '{:,.0f}'.format(k.cobrado) }}</b><small>S/ {{ '{:,.2f}'.format(k.ticket) }} por cliente · {{ delta(k.cobrado, p.cobrado, din=True) }}</small></div>
+<div class="rp-k v"><small>Cobrado en sus primeros 3 meses</small><b>S/ {{ '{:,.0f}'.format(k.cobrado90) }}</b><small>S/ {{ '{:,.2f}'.format(k.ticket90) }} por cliente · antes S/ {{ '{:,.2f}'.format(p.ticket90) }} · {{ delta(k.ticket90, p.ticket90, din=True) }}</small></div>
 <div class="rp-k r"><small>Deuda vencida</small><b>S/ {{ '{:,.0f}'.format(k.deuda) }}</b><small>antes S/ {{ '{:,.0f}'.format(p.deuda) }} · {{ delta(k.deuda, p.deuda, True, din=True) }}</small></div>
 </div>
 <h4 style="margin:14px 0 6px">Mes por mes</h4>
