@@ -141,7 +141,24 @@ def _semanas(anio: int, mes: int) -> list[dict]:
 
 
 # ================================================================ REPORTES DE VENTAS
-def _datos_ventas(anio: int, mes: int, semana: int, tipos: list[str]):
+def _dnis_alcance_ventas(request):
+    """Julio 18/12: el supervisor (y el jefe de ventas) ve en Reportes de ventas solo a su equipo; None = todos."""
+    from . import acceso, ventas_campo as vc
+    op = request.state.op or {}
+    if acceso.es_libre(op) or int(op.get("id") or 0) == 1:
+        return None
+    me = vc.yo(request)
+    perfil = valor("SELECT perfil FROM iw_erp_acceso WHERE login_id=:i", i=int(op.get("id") or 0)) or ""
+    rol = (me or {}).get("rol") or perfil
+    if rol not in ("supervisor", "jefe_ventas"):
+        return None
+    ids = vc.equipo_de(int(me["id"])) if me else []
+    if not ids:
+        return set()
+    return {(x["dni"] or "").strip() for x in filas(f"SELECT dni FROM iw_crm_personal WHERE id IN ({','.join(map(str, ids))})") if (x["dni"] or "").strip()}
+
+
+def _datos_ventas(anio: int, mes: int, semana: int, tipos: list[str], dnis=None):
     sems = _semanas(anio, mes)
     sel = next((s for s in sems if s["n"] == semana), None)
     d_ = sel["ini"] if sel else date(anio, mes, 1)
@@ -155,6 +172,8 @@ def _datos_ventas(anio: int, mes: int, semana: int, tipos: list[str]):
     res = {}
     for x in rows:
         dni = _vd.resolver(x["vendedor_dni"], m_)
+        if dnis is not None and (dni or "").strip() not in dnis:
+            continue
         nom, tipo = _nombre_vendedor(dni, pers)
         v = res.setdefault(dni, {"dni": dni, "nombre": nom, "tipo": tipo, "ventas": 0, "monto": 0.0, "clientes": []})
         v["ventas"] += 1
@@ -186,7 +205,7 @@ def _param_ventas(request, anio, mes, semana):
 @r.get(BASE + "/ventas")
 def ventas(request: Request, anio: int = 0, mes: int = 0, semana: int = 0):
     anio, mes, semana, tipos = _param_ventas(request, anio, mes, semana)
-    k = _datos_ventas(anio, mes, semana, tipos)
+    k = _datos_ventas(anio, mes, semana, tipos, _dnis_alcance_ventas(request))
     anios = [int(x["y"]) for x in filas("SELECT DISTINCT YEAR(instalado) y FROM tblservicios WHERE instalado IS NOT NULL AND instalado<>'0000-00-00' ORDER BY y DESC")] or [anio]
     qs = urlencode([("anio", anio), ("mes", mes), ("semana", semana)] + [("tipo", t) for t in tipos])
     return _pagina(request, "crm_ventas.html", k=k, anio=anio, mes=mes, semana=semana, tipos_sel=tipos, anios=anios, meses=MESES,
@@ -196,7 +215,7 @@ def ventas(request: Request, anio: int = 0, mes: int = 0, semana: int = 0):
 @r.get(BASE + "/ventas.csv")
 def ventas_csv(request: Request, anio: int = 0, mes: int = 0, semana: int = 0):
     anio, mes, semana, tipos = _param_ventas(request, anio, mes, semana)
-    k = _datos_ventas(anio, mes, semana, tipos)
+    k = _datos_ventas(anio, mes, semana, tipos, _dnis_alcance_ventas(request))
     out = [["Reporte de ventas", f"{k['d']:%d/%m/%Y} al {k['h']:%d/%m/%Y}"], ["Ventas", k["tv"]], ["Monto total", f"{k['tm']:.2f}"], [],
            ["DNI vendedor", "Nombre vendedor", "Tipo de personal", "DNI cliente", "Cliente", "Plan", "Router", "Fecha de venta", "Monto"]]
     for v in k["vend"]:
