@@ -111,9 +111,17 @@ def _sig(v) -> str:
 
 
 def _svg_curva(lista) -> str:
-    """Gráfico de líneas: cobrado real del mes, proyección 23-a-23 y facturado del ciclo (tooltip en cada punto)."""
+    """Gráfico de líneas: cobrado real del mes, proyección del ciclo 24 al 23 y facturado del ciclo."""
     series = [("cobrado", "Cobrado real del mes", "#348fe2"), ("proy", "Proyección ciclo 24 al 23", "#f59c1a"),
               ("fact", "Facturado del ciclo", "#00acac")]
+    return _svg_lineas(lista, series, {"cobrado", "proy"},
+                       "Proyección = lo cobrado del 24 a fin del mes anterior + lo cobrado del 1 al 23 del mes (ciclo del 24 al 23). "
+                       "El mes en curso va con punto hueco porque aún no cierra. Facturado del ciclo = recibos emitidos del 20 del mes anterior al 19 del mes. "
+                       "Pasa el mouse por un punto para ver el monto.")
+
+
+def _svg_lineas(lista, series, huecos, nota) -> str:
+    """Gráfico de líneas por mes (una línea por serie, tooltip en cada punto). Las series en «huecos» marcan el mes en curso con punto hueco."""
     vals = [float(x[k]) for x in lista for k, _, _ in series if x.get(k)]
     if not vals:
         return '<p style="color:#707478">Sin pagos en este año.</p>'
@@ -144,42 +152,105 @@ def _svg_curva(lista) -> str:
         if len(pts) > 1:
             g.append(f'<polyline fill="none" stroke="{color}" stroke-width="2" points="' + " ".join(f"{a:.1f},{b:.1f}" for a, b, _ in pts) + '"/>')
         for a, b, x in pts:
-            hueco = k != "fact" and "en curso" in x["mes"]
+            hueco = k in huecos and bool(x.get("abierto_" + k, "en curso" in x["mes"]))
             g.append(f'<g><title>{x["mes"]} · {nombre}: S/. {float(x[k]):,.2f}</title><circle cx="{a:.1f}" cy="{b:.1f}" r="12" fill="transparent"/>'
                      f'<circle cx="{a:.1f}" cy="{b:.1f}" r="4.5" fill="{"#fff" if hueco else color}" '
                      f'stroke="{color if hueco else "#fff"}" stroke-width="2"/></g>')
     ley = "".join(f'<span><i style="background:{c}"></i>{n}</span>' for _, n, c in series)
     return (f'<div class="es-ley">{ley}</div><svg viewBox="0 0 {W} {H}" style="width:100%;height:auto;max-height:320px">{"".join(g)}</svg>'
-            '<p class="es-nota">Proyección = lo cobrado del 24 a fin del mes anterior + lo cobrado del 1 al 23 del mes (ciclo del 24 al 23). El mes en curso va con punto hueco porque aún no cierra. '
-            'Facturado del ciclo = recibos emitidos del 20 del mes anterior al 19 del mes. Pasa el mouse por un punto para ver el monto.</p>')
+            f'<p class="es-nota">{nota}</p>')
+
+
+def _por_mes(ano: int, pop: int, medida: str) -> dict:
+    """{mes: monto} del año: cobrado del mes calendario, o la cobranza del ciclo 24 al 23 (medida «ciclo»)."""
+    if medida == "ciclo":
+        return {x["n"]: x["proy"] for x in _curva_corte23(ano, pop) if x["proy"] is not None}
+    co, p = "", {"d": f"{ano}-01-01", "h": f"{ano + 1}-01-01"}
+    if pop:
+        co = "AND EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)"
+        p["pop"] = pop
+    return {int(x["m"]): Decimal(x["t"] or 0) for x in filas(
+        f"SELECT MONTH(o.fecha_pago) m, SUM(o.cobrado) t FROM operaciones o WHERE o.fecha_pago>=:d AND o.fecha_pago<:h {co} GROUP BY m", **p)}
+
+
+def _pct(a, b) -> str:
+    if a is None or not b:
+        return ""
+    v = float((a - b) / b * 100)
+    return f'<span style="color:{"#00acac" if v >= 0 else "#ff5b57"}">{v:+.1f}%</span>'
+
+
+def _comparar_anos(ano: int, ano2: int, pop: int, medida: str) -> list:
+    """Filas de la pestaña «Comparar años»: mes a mes y acumulado del año (solo los meses que ya tiene el año principal)."""
+    hoy = date.today()
+    a, b = _por_mes(ano, pop, medida), _por_mes(ano2, pop, medida)
+    lista, acum_a, acum_b = [], Decimal(0), Decimal(0)
+    for m in range(1, 13):
+        va, vb = a.get(m), b.get(m)
+        x = {"n": m, "mes": MESES[m] + (" (en curso)" if (hoy.year, hoy.month) in ((ano, m), (ano2, m)) else ""), "a": va, "b": vb,
+             "abierto_a": (ano, m) == (hoy.year, hoy.month),
+             "abierto_b": (ano2, m) == (hoy.year, hoy.month)}
+        x["a_t"] = "" if va is None else f"S/. {float(va):,.2f}"
+        x["b_t"] = "" if vb is None else f"S/. {float(vb):,.2f}"
+        x["dif"] = _sig(va - vb) if va is not None and vb is not None else ""
+        x["crec"] = _pct(va, vb)
+        if va is not None:
+            acum_a += va
+            acum_b += vb or 0
+            x["acum_a"], x["acum_b"] = f"S/. {float(acum_a):,.2f}", f"S/. {float(acum_b):,.2f}"
+            x["acum_crec"] = _pct(acum_a, acum_b)
+        else:
+            x["acum_a"] = x["acum_b"] = x["acum_crec"] = ""
+        lista.append(x)
+    return lista
 
 
 @r.get("/finanzas/estadisticas")
-def estadisticas(request: Request, ano: int = 0, pop: int = 0, vista: str = ""):
+def estadisticas(request: Request, ano: int = 0, pop: int = 0, vista: str = "", ano2: int = 0, medida: str = ""):
     ano = ano or date.today().year
-    vista = "curva" if vista == "curva" else ""
+    vista = vista if vista in ("curva", "comparar") else ""
+    ano2 = ano2 or ano - 1
+    medida = "ciclo" if medida == "ciclo" else "mes"
     anos = _anos_pagos()
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
     # como MikroWISP: filtros arriba (se aplican al cambiar), pestañas, gráfico y luego la tabla; los filtros valen para ambas pestañas
-    form = (f'<form class="es-f" onchange="this.submit()"><input type="hidden" name="vista" value="{vista}"><div><label>Router</label>'
+    form = (f'<form class="es-f{" c4" if vista == "comparar" else ""}" onchange="this.submit()"><input type="hidden" name="vista" value="{vista}"><div><label>Router</label>'
             '<select class="f" name="pop"><option value="0">Todos los Router</option>' +
             "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
             '</select></div><div><label>Año</label><select class="f" name="ano">' +
-            "".join(f'<option {"selected" if a == ano else ""}>{a}</option>' for a in anos) + "</select></div></form>")
+            "".join(f'<option {"selected" if a == ano else ""}>{a}</option>' for a in anos) + "</select></div>" +
+            ((f'<div><label>Comparar con</label><select class="f" name="ano2">' +
+              "".join(f'<option {"selected" if a == ano2 else ""}>{a}</option>' for a in sorted(set(anos) | {ano2}, reverse=True)) +
+              '</select></div><div><label>Medida</label><select class="f" name="medida">'
+              f'<option value="mes" {"selected" if medida == "mes" else ""}>Cobrado del mes (1 a fin)</option>'
+              f'<option value="ciclo" {"selected" if medida == "ciclo" else ""}>Ciclo del 24 al 23</option></select></div>')
+             if vista == "comparar" else "") + "</form>")
     q = f"ano={ano}&pop={pop}"
     tabs = ('<div class="es-tabs">'
             f'<a href="/finanzas/estadisticas?{q}" class="{"" if vista else "on"}">Cobrado por mes</a>'
-            f'<a href="/finanzas/estadisticas?{q}&vista=curva" class="{"on" if vista else ""}">Curva corte 23 (proyección)</a></div>')
+            f'<a href="/finanzas/estadisticas?{q}&vista=curva" class="{"on" if vista == "curva" else ""}">Curva corte 23 (proyección)</a>'
+            f'<a href="/finanzas/estadisticas?{q}&vista=comparar" class="{"on" if vista == "comparar" else ""}">Comparar años</a></div>')
     estilo = (('<style>.es-f{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:16px;max-width:none}.es-f label{display:block;margin-bottom:6px}.es-f .f{width:100%}'
               '.es-f>div:last-child .f{max-width:260px}.es-g{height:300px;margin:0 0 20px 70px}.es-p{position:relative;height:220px}.es-y{position:absolute;left:0;right:0;border-top:1px solid #e6e8eb}'
               '.es-y span{position:absolute;left:-70px;top:-8px;font-size:11px;color:#707478;width:64px;text-align:right}.es-bs{position:absolute;inset:0;display:flex}'
               '.es-b{flex:1;position:relative}.es-bar{position:absolute;bottom:0;left:30%;width:40%;background:#348fe2}'
               '.es-m{position:absolute;top:100%;left:50%;transform:translate(-50%,8px) rotate(-90deg);transform-origin:center;font-size:11px;color:#707478;white-space:nowrap;margin-top:22px}'
-              '@media(max-width:700px){.es-f{grid-template-columns:1fr}}</style>') +
+              '.es-f.c4{grid-template-columns:2fr 1fr 1fr 1fr}.es-f.c4>div .f{max-width:none}'
+              '@media(max-width:700px){.es-f,.es-f.c4{grid-template-columns:1fr}}</style>') +
               '<style>.es-tabs{display:flex;gap:4px;border-bottom:1px solid #e6e8eb;margin:0 0 16px}.es-tabs a{padding:8px 16px;color:#707478;'
               'text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.es-tabs a.on{color:#348fe2;border-bottom-color:#348fe2;font-weight:600}'
               '.es-ley{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-bottom:6px}.es-ley i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}'
               '.es-nota{font-size:11px;color:#707478;margin:4px 0 16px}</style>')
+    if vista == "comparar":
+        comp = _comparar_anos(ano, ano2, pop, medida)
+        nom = "Cobrado del mes" if medida == "mes" else "Ciclo 24 al 23"
+        nota = (f"{nom}: {ano} contra {ano2}. Crecimiento = cuánto subió o bajó {ano} respecto de {ano2}. El acumulado suma solo los meses que ya tiene {ano}, "
+                "para comparar el mismo tramo del año. El mes en curso va con punto hueco porque aún no cierra. Pasa el mouse por un punto para ver el monto.")
+        return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=comp,
+                       arriba=form + tabs + _svg_lineas(comp, [("a", str(ano), "#348fe2"), ("b", str(ano2), "#f59c1a")], {"a", "b"}, nota) + estilo,
+                       columnas=[("n", "#", ""), ("mes", "Mes", ""), ("a_t", f"{nom} {ano}", ""), ("b_t", f"{nom} {ano2}", ""),
+                                 ("dif", "Diferencia", "html"), ("crec", "Crecimiento %", "html"), ("acum_a", f"Acumulado {ano}", ""),
+                                 ("acum_b", f"Acumulado {ano2}", ""), ("acum_crec", "Crec. acumulado %", "html")])
     if vista == "curva":
         curva = _curva_corte23(ano, pop)
         return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=curva,
