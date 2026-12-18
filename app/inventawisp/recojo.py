@@ -558,3 +558,26 @@ def vendedores_de(cids: list[int]) -> dict[int, str]:
 def _ver_clientes(request) -> bool:
     from . import acceso
     return acceso.puede_permiso(request.state.op, "clientes/usuarios/menu")
+
+
+@r.post(BASE + "/cliente/{cid:int}/retomar")
+async def retomar(request: Request, cid: int):
+    """Se marcó «No lo entregó» y se quiere volver a intentar: se abre un nuevo recojo pendiente para asignar."""
+    tablas()
+    od.tablas()
+    f = await request.form()
+    volver = str(f.get("volver") or BASE + "?ver=no_devueltos")
+    if not volver.startswith("/"):
+        volver = BASE
+    with engine.begin() as c:
+        if c.execute(text("SELECT COUNT(*) FROM iw_erp_ordenes WHERE cliente_id=:c AND tipo='recojo' AND estado IN ('pendiente','asignada','en_curso')"),
+                     {"c": cid}).scalar():
+            return vc._ir(volver, error="Ese cliente ya tiene un recojo en curso")
+        oid = _crear_orden(c, cid, "se retoma: antes no entregó el equipo")
+        if not oid:
+            return vc._ir(volver, error="No encuentro al cliente")
+        c.execute(text("UPDATE iw_erp_ordenes SET creado_por=:u WHERE id=:i"), {"u": vc._op(request), "i": oid})
+        c.execute(text("UPDATE iw_recojo_seg SET orden_id=:o WHERE cliente_id=:c"), {"o": oid, "c": cid})
+    from . import crud
+    crud.log(cid, vc._op(request), f"Recojo de equipos retomado: nueva orden Nº {oid}")
+    return vc._ir(volver, ok=f"Recojo retomado: orden Nº {oid} en «En curso» para asignar")
