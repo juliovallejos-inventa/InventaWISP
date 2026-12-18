@@ -196,14 +196,15 @@ def _detalle(request: Request, pid: int, anio: int, propio: bool):
         per = fila("SELECT id, nombre, rol FROM iw_crm_personal WHERE id=:i", i=pid)
         return pagina(request, "rend_detalle.html", error=f"{per['nombre'] if per else 'Esta persona'} no tiene ventas registradas en {anio}.",
                       **_ctx_base(anio))
-    ver_clientes = acceso.puede_permiso(op, "clientes/usuarios/menu") and not propio
+    ver_clientes = True  # el vendedor ve nombre y DNI de sus clientes; el enlace a la ficha solo con acceso a Clientes
+    enlace = acceso.puede_permiso(op, "clientes/usuarios/menu")
     prom_mes = [0.0] * 13
     con = [x for x in gente if x.get("inst")]
     if con and not propio:
         for m in range(1, 13):
             prom_mes[m] = round(sum(x["mes"][m] for x in con) / len(con), 1)
     clientes = sorted(g["clientes"], key=lambda c: ({"Nunca pagó": 0, "Dejó de pagar": 1, "Al día": 2}[c["situacion"]], -(float(c["deuda"] or 0))))
-    return pagina(request, "rend_detalle.html", g=g, prom=prom, prom_mes=prom_mes, propio=propio, ver_clientes=ver_clientes, clientes=clientes,
+    return pagina(request, "rend_detalle.html", g=g, prom=prom, prom_mes=prom_mes, propio=propio, ver_clientes=ver_clientes, enlace=enlace, clientes=clientes,
                   hoy=date.today(), **_ctx_base(anio))
 
 
