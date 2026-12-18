@@ -26,6 +26,7 @@ DIAS = [(str(i), f"{i} Día{'s' if i != 1 else ''} antes") for i in range(0, 16)
 SECCIONES = [
     ("general", "fa-solid fa-building", "General", "/ajustes/general"),
     ("operadores", "fa-solid fa-user-gear", "Gestión personal", "/ajustes/operadores"),
+    ("aspecto", "fa-solid fa-palette", "Aspecto de usuarios", "/ajustes/aspecto-usuarios"),
     ("correo", "fa-regular fa-envelope", "Servidor de correo", "/ajustes/correo"),
     ("facturacion", "fa-solid fa-file-invoice-dollar", "Facturación", "/ajustes/facturacion"),
     ("fe", "fa-solid fa-receipt", "Facturación Electrónica", "/ajustes/facturacion-electronica"),

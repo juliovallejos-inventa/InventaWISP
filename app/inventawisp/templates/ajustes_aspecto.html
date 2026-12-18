@@ -8,9 +8,10 @@
 .as-op{position:relative;border:2px solid var(--borde);border-radius:10px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:3px;background:var(--sup,#fff)}
 .as-op input{position:absolute;opacity:0;pointer-events:none}.as-op:has(input:checked){border-color:var(--azul);box-shadow:0 0 0 3px color-mix(in srgb,var(--azul) 18%,transparent)}
 .as-op small{color:var(--gris);font-size:11.5px;line-height:1.35}.as-op .vacio{height:60px;border-radius:8px;border:1px dashed var(--borde);display:flex;align-items:center;justify-content:center;color:var(--gris);font-size:20px;margin-bottom:6px}
-.mc-tm-m{height:60px;border-radius:8px;display:flex;overflow:hidden;border:1px solid #e3e9f2;margin-bottom:6px}.mc-tm-m b{width:28%}.mc-tm-m span{flex:1;padding:7px;display:flex;flex-direction:column;gap:5px}.mc-tm-m span i{display:block;height:14px;background:#fff}
-.mc-tm-m.clasico b{background:#0f1b2e}.mc-tm-m.clasico span{background:#eef2f7}.mc-tm-m.moderno b{background:#0f1b2e;border-radius:0 10px 10px 0}.mc-tm-m.moderno span{background:#f3f6fb}.mc-tm-m.moderno span i{border-radius:8px;box-shadow:0 2px 5px rgba(0,0,0,.08)}
-.mc-tm-m.inventa b{background:#1b4797;border-radius:0 10px 10px 0}.mc-tm-m.inventa span{background:#e3efff;border-top:4px solid #ffd602}.mc-tm-m.inventa span i{border-radius:8px}.mc-tm-m.inventa span i:first-child{background:#1a79fe}
+.as-pv{height:60px;border-radius:8px;display:flex;overflow:hidden;border:1px solid #e3e9f2;margin-bottom:6px}.as-pv b{width:28%}.as-pv span{flex:1;padding:7px;display:flex;flex-direction:column;gap:5px}.as-pv span i{display:block;height:14px;background:#fff}
+.as-pv.clasico b{background:#0f1b2e}.as-pv.clasico span{background:#eef2f7}.as-pv.moderno b{background:#0f1b2e;border-radius:0 10px 10px 0}.as-pv.moderno span{background:#f3f6fb}.as-pv.moderno span i{border-radius:8px;box-shadow:0 2px 5px rgba(0,0,0,.08)}
+.as-pv.inventa b{background:#1b4797;border-radius:0 10px 10px 0}.as-pv.inventa span{background:#e3efff;border-top:4px solid #ffd602}.as-pv.inventa span i{border-radius:8px}.as-pv.inventa span i:first-child{background:#1a79fe}
+.as-pv.tabler b{background:#182433}.as-pv.tabler span{background:#f6f8fb}.as-pv.tabler span i{border:1px solid #dce1e7;border-radius:5px}.as-pv.tabler span i:first-child{border-top:2px solid #066fd1}
 .as-seg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.as-seg label{border:1px solid var(--borde);border-radius:8px;padding:7px 14px;cursor:pointer;background:var(--sup,#fff);display:flex;align-items:center;gap:7px}
 .as-seg input{position:absolute;opacity:0;pointer-events:none}.as-seg label:has(input:checked){border-color:var(--azul);color:var(--azul);box-shadow:0 0 0 2px color-mix(in srgb,var(--azul) 18%,transparent);font-weight:600}
 .as-col{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px}.as-col label{cursor:pointer;position:relative}.as-col input{position:absolute;opacity:0;pointer-events:none}
@@ -28,7 +29,7 @@
 <div class="as-g">
 <label class="as-op"><input type="radio" name="estilo" value="" checked><div class="vacio"><i class="fa-solid fa-minus"></i></div><strong>No cambiar</strong><small>Cada uno sigue con el aspecto que tiene</small></label>
 <label class="as-op"><input type="radio" name="estilo" value="defecto"><div class="vacio"><i class="fa-solid fa-rotate-left"></i></div><strong>Por defecto</strong><small>El del sistema: {{ defecto }} (Ajustes › General)</small></label>
-{% for k, n in aspectos %}<label class="as-op"><input type="radio" name="estilo" value="{{ k }}"><div class="mc-tm-m {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong></label>{% endfor %}
+{% for k, n in aspectos %}<label class="as-op"><input type="radio" name="estilo" value="{{ k }}"><div class="as-pv {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong></label>{% endfor %}
 </div>
 <div class="as-sec">Modo</div>
 <div class="as-seg"><label><input type="radio" name="modo" value="" checked> No cambiar</label>

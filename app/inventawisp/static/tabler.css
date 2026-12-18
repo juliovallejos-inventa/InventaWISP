@@ -249,6 +249,11 @@ body.tm-tabler.tm-oscuro .mod-h,body.tm-tabler.tm-oscuro .modal-cab{background:v
 /* ---------- celular ---------- */
 @media(max-width:900px){body.tm-tabler #lat{box-shadow:0 0 40px rgba(0,0,0,.35)}body.tm-tabler .panel-cuerpo{padding:12px}body.tm-tabler table.t{font-size:12.5px}
  body.tm-tabler #cab .buscar input{width:130px}}
+/* celular: la cabecera entra en 360-390 px (solo el avatar del usuario, sin el nombre) y los filtros en dos columnas no empujan la página de lado */
+@media(max-width:640px){body.tm-tabler #cab .usuario{font-size:0;padding:0 6px}body.tm-tabler #cab .usuario .av{font-size:12px}
+ body.tm-tabler .cab-ic{padding:0 6px 0 4px;gap:0}body.tm-tabler #cab .ci{padding:6px 7px}
+ body.tm-tabler .tr-f{grid-template-columns:minmax(0,1fr)!important}body.tm-tabler .tr-col{grid-template-columns:minmax(70px,110px) minmax(0,1fr)!important}
+ body.tm-tabler :is(.tr-f,.tr-col,.tr-col .grupo)>*{min-width:0}body.tm-tabler .tr-col .grupo .f{min-width:0;width:auto}}
 
 /* muestras del tema en «Diseño y Colores» y en Mi perfil › Tema */
 .tm-estilo{grid-template-columns:1fr 1fr!important}
