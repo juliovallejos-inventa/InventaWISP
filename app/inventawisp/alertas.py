@@ -429,7 +429,7 @@ def _nuevos(op, me):
     deuda = sum(float(x["deuda"] or 0) for x in xs)
     return [_a("rojo" if nun else "ambar", "fa-user-plus", f"{quien} nuevos sin pagar: {len(nun)} nunca pagaron · {len(dej)} dejaron de pagar",
                f"Instalados de {reportes.MESES_TXT[ini.month]} a {reportes.MESES_TXT[(fin - timedelta(days=1)).month]} · deben {_s(deuda)} · "
-               + ", ".join((x["nombre"] or "").title() for x in xs[:4]) + ("…" if len(xs) > 4 else ""), "/erp/reportes/nuevos", "Clientes nuevos")]
+               + ", ".join((x["nombre"] or "").title() for x in xs[:4]) + ("…" if len(xs) > 4 else ""), "/erp/seguimiento", "Clientes nuevos")]
 
 
 def _clave(x) -> str:

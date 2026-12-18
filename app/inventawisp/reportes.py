@@ -303,7 +303,7 @@ def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False) 
     return sorted(out, key=lambda x: (orden[x["situacion"]], -(float(x["deuda"] or 0)), x["nombre"] or ""))
 
 
-@r.get(BASE + "/nuevos")
+@r.get("/erp/seguimiento")
 def nuevos(request: Request, ver: str = "problema", vendedor: int = 0):
     alc = alcance_ventas(getattr(request.state, "op", None))
     xs = nuevos_sin_pagar(alc)
@@ -311,11 +311,11 @@ def nuevos(request: Request, ver: str = "problema", vendedor: int = 0):
     tot = {s: [x for x in xs if x["situacion"] == s] for s in ("Nunca pagó", "Dejó de pagar", "Al día")}
     sel = [x for x in xs if (ver == "todos" or (ver == "problema" and x["situacion"] != "Al día") or x["situacion"] == ver) and (not vendedor or int(x["vendedor_id"] or -1) == vendedor)]
     ini, fin = ventana_nuevos()
-    return _pagina(request, "rep_nuevos.html", titulo="Reporte: clientes nuevos sin pagar", tab="nuevos", xs=sel, tot=tot, total=len(xs), ver=ver,
+    return _pagina(request, "rep_nuevos.html", titulo="Seguimiento últimos 3 meses", tab="nuevos", xs=sel, tot=tot, total=len(xs), ver=ver,
                    vendedor=vendedor, vendedores=vendedores, ini=ini, fin=fin - timedelta(days=1), mtxt=MESES_TXT, exportar=_puede(request, "exportar") or alc is not None)
 
 
-@r.get(BASE + "/nuevos.csv")
+@r.get("/erp/seguimiento.csv")
 def nuevos_csv(request: Request):
     xs = nuevos_sin_pagar(alcance_ventas(getattr(request.state, "op", None)))
     b = io.StringIO()
