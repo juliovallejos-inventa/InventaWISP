@@ -410,9 +410,9 @@ def cxp_anular(xid: int):
 
 # ---------------------------------------------------------------- pagos fijos recurrentes
 @r.get(BASE + "/fijos")
-def fijos(request: Request, ver: str = "pendientes", agrupar: str = ""):
+def fijos(request: Request, ver: str = "pendientes", agrupar: str = "beneficiario"):
     ver = ver if ver in ("pendientes", "pagados", "todos") else "pendientes"
-    agrupar = agrupar if agrupar in ("beneficiario", "categoria") else ""
+    agrupar = agrupar if agrupar in ("beneficiario", "categoria") else ""  # por defecto agrupa por a quién se paga; «Sin agrupar» manda agrupar=no
     tablas()
     hoy = date.today()
     lista = []
@@ -442,19 +442,27 @@ def fijos(request: Request, ver: str = "pendientes", agrupar: str = ""):
     grupos = []
     if agrupar:
         por = {}
-        for f in lista:
-            por.setdefault((f.get(agrupar) or "").strip() or "(sin " + ("beneficiario" if agrupar == "beneficiario" else "categoría") + ")", []).append(f)
-        for k in sorted(por, key=lambda x: (x.startswith("(sin "), x.lower())):
-            g = por[k]
-            grupos.append({"nombre": k, "lista": g, "mensual": sum(float(f["monto"]) / int(f["cada"] or 1) for f in g if f["activo"]),
+        for f in lista:  # sin distinguir mayúsculas ni espacios: «laura» y «Laura » caen en el mismo grupo
+            v = " ".join((f.get(agrupar) or "").split())
+            por.setdefault(v.lower() or "~", (v or "(sin " + ("beneficiario" if agrupar == "beneficiario" else "categoría") + ")", []))[1].append(f)
+        for k in sorted(por):
+            nombre, g = por[k]
+            grupos.append({"nombre": nombre, "lista": g, "mensual": sum(float(f["monto"]) / int(f["cada"] or 1) for f in g if f["activo"]),
                            "pendiente": sum(float(f["monto"]) for f in g if f["activo"] for p in f["periodos"]
                                             if not p["pago"] and p["vence"] <= hoy + timedelta(days=AVISO_DIAS))})
     else:
         grupos = [{"nombre": "", "lista": lista}]
-    categorias = sorted({(f.get("categoria") or "").strip() for f in lista} - {""}, key=str.lower)
+    def _unicos(campo):  # valores ya usados (sin repetir por mayúsculas), para sugerirlos al escribir
+        vistos = {}
+        for f in lista:
+            v = " ".join((f.get(campo) or "").split())
+            if v:
+                vistos.setdefault(v.lower(), v)
+        return sorted(vistos.values(), key=str.lower)
+    categorias, beneficiarios = _unicos("categoria"), _unicos("beneficiario")
     por_pagar = sum(float(f["monto"]) for f in lista if f["activo"] for p in f["periodos"] if not p["pago"] and p["vence"] <= hoy + timedelta(days=AVISO_DIAS))
     return _pagina(request, "fin_fijos.html", titulo="Pagos fijos", tab="fijos", lista=lista, frecs=FRECS, hoy=hoy, mensual=mensual, ver=ver, por_pagar=por_pagar, agrupar=agrupar, grupos=grupos,
-                   categorias=categorias, aqui=request.url.path + (("?" + request.url.query) if request.url.query else ""),
+                   categorias=categorias, beneficiarios=beneficiarios, aqui=request.url.path + (("?" + request.url.query) if request.url.query else ""),
                    editar=_puede(request, "editar"), pagar_ok=_puede(request, "pagar"))
 
 
@@ -469,6 +477,13 @@ async def fijo_guardar(request: Request, fid: int = 0):
          "n": str(f.get("notas") or "")[:2000], "a": 0 if fid and not f.get("activo") else 1}
     if not d["c"] or d["m"] <= 0:
         return _ir(BASE + "/fijos", error="Pon el concepto y el monto")
+    # si ya existe el mismo beneficiario o categoría escrito distinto (mayúsculas, espacios), se usa como ya está, así agrupa junto
+    for k, col in (("b", "beneficiario"), ("cat", "categoria")):
+        d[k] = " ".join(d[k].split())
+        if d[k]:
+            ya = valor(f"SELECT {col} FROM iw_fin_fijos WHERE LOWER(TRIM({col}))=:v AND id<>:i LIMIT 1", v=d[k].lower(), i=fid)
+            if ya:
+                d[k] = " ".join(ya.split())
     with engine.begin() as c:
         if fid:
             c.execute(text("UPDATE iw_fin_fijos SET concepto=:c, beneficiario=:b, categoria=:cat, monto=:m, dia=:di, cada=:ca, inicio=:i, fin=:fi, cuenta=:cu, notas=:n, activo=:a "
