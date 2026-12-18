@@ -22,8 +22,9 @@ Puedes usar el mismo bot ya configurado o uno distinto. Cada sección va a su pr
 {% if conf.activo %}<button class="btn" name="quitar" value="1" onclick="return confirm('¿Desactivar las alertas de ventas?')"><i class="fa-regular fa-trash-can"></i> Quitar</button>{% endif %}</div>
 </form></div></div>
 
-<div class="panel"><div class="panel-cab azul">Aviso de instalaciones · grupo de técnicos</div><div class="panel-cuerpo">
+<div class="panel"><div class="panel-cab azul">Aviso de instalaciones y órdenes de trabajo · grupo de técnicos</div><div class="panel-cuerpo">
 <p style="font-size:13px;color:#555;margin-top:0">Cuando la oficina asigna o reprograma una instalación, se manda un mensaje al grupo de técnicos con cliente, dirección, ubicación en el mapa, fecha y técnico.
+Las órdenes de trabajo (averías, mantenimientos, cambios de equipo, recojos, planta) se avisan al mismo grupo y con el mismo bot, en los momentos que marques abajo.
 Usa el mismo bot o uno creado con <b>@BotFather</b>, agrégalo al grupo de técnicos y elígelo en la lista.</p>
 <form method="post" action="/erp/jefatura/telegram" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
 <div style="flex-basis:100%;display:flex;gap:18px;flex-wrap:wrap;font-size:13px">
@@ -32,6 +33,7 @@ Usa el mismo bot o uno creado con <b>@BotFather</b>, agrégalo al grupo de técn
 <label class="tok" {{ 'hidden' if not telegram.propio }}>Token del otro bot<br><input class="f" type="password" name="token" placeholder="{{ '•••••• (guardado; escribe otro para cambiarlo)' if telegram.hay_token else '123456:ABC…' }}" autocomplete="new-password" style="width:300px"></label>
 {% if grupos %}<label>Grupo<br><select class="f" style="width:220px" onchange="if(this.value)this.form.chat.value=this.value"><option value="">— Elegir grupo detectado —</option>{% for g in grupos %}<option value="{{ g.chat_id }}" {{ 'selected' if g.chat_id == telegram.chat }}>{{ g.nombre }} ({{ g.chat_id }})</option>{% endfor %}</select></label>{% endif %}
 <label>ID del grupo de técnicos<br><input class="f" name="chat" value="{{ telegram.chat }}" placeholder="-1001234567890" style="width:200px"></label>
+<div style="flex-basis:100%;font-size:13px"><b>Órdenes de trabajo, avisar cuando:</b><div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:4px">{% for k, t in ev_ordenes.items() %}<label style="font-weight:400;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="ev_ordenes" value="{{ k }}" {{ 'checked' if k in ev_ordenes_on }}> {{ t }}</label>{% endfor %}</div></div>
 <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button>
 <button class="btn" name="probar" value="1"><i class="fa-brands fa-telegram"></i> Guardar y probar</button>
 {% if telegram.activo %}<button class="btn" name="quitar" value="1" onclick="return confirm('¿Quitar el aviso por Telegram?')"><i class="fa-regular fa-trash-can"></i> Quitar</button>{% endif %}

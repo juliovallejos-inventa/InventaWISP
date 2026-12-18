@@ -1277,7 +1277,9 @@ def alertas_ventas(request: Request):
     from . import ajustes, respaldo
     cloud = _bot_cloud()
     bot = ajustes._tg_bot(cloud) if cloud else {}
+    from . import ordenes as _ord
     return pagina(request, "ajustes_alertas_ventas.html", titulo="Alertas ventas", conf=tgv_conf(), telegram=_tg_conf(), eventos=EVENTOS_VENTA,
+                  ev_ordenes=_ord.EVENTOS_ORDEN, ev_ordenes_on=_ord.eventos_orden(),
                   bot=bot, hay_cloud=bool(cloud), grupos=_grupos_bot(respaldo))
 
 
@@ -1298,7 +1300,9 @@ async def telegram_guardar(request: Request):
     modo = "propio" if form.get("bot") == "propio" else "cloud"
     if modo == "propio" and not token and not _tg_conf()["hay_token"] and not form.get("quitar"):
         return _ir("/ajustes/alertas-ventas", error="Escribe el token del otro bot")
-    datos = {"iw_erp_tg_chat": chat, "iw_erp_tg_bot": modo}
+    from . import ordenes as _ord
+    datos = {"iw_erp_tg_chat": chat, "iw_erp_tg_bot": modo,
+             "iw_erp_tg_ordenes": ",".join(x for x in form.getlist("ev_ordenes") if x in _ord.EVENTOS_ORDEN) or "ninguno"}
     if token:
         datos["iw_erp_tg_token"] = token
     if form.get("quitar"):
@@ -1308,7 +1312,7 @@ async def telegram_guardar(request: Request):
         conf = _tg_conf()
         if not conf["activo"]:
             return _ir("/ajustes/alertas-ventas", error="Falta el token del bot o el chat del grupo")
-        err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: aviso de instalaciones conectado a este grupo")
+        err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: aviso de instalaciones y órdenes de trabajo (averías, mantenimientos…) conectado a este grupo")
         return _ir("/ajustes/alertas-ventas", error=f"Telegram respondió: {err}") if err else _ir("/ajustes/alertas-ventas", ok="Mensaje de prueba enviado al grupo de técnicos")
     return _ir("/ajustes/alertas-ventas", ok="Aviso de instalaciones guardado")
 

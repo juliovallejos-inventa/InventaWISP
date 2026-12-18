@@ -378,6 +378,7 @@ async def nueva(request: Request):
                  + (" (a la bandeja de planta)" if tipo in DE_PLANTA else ""))
     except ValueError as e:
         return vc._ir(BASE, error=str(e))
+    avisar_orden(request, oid, "asignada" if d.get("tecnico_id") else "creada")
     return vc._ir(BASE, ok=f"Orden Nº {oid} creada" + (": está en la bandeja del jefe de planta" if tipo in DE_PLANTA
                                                          else ": asignada" if d.get("tecnico_id") else ": falta asignar técnico"))
 
@@ -419,6 +420,7 @@ async def asignar(request: Request, oid: int):
         crud.log(o["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} asignada a {nt}")
     except ValueError as e:
         return vc._ir(_base(request), error=str(e))
+    avisar_orden(request, oid, "asignada")
     return vc._ir(_base(request), ok=f"Orden Nº {oid} asignada a {nt}")
 
 
@@ -436,6 +438,7 @@ async def anular(request: Request, oid: int):
     if n:
         _a_tarea(oid)
         _al_ticket(oid, vc._op(request), f"Orden de trabajo Nº {oid} anulada por coordinación" + (f": {motivo}" if motivo else ""))
+        avisar_orden(request, oid, "anulada")
     return vc._ir(BASE, ok=f"Orden Nº {oid} anulada") if n else vc._ir(BASE, error="La orden ya estaba cerrada")
 
 
@@ -476,6 +479,7 @@ def iniciar(request: Request, oid: int):
         _al_ticket(oid, vc._op(request), "Técnico en camino: inició el trabajo.")
     except ValueError as e:
         return vc._ir("/erp/tecnico", error=str(e))
+    avisar_orden(request, oid, "en_curso")
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} en curso")
 
 
@@ -506,6 +510,57 @@ async def ubicacion(request: Request, oid: int):
     except ValueError as e:
         return vc._ir(volver, error=str(e))
     return vc._ir(volver, ok=f"Ubicación de la orden Nº {oid} guardada")
+
+
+# ---------------------------------------------------------------- aviso al grupo de técnicos (Julio, 18/12)
+EVENTOS_ORDEN = {"creada": "Orden creada sin técnico", "asignada": "Técnico asignado", "en_curso": "Técnico inició", "cerrada": "Cerrada", "anulada": "Anulada"}
+_EMO_O = {"creada": "🆕", "asignada": "👷", "en_curso": "🔧", "cerrada": "✅", "anulada": "❌"}
+
+
+def eventos_orden() -> list[str]:
+    from . import crud
+    ev = crud.ajustes_leer(["iw_erp_tg_ordenes"])["iw_erp_tg_ordenes"]
+    return [e for e in ev.split(",") if e in EVENTOS_ORDEN] if ev else list(EVENTOS_ORDEN)
+
+
+def avisar_orden(request, oid: int, evento: str, extra: str = ""):
+    """Avisa al mismo grupo de técnicos de las instalaciones, en segundo plano. Nunca frena la operación."""
+    import html
+    import threading
+    try:
+        conf = vc._tg_conf()
+        if not conf["activo"] or evento not in eventos_orden():
+            return
+        o = fila(SELECT + "WHERE o.id=:i", i=oid)
+        if not o:
+            return
+        e = html.escape
+        lin = [f"<b>{_EMO_O.get(evento, '•')} {e(TIPOS.get(o['tipo'], o['tipo']))} · Orden Nº {oid} · {e(EVENTOS_ORDEN[evento])}</b>"]
+        if o["prioridad"] != "normal":
+            lin.append(f"<b>Prioridad:</b> {e(o['prioridad'].upper())}")
+        lin.append(f"<b>Cliente:</b> {e(o['nombre'] or '')}" + (f" (Nº {o['cliente_id']})" if o["cliente_id"] else ""))
+        if o["telefono"]:
+            lin.append(f"<b>Teléfono:</b> {e(o['telefono'])}")
+        if o["direccion"]:
+            lin.append(f"<b>Dirección:</b> {e(o['direccion'])}")
+        if o["coordenadas"]:
+            lin.append(f"<b>Ubicación:</b> https://maps.google.com/?q={e(o['coordenadas'])}")
+        if o["fecha_prog"] and evento in ("creada", "asignada"):
+            lin.append(f"<b>Fecha:</b> {o['fecha_prog']:%d/%m/%Y %H:%M}")
+        if o["ntecnico"]:
+            lin.append(f"<b>Técnico:</b> {e(o['ntecnico'])}")
+        if evento in ("creada", "asignada") and o["detalle"]:
+            lin.append(f"<b>Trabajo:</b> {e(o['detalle'][:400])}")
+        if evento in ("cerrada", "anulada") and o["nota_cierre"]:
+            lin.append(f"<b>{'Qué se hizo' if evento == 'cerrada' else 'Motivo'}:</b> {e(o['nota_cierre'][:400])}")
+        if extra:
+            lin.append(f"<i>{e(extra[:300])}</i>")
+        quien = valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or ""
+        lin.append(f"Por: {e(quien)}")
+        texto = "\n".join(lin)
+        threading.Thread(target=lambda: vc._tg_enviar(conf["token"], conf["chat"], texto), daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @r.post(BASE + "/{oid:int}/ubicacion/{accion:str}")
@@ -613,6 +668,7 @@ async def cerrar(request: Request, oid: int):
         _al_ticket(oid, vc._op(request), f"Trabajo terminado: {nota}", cerrar=True)
     except ValueError as e:
         return vc._ir("/erp/tecnico", error=str(e))
+    avisar_orden(request, oid, "cerrada")
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} cerrada")
 
 
