@@ -538,6 +538,43 @@ async def carrete_guardar(request: Request, cid: int):
     return _ir(f"/almacen/carretes/{cid}", ok="Guardado")
 
 
+@r.post("/almacen/carretes/{cid:int}/descargar")
+async def carrete_descargar(request: Request, cid: int):
+    """Descarga lo usado: por metros o por la marca de metraje final (diferencia con la última marca)."""
+    tablas_carretes()
+    f = await request.form()
+    op = _op(request)
+    destino = _txt(f.get("destino"), 150)
+    with engine.begin() as c:
+        x = c.execute(text("SELECT * FROM iw_alm_carretes WHERE id=:i FOR UPDATE"), {"i": cid}).mappings().first()
+        if not x:
+            return _ir("/almacen/carretes", error="Ese carrete no existe")
+        marca = str(f.get("marca") or "").strip()
+        ult = x["marca_fin"] if x["marca_fin"] is not None else x["marca_ini"]
+        if marca:
+            if ult is None:
+                return _ir(f"/almacen/carretes/{cid}", error="Este carrete no tiene marca de inicio: descarga por metros")
+            usados = round(abs(_num(marca) - float(ult)), 2)
+        else:
+            usados = round(_num(f.get("metros")), 2)
+        if usados <= 0:
+            return _ir(f"/almacen/carretes/{cid}", error="Pon los metros usados o la marca de metraje final")
+        if usados > float(x["metros"]) + 0.001:
+            return _ir(f"/almacen/carretes/{cid}", error=f"Solo quedan {float(x['metros']):g} m en este carrete")
+        if not destino:
+            return _ir(f"/almacen/carretes/{cid}", error="Escribe en qué se usó (cliente, orden, tramo…)")
+        saldo = round(float(x["metros"]) - usados, 2)
+        det = destino + (f" · marca {float(ult):g} → {_num(marca):g}" if marca else "")
+        c.execute(text("UPDATE iw_alm_carretes SET metros=:s, marca_fin=COALESCE(:k, marca_fin), "
+                       "estado=IF(:s<=0,'agotado',IF(estado='disponible','en_uso',estado)) WHERE id=:i"),
+                  {"s": saldo, "k": round(_num(marca), 2) if marca else None, "i": cid})
+        _mov(c, cid, "consumo", -usados, saldo, det, op)
+    archivos = [y for y in f.getlist("fotos") if getattr(y, "filename", "")]
+    if archivos:
+        await _guardar_fotos(cid, archivos, op, "iw_alm_carrete_fotos", "carrete_id", CARP_CAR)
+    return _ir(f"/almacen/carretes/{cid}", ok=f"Descargados {usados:g} m; quedan {saldo:g} m")
+
+
 @r.get("/almacen/carretes/foto/{fid:int}")
 def carrete_foto(fid: int, t: int = 0):
     x = fila("SELECT carrete_id, archivo FROM iw_alm_carrete_fotos WHERE id=:i", i=fid)

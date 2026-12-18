@@ -262,7 +262,7 @@ _R = [
     (G, rf"/almacen/(catalogo|carretes)/foto/{N}", ["almacen/productos/menu", "almacen/categorias/menu"]),
     (A, r"/almacen/(catalogo|almacenes|carretes)/nuevo", ["almacen/productos/nuevo", "almacen/categorias/nuevo"]),
     (P, rf"/almacen/(catalogo|almacenes|carretes)/{N}/eliminar", ["almacen/productos/eliminar", "almacen/categorias/eliminar"]),
-    (A, rf"/almacen/(catalogo|almacenes|carretes)/{N}(/fotos|/foto/{N}/(principal|eliminar))?", ["almacen/productos/editar", "almacen/categorias/editar"]),
+    (A, rf"/almacen/(catalogo|almacenes|carretes)/{N}(/fotos|/descargar|/foto/{N}/(principal|eliminar))?", ["almacen/productos/editar", "almacen/categorias/editar"]),
     (G, r"/almacen/tipos", ["almacen/categorias/menu"]),
     (A, r"/almacen/tipos/nuevo", ["almacen/categorias/nuevo"]),
     (P, rf"/almacen/tipos/{N}/eliminar", ["almacen/categorias/eliminar"]),

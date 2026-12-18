@@ -3,7 +3,19 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if cid %}<div class="cr-res"><div><b>{{ v.metros|float|round(2)|string|replace('.0','') }} m</b><small>quedan de {{ v.metros_ini|float|round(2)|string|replace('.0','') }} m</small></div>
 <div><b style="font-size:15px">{{ v.producto }}</b><small>{{ est[v.estado] }}</small></div>
-{% if v.estado in ('disponible','en_uso') and v.metros > 0 %}<a class="btn" href="/almacen/carretes/nuevo?origen={{ cid }}"><i class="fa-solid fa-scissors"></i> Cortar retazo</a>{% endif %}</div>{% endif %}
+{% if v.estado in ('disponible','en_uso') and v.metros > 0 %}<div class="cr-acc"><a class="btn prim" href="javascript:;" onclick="document.getElementById('cr-des').hidden=false;this.parentElement.hidden=true"><i class="fa-solid fa-arrow-down"></i> Descargar metros</a>
+<a class="btn" href="/almacen/carretes/nuevo?origen={{ cid }}"><i class="fa-solid fa-scissors"></i> Cortar retazo</a></div>{% endif %}</div>
+<form method="post" action="/almacen/carretes/{{ cid }}/descargar" id="cr-des" class="cr-des" hidden autocomplete="off">
+<b><i class="fa-solid fa-arrow-down"></i> Descargar lo usado</b>
+<div class="ap-g" style="margin:10px 0">
+ {% set ult = v.marca_fin if v.marca_fin is not none else v.marca_ini %}
+ {% if ult is not none %}<label class="ap-c">Marca de metraje final<input class="f" name="marca" type="number" step="1" inputmode="numeric" placeholder="Última: {{ ult|float|round(0)|int }}"></label>{% endif %}
+ <label class="ap-c">{{ 'o metros usados' if ult is not none else 'Metros usados *' }}<input class="f" name="metros" type="number" step="0.01" min="0" inputmode="decimal"></label>
+ <label class="ap-c ancho">En qué se usó *<input class="f" name="destino" maxlength="150" required placeholder="Cliente / orden / tramo, ej. Instalación Juan Pérez, Tendido troncal Pimentel"></label>
+ <label class="ap-c ancho">Foto de la marca (opcional)<input class="f" type="file" name="fotos" accept="image/*" capture="environment"></label>
+</div>
+<div class="ap-pie" style="border:0;padding:0"><a class="btn" href="javascript:;" onclick="this.closest('form').hidden=true;document.querySelector('.cr-acc').hidden=false">Cancelar</a><button class="btn prim"><i class="fa-solid fa-check"></i> Descargar</button></div>
+</form>{% endif %}
 <div class="ap-sec"><b><i class="fa-solid fa-camera"></i> Fotos</b> <small>de la etiqueta y de la marca de metraje</small></div>
 <div class="ap-fotos">
 {% for f in fotos %}<div class="ap-ft{{ ' pri' if f.principal }}"><a href="/almacen/carretes/foto/{{ f.id }}" target="_blank"><img src="/almacen/carretes/foto/{{ f.id }}?t=1" alt=""></a>
@@ -46,7 +58,7 @@
 {% include "_erp_fotos_js.html" %}
 <style>
 .ap{max-width:860px}.ap-sec{margin:6px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--borde,#e2e7eb);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ap-sec small{color:#707478;font-size:11px}
-.cr-res{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:#f3f7fe;margin-bottom:16px}.cr-res div{display:flex;flex-direction:column}.cr-res b{font-size:24px;color:#2f6fd6}.cr-res small{color:#707478;font-size:12px}.cr-res .btn{margin-left:auto}
+.cr-res{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:#f3f7fe;margin-bottom:16px}.cr-res div{display:flex;flex-direction:column}.cr-res b{font-size:24px;color:#2f6fd6}.cr-res small{color:#707478;font-size:12px}.cr-acc{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}.cr-des{border:2px solid #2f6fd6;border-radius:10px;padding:12px 14px;margin-bottom:16px;background:#f9fbff}
 .ap-fotos{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.ap-ft,.ap-add{width:110px;height:110px;border-radius:10px;position:relative;flex:0 0 auto}
 .ap-ft img{width:110px;height:110px;object-fit:cover;border-radius:10px;border:1px solid var(--borde,#e2e7eb);display:block}.ap-ft form{position:absolute;top:4px;right:4px;margin:0}
 .ap-x{border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:26px;height:26px;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
@@ -54,7 +66,7 @@
 .ap-add{border:2px dashed #b6c2c9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;color:#5a6b85;font-size:12px;margin:0}.ap-add i{font-size:24px}.ap-add.cam{border-color:#2f6fd6;color:#2f6fd6;background:#f3f7fe}
 .ap-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-bottom:16px}.ap-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5a6b85;margin:0}.ap-c.ancho{grid-column:1/-1}
 .ap-pie{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--borde,#e2e7eb);padding-top:14px}.cr-h small{color:#707478}
-@media(max-width:600px){.ap-g{grid-template-columns:1fr}.ap-ft,.ap-add,.ap-ft img{width:calc(33.3vw - 26px);height:calc(33.3vw - 26px)}.ap-pie .btn{flex:1 1 auto;justify-content:center}.cr-res .btn{margin-left:0;width:100%;justify-content:center}}
+@media(max-width:600px){.ap-g{grid-template-columns:1fr}.ap-ft,.ap-add,.ap-ft img{width:calc(33.3vw - 26px);height:calc(33.3vw - 26px)}.ap-pie .btn{flex:1 1 auto;justify-content:center}.cr-acc{margin-left:0;width:100%}.cr-acc .btn{flex:1 1 auto;justify-content:center}}
 </style>
 <script>(()=>{const f=document.getElementById('ap-f'),caja=document.getElementById('ap-nuevas');let pend=[];const MAX={{ max_fotos - fotos|length }};
 const pintar=()=>{caja.innerHTML='';pend.forEach((x,i)=>{const d=document.createElement('div');d.className='ap-ft';
