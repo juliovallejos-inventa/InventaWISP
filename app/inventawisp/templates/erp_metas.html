@@ -3,7 +3,7 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% macro sol(n) %}S/ {{ '{:,.2f}'.format(n or 0) }}{% endmacro %}
 {% macro barra(av, et='') %}{% if av is none %}<span class="mt-sin">{{ et }} sin meta</span>{% else %}<div class="mt-bar" title="{{ et }} {{ av }}% de la meta"><div style="width:{{ [av, 100]|min }}%;background:{{ '#00acac' if av >= ritmo else '#f59c1a' if av >= ritmo * 0.7 else '#ff5b57' }}"></div><span>{{ et }} {{ av }}%</span></div>{% endif %}{% endmacro %}
-{% macro tipos(x) %}<small class="mt-tip">{% if x.t_internet %}{{ x.t_internet }} internet {% endif %}{% if x.t_duo %}· {{ x.t_duo }} dúo {% endif %}{% if x.t_migracion %}· {{ x.t_migracion }} migr. {% endif %}{% if x.t_adicional %}· {{ x.t_adicional }} adic.{% endif %}</small>{% endmacro %}
+{% macro tipos(x) %}<small class="mt-tip">{% if x.t_internet %}{{ x.t_internet }} internet {% endif %}{% if x.t_duo %}· {{ x.t_duo }} dúo {% endif %}{% if x.t_portabilidad %}· {{ x.t_portabilidad }} portab. {% endif %}{% if x.t_migracion %}· {{ x.t_migracion }} migr. {% endif %}{% if x.t_adicional %}· {{ x.t_adicional }} adic.{% endif %}</small>{% endmacro %}
 {% macro sello(c) %}{% if c == 'ambas' %}<span class="mt-ok"><i class="fa-solid fa-trophy"></i> Cumplió las dos</span>{% elif c == 'cumplida' %}<span class="mt-ok"><i class="fa-solid fa-circle-check"></i> Meta cumplida</span>{% endif %}{% endmacro %}
 {% macro meta_txt(x) %}{% if x.meta %}{{ x.meta }} inst.{% endif %}{% if x.meta and x.meta_monto %} · {% endif %}{% if x.meta_monto %}{{ sol(x.meta_monto) }}{% endif %}{% if not x.meta and not x.meta_monto %}—{% endif %}{% endmacro %}
 

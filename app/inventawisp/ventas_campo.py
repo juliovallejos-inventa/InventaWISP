@@ -46,7 +46,7 @@ ESTADOS = {"prospecto": ("Preventa", "#8a96a3"), "preventa": ("Por asignar", "#3
            "anulada": ("Anulada", "#ff5b57")}
 ABIERTOS = ("prospecto", "preventa", "asignada", "en_curso", "reprogramada")
 AGENDA = ("asignada", "en_curso", "reprogramada")
-TIPOS = {"internet": "Solo internet", "duo": "Dúo (internet + TV)", "migracion": "Migración", "adicional": "Servicio adicional"}
+TIPOS = {"internet": "Solo internet", "duo": "Dúo (internet + TV)", "portabilidad": "Portabilidad", "migracion": "Migración", "adicional": "Servicio adicional"}
 PARA_CLIENTES = ("migracion", "adicional")   # tipos que se venden a quien ya es cliente
 VISTAS = {"vendedor": ("Vendedor", "Mis ventas", "/erp/vendedor"), "supervisor": ("Supervisor", "Ventas de mi equipo", "/erp/supervisor"),
           "jefatura": ("Ventas (jefatura)", "Todas las ventas", "/erp/jefatura")}

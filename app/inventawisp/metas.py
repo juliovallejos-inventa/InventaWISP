@@ -21,7 +21,7 @@ from .db import engine, filas, valor, una_vez
 r = APIRouter()
 BASE = "/erp/metas"
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
-CAMPOS = ("inst", "monto", "t_internet", "t_duo", "t_migracion", "t_adicional", "reg", "agenda", "bandeja", "anul")
+CAMPOS = ("inst", "monto", "t_internet", "t_duo", "t_migracion", "t_adicional", "t_portabilidad", "reg", "agenda", "bandeja", "anul")
 RAIZ = 0  # nodo virtual: el Administrador ERP
 
 
@@ -76,7 +76,7 @@ def _cifras(desde: date, hasta: date) -> dict[int, dict]:
     en = "v.estado='instalada' AND v.instalado>=:d AND v.instalado<:h"
     for x in filas(f"SELECT v.vendedor_id id, SUM({en}) inst, SUM(IF({en}, COALESCE(NULLIF(v.precio, 0), pf.costo, 0), 0)) monto, "
                    f"SUM({en} AND v.tipo='internet') t_internet, SUM({en} AND v.tipo='duo') t_duo, "
-                   f"SUM({en} AND v.tipo='migracion') t_migracion, SUM({en} AND v.tipo='adicional') t_adicional, "
+                   f"SUM({en} AND v.tipo='migracion') t_migracion, SUM({en} AND v.tipo='adicional') t_adicional, SUM({en} AND v.tipo='portabilidad') t_portabilidad, "
                    "SUM(v.creado>=:d AND v.creado<:h) reg, SUM(v.estado IN ('asignada','en_curso','reprogramada')) agenda, "
                    "SUM(v.estado IN ('prospecto','preventa')) bandeja, SUM(v.estado='anulada' AND v.anulado>=:d AND v.anulado<:h) anul "
                    "FROM iw_erp_ventas v LEFT JOIN perfiles pf ON pf.id=v.perfil_id WHERE v.vendedor_id IS NOT NULL GROUP BY v.vendedor_id",
