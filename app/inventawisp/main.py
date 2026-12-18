@@ -1257,3 +1257,5 @@ from . import vendedores as _vendedores  # noqa: E402
 app.include_router(_vendedores.r)
 from . import inventario as _inventario  # noqa: E402
 app.include_router(_inventario.r)
+from . import kardex as _kardex  # noqa: E402
+app.include_router(_kardex.r)

@@ -6,7 +6,9 @@
 <div class="cn-bts"><a class="btn" href="/almacen/conteos/{{ c.id }}/excel"><i class="fa-solid fa-file-excel"></i> Excel</a>
 <form method="post" action="/almacen/conteos/{{ c.id }}/estado" onsubmit="return confirm(this.estado.value=='cerrado'?'¿Cerrar el conteo? Ya no se podrá agregar nada (se puede reabrir).':'¿Seguro?')">
 {% if c.estado == 'abierto' %}<input type="hidden" name="estado" value="cerrado"><button class="btn verde"><i class="fa-solid fa-lock"></i> Cerrar conteo</button>
-{% else %}<input type="hidden" name="estado" value="abierto"><button class="btn"><i class="fa-solid fa-lock-open"></i> Reabrir</button>{% endif %}</form></div></div>
+{% elif not c.mov_id %}<input type="hidden" name="estado" value="abierto"><button class="btn"><i class="fa-solid fa-lock-open"></i> Reabrir</button>{% endif %}</form>
+{% if c.estado == 'cerrado' and not c.mov_id %}<form method="post" action="/almacen/conteos/{{ c.id }}/aplicar" onsubmit="return confirm('¿Usar este conteo como el stock de {{ c.almacen }}? Lo contado reemplaza lo que dice el sistema para los productos contados (se puede anular).')"><button class="btn prim"><i class="fa-solid fa-flag-checkered"></i> Aplicar como saldo inicial</button></form>{% endif %}
+{% if c.mov_id %}<a class="btn verde" href="/almacen/kardex/mov/{{ c.mov_id }}"><i class="fa-solid fa-check"></i> Aplicado: {{ c.mov_num }}</a>{% endif %}</div></div>
 {% if c.estado == 'abierto' %}
 <div class="cn-cap">
  <div class="cn-paso"><b>1.</b> Producto</div>
@@ -25,7 +27,7 @@
  </div>
 </div>{% endif %}
 <div class="cn-sec"><b><i class="fa-solid fa-list-check"></i> Resumen</b></div>
-<table class="t" data-dt="0" id="cn-res"><tr><th>Producto</th><th class="c">Contado</th></tr>
+<table class="t no-dt" data-dt="0" id="cn-res"><tr><th>Producto</th><th class="c">Contado</th></tr>
 {% for r in res %}<tr data-p="{{ r.producto_id }}"><td>{{ r.producto }}</td><td class="c"><b>{{ r.total|float|round(2)|string|replace('.0','') }}</b> {{ r.unidad }}</td></tr>{% else %}<tr class="vacio"><td colspan="2" style="color:#707478;text-align:center">Nada contado todavía</td></tr>{% endfor %}</table>
 <div class="cn-sec"><b><i class="fa-solid fa-clock-rotate-left"></i> Últimos registrados</b></div>
 <div id="cn-items">{% for i in items %}<div class="cn-i" data-id="{{ i.id }}"><div><b>{{ i.producto }}</b><small>{% if i.serie %}<code>{{ i.serie }}</code>{% else %}{{ i.cantidad|float|round(2)|string|replace('.0','') }}{% endif %}{% if i.ubicacion %} · {{ i.ubicacion }}{% endif %} · {{ i.quien or '' }} {{ i.creado.strftime('%H:%M') }}</small></div>

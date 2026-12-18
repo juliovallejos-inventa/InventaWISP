@@ -1,0 +1,143 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% set lbl_o = {'entrega':'Sale del almacén','devolucion':'Técnico que devuelve','traslado':'Desde','salida':'Sale del almacén','baja':'Sale del almacén'} %}
+{% set lbl_d = {'entrega':'Técnico que recibe','devolucion':'Vuelve al almacén','traslado':'Hacia','ingreso':'Entra al almacén','ajuste':'Almacén'} %}
+{% set lbl_r = {'salida':'En qué se usó (cliente, orden, obra, tramo…) *','baja':'Motivo de la baja (dañado, robo, pérdida…) *','ajuste':'Motivo del ajuste *','entrega':'Para qué (opcional)','traslado':'Referencia (opcional)','devolucion':'Referencia (opcional)'} %}
+<div class="panel kx"><div class="panel-cab azul"><a href="/almacen/kardex/movimientos" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; Nuevo movimiento</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
+<div class="kx-tipos">{% for k in ['ingreso','entrega','devolucion','traslado','salida','baja','ajuste'] %}{% set t = tipos[k] %}<a href="?tipo={{ k }}" class="{{ 'on' if k == tipo }}" style="--c:{{ t[3] }}"><i class="fa-solid {{ t[2] }}"></i> {{ t[1] }}</a>{% endfor %}</div>
+<p class="kx-ayuda"><i class="fa-solid fa-circle-info"></i> {{ ayuda }}</p>
+<div id="kx-err" class="aviso err" hidden></div>
+<div class="kx-paso"><b>1.</b> Datos del movimiento</div>
+<div class="kx-cab">
+ {% if tipo in lbl_o %}<label>{{ lbl_o[tipo] }}<select class="f" id="kx-o"><option value="">Elige…</option>{% for a in al_o %}<option value="{{ a.id }}" {{ 'selected' if a.id == origen or (al_o|length == 1) }}>{{ a.nombre }}</option>{% endfor %}</select></label>{% endif %}
+ {% if tipo in lbl_d %}<label>{{ lbl_d[tipo] }}<select class="f" id="kx-d"><option value="">Elige…</option>{% for a in al_d %}<option value="{{ a.id }}" {{ 'selected' if a.id == destino or (al_d|length == 1) }}>{{ a.nombre }}</option>{% endfor %}</select></label>{% endif %}
+ {% if tipo == 'ingreso' %}<label>Proveedor<select class="f" id="kx-prov"><option value="0">— Sin proveedor —</option>{% for p in provs %}<option value="{{ p.id }}">{{ p.proveedor }}</option>{% endfor %}</select></label>
+ <label>Guía / factura<input class="f" id="kx-doc" maxlength="60" placeholder="Ej. F001-1234"></label>
+ <label>Motivo<select class="f" id="kx-mot"><option value="compra">Compra</option><option value="recupero">Equipos recuperados de clientes</option><option value="otro">Otro (donación, préstamo devuelto…)</option></select></label>{% endif %}
+ {% if tipo in lbl_r %}<label class="ancho">{{ lbl_r[tipo] }}<input class="f" id="kx-ref" maxlength="150"></label>{% endif %}
+ <label class="ancho">Notas<input class="f" id="kx-notas" maxlength="500" placeholder="Opcional"></label>
+</div>
+{% if tipo in ('entrega','devolucion') and not (al_o and al_d) %}<div class="aviso err">Falta crear {{ 'el almacén principal' if not (al_o if tipo == 'entrega' else al_d) else 'los móviles de técnicos' }} en <a href="/almacen/almacenes">Almacenes</a>.</div>{% endif %}
+<div class="kx-paso"><b>2.</b> Productos</div>
+<div class="cn-cap">
+ <input class="f" id="cn-q" type="search" placeholder="Buscar producto o código…" autocomplete="off">
+ <div class="cn-prods" id="cn-prods">{% for p in prods %}<button type="button" class="cn-p" data-id="{{ p.id }}" data-ctl="{{ p.control }}" data-uni="{{ p.unidad }}" data-nom="{{ p.producto }}" data-q="{{ (p.producto ~ ' ' ~ (p.codigo or ''))|lower }}">
+  <span class="cn-pi">{% if p.foto %}<img loading="lazy" src="/almacen/catalogo/foto/{{ p.foto }}?t=1" alt="">{% else %}<i class="fa-solid fa-box"></i>{% endif %}</span><span>{{ p.producto }}<small>{{ {'serie':'por serie','cantidad':'por cantidad','metros':'por metros'}[p.control] }}</small></span></button>{% else %}<p style="color:#707478">No hay productos en el <a href="/almacen/catalogo/nuevo">Catálogo</a>.</p>{% endfor %}</div>
+ <div id="kx-form" hidden>
+  <div class="kx-sel"><b id="k-sel"></b> <a href="javascript:;" id="k-cambiar">cambiar producto</a><small id="k-disp"></small></div>
+  <div id="k-cant" hidden><div class="cn-fila">
+   {% if tipo == 'ajuste' %}<select class="f" id="k-signo" style="flex:0 0 130px"><option value="1">+ Sobra</option><option value="-1">− Falta</option></select>{% endif %}
+   <input class="f" id="k-n" type="number" step="any" min="0" inputmode="decimal" placeholder="Cantidad">
+   {% if tipo == 'ingreso' %}<input class="f" id="k-costo" type="number" step="any" min="0" inputmode="decimal" placeholder="Costo unit. S/">{% endif %}
+   <button type="button" class="btn prim" id="k-add-n"><i class="fa-solid fa-plus"></i> Agregar</button></div></div>
+  <div id="k-ser" hidden>
+   {% if tipo == 'ingreso' %}<input class="f" id="k-costo-s" type="number" step="any" min="0" inputmode="decimal" placeholder="Costo de cada equipo S/ (opcional)" style="margin-bottom:8px">{% endif %}
+   <button type="button" class="btn prim cn-esc" id="k-esc"><i class="fa-solid fa-barcode"></i> Escanear serie</button>
+   <div class="cn-fila"><input class="f" id="k-s" placeholder="o escribe la serie / MAC y Enter" autocapitalize="characters" autocomplete="off"><button type="button" class="btn" id="k-add-s"><i class="fa-solid fa-plus"></i></button></div>
+   {% if sale %}<div class="k-sub">o márcalas de la lista:</div><div id="k-sdisp" class="k-chks"></div>{% endif %}
+   <div id="k-cam"></div></div>
+  <div id="k-met" hidden>
+   {% if tipo == 'ingreso' %}<div class="cn-fila k-wrap"><input class="f" id="k-m" type="number" step="any" min="0" inputmode="decimal" placeholder="Metros del carrete">
+    <input class="f" id="k-et" maxlength="40" placeholder="Etiqueta (vacío = automática)" autocapitalize="characters">
+    <input class="f" id="k-mk" type="number" step="any" inputmode="decimal" placeholder="Marca inicial (opcional)">
+    <input class="f" id="k-costo-m" type="number" step="any" min="0" inputmode="decimal" placeholder="Costo por metro S/ (opcional)">
+    <button type="button" class="btn prim" id="k-add-m"><i class="fa-solid fa-plus"></i> Agregar carrete</button></div>
+   {% elif pasa %}<div class="k-sub">Marca los carretes que se mueven (van completos):</div><div id="k-cars" class="k-chks"></div>
+   {% else %}<div class="cn-fila k-wrap"><select class="f" id="k-carsel"></select><input class="f" id="k-m2" type="number" step="any" min="0" inputmode="decimal" placeholder="Metros">
+    <button type="button" class="btn prim" id="k-add-u"><i class="fa-solid fa-plus"></i> Agregar</button></div>
+    <small style="color:#707478">Para descargar por marca de metraje, usa «Descargar metros» en el carrete.</small>{% endif %}
+  </div>
+  <div id="k-msg" class="cn-msg"></div>
+ </div>
+</div>
+<div class="kx-paso"><b>3.</b> Revisa y registra</div>
+<div id="kx-lineas"><p class="kx-vacio">Todavía no agregaste productos.</p></div>
+<button type="button" class="btn prim kx-ok" id="kx-ok" style="--c:{{ tipos[tipo][3] }}"><i class="fa-solid fa-check"></i> Registrar {{ tipos[tipo][1]|lower }}</button>
+</div></div>
+{% include "_escaner_js.html" %}
+<style>.kx{max-width:900px}
+.kx-tipos{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}.kx-tipos a{flex:0 0 auto;padding:8px 12px;border:1px solid var(--borde,#e2e7eb);border-radius:20px;text-decoration:none;color:#5a6b85;font-size:13px;background:var(--fondo-panel,#fff)}
+.kx-tipos a i{color:var(--c)}.kx-tipos a.on{background:var(--c);border-color:var(--c);color:#fff}.kx-tipos a.on i{color:#fff}
+.kx-ayuda{font-size:12px;color:#5a6b85;background:#f3f7fe;border-radius:8px;padding:8px 10px;margin:0 0 12px}
+.kx-paso{font-size:13px;margin:16px 0 8px;color:#5a6b85}.kx-paso b{color:#2f6fd6}
+.kx-cab{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}.kx-cab label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5a6b85}.kx-cab .ancho{grid-column:1/-1}
+.cn-cap{border:2px solid #2f6fd6;border-radius:12px;padding:12px}
+.cn-prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:300px;overflow:auto;margin-top:8px}
+.cn-p{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--borde,#e2e7eb);background:var(--fondo-panel,#fff);border-radius:8px;padding:6px;cursor:pointer;font:inherit;color:inherit;font-size:13px}
+.cn-p small{display:block;color:#707478;font-size:10px}.cn-pi{width:38px;height:38px;flex:0 0 38px;border-radius:6px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.cn-pi img{width:100%;height:100%;object-fit:cover}
+.kx-sel{margin-bottom:10px}.kx-sel a{font-size:12px;margin-left:6px}.kx-sel small{display:block;color:#00807f;font-size:12px;margin-top:2px}
+.cn-esc{width:100%;justify-content:center;height:52px;font-size:16px;margin-bottom:8px}.cn-fila{display:flex;gap:8px;align-items:center}.cn-fila .f{flex:1;min-width:0}.k-wrap{flex-wrap:wrap}.k-wrap .f{min-width:160px}
+.cn-msg{margin-top:8px;font-size:14px;font-weight:600;min-height:20px}.k-sub{font-size:12px;color:#707478;margin:10px 0 6px}
+.k-chks{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}.k-chk{display:flex;align-items:center;gap:4px;font-size:12px;border:1px solid var(--borde,#e2e7eb);border-radius:6px;padding:5px 8px;cursor:pointer;font-family:monospace}
+.kx-l{border:1px solid var(--borde,#e2e7eb);border-radius:10px;padding:10px;margin-bottom:8px;display:flex;gap:10px;align-items:flex-start}.kx-l>div{flex:1;min-width:0}.kx-l b{display:block}
+.kx-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.kx-chips span{font-size:12px;background:#f1f4f7;border-radius:6px;padding:3px 4px 3px 8px;font-family:monospace}.kx-chips button,.kx-lx{border:0;background:none;color:#e05545;cursor:pointer;padding:2px 6px}
+.kx-vacio{color:#707478;text-align:center;padding:14px 0}.kx-ok{width:100%;justify-content:center;height:52px;font-size:16px;margin-top:10px;background:var(--c)!important;border-color:var(--c)!important}
+@media(max-width:600px){.cn-prods{grid-template-columns:1fr}.cn-fila{flex-wrap:wrap}.cn-fila .btn{width:100%;justify-content:center;height:46px}#k-s{flex:1}#k-add-s{width:auto}}</style>
+<script>(()=>{const T='{{ tipo }}',SALE={{ 'true' if sale else 'false' }},PASA={{ 'true' if pasa else 'false' }},$=i=>document.getElementById(i);
+const L=new Map(),CAR={};let P=null,D=null;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const msg=(t,col)=>{const m=$('k-msg');m.textContent=t||'';m.style.color=col||'#00807f'};
+const err=t=>{msg('✖ '+t,'#e05545');try{navigator.vibrate&&navigator.vibrate([80,60,80])}catch(e){}};
+const r2=n=>Math.round(n*100)/100;
+const lin=()=>{if(!L.has(P.id))L.set(P.id,{pid:P.id,nom:P.nom,ctl:P.ctl,uni:P.uni,cant:0,costo:'',series:[],nuevos:[],car_ids:[],usos:[]});return L.get(P.id)};
+const q=$('cn-q');q.oninput=()=>{const t=q.value.trim().toLowerCase();document.querySelectorAll('.cn-p').forEach(b=>b.hidden=t&&!b.dataset.q.includes(t))};
+document.querySelectorAll('.cn-p').forEach(b=>b.onclick=()=>elegir(b));
+$('k-cambiar').onclick=()=>{$('cn-prods').hidden=false;q.hidden=false;$('kx-form').hidden=true;P=null;q.focus()};
+async function disp(alm){D=await (await fetch('/almacen/kardex/disponible.json?alm='+alm+'&pid='+P.id,{credentials:'same-origin'})).json();(D.carretes||[]).forEach(k=>CAR[k.id]=k);pintar()}
+async function elegir(b){
+ if(SALE&&!$('kx-o').value){err('');$('kx-err').hidden=false;$('kx-err').textContent='Primero elige de qué almacén sale.';$('kx-o').focus();return}
+ $('kx-err').hidden=true;P={id:+b.dataset.id,ctl:b.dataset.ctl,uni:b.dataset.uni,nom:b.dataset.nom};
+ $('k-sel').textContent=P.nom;$('cn-prods').hidden=true;q.hidden=true;$('kx-form').hidden=false;
+ ['cant','ser','met'].forEach(k=>$('k-'+k).hidden=true);$({cantidad:'k-cant',serie:'k-ser',metros:'k-met'}[P.ctl]).hidden=false;msg('');D=null;$('k-disp').textContent='';
+ if(SALE){$('k-disp').textContent='Consultando lo que hay…';await disp($('kx-o').value)}
+ else if(T==='ajuste'&&$('kx-d').value)await disp($('kx-d').value);
+ const f={cantidad:'k-n',serie:'k-s',metros:'k-m'}[P.ctl];if($(f))$(f).focus()}
+function pintar(){if(!P||!D)return;const l=L.get(P.id);
+ if(P.ctl==='cantidad')$('k-disp').textContent='Hay '+D.cant+' '+P.uni+' en ese almacén'+(l&&l.cant?' · ya pusiste '+l.cant:'');
+ else if(P.ctl==='serie'){$('k-disp').textContent=D.series.length+' en ese almacén'+(l&&l.series.length?' · '+l.series.length+' en el vale':'');const box=$('k-sdisp');if(!box)return;box.innerHTML='';
+  D.series.forEach(s=>{const lb=document.createElement('label');lb.className='k-chk';const c=document.createElement('input');c.type='checkbox';c.checked=!!(l&&l.series.includes(s));
+   c.onchange=()=>{c.checked?serie(s):quitar(P.id,'series',s)};lb.append(c,' '+s);box.append(lb)});
+  if(!D.series.length)box.innerHTML='<small style="color:#e05545">No hay series de este producto en ese almacén.</small>'}
+ else{$('k-disp').textContent=D.carretes.length+' carrete(s) en ese almacén';
+  if(PASA){const box=$('k-cars');box.innerHTML='';D.carretes.forEach(k=>{const lb=document.createElement('label');lb.className='k-chk';const c=document.createElement('input');c.type='checkbox';
+   c.checked=!!(l&&l.car_ids.includes(k.id));c.onchange=()=>{if(c.checked){lin().car_ids.push(k.id)}else quitar(P.id,'car_ids',k.id);render()};lb.append(c,' '+k.etiqueta+' · '+k.metros+' m');box.append(lb)});
+   if(!D.carretes.length)box.innerHTML='<small style="color:#e05545">No hay carretes de este producto en ese almacén.</small>'}
+  else if($('k-carsel')){const s=$('k-carsel');s.innerHTML='<option value="">Elige el carrete…</option>';D.carretes.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.etiqueta+' · '+k.metros+' m'+(k.retazo?' (retazo)':'');s.append(o)})}}}
+function serie(raw){const s=String(raw||'').toUpperCase().replace(/[^A-Z0-9:\-]/g,'').slice(0,60);if(s.length<4)return err('Serie muy corta');
+ const l=lin();if(l.series.includes(s))return err(s+' ya está en el vale');
+ if(SALE&&D&&!D.series.includes(s))return err('La serie '+s+' no está en ese almacén');
+ l.series.push(s);if(T==='ingreso'&&$('k-costo-s'))l.costo=$('k-costo-s').value;msg('✔ '+s+' agregada ('+l.series.length+')');render();pintar();return true}
+$('k-add-s').onclick=()=>{const i=$('k-s');if(serie(i.value))i.value='';i.focus()};
+$('k-s').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('k-add-s').click()}};
+$('k-esc').onclick=()=>iwEscaner.abrir($('k-cam'),s=>serie(s),(t,col)=>msg(t,col),{});
+$('k-add-n').onclick=()=>{let n=parseFloat(($('k-n').value||'').replace(',','.'));if(!(n>0))return err('Pon la cantidad');
+ if($('k-signo'))n=n*(+$('k-signo').value);const l=lin();
+ if(SALE&&D&&l.cant+n>D.cant+0.001)return err('Solo hay '+D.cant+' '+P.uni+' en ese almacén');
+ if(T==='ajuste'&&D&&n<0&&D.cant+l.cant+n<-0.001)return err('Solo hay '+D.cant+' '+P.uni+'; no se puede restar tanto');
+ l.cant=r2(l.cant+n);if($('k-costo'))l.costo=$('k-costo').value;if(!l.cant)L.delete(P.id);$('k-n').value='';msg('✔ Agregado');render();pintar()};
+$('k-n').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('k-add-n').click()}};
+if($('k-add-m'))$('k-add-m').onclick=()=>{const m=parseFloat(($('k-m').value||'').replace(',','.'));if(!(m>0))return err('Pon los metros del carrete');
+ const l=lin();l.nuevos.push({m:r2(m),et:$('k-et').value.trim().toUpperCase(),marca:$('k-mk').value});l.costo=$('k-costo-m').value;['k-m','k-et','k-mk'].forEach(i=>$(i).value='');msg('✔ Carrete de '+m+' m agregado');render();$('k-m').focus()};
+if($('k-add-u'))$('k-add-u').onclick=()=>{const id=+$('k-carsel').value,m=parseFloat(($('k-m2').value||'').replace(',','.'));if(!id)return err('Elige el carrete');if(!(m>0))return err('Pon los metros');
+ const l=lin(),usado=l.usos.filter(u=>u.id===id).reduce((a,u)=>a+u.m,0);if(usado+m>CAR[id].metros+0.001)return err(CAR[id].etiqueta+' solo tiene '+CAR[id].metros+' m');
+ l.usos.push({id,m:r2(m)});$('k-m2').value='';msg('✔ '+m+' m de '+CAR[id].etiqueta);render()};
+function quitar(pid,campo,v){const l=L.get(pid);if(!l)return;const i=typeof v==='number'&&campo!=='car_ids'?v:l[campo].indexOf(v);if(i>=0)l[campo].splice(i,1);
+ if(!l.cant&&!l.series.length&&!l.nuevos.length&&!l.car_ids.length&&!l.usos.length)L.delete(pid);render();pintar()}
+function render(){const box=$('kx-lineas');if(!L.size){box.innerHTML='<p class="kx-vacio">Todavía no agregaste productos.</p>';return}box.innerHTML='';
+ L.forEach(l=>{const d=document.createElement('div');d.className='kx-l';let h='<div><b>'+esc(l.nom)+'</b>';
+  if(l.ctl==='cantidad')h+='<span>'+(l.cant>0&&T==='ajuste'?'+':'')+l.cant+' '+esc(l.uni)+(l.costo?' · S/ '+esc(l.costo)+' c/u':'')+'</span>';
+  const chips=[];l.series.forEach(s=>chips.push(['series',s,s]));l.nuevos.forEach((z,i)=>chips.push(['nuevos',i,(z.et||'nuevo')+' · '+z.m+' m']));
+  l.car_ids.forEach(id=>chips.push(['car_ids',id,(CAR[id]||{}).etiqueta+' · '+(CAR[id]||{}).metros+' m']));l.usos.forEach((u,i)=>chips.push(['usos',i,(CAR[u.id]||{}).etiqueta+' · '+u.m+' m']));
+  if(chips.length)h+='<small style="color:#707478"> '+(l.ctl==='serie'?l.series.length+' equipo(s)':chips.length+' carrete(s), '+r2(l.nuevos.reduce((a,z)=>a+z.m,0)+l.car_ids.reduce((a,id)=>a+((CAR[id]||{}).metros||0),0)+l.usos.reduce((a,u)=>a+u.m,0))+' m')+'</small><div class="kx-chips"></div>';
+  d.innerHTML=h+'</div><button type="button" class="kx-lx" title="Quitar producto"><i class="fa-regular fa-trash-can"></i></button>';
+  const cc=d.querySelector('.kx-chips');chips.forEach(([campo,v,t])=>{const sp=document.createElement('span');sp.textContent=t;const x=document.createElement('button');x.type='button';x.innerHTML='×';x.onclick=()=>quitar(l.pid,campo,v);sp.append(x);cc.append(sp)});
+  d.querySelector('.kx-lx').onclick=()=>{L.delete(l.pid);render();pintar()};box.append(d)})}
+let prevO=$('kx-o')?$('kx-o').value:'';if($('kx-o'))$('kx-o').onchange=e=>{if(L.size&&!confirm('Al cambiar el almacén se quitan los productos ya agregados. ¿Seguir?')){e.target.value=prevO;return}
+ prevO=e.target.value;L.clear();render();$('k-cambiar').click()};
+$('kx-ok').onclick=async()=>{const b=$('kx-ok'),v=i=>$(i)?$(i).value:'';
+ const datos={tipo:T,origen:v('kx-o'),destino:v('kx-d'),proveedor:v('kx-prov'),documento:v('kx-doc'),motivo:v('kx-mot'),referencia:v('kx-ref'),notas:v('kx-notas'),lineas:[...L.values()]};
+ b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Registrando…';
+ try{const r=await (await fetch('/almacen/kardex/nuevo',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(datos)})).json();
+  if(r.ok){location.href=r.url;return}$('kx-err').textContent=r.error;}catch(e){$('kx-err').textContent='No se pudo registrar: '+e}
+ $('kx-err').hidden=false;$('kx-err').scrollIntoView({behavior:'smooth',block:'center'});b.disabled=false;b.innerHTML='<i class="fa-solid fa-check"></i> Registrar {{ tipos[tipo][1]|lower }}'};})()</script>
+{% endblock %}

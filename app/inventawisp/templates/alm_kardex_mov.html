@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}{% set t = tipos[m.tipo] %}
+<div class="panel kx"><div class="panel-cab azul"><a href="{{ '/almacen/kardex/movimientos' if gestor else '/almacen/mi-stock' }}" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ m.numero }} · {{ t[1] }}</div><div class="panel-cuerpo">
+{% if gestor %}{% include "_alm_pasos.html" %}{% endif %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="vm-cab" style="--c:{{ t[3] }}"><span class="vm-i"><i class="fa-solid {{ t[2] }}"></i></span>
+ <div><small>Número</small><b>{{ m.numero }}</b></div><div><small>Fecha</small><b>{{ m.creado.strftime('%d/%m/%Y %H:%M') }}</b></div>
+ {% if m.origen %}<div><small>Sale de</small><b>{{ m.origen }}</b></div>{% endif %}{% if m.destino %}<div><small>{{ 'Recibe' if m.dtipo == 'movil' else 'Entra a' }}</small><b>{{ m.destino }}</b></div>{% endif %}
+ {% if m.proveedor %}<div><small>Proveedor</small><b>{{ m.proveedor }}</b></div>{% endif %}{% if m.documento %}<div><small>Guía / factura</small><b>{{ m.documento }}</b></div>{% endif %}
+ <div><small>Estado</small><b class="kx-est e-{{ m.estado }}">{{ estados[m.estado] }}</b></div></div>
+{% if m.referencia %}<p class="vm-ref"><b>{{ {'salida':'Usado en','baja':'Motivo','ajuste':'Motivo'}.get(m.tipo, 'Referencia') }}:</b> {{ m.referencia }}</p>{% endif %}
+{% if m.motivo == 'recupero' %}<p class="vm-ref"><b>Motivo:</b> equipos recuperados de clientes</p>{% endif %}
+{% if m.notas %}<p class="vm-ref"><b>Notas:</b> {{ m.notas }}</p>{% endif %}
+<table class="t no-dt vm-t" data-dt="0"><tr><th>Producto</th><th class="c">{{ 'Ajuste' if m.tipo == 'ajuste' else 'Cantidad' }}</th>{% if gestor %}<th class="c">Valor S/</th>{% endif %}</tr>
+{% for x in items %}<tr><td><b>{{ x.producto }}</b>{% if x.series %}<div class="vm-ch">{% for s in x.series %}<code>{{ s }}</code>{% endfor %}</div>{% endif %}{% if x.carretes %}<div class="vm-ch">{% for k in x.carretes %}<code>{{ k }}</code>{% endfor %}</div>{% endif %}</td>
+ <td class="c">{{ ('+' if m.tipo == 'ajuste' and x.cant > 0 else '') }}{{ x.cant|round(2)|string|replace('.0','') }} {{ x.unidad }}</td>{% if gestor %}<td class="c">{{ '{:,.2f}'.format(x.costo) }}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="3" style="color:#707478;text-align:center">Sin productos{% if m.tipo == 'inicial' %} (el conteo coincidía con lo registrado){% endif %}</td></tr>{% endfor %}
+{% if gestor and items %}<tr><td style="text-align:right"><b>Total</b></td><td></td><td class="c"><b>{{ '{:,.2f}'.format(total) }}</b></td></tr>{% endif %}</table>
+<p class="vm-pie">Registró: {{ m.quien or '—' }}{% if m.recibido %} · Recibió: {{ m.recibio }} el {{ m.recibido.strftime('%d/%m/%Y %H:%M') }}{% endif %}{% if m.conteo %} · Conteo: {{ m.conteo }}{% endif %}
+{% if m.estado == 'anulado' %}<br><span style="color:#c0392b">Anulado por {{ m.anulo or '—' }} el {{ m.anulado.strftime('%d/%m/%Y %H:%M') }}: {{ m.anulado_motivo }}</span>{% endif %}</p>
+<div class="vm-bts">
+ {% if puede_recibir %}<form method="post" action="/almacen/kardex/mov/{{ m.id }}/recibir" onsubmit="return confirm('¿Confirmas que recibiste todo lo de este vale?')"><button class="btn verde vm-big"><i class="fa-solid fa-hand-holding"></i> Recibí todo</button></form>{% endif %}
+ <button class="btn" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimir vale</button>
+ {% if puede_anular %}<details class="vm-anu"><summary class="btn rojo"><i class="fa-solid fa-ban"></i> Anular</summary>
+  <form method="post" action="/almacen/kardex/mov/{{ m.id }}/anular" onsubmit="return confirm('¿Anular {{ m.numero }}? El stock vuelve a como estaba antes.')"><input class="f" name="motivo" placeholder="Por qué se anula (obligatorio)" required maxlength="150">
+  <button class="btn rojo"><i class="fa-solid fa-ban"></i> Anular {{ m.numero }}</button></form></details>{% endif %}
+</div>
+</div></div>
+<style>.kx{max-width:820px}.vm-cab{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;padding:12px 14px;border-radius:10px;background:#f3f7fe;border-left:4px solid var(--c);margin-bottom:12px}
+.vm-cab div{display:flex;flex-direction:column}.vm-cab small{color:#707478;font-size:11px}.vm-i{font-size:22px;color:var(--c)}
+.vm-ref{font-size:13px;margin:0 0 8px}.vm-t td{vertical-align:top}.vm-ch{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.vm-ch code{font-size:11px;background:#f1f4f7;border-radius:4px;padding:2px 6px}
+.vm-pie{font-size:12px;color:#707478;margin:10px 0}.vm-bts{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}.vm-bts form{margin:0}.vm-big{height:48px;font-size:15px}
+.vm-anu summary{list-style:none;cursor:pointer}.vm-anu form{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.vm-anu .f{min-width:240px;flex:1}
+.kx-est{font-size:12px;border-radius:10px;padding:2px 8px;background:#e6f6f1;color:#00807f}.kx-est.e-por_recibir{background:#fff3e0;color:#b06a00}.kx-est.e-anulado{background:#fdecea;color:#c0392b}
+@media(max-width:600px){.vm-bts>*{width:100%}.vm-bts .btn{width:100%;justify-content:center}}
+@media print{.vm-bts,.alm-pasos,.alm-pdesc{display:none!important}}</style>
+{% endblock %}

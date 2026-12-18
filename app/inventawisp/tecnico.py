@@ -167,7 +167,9 @@ def agenda(request: Request, tec: int = 0):
         ruta = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + paradas[-1]
         if len(paradas) > 1:
             ruta += "&waypoints=" + "%7C".join(paradas[:-1])
-    return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
+    from . import kardex
+    alm_pend = kardex.pendientes_login(lid)
+    return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", alm_pend=alm_pend, grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
                       ords=ords, ords_planta=ords_planta, ords_otras=ords_otras, funciones=funciones, ruta=ruta, nparadas=len(paradas),
                       tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS, motivos=ordenes.MOTIVOS_CAMBIO, ords_hoy=ords_hoy, hoy_d=hoy)
 

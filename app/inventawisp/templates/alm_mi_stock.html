@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel kx"><div class="panel-cab azul"><i class="fa-solid fa-truck-pickup"></i>&nbsp; Mi stock{% if a %} · {{ a.nombre|replace('Móvil – ','') }}{% endif %}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if moviles|length > 1 or gestor %}<form method="get" style="margin-bottom:12px"><select class="f" name="alm" onchange="this.form.submit()">{% if not a %}<option value="0">Elige el móvil de un técnico…</option>{% endif %}{% for x in moviles %}<option value="{{ x.id }}" {{ 'selected' if x.id == aid }}>{{ x.nombre }}</option>{% endfor %}</select></form>{% endif %}
+{% if not a %}<p class="kx-vacio">{% if gestor %}Elige un técnico para ver lo que tiene.{% else %}Todavía no tienes almacén móvil. Pide al almacén que te registre como técnico.{% endif %}</p>{% else %}
+{% if pend %}<div class="ms-pend"><b><i class="fa-solid fa-hourglass-half"></i> Por recibir ({{ pend|length }})</b>
+ {% for m in pend %}<div class="ms-v"><a href="/almacen/kardex/mov/{{ m.id }}"><b>{{ m.numero }}</b> de {{ m.origen or '—' }}<small>{{ m.creado.strftime('%d/%m %H:%M') }} · {{ m.quien or '' }}{% if m.referencia %} · {{ m.referencia }}{% endif %}</small></a>
+  <a class="btn verde" href="/almacen/kardex/mov/{{ m.id }}"><i class="fa-solid fa-eye"></i> Revisar y confirmar</a></div>{% endfor %}</div>{% endif %}
+<div class="ms-sec"><b><i class="fa-solid fa-boxes-stacked"></i> Lo que tengo</b></div>
+{% for it in items %}<div class="ms-i"><span class="ms-pi">{% if it.foto %}<img loading="lazy" src="/almacen/catalogo/foto/{{ it.foto }}?t=1" alt="">{% else %}<i class="fa-solid fa-box"></i>{% endif %}</span>
+ <div><b>{{ it.producto }}</b>{% if it.series %}<div class="ms-ch">{% for s in it.series %}<code>{{ s }}</code>{% endfor %}</div>{% endif %}
+ {% if it.carretes %}<div class="ms-ch">{% for k in it.carretes %}<code>{{ k.etiqueta }} · {{ k.metros|float|round(0)|int }} m</code>{% endfor %}</div>{% endif %}</div>
+ <span class="ms-n"><b>{{ it.n|round(2)|string|replace('.0','') }}</b><small>{{ it.unidad }}</small></span></div>
+{% else %}<p class="kx-vacio">No tienes material asignado.</p>{% endfor %}
+{% if ult %}<div class="ms-sec"><b><i class="fa-solid fa-clock-rotate-left"></i> Últimos vales</b></div>
+{% for m in ult %}<a class="ms-u" href="/almacen/kardex/mov/{{ m.id }}"><span>{{ m.numero }} · {{ tipos[m.tipo][1] }}{% if m.estado != 'ok' %} <i class="kx-est e-{{ m.estado }}">{{ estados[m.estado] }}</i>{% endif %}</span><small>{{ m.creado.strftime('%d/%m/%Y') }}</small></a>{% endfor %}{% endif %}
+{% endif %}
+</div></div>
+<style>.kx{max-width:760px}.kx-vacio{color:#707478;text-align:center;padding:18px 0}
+.ms-pend{border:2px solid #f59c1a;background:#fff8ee;border-radius:12px;padding:10px 12px;margin-bottom:14px}.ms-v{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px}
+.ms-v a:first-child{color:inherit;text-decoration:none;display:flex;flex-direction:column}.ms-v small{color:#707478;font-size:12px}
+.ms-sec{margin:14px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--borde,#e2e7eb)}
+.ms-i{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--borde,#eef1f4)}.ms-i>div{flex:1;min-width:0}
+.ms-pi{width:44px;height:44px;flex:0 0 44px;border-radius:8px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.ms-pi img{width:100%;height:100%;object-fit:cover}
+.ms-ch{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.ms-ch code{font-size:11px;background:#f1f4f7;border-radius:4px;padding:2px 6px}
+.ms-n{display:flex;flex-direction:column;align-items:flex-end}.ms-n b{font-size:18px}.ms-n small{color:#707478;font-size:11px}
+.ms-u{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--borde,#eef1f4);text-decoration:none;color:inherit;font-size:13px}.ms-u small{color:#707478}
+.kx-est{font-style:normal;font-size:11px;border-radius:10px;padding:2px 8px}.kx-est.e-por_recibir{background:#fff3e0;color:#b06a00}.kx-est.e-anulado{background:#fdecea;color:#c0392b}
+@media(max-width:600px){.ms-v .btn{width:100%;justify-content:center;height:44px}}</style>
+{% endblock %}

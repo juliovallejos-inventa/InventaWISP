@@ -60,6 +60,7 @@ def tablas():
         c.execute(text(
             "CREATE TABLE IF NOT EXISTS iw_alm_ubicaciones (id INT AUTO_INCREMENT PRIMARY KEY, almacen_id INT NOT NULL, nombre VARCHAR(80) NOT NULL, "
             "orden INT NOT NULL DEFAULT 0, KEY k_a (almacen_id)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text("ALTER TABLE iw_alm_productos ADD COLUMN IF NOT EXISTS costo_prom DECIMAL(12,4) NOT NULL DEFAULT 0"))
 
 
 PASOS = [("almacenes", "Almacenes", "/almacen/almacenes", "fa-warehouse", "Crea cada almacén con su responsable y ubicaciones"),
@@ -67,7 +68,8 @@ PASOS = [("almacenes", "Almacenes", "/almacen/almacenes", "fa-warehouse", "Crea 
          ("catalogo", "Catálogo y carretes", "/almacen/catalogo", "fa-box", "Cada producto una vez, con foto y cómo se controla; "
           "los que van por metros llevan debajo sus carretes (pestaña Carretes y retazos)"),
          ("conteo", "Conteo", "/almacen/conteos", "fa-barcode", "Cuenta lo que hay en cada almacén"),
-         ("kardex", "Kardex", "", "fa-right-left", "Ingresos, salidas y traslados (próximamente)")]
+         ("kardex", "Kardex", "/almacen/kardex", "fa-right-left", "Ingresos, entregas a técnicos, devoluciones, traslados y salidas; "
+          "cada uno queda en la tarjeta Kardex del producto")]
 
 
 def _pasos(actual: str) -> list[dict]:
@@ -80,7 +82,8 @@ def _pasos(actual: str) -> list[dict]:
     cuenta = {"almacenes": n("SELECT COUNT(*) FROM iw_almacenes WHERE activo=1"), "proveedores": n("SELECT COUNT(*) FROM proveedores"),
               "catalogo": n("SELECT COUNT(*) FROM iw_alm_productos WHERE activo=1"),
               
-              "conteo": n("SELECT COUNT(*) FROM iw_alm_conteos WHERE estado<>'anulado'"), "kardex": 0}
+              "conteo": n("SELECT COUNT(*) FROM iw_alm_conteos WHERE estado<>'anulado'"),
+              "kardex": n("SELECT COUNT(*) FROM iw_alm_movs WHERE estado<>'anulado'")}
     return [{"k": k, "t": t, "u": u, "i": i, "d": d, "n": cuenta[k], "on": k == actual} for k, t, u, i, d in PASOS]
 
 
@@ -113,7 +116,12 @@ def _txt(v, n=255) -> str:
 
 # ================================================================ CATÁLOGO
 def _stock() -> dict[int, float]:
-    """Stock disponible de hoy (tabla almacen de MikroWISP) hasta que entre el Kardex."""
+    """Stock total de cada producto según el Kardex (todos los almacenes, incluidos los móviles)."""
+    from . import kardex
+    return kardex.stock_total()
+
+
+def _stock_mikrowisp() -> dict[int, float]:
     return {int(x["productoid"]): float(x["n"] or 0) for x in filas(
         "SELECT a.productoid, CASE WHEN MAX(p.tipo)='accesorio' THEN SUM(a.cantidad) ELSE COUNT(*) END n FROM almacen a "
         "JOIN productos p ON p.id=a.productoid WHERE a.estado='disponible' GROUP BY a.productoid")}
@@ -358,7 +366,7 @@ def producto_eliminar(pid: int):
 
 # ================================================================ ALMACENES
 def _personal():
-    return filas("SELECT id, nombre FROM iw_crm_personal WHERE activo=1 AND COALESCE(interno,1)=1 ORDER BY nombre")
+    return filas("SELECT id, nombre FROM iw_crm_personal WHERE activo=1 AND interno=0 ORDER BY nombre")
 
 
 @r.get("/almacen/almacenes")
@@ -432,6 +440,13 @@ def almacen_eliminar(aid: int):
     return _ir("/almacen/almacenes", ok="Almacén eliminado")
 
 
+def _kd():
+    """El libro Kardex (tablas listas) para registrar lo que cambia en los carretes."""
+    from . import kardex
+    kardex.tablas()
+    return kardex
+
+
 # ================================================================ CARRETES (bobinas de drop, carretes de fibra y retazos)
 CARP_CAR = "/archivos/almacen/catalogo/carretes"
 EST_CAR = {"disponible": "Disponible", "en_uso": "En uso", "agotado": "Agotado", "baja": "De baja"}
@@ -453,6 +468,7 @@ def tablas_carretes():
         c.execute(text(
             "CREATE TABLE IF NOT EXISTS iw_alm_carrete_fotos (id INT AUTO_INCREMENT PRIMARY KEY, carrete_id INT NOT NULL, archivo VARCHAR(120) NOT NULL, "
             "principal TINYINT NOT NULL DEFAULT 0, subido_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, KEY k_c (carrete_id)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text("ALTER TABLE iw_alm_carretes ADD COLUMN IF NOT EXISTS mov_id INT NOT NULL DEFAULT 0"))
 
 
 def _mov(c, cid, tipo, metros, saldo, detalle, op):
@@ -538,7 +554,7 @@ def carrete_etiqueta(prod: int, retazo: int = 0):
 
 @r.post("/almacen/catalogo/carretes/nuevo")
 async def carrete_crear(request: Request):
-    tablas_carretes()
+    kd = _kd()
     f = await request.form()
     op = _op(request)
     pid, origen = int(_num(f.get("producto_id"))), int(_num(f.get("origen_id")))
@@ -559,7 +575,7 @@ async def carrete_crear(request: Request):
          "r": 1 if origen else 0, "o": origen, "n": str(f.get("notas") or "").strip()[:2000], "op": op}
     with engine.begin() as c:
         if origen:
-            o = c.execute(text("SELECT etiqueta, metros FROM iw_alm_carretes WHERE id=:i FOR UPDATE"), {"i": origen}).mappings().first()
+            o = c.execute(text("SELECT etiqueta, metros, almacen_id FROM iw_alm_carretes WHERE id=:i FOR UPDATE"), {"i": origen}).mappings().first()
             if not o:
                 return _ir("/almacen/catalogo/carretes", error="El carrete de origen no existe")
             if metros > float(o["metros"]) + 0.001:
@@ -572,8 +588,12 @@ async def carrete_crear(request: Request):
             c.execute(text("UPDATE iw_alm_carretes SET metros=:s, estado=IF(:s<=0,'agotado',estado) WHERE id=:i"), {"s": saldo, "i": origen})
             _mov(c, origen, "retazo", -metros, saldo, f"Se cortó el retazo {et}", op)
             _mov(c, cid, "alta", metros, metros, f"Retazo cortado de {o['etiqueta']}", op)
+            if int(o["almacen_id"]) != d["a"]:  # el retazo se lleva a otro almacén (las dos líneas quedan con el retazo)
+                kd.kx(c, int(o["almacen_id"]), pid, "traslado", -metros, f"Retazo {et} de {o['etiqueta']}", op, carrete_id=cid)
+                kd.kx(c, d["a"], pid, "traslado", metros, f"Retazo {et} de {o['etiqueta']}", op, carrete_id=cid)
         else:
             _mov(c, cid, "alta", metros, metros, "Registro inicial" + (f" · marca {d['ki']:g}" if d["ki"] is not None else ""), op)
+            kd.kx(c, d["a"], pid, "inicial", metros, f"Carrete {et} (registro)", op, carrete_id=cid)
     archivos = [x for x in f.getlist("fotos") if getattr(x, "filename", "")]
     n = await _guardar_fotos(cid, archivos, op, "iw_alm_carrete_fotos", "carrete_id", CARP_CAR) if archivos else 0
     return _ir("/almacen/catalogo/carretes/nuevo?prod=%d" % pid if f.get("otro") else "/almacen/catalogo/carretes",
@@ -583,7 +603,7 @@ async def carrete_crear(request: Request):
 @r.post("/almacen/catalogo/carretes/{cid:int}")
 async def carrete_guardar(request: Request, cid: int):
     """Datos generales, traslado y ajuste de metros (con motivo) de un carrete ya registrado."""
-    tablas_carretes()
+    kd = _kd()
     f = await request.form()
     op = _op(request)
     x = fila("SELECT * FROM iw_alm_carretes WHERE id=:i", i=cid)
@@ -608,6 +628,16 @@ async def carrete_guardar(request: Request, cid: int):
                 estado = "agotado"
         if estado != x["estado"]:
             _mov(c, cid, "estado", 0, nuevo_m, f"{EST_CAR.get(x['estado'], x['estado'])} → {EST_CAR[estado]}", op)
+        # Kardex: lo que el carrete aporta al stock (0 si está de baja) en su almacén
+        pid, a0 = int(x["producto_id"]), int(x["almacen_id"])
+        b0 = float(x["metros"]) if x["estado"] != "baja" else 0.0
+        b1 = nuevo_m if estado != "baja" else 0.0
+        if alm != a0 and b0:
+            kd.kx(c, a0, pid, "traslado", -b0, f"Carrete {x['etiqueta']} a otro almacén", op, carrete_id=cid)
+            kd.kx(c, alm, pid, "traslado", b0, f"Carrete {x['etiqueta']}", op, carrete_id=cid)
+        if abs(b1 - b0) > 0.001:
+            kd.kx(c, alm, pid, "baja" if estado == "baja" and x["estado"] != "baja" else "ajuste", b1 - b0,
+                  f"Carrete {x['etiqueta']}: " + (motivo or f"{EST_CAR.get(x['estado'], x['estado'])} → {EST_CAR[estado]}"), op, carrete_id=cid)
         c.execute(text("UPDATE iw_alm_carretes SET almacen_id=:a, ubicacion=:u, metros=:m, estado=:e, notas=:n, "
                        "marca_fin=:kf WHERE id=:i"),
                   {"a": alm, "u": _txt(f.get("ubicacion"), 80), "m": nuevo_m, "e": estado, "n": str(f.get("notas") or "").strip()[:2000],
@@ -621,7 +651,7 @@ async def carrete_guardar(request: Request, cid: int):
 @r.post("/almacen/catalogo/carretes/{cid:int}/descargar")
 async def carrete_descargar(request: Request, cid: int):
     """Descarga lo usado: por metros o por la marca de metraje final (diferencia con la última marca)."""
-    tablas_carretes()
+    kd = _kd()
     f = await request.form()
     op = _op(request)
     destino = _txt(f.get("destino"), 150)
@@ -649,6 +679,7 @@ async def carrete_descargar(request: Request, cid: int):
                        "estado=IF(:s<=0,'agotado',IF(estado='disponible','en_uso',estado)) WHERE id=:i"),
                   {"s": saldo, "k": round(_num(marca), 2) if marca else None, "i": cid})
         _mov(c, cid, "consumo", -usados, saldo, det, op)
+        kd.kx(c, int(x["almacen_id"]), int(x["producto_id"]), "salida", -usados, f"Carrete {x['etiqueta']}: {det}", op, carrete_id=cid)
     archivos = [y for y in f.getlist("fotos") if getattr(y, "filename", "")]
     if archivos:
         await _guardar_fotos(cid, archivos, op, "iw_alm_carrete_fotos", "carrete_id", CARP_CAR)
@@ -685,6 +716,9 @@ def carrete_foto_eliminar(cid: int, fid: int):
 
 @r.post("/almacen/catalogo/carretes/{cid:int}/eliminar")
 def carrete_eliminar(cid: int):
+    _kd()
+    if valor("SELECT COUNT(*) FROM iw_alm_kardex WHERE carrete_id=:c AND mov_id>0", c=cid):
+        return _ir(f"/almacen/catalogo/carretes/{cid}", error="Este carrete está en un movimiento del Kardex: anula ese movimiento o márcalo «De baja»")
     if valor("SELECT COUNT(*) FROM iw_alm_carretes WHERE origen_id=:c", c=cid) or \
             valor("SELECT COUNT(*) FROM iw_alm_carrete_mov WHERE carrete_id=:c AND tipo NOT IN ('alta','traslado','estado')", c=cid):
         return _ir(f"/almacen/catalogo/carretes/{cid}", error="Tiene movimientos o retazos: márcalo «De baja» en vez de eliminarlo")
@@ -698,6 +732,7 @@ def carrete_eliminar(cid: int):
             s = valor("SELECT metros FROM iw_alm_carretes WHERE id=:o", o=x["origen_id"])
             _mov(c, x["origen_id"], "ajuste", float(x["metros_ini"]), float(s or 0), f"Se anuló el retazo {x['etiqueta']}", 0)
         c.execute(text("DELETE FROM iw_alm_carrete_mov WHERE carrete_id=:c"), {"c": cid})
+        c.execute(text("DELETE FROM iw_alm_kardex WHERE carrete_id=:c AND mov_id=0"), {"c": cid})
         c.execute(text("DELETE FROM iw_alm_carretes WHERE id=:c"), {"c": cid})
     return _ir("/almacen/catalogo/carretes", ok="Eliminado")
 
@@ -715,6 +750,7 @@ def tablas_conteo():
             "serie VARCHAR(60) NOT NULL DEFAULT '', cantidad DECIMAL(12,2) NOT NULL DEFAULT 1, ubicacion VARCHAR(80) NOT NULL DEFAULT '', "
             "nota VARCHAR(150) NOT NULL DEFAULT '', op INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
             "KEY k_c (conteo_id), KEY k_s (serie)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text("ALTER TABLE iw_alm_conteos ADD COLUMN IF NOT EXISTS mov_id INT NOT NULL DEFAULT 0"))
 
 
 def _prod_cat():
@@ -758,7 +794,9 @@ def _resumen(cid: int):
 @r.get("/almacen/conteos/{cid:int}")
 def conteo_ver(request: Request, cid: int):
     tablas_conteo()
-    x = fila("SELECT c.*, a.nombre almacen FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id WHERE c.id=:i", i=cid)
+    _kd()
+    x = fila("SELECT c.*, a.nombre almacen, m.numero mov_num FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id "
+             "LEFT JOIN iw_alm_movs m ON m.id=c.mov_id WHERE c.id=:i", i=cid)
     if not x:
         return _ir("/almacen/conteos", error="Ese conteo no existe")
     items = filas("SELECT i.*, p.producto, l.nombre quien FROM iw_alm_conteo_items i JOIN productos p ON p.id=i.producto_id "
@@ -816,6 +854,9 @@ async def conteo_estado(request: Request, cid: int):
     nuevo = str(f.get("estado") or "")
     if nuevo not in ("abierto", "cerrado", "anulado"):
         return _ir(f"/almacen/conteos/{cid}", error="Estado no válido")
+    tablas_conteo()
+    if int(valor("SELECT mov_id FROM iw_alm_conteos WHERE id=:i", i=cid) or 0):
+        return _ir(f"/almacen/conteos/{cid}", error="Este conteo ya es el saldo inicial: anula ese movimiento en el Kardex para cambiarlo")
     with engine.begin() as c:
         c.execute(text("UPDATE iw_alm_conteos SET estado=:e, cerrado=IF(:e='abierto',NULL,NOW()), cerrado_por=:o WHERE id=:i"),
                   {"e": nuevo, "o": _op(request), "i": cid})

@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="tit-pag2"><h1>Mi agenda{% if ntec %} · {{ ntec }}{% endif %}{% for f in funciones %} <span class="lbl" style="background:#348fe2;font-size:11px;vertical-align:middle">{{ f }}</span>{% endfor %}</h1><div class="miga">ERP / Técnico</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if alm_pend %}<a href="/almacen/mi-stock" class="aviso" style="display:block;background:#fff8ee;color:#b06a00;text-decoration:none;border:2px solid #f59c1a"><i class="fa-solid fa-people-carry-box"></i> <b>Tienes {{ alm_pend }} entrega{{ 's' if alm_pend != 1 }} de material por confirmar.</b> Toca aquí, revisa y pulsa «Recibí todo».</a>{% endif %}
 {% if tecnicos %}<form method="get" class="tk-sel"><label>Ver agenda de <select class="f" name="tec" onchange="this.form.submit()">
 {% for t in tecnicos %}<option value="{{ t.id }}" {{ 'selected' if t.id == tec }}>{{ t.nombre }}</option>{% endfor %}
 {% if tec not in tecnicos|map(attribute='id')|list %}<option value="{{ tec }}" selected>{{ ntec or "Yo" }}</option>{% endif %}</select></label></form>{% endif %}

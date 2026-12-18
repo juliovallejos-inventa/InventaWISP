@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel kx"><div class="panel-cab azul">Kardex y stock</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="kx-acc">{% for k in ['ingreso','entrega','devolucion','traslado','salida','baja','ajuste'] %}{% set t = tipos[k] %}
+ <a class="kx-a" href="/almacen/kardex/nuevo?tipo={{ k }}" style="--c:{{ t[3] }}"><i class="fa-solid {{ t[2] }}"></i><span>{{ t[1] }}</span></a>{% endfor %}</div>
+<div class="cat-tabs"><a href="/almacen/kardex" class="{{ 'on' if tab == 'stock' }}"><i class="fa-solid fa-boxes-stacked"></i> Stock</a>
+ <a href="/almacen/kardex/movimientos" class="{{ 'on' if tab == 'movs' }}"><i class="fa-solid fa-list"></i> Movimientos</a>
+ <a href="/almacen/mi-stock"><i class="fa-solid fa-truck-pickup"></i> Móviles de técnicos</a></div>
+{% if tab == 'stock' %}
+{% if pendientes %}<div class="aviso" style="background:#fff8ee;color:#b06a00"><i class="fa-solid fa-hourglass-half"></i> {{ pendientes }} entrega{{ 's' if pendientes != 1 }} a técnicos esperando su «Recibí». <a href="/almacen/kardex/movimientos?estado=por_recibir">Ver</a></div>{% endif %}
+<form method="get" class="kx-fil"><select class="f" name="alm" onchange="this.form.submit()"><option value="0">Todos los almacenes</option>{% for a in alms %}<option value="{{ a.id }}" {{ 'selected' if a.id == alm }}>{{ a.nombre }}</option>{% endfor %}</select>
+ <select class="f" name="cat" onchange="this.form.submit()"><option value="">Todas las categorías</option>{% for c in cats %}<option {{ 'selected' if c == cat }}>{{ c }}</option>{% endfor %}</select>
+ <select class="f" name="ver" onchange="this.form.submit()"><option value="con">Solo con stock</option><option value="todos" {{ 'selected' if ver == 'todos' }}>Todo el catálogo</option></select>
+ <input class="f" type="search" id="kx-q" placeholder="Buscar…"></form>
+{% if lista %}<div class="kx-val">Valor del stock{% if alm %} en este almacén{% endif %}: <b>S/ {{ '{:,.2f}'.format(valor_total) }}</b> <small>(cantidad × costo promedio)</small></div>{% endif %}
+<div class="kx-lista">{% for p in lista %}<a class="kx-p{{ ' bajo' if p.bajo }}" href="/almacen/kardex/producto/{{ p.id }}{% if alm %}?alm={{ alm }}{% endif %}" data-q="{{ p.producto|lower }}">
+ <span class="kx-pi">{% if p.foto %}<img loading="lazy" src="/almacen/catalogo/foto/{{ p.foto }}?t=1" alt="">{% else %}<i class="fa-solid fa-box"></i>{% endif %}</span>
+ <span class="kx-pt"><b>{{ p.producto }}</b><small>{{ p.categoria or 'Sin categoría' }}{% if p.bajo %} · <span style="color:#e05545">bajo el mínimo ({{ p.stock_min|float|round(2)|string|replace('.0','') }})</span>{% endif %}</small>
+  {% if p.reparto|length > 1 or (p.reparto and not alm) %}<span class="kx-rep">{% for r in p.reparto %}<span class="{{ 'mv' if r.movil }}">{{ r.nombre|replace('Móvil – ','🚚 ') }}: <b>{{ r.n|round(2)|string|replace('.0','') }}</b></span>{% endfor %}</span>{% endif %}</span>
+ <span class="kx-pn"><b>{{ p.total|round(2)|string|replace('.0','') }}</b><small>{{ p.unidad }}</small>{% if p.valor %}<small>S/ {{ '{:,.2f}'.format(p.valor) }}</small>{% endif %}</span></a>
+{% else %}<p class="kx-vacio">Todavía no hay stock{% if alm %} en este almacén{% endif %}. Se carga con un <a href="/almacen/kardex/nuevo?tipo=ingreso">Ingreso</a> o al aplicar un <a href="/almacen/conteos">conteo cerrado</a> como saldo inicial.</p>{% endfor %}</div>
+{% else %}
+<form method="get" class="kx-fil"><select class="f" name="tipo" onchange="this.form.submit()"><option value="">Todos los tipos</option>{% for k, t in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == tipo }}>{{ t[1] }}</option>{% endfor %}</select>
+ <select class="f" name="alm" onchange="this.form.submit()"><option value="0">Todos los almacenes</option>{% for a in alms %}<option value="{{ a.id }}" {{ 'selected' if a.id == alm }}>{{ a.nombre }}</option>{% endfor %}</select>
+ <select class="f" name="estado" onchange="this.form.submit()"><option value="">Todos los estados</option>{% for k, t in estados.items() %}<option value="{{ k }}" {{ 'selected' if k == estado }}>{{ t }}</option>{% endfor %}</select></form>
+<div class="kx-lista">{% for m in movs %}{% set t = tipos[m.tipo] %}<a class="kx-m{{ ' anul' if m.estado == 'anulado' }}" href="/almacen/kardex/mov/{{ m.id }}" style="--c:{{ t[3] }}">
+ <span class="kx-mi"><i class="fa-solid {{ t[2] }}"></i></span>
+ <span class="kx-pt"><b>{{ m.numero }} · {{ t[1] }}</b><small>{% if m.origen %}{{ m.origen }}{% endif %}{% if m.origen and m.destino %} → {% endif %}{% if m.destino %}{{ m.destino }}{% endif %}{% if m.proveedor %} · {{ m.proveedor }}{% endif %}{% if m.referencia %} · {{ m.referencia }}{% endif %}</small>
+  <small>{{ m.creado.strftime('%d/%m/%Y %H:%M') }} · {{ m.quien or '' }} · {{ m.productos }} producto{{ 's' if m.productos != 1 }}</small></span>
+ <span class="kx-est e-{{ m.estado }}">{{ estados[m.estado] }}</span></a>
+{% else %}<p class="kx-vacio">No hay movimientos con ese filtro.</p>{% endfor %}</div>
+{% endif %}
+</div></div>
+<style>.kx{max-width:1000px}.kx-acc{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:16px}
+.kx-a{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border:1px solid var(--borde,#e2e7eb);border-radius:12px;text-decoration:none;color:inherit;font-size:12px;text-align:center;background:var(--fondo-panel,#fff)}
+.kx-a i{font-size:20px;color:var(--c)}.kx-a:hover{border-color:var(--c)}
+.cat-tabs{display:flex;gap:4px;border-bottom:1px solid var(--borde,#e2e7eb);margin:0 0 14px}.cat-tabs a{padding:9px 16px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none}
+.cat-tabs a.on{background:var(--fondo-panel,#fff);border-color:var(--borde,#e2e7eb);color:#2f6fd6;font-weight:600}
+.kx-fil{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.kx-fil .f{flex:1;min-width:150px}
+.kx-val{font-size:13px;color:#5a6b85;margin-bottom:10px}.kx-val small{color:#8a97a5}
+.kx-lista{display:flex;flex-direction:column;gap:6px}.kx-vacio{color:#707478;text-align:center;padding:24px 0}
+.kx-p,.kx-m{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--borde,#e2e7eb);border-radius:10px;text-decoration:none;color:inherit;background:var(--fondo-panel,#fff)}
+.kx-p.bajo{border-left:4px solid #e05545}.kx-m{border-left:4px solid var(--c)}.kx-m.anul{opacity:.55}.kx-m.anul b{text-decoration:line-through}
+.kx-pi,.kx-mi{width:44px;height:44px;flex:0 0 44px;border-radius:8px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.kx-pi img{width:100%;height:100%;object-fit:cover}.kx-mi{color:var(--c);font-size:18px}
+.kx-pt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.kx-pt small{color:#707478;font-size:12px}
+.kx-rep{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.kx-rep span{font-size:11px;background:#f1f4f7;border-radius:6px;padding:2px 6px;color:#5a6b85}.kx-rep span.mv{background:#eef4ff}
+.kx-pn{display:flex;flex-direction:column;align-items:flex-end;text-align:right}.kx-pn b{font-size:18px}.kx-pn small{color:#707478;font-size:11px}
+.kx-est{font-size:11px;border-radius:10px;padding:3px 8px;background:#e6f6f1;color:#00807f;white-space:nowrap}.kx-est.e-por_recibir{background:#fff3e0;color:#b06a00}.kx-est.e-anulado{background:#fdecea;color:#c0392b}
+@media(max-width:700px){.kx-acc{grid-template-columns:repeat(4,1fr)}.kx-a{padding:10px 2px;font-size:11px}.cat-tabs a{flex:1;text-align:center;padding:9px 4px;font-size:12px}.kx-fil .f{min-width:calc(50% - 4px)}}</style>
+<script>(()=>{const q=document.getElementById('kx-q');if(q)q.oninput=()=>{const t=q.value.trim().toLowerCase();document.querySelectorAll('.kx-p').forEach(a=>a.hidden=t&&!a.dataset.q.includes(t))}})()</script>
+{% endblock %}

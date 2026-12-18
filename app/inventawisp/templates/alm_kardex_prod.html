@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel kx"><div class="panel-cab azul"><a href="/almacen/kardex{% if alm %}?alm={{ alm }}{% endif %}" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; Tarjeta Kardex</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
+<div class="kp-cab"><span class="kx-pi">{% if d.foto %}<img src="/almacen/catalogo/foto/{{ d.foto }}?t=1" alt="">{% else %}<i class="fa-solid fa-box"></i>{% endif %}</span>
+ <div style="flex:1;min-width:0"><b style="font-size:16px">{{ d.producto }}</b><small>{{ d.categoria or 'Sin categoría' }} · por {{ {'serie':'serie','cantidad':'cantidad','metros':'metros'}[d.control] }} · costo promedio S/ {{ '%.2f'|format(d.costo_prom|float) }}</small></div>
+ <div class="kp-saldo"><small>Saldo{% if alm %} aquí{% endif %}</small><b>{{ saldo|round(2)|string|replace('.0','') }}</b><small>{{ d.unidad }}</small></div></div>
+<form method="get" class="kx-fil"><select class="f" name="alm" onchange="this.form.submit()"><option value="0">Todos los almacenes</option>{% for a in alms %}<option value="{{ a.id }}" {{ 'selected' if a.id == alm }}>{{ a.nombre }}</option>{% endfor %}</select>
+ <a class="btn" href="/almacen/catalogo/{{ pid }}"><i class="fa-solid fa-pen"></i> Ficha del producto</a></form>
+{% if series %}<details class="kp-det"><summary><b>{{ series|selectattr('estado','equalto','almacen')|list|length }} en almacén</b> · {{ series|length }} series registradas</summary>
+ <div class="kp-series">{% for s in series %}<span class="s-{{ s.estado }}" title="{{ est_serie[s.estado] }}"><code>{{ s.serie }}</code> {{ s.almacen or '' if s.estado == 'almacen' else est_serie[s.estado] }}</span>{% endfor %}</div></details>{% endif %}
+{% if car %}<details class="kp-det" open><summary><b>{{ car|length }} carrete{{ 's' if car|length != 1 }}</b></summary>
+ <div class="kp-series">{% for k in car %}<a href="/almacen/catalogo/carretes/{{ k.id }}"><code>{{ k.etiqueta }}</code> {{ k.metros|float|round(0)|int }} m · {{ k.almacen or 'sin almacén' }}</a>{% endfor %}</div></details>{% endif %}
+<div style="overflow-x:auto"><table class="t no-dt kp-t" data-dt="0"><tr><th>Fecha</th><th>Movimiento</th>{% if not alm %}<th>Almacén</th>{% endif %}<th>Detalle</th><th class="c">Entrada</th><th class="c">Salida</th><th class="c">Saldo</th><th class="c">Costo</th></tr>
+{% for x in lineas %}<tr class="{{ 'anul' if x.tipo == 'anulacion' or x.mestado == 'anulado' }}"><td style="white-space:nowrap">{{ x.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
+ <td>{% if x.mov_id %}<a href="/almacen/kardex/mov/{{ x.mov_id }}">{{ x.numero }}</a>{% elif x.carrete_id %}<a href="/almacen/catalogo/carretes/{{ x.carrete_id }}">Carrete</a>{% endif %}<br><small>{{ 'Anulación' if x.tipo == 'anulacion' else (tipos[x.tipo][1] if x.tipo in tipos else x.tipo|capitalize) }}</small></td>
+ {% if not alm %}<td>{{ x.almacen or 'Sin almacén' }}</td>{% endif %}
+ <td>{% if x.serie %}<code>{{ x.serie }}</code> {% endif %}{% if x.etiqueta %}<code>{{ x.etiqueta }}</code> {% endif %}{{ x.detalle }}<br><small>{{ x.quien or '' }}</small></td>
+ <td class="c" style="color:#00807f">{{ x.entrada|float|round(2)|string|replace('.0','') if x.entrada|float else '' }}</td>
+ <td class="c" style="color:#e05545">{{ x.salida|float|round(2)|string|replace('.0','') if x.salida|float else '' }}</td>
+ <td class="c"><b>{{ x.saldo|round(2)|string|replace('.0','') }}</b></td><td class="c">{{ '%.2f'|format(x.costo|float) }}</td></tr>
+{% else %}<tr><td colspan="8" style="text-align:center;color:#707478">Sin movimientos todavía.</td></tr>{% endfor %}</table></div>
+</div></div>
+<style>.kx{max-width:1100px}.kp-cab{display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px;background:#f3f7fe;margin-bottom:12px}.kp-cab small{display:block;color:#707478;font-size:12px}
+.kx-pi{width:52px;height:52px;flex:0 0 52px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.kx-pi img{width:100%;height:100%;object-fit:cover}
+.kp-saldo{text-align:right}.kp-saldo b{font-size:24px;display:block;line-height:1.1}
+.kx-fil{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.kx-fil .f{flex:1;min-width:180px}
+.kp-det{margin-bottom:12px;border:1px solid var(--borde,#e2e7eb);border-radius:10px;padding:8px 12px}.kp-det summary{cursor:pointer;font-size:13px}
+.kp-series{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.kp-series>*{font-size:12px;background:#f1f4f7;border-radius:6px;padding:3px 8px;color:#5a6b85;text-decoration:none}
+.kp-series .s-cliente{background:#eef4ff}.kp-series .s-baja{background:#fdecea}
+.kp-t td,.kp-t th{font-size:12px;vertical-align:top}.kp-t small{color:#8a97a5}.kp-t tr.anul td{opacity:.6}</style>
+{% endblock %}
