@@ -20,7 +20,7 @@ MENU = [
         ("Finanzas internas", "#grupo"), ("Agenda de pagos", "/erp/finanzas"), ("Préstamos bancarios", "/erp/finanzas/prestamos"),
         ("Proveedores por pagar", "/erp/finanzas/proveedores"), ("Pagos fijos", "/erp/finanzas/fijos"), ("Préstamos al personal", "/erp/pagos/adelantos"),
         ("Flota", "#grupo"), ("Carros", "/carros"),
-        ("Indicadores y ajustes", "#grupo"), ("Reportes", "/erp/reportes/bajas"), ("KPI clientes", "/erp/kpi"), ("Configuración ERP", "/erp/organizacion")]),
+        ("Indicadores y ajustes", "#grupo"), ("Reportes", "/erp/reportes/bajas"), ("KPI clientes", "/erp/kpi"), ("Alertas por rol", "/erp/alertas/roles"), ("Configuración ERP", "/erp/organizacion")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),

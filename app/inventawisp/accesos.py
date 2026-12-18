@@ -31,7 +31,7 @@ PERFILES = {
     "supervisor": _SUPERVISOR,
     "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar", "crm/personal/brevete",
                                    "crm/reportes/menu", "crm/reportes/exportar"],
-    "coordinador": ["crm/reportes/menu", "crm/reportes/exportar", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
+    "coordinador": ["crm/reportes/menu", "crm/reportes/exportar", "crm/kpi/menu", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
                     # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
                     "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
                     "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/editar-instalacion",
