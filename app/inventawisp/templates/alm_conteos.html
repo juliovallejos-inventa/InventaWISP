@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block titulo %}Conteo de inventario{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">Conteo de inventario</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if alms %}<form method="post" action="/almacen/conteos/nuevo" class="cn-nuevo">
  <select class="f" name="almacen_id" required><option value="">Almacén a contar…</option>{% for a in alms %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select>

@@ -83,7 +83,15 @@ def proveedores(request: Request):
     return _pagina(request, "lista.html", titulo="Lista de Proveedores", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("proveedor", "Proveedor", "link"), ("mail", "Email", ""), ("telefono", "Teléfono", ""),
                              ("direccion", "Dirección", "")],
-                   url_nuevo="/almacen/proveedores/nuevo", url_editar="/almacen/proveedores/{id}", url_eliminar="/almacen/proveedores/{id}/eliminar", modal_tam_editar="sm")
+                   url_nuevo="/almacen/proveedores/nuevo", url_editar="/almacen/proveedores/{id}", url_eliminar="/almacen/proveedores/{id}/eliminar", modal_tam_editar="sm",
+                   antes=_pasos_alm("proveedores"))
+
+
+def _pasos_alm(paso: str) -> str:
+    from .inventario import _pasos
+    from .main import plantillas
+    return ('<div class="panel" style="margin-bottom:14px"><div class="panel-cuerpo" style="padding-bottom:4px">'
+            + plantillas.env.get_template("_alm_pasos.html").render(pasos=_pasos(paso)) + '</div></div>')
 
 
 @r.get("/almacen")

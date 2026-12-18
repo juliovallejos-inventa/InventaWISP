@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="panel ap" style="max-width:760px"><div class="panel-cab azul"><a href="/almacen/almacenes" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ titulo }}</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <form method="post" autocomplete="off">
 <div class="ap-g">

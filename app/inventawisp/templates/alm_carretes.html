@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block titulo %}Carretes y retazos{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">Catálogo de productos</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
 <div class="cat-tabs"><a href="/almacen/catalogo" class="{{ 'on' if 'car' == 'prod' }}"><i class="fa-solid fa-box"></i> Productos</a><a href="/almacen/catalogo/carretes" class="{{ 'on' if 'car' == 'car' }}"><i class="fa-solid fa-compact-disc"></i> Carretes y retazos</a></div>
 <style>.cat-tabs{display:flex;gap:4px;border-bottom:1px solid var(--borde,#e2e7eb);margin:-4px 0 14px}.cat-tabs a{padding:9px 16px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none}
 .cat-tabs a.on{background:var(--fondo-panel,#fff);border-color:var(--borde,#e2e7eb);color:#2f6fd6;font-weight:600}@media(max-width:600px){.cat-tabs a{flex:1;text-align:center;padding:9px 6px}}</style>

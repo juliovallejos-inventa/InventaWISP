@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block titulo %}Almacenes{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">Almacenes</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><a class="btn prim" href="/almacen/almacenes/nuevo"><i class="fa-solid fa-plus"></i> Nuevo almacén</a>
 <small style="color:#707478">Crea todos los que necesites: principal, por zona o POP, uno móvil por técnico o por cuadrilla. Cada uno tendrá su propio stock y Kardex.</small></div>

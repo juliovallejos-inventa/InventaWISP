@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="panel ap"><div class="panel-cab azul"><a href="/almacen/catalogo/carretes" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ titulo }}{% if cid and v.es_retazo %} <small style="opacity:.7">(retazo)</small>{% endif %}</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if cid %}<div class="cr-res"><div><b>{{ v.metros|float|round(2)|string|replace('.0','') }} m</b><small>quedan de {{ v.metros_ini|float|round(2)|string|replace('.0','') }} m</small></div>
 <div><b style="font-size:15px">{{ v.producto }}</b><small>{{ est[v.estado] }}</small></div>

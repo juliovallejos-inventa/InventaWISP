@@ -54,8 +54,32 @@ def tablas():
             "orden INT NOT NULL DEFAULT 0, KEY k_a (almacen_id)) DEFAULT CHARSET=utf8mb4"))
 
 
+PASOS = [("almacenes", "Almacenes", "/almacen/almacenes", "fa-warehouse", "Crea cada almacén con su responsable y ubicaciones"),
+         ("proveedores", "Proveedores", "/almacen/proveedores", "fa-truck", "A quién le compras"),
+         ("catalogo", "Catálogo y carretes", "/almacen/catalogo", "fa-box", "Cada producto una vez, con foto y cómo se controla; "
+          "los que van por metros llevan debajo sus carretes (pestaña Carretes y retazos)"),
+         ("conteo", "Conteo", "/almacen/conteos", "fa-barcode", "Cuenta lo que hay en cada almacén"),
+         ("kardex", "Kardex", "", "fa-right-left", "Ingresos, salidas y traslados (próximamente)")]
+
+
+def _pasos(actual: str) -> list[dict]:
+    """Guía 1→6 arriba de cada pantalla de Almacén: cuántos hay registrados en cada paso."""
+    def n(sql):
+        try:
+            return int(valor(sql) or 0)
+        except Exception:  # noqa: BLE001 (tabla aún no creada)
+            return 0
+    cuenta = {"almacenes": n("SELECT COUNT(*) FROM iw_almacenes WHERE activo=1"), "proveedores": n("SELECT COUNT(*) FROM proveedores"),
+              "catalogo": n("SELECT COUNT(*) FROM iw_alm_productos WHERE activo=1"),
+              
+              "conteo": n("SELECT COUNT(*) FROM iw_alm_conteos WHERE estado<>'anulado'"), "kardex": 0}
+    return [{"k": k, "t": t, "u": u, "i": i, "d": d, "n": cuenta[k], "on": k == actual} for k, t, u, i, d in PASOS]
+
+
 def _pagina(request, nombre, **ctx):
     from .main import pagina
+    if "paso" in ctx:
+        ctx["pasos"] = _pasos(ctx.pop("paso"))
     return pagina(request, nombre, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""), **ctx)
 
 
@@ -117,7 +141,7 @@ def catalogo(request: Request, cat: str = "", ver: str = "activos"):
         lista = [x for x in lista if x["activo"]]
     if cat:
         lista = [x for x in lista if (x["categoria"] or "Sin categoría") == cat]
-    return _pagina(request, "alm_catalogo.html", titulo="Catálogo de productos", lista=lista, cats=cats, cat=cat, ver=ver,
+    return _pagina(request, "alm_catalogo.html", paso="catalogo", titulo="Catálogo de productos", lista=lista, cats=cats, cat=cat, ver=ver,
                    control_txt=CONTROL_TXT)
 
 
@@ -135,7 +159,7 @@ def producto_ver(request: Request, pid: int = 0):
         v["control"] = v["control"] or ("serie" if v["tipo"] == "producto" else "cantidad")
         v["unidad"] = v["unidad"] or v["medida"] or "unidades"
     usados = [x["categoria"] for x in filas("SELECT DISTINCT categoria FROM iw_alm_productos WHERE categoria<>''")]
-    return _pagina(request, "alm_producto.html", titulo=("Editar producto" if pid else "Nuevo producto"), v=v, pid=pid,
+    return _pagina(request, "alm_producto.html", paso="catalogo", titulo=("Editar producto" if pid else "Nuevo producto"), v=v, pid=pid,
                    fotos=_fotos([pid]).get(pid, []) if pid else [], controles=CONTROLES, unidades=UNIDADES,
                    categorias=sorted(set(CATEGORIAS) | set(usados)), stock=_stock().get(pid, 0) if pid else 0, max_fotos=MAX_FOTOS)
 
@@ -289,7 +313,7 @@ def almacenes(request: Request):
         "FROM iw_almacenes a LEFT JOIN iw_crm_personal p ON p.id=a.responsable_id ORDER BY a.activo DESC, FIELD(a.tipo,'principal','zona','cuadrilla','movil'), a.nombre")]
     for x in lista:
         x["tipo_txt"] = TIPO_ALM_TXT.get(x["tipo"], x["tipo"])
-    return _pagina(request, "alm_almacenes.html", titulo="Almacenes", lista=lista)
+    return _pagina(request, "alm_almacenes.html", paso="almacenes", titulo="Almacenes", lista=lista)
 
 
 @r.get("/almacen/almacenes/nuevo")
@@ -304,7 +328,7 @@ def almacen_ver(request: Request, aid: int = 0):
             return _ir("/almacen/almacenes", error="Ese almacén no existe")
         v = dict(x)
         ubic = "\n".join(u["nombre"] for u in filas("SELECT nombre FROM iw_alm_ubicaciones WHERE almacen_id=:a ORDER BY orden, id", a=aid))
-    return _pagina(request, "alm_almacen.html", titulo=("Editar almacén" if aid else "Nuevo almacén"), v=v, aid=aid, ubic=ubic,
+    return _pagina(request, "alm_almacen.html", paso="almacenes", titulo=("Editar almacén" if aid else "Nuevo almacén"), v=v, aid=aid, ubic=ubic,
                    tipos=TIPOS_ALM, personal=_personal())
 
 
@@ -421,7 +445,7 @@ def carretes(request: Request, prod: int = 0, alm: int = 0, ver: str = "vigentes
     for x in lista:
         x["pct"] = max(0, min(100, round(float(x["metros"] or 0) * 100 / float(x["metros_ini"] or 1)))) if x["metros_ini"] else 0
         x["est_txt"] = EST_CAR.get(x["estado"], x["estado"])
-    return _pagina(request, "alm_carretes.html", titulo="Carretes y retazos", lista=lista, tot=tot, prods=_prod_metros(),
+    return _pagina(request, "alm_carretes.html", paso="catalogo", titulo="Carretes y retazos", lista=lista, tot=tot, prods=_prod_metros(),
                    alms=_almacenes_act(), prod=prod, alm=alm, ver=ver)
 
 
@@ -446,7 +470,7 @@ def carrete_ver(request: Request, cid: int = 0, prod: int = 0, origen: int = 0):
                       "origen": o["etiqueta"], "origen_metros": o["metros"]})
     if not cid and v.get("producto_id"):
         v["etiqueta"] = _sugerir_etiqueta(int(v["producto_id"]), bool(v["es_retazo"]))
-    return _pagina(request, "alm_carrete.html", titulo=(f"Carrete {v.get('etiqueta')}" if cid else ("Nuevo retazo" if v["es_retazo"] else "Nuevo carrete")),
+    return _pagina(request, "alm_carrete.html", paso="catalogo", titulo=(f"Carrete {v.get('etiqueta')}" if cid else ("Nuevo retazo" if v["es_retazo"] else "Nuevo carrete")),
                    v=v, cid=cid, prods=_prod_metros(), alms=_almacenes_act(), movs=movs, fotos=fotos_, hijos=hijos, est=EST_CAR, max_fotos=MAX_FOTOS)
 
 
@@ -651,7 +675,7 @@ def conteos(request: Request):
     tablas_conteo()
     lista = filas("SELECT c.*, a.nombre almacen, l.nombre quien, (SELECT COUNT(*) FROM iw_alm_conteo_items i WHERE i.conteo_id=c.id) items "
                   "FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id LEFT JOIN login l ON l.id=c.creado_por ORDER BY c.id DESC")
-    return _pagina(request, "alm_conteos.html", titulo="Conteo de inventario", lista=lista, alms=_almacenes_act())
+    return _pagina(request, "alm_conteos.html", paso="conteo", titulo="Conteo de inventario", lista=lista, alms=_almacenes_act())
 
 
 @r.post("/almacen/conteos/nuevo")
@@ -686,7 +710,7 @@ def conteo_ver(request: Request, cid: int):
     ubic = [u["nombre"] for u in filas("SELECT nombre FROM iw_alm_ubicaciones WHERE almacen_id=:a ORDER BY orden, id", a=x["almacen_id"])]
     car = filas("SELECT c.etiqueta, c.metros, p.producto FROM iw_alm_carretes c JOIN productos p ON p.id=c.producto_id "
                 "WHERE c.almacen_id=:a AND c.estado IN ('disponible','en_uso') ORDER BY p.producto, c.etiqueta", a=x["almacen_id"])
-    return _pagina(request, "alm_conteo.html", titulo=x["nombre"], c=x, items=items, res=_resumen(cid), prods=_prod_cat(), ubic=ubic, car=car)
+    return _pagina(request, "alm_conteo.html", paso="conteo", titulo=x["nombre"], c=x, items=items, res=_resumen(cid), prods=_prod_cat(), ubic=ubic, car=car)
 
 
 @r.post("/almacen/conteos/{cid:int}/item")
