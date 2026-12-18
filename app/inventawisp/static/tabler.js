@@ -11,6 +11,19 @@
   const mix = (a, c, t) => a.map((v, i) => v * t + c[i] * (1 - t));
   const css = c => `rgb(${c.map(v => Math.round(v)).join(',')})`;
   const BL = [255, 255, 255], NG = [11, 18, 32];
+  function hsl([r, g, bb]) {   // oscurecer en HSL mantiene el tono (el naranja sigue naranja, no café)
+    r /= 255; g /= 255; bb /= 255;
+    const mx = Math.max(r, g, bb), mn = Math.min(r, g, bb), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const h = mx === r ? (g - bb) / d + (g < bb ? 6 : 0) : mx === g ? (bb - r) / d + 2 : (r - g) / d + 4;
+    return [h / 6, s, l];
+  }
+  function rgb(h, s, l) {
+    const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = t => { t = (t + 1) % 1; return 255 * (t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p); };
+    return [f(h + 1 / 3), f(h), f(h - 1 / 3)];
+  }
   function tonos(c, oscuro, sup) {
     const bg = mix(c, sup, oscuro ? .22 : .12), lado = oscuro ? BL : NG;
     let t = c, s = 0;
@@ -30,8 +43,37 @@
     const k = tonos(c, oscuro, sup);
     el.style.backgroundColor = k.bg; el.style.color = k.t; el.style.borderColor = k.borde;
   }
+  /* mosaicos de la ficha del cliente (.tile con color en línea): pasan a tarjeta blanca con ícono de color */
+  function mosaico(el) {
+    let o = el.dataset.tbw;
+    if (!o) { if (!el.style.backgroundColor) return; o = el.dataset.tbw = el.style.backgroundColor; el.style.removeProperty('background'); el.style.removeProperty('background-color'); }
+    const c = hx(o); if (!c) return;
+    const oscuro = b.classList.contains('tm-oscuro'), k = tonos(c, oscuro, oscuro ? [24, 36, 51] : BL);
+    el.style.setProperty('--w', css(c)); el.style.setProperty('--wt', k.t); el.style.setProperty('--wb', k.bg);
+  }
+  /* cualquier otro bloque o botón con fondo en línea y texto blanco: si el blanco no se lee (contraste < 4.5),
+     se oscurece ese mismo color lo justo. No toca muestras de color (Diseño y Colores, Mi perfil › Tema). */
+  const NO = '#tm-pan,.tm-estilo,.mc-temas,.tm-cols,.jodit-container,.lbl,.badge,.lbl-o,.tile,.widget,.ow,.cr-c';
+  function blanco(el) {
+    if (el.dataset.tbo || el.closest(NO)) return;
+    const st = el.style, img = st.backgroundImage || '', base = hx(st.backgroundColor) || hx((img.match(/rgba?\([^)]*\)/) || [])[0]);
+    if (!base) return;
+    const al = String(st.backgroundColor || img).match(/rgba\([^)]*,\s*([\d.]+)\)/);
+    if (al && +al[1] < .9) return;   // fondos semitransparentes: dependen de lo que hay detrás
+    const tx = hx(getComputedStyle(el).color); if (!tx || lum(tx) < .8) return;
+    if (cr(BL, base) >= 4.5) return;
+    let [h, sa, l] = hsl(base), c = base;
+    while (cr(BL, c) < 4.5 && l > .05) { l -= .015; c = rgb(h, Math.min(1, sa * 1.04), l); }
+    el.dataset.tbo = css(base);
+    st.backgroundImage = 'none'; st.backgroundColor = css(c);
+    if (st.borderColor) st.borderColor = css(c);
+  }
   const SEL = '.lbl[style*="background"],.badge[style*="background"],.lbl[data-tbc],.badge[data-tbc],.lbl-o[style*="color"]';
-  const todo = (r = document) => r.querySelectorAll(SEL).forEach(pintar);
+  const todo = (r = document) => {
+    r.querySelectorAll(SEL).forEach(pintar);
+    r.querySelectorAll('.tile[style*="background"],.tile[data-tbw]').forEach(mosaico);
+    r.querySelectorAll('[style*="background"]').forEach(blanco);
+  };
   todo();
   let pend = false;
   new MutationObserver(ms => {

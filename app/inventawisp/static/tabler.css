@@ -122,6 +122,17 @@ body.tm-tabler .ow .d,body.tm-tabler .cr-c span{color:var(--gris);opacity:1}
 body.tm-tabler .ow i.fondo,body.tm-tabler .cr-c i{color:var(--w);opacity:1;font-size:18px;right:14px;top:14px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;
  border-radius:var(--r);background:color-mix(in srgb,var(--w) 12%,transparent)}
 body.tm-tabler .cr-c{border-left:3px solid var(--w)}
+/* paneles oscuros propios de algunas pantallas: pasan a tarjeta clara (Contratos › Resumen, totales de factura, permisos) */
+body.tm-tabler .cr-n{background:var(--sup);color:var(--texto);border:1px solid var(--borde);border-radius:var(--rg);box-shadow:var(--sombra)}
+body.tm-tabler .cr-n h3{font-weight:600;font-size:14px}body.tm-tabler .cr-n small,body.tm-tabler .cr-tot p{color:var(--gris)}
+body.tm-tabler .cr-svg text{fill:var(--gris)}body.tm-tabler .cr-p th{border-color:var(--borde2);color:var(--at)}body.tm-tabler .cr-tot h4{color:var(--at)}
+body.tm-tabler :is(.fe-T,.fv-total){background:var(--sup2);color:var(--texto);border:1px solid var(--borde);border-radius:var(--r)}
+body.tm-tabler :is(.fe-T,.fv-total) small{color:var(--gris);opacity:1}body.tm-tabler :is(.fe-T,.fv-total) b{font-weight:700;color:var(--texto)}
+body.tm-tabler .perm-cab{background:var(--sup2);color:var(--texto);border-bottom:1px solid var(--borde2);font-weight:600}
+/* mosaicos de la ficha del cliente (tabler.js deja su color en --w / --wt / --wb) */
+body.tm-tabler .tile[data-tbw]{background:var(--sup);color:var(--texto);border:1px solid var(--borde);border-left:3px solid var(--w);border-radius:var(--r);padding:8px 10px}
+body.tm-tabler .tile[data-tbw] i{color:var(--wt);background:var(--wb);width:34px;height:34px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
+body.tm-tabler .tile[data-tbw] b{color:var(--texto)}body.tm-tabler .tile[data-tbw] small{color:var(--gris);opacity:1}
 body.tm-tabler .cr-c:nth-child(1){--w:#f59f00}body.tm-tabler .cr-c:nth-child(2){--w:#17a2b8}body.tm-tabler .cr-c:nth-child(3){--w:#d63939}body.tm-tabler .cr-c:nth-child(4){--w:#49566c}
 body.tm-tabler.tm-oscuro .ow>a.bg-oscuro,body.tm-tabler.tm-oscuro .cr-c:nth-child(4){--w:#8a97ab}
 
@@ -193,6 +204,15 @@ body.tm-tabler .mod-c,body.tm-tabler .modal-caja,body.tm-tabler .modal-caja2{bor
 body.tm-tabler .mod-h,body.tm-tabler .modal-cab{background:var(--sup);border-bottom:1px solid var(--borde2);font-size:15px;font-weight:600;padding:14px 18px;color:var(--texto)}
 body.tm-tabler .mod-h a{color:var(--gris)}
 body.tm-tabler .mod-f,body.tm-tabler .modal-pie,body.tm-tabler.en-modal .modal-pie{background:var(--sup2);border-top:1px solid var(--borde2)}
+/* pie de las ventanas: la franja gris llega siempre a los bordes y al fondo de la ventana, aunque el pie esté dentro de
+   contenedores con relleno (se extiende con una sombra recortada; no cambia el tamaño ni el lugar de los botones) */
+body.tm-tabler.en-modal .modal-pie,body.tm-tabler .mod-c .modal-pie{border-top:0!important;background:var(--sup2)!important;
+ box-shadow:0 0 0 100vmax var(--sup2),0 -1px 0 100vmax var(--borde2)!important;clip-path:inset(-1px -100vmax -100vmax -100vmax);padding-top:12px!important;padding-bottom:12px!important}
+/* para que esa franja no quede recortada, los contenedores del pie no recortan (en celular .panel-cuerpo lleva overflow-x:auto) */
+body.tm-tabler.en-modal #cont :has(.modal-pie){overflow:visible!important}
+body.tm-tabler.tm-oscuro.en-modal{background:var(--sup)!important}body.tm-tabler.tm-oscuro.en-modal #cont .panel{background:var(--sup)!important}
+body.tm-tabler.en-modal .modal-pie .btn,body.tm-tabler .mod-f .btn{height:34px;padding:0 14px}
+body.tm-tabler .mod-f{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px}
 body.tm-tabler.en-modal{background:var(--sup)}body.tm-tabler.en-modal #cont .panel{border:0;box-shadow:none}
 body.tm-tabler.en-modal .modal-pie .btn{height:32px;border-radius:var(--r);font-size:12.5px}
 body.tm-tabler.en-modal .modal-pie .btn:not(.prim):not(.borde-redondo){border-color:var(--borde);color:var(--texto);background:var(--sup)}
