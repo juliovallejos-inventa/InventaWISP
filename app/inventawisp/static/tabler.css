@@ -135,6 +135,23 @@ body.tm-tabler .tile[data-tbw] i{color:var(--wt);background:var(--wb);width:34px
 body.tm-tabler .tile[data-tbw] b{color:var(--texto)}body.tm-tabler .tile[data-tbw] small{color:var(--gris);opacity:1}
 body.tm-tabler .cr-c:nth-child(1){--w:#f59f00}body.tm-tabler .cr-c:nth-child(2){--w:#17a2b8}body.tm-tabler .cr-c:nth-child(3){--w:#d63939}body.tm-tabler .cr-c:nth-child(4){--w:#49566c}
 body.tm-tabler.tm-oscuro .ow>a.bg-oscuro,body.tm-tabler.tm-oscuro .cr-c:nth-child(4){--w:#8a97ab}
+/* SMARTOLT: tarjetas como el Panel de InventaOLT (color con degradado, ícono en círculo, cifra grande y pie más oscuro con los datos en píldoras) */
+body.tm-tabler .ow>a{--c1:#4a78dc;--c2:#3559c0;background:linear-gradient(135deg,var(--c1),var(--c2))!important;color:#fff;border:0;border-radius:10px;padding:18px 20px 0;min-height:0;
+ display:flex;flex-direction:column;align-items:flex-end;box-shadow:0 2px 6px rgba(0,0,0,.12);transition:transform .15s,box-shadow .15s}
+body.tm-tabler .ow>a:hover{border:0;transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.18);text-decoration:none}
+body.tm-tabler .ow>a.bg-teal{--c1:#4f9f4c;--c2:#3b8640}body.tm-tabler .ow>a.bg-oscuro{--c1:#5c6470;--c2:#454c57}body.tm-tabler .ow>a[style*="background"]{--c1:#e0983a;--c2:#c77a1c}
+body.tm-tabler .ow .v{order:1;color:#fff;font-size:40px;font-weight:700;line-height:1.05;margin:0;letter-spacing:-.01em;text-shadow:0 1px 2px rgba(0,0,0,.12)}
+body.tm-tabler .ow .t{order:2;color:#fff;opacity:1;font-size:15px;font-weight:500;text-transform:none;letter-spacing:0;margin:6px 0 16px;text-align:right;text-shadow:0 1px 2px rgba(0,0,0,.12)}
+body.tm-tabler .ow .b{display:none}
+body.tm-tabler .ow .d{order:3;align-self:stretch;margin:auto -20px 0;padding:8px 12px;background:rgba(0,0,0,.17);color:#fff;font-size:12px;display:flex;flex-wrap:wrap;gap:5px 6px;
+ justify-content:flex-start;align-items:center;border-radius:0 0 10px 10px}
+body.tm-tabler .ow .d span{color:#fff;background:rgba(255,255,255,.2);border-radius:12px;padding:1px 9px;line-height:1.55;white-space:nowrap}
+body.tm-tabler .ow .d span:last-child:not(:first-child){margin-left:auto}
+body.tm-tabler .ow i.fondo{position:absolute;left:20px;top:22px;right:auto;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;font-size:22px;
+ display:flex;align-items:center;justify-content:center;opacity:1}
+body.tm-tabler .ow>a.bg-teal i.fondo:before{content:"\f00c"}body.tm-tabler .ow>a.bg-oscuro i.fondo:before{content:"\f00d"}body.tm-tabler .ow>a[style*="background"] i.fondo:before{content:"\f071"}
+@media(max-width:640px){body.tm-tabler .ow>a{padding:14px 14px 0}body.tm-tabler .ow .v{font-size:28px}body.tm-tabler .ow .t{font-size:13px;margin:4px 0 12px}
+ body.tm-tabler .ow i.fondo{left:14px;top:14px;width:40px;height:40px;font-size:16px}body.tm-tabler .ow .d{margin:auto -14px 0;padding:8px 10px;font-size:11.5px}}
 
 /* ---------- tablas ---------- */
 body.tm-tabler table.t{font-size:12.5px;border-collapse:separate;border-spacing:0}

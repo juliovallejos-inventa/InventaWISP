@@ -69,7 +69,16 @@
     if (st.borderColor) st.borderColor = css(c);
   }
   const SEL = '.lbl[style*="background"],.badge[style*="background"],.lbl[data-tbc],.badge[data-tbc],.lbl-o[style*="color"]';
+  /* SMARTOLT: «PwrFail: 3 · LoS: 5» en el pie de la tarjeta pasa a una píldora por dato, como el Panel de InventaOLT */
+  const pildoras = s => {
+    if (s.dataset.tbp || !s.textContent.includes(' · ')) return;
+    const partes = s.textContent.split(' · ').map(x => x.trim()).filter(Boolean);
+    s.dataset.tbp = '1'; s.textContent = partes[0];
+    let ant = s;
+    for (const x of partes.slice(1)) { const n = document.createElement('span'); n.dataset.tbp = '1'; n.textContent = x; ant.after(n); ant = n; }
+  };
   const todo = (r = document) => {
+    r.querySelectorAll('.ow .d>span').forEach(pildoras);
     r.querySelectorAll(SEL).forEach(pintar);
     r.querySelectorAll('.tile[style*="background"],.tile[data-tbw]').forEach(mosaico);
     r.querySelectorAll('[style*="background"]').forEach(blanco);
