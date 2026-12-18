@@ -194,11 +194,20 @@ def ve_todo(request, p=None) -> bool:
     return not p or p["rol"] not in ("jefe_ventas", "supervisor", "vendedor")
 
 
+def _ve_toda_jefatura(request, p) -> bool:
+    """Julio 18/12: en la lista de Jefatura solo el Administrador ERP (y operadores sin ficha) ven todas las ventas;
+    coordinación, jefes y supervisores con ficha ven las suyas y las de su grupo (validar/asignar siguen en sus bandejas)."""
+    from . import acceso
+    if acceso.es_libre(request.state.op) or _puede(request, "admin"):
+        return True
+    return not p or p["rol"] == "admin_erp"
+
+
 def _alcance(request, vista: str):
     """(condición SQL sobre v., parámetros, aviso) según la vista y quién mira."""
     p = yo(request)
     if vista == "jefatura":
-        if ve_todo(request, p):
+        if _ve_toda_jefatura(request, p):
             return "1=1", {}, ""
         ids = equipo_de(int(p["id"]))
         return f"v.vendedor_id IN ({','.join(str(i) for i in ids)})", {}, ""
@@ -550,6 +559,10 @@ def _lista(request: Request, vista: str):
     if vista == "supervisor":
         me = yo(request)
         ids = equipo_de(int(me["id"])) if me else []
+    elif vista == "jefatura":
+        me = yo(request)
+        if not _ve_toda_jefatura(request, me):
+            ids = equipo_de(int(me["id"]))
     filtros = {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "equipo": equipo, "vendedor": vend, "q": buscar}
     qs = lambda **k: urlencode({**{a: b for a, b in filtros.items() if b}, **k})  # noqa: E731
     # navegar por mes (mes anterior / siguiente al de «Desde»)
