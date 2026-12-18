@@ -67,7 +67,7 @@ def _cobranza(op):
     if x and (x["ca"] or x["cs"]):
         out.append(_a("ambar", "fa-file-invoice-dollar", f"Por cobrar (recuperable): {_s(float(x['ta'] or 0) + float(x['ts'] or 0))}",
                       f"{x['ca']} clientes con servicio ACTIVO tienen facturas vencidas por {_s(x['ta'])} · {x['cs']} suspendidos hace menos de 3 meses deben {_s(x['ts'])}"
-                      f" · (suspendidos más antiguos: {_s(x['tv'])})", "/erp/reportes/cobranza?ver=sin_activo", G))
+                      f" · (suspendidos más antiguos: {_s(x['tv'])})", "/erp/reportes/activos-deuda", G))
     ini = hoy.replace(day=1)
     fin = date(ini.year + (ini.month == 12), ini.month % 12 + 1, 1)
     y = fila("SELECT SUM(f.estado='No pagado') sin, SUM(IF(f.estado='No pagado', f.total, 0)) monto, "

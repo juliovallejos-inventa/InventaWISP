@@ -191,3 +191,59 @@ def cobranza_csv(request: Request, mes: str = "", ver: str = "no_corte"):
                     f"{float(x['total']):.2f}", x["pago_ok"].strftime("%d/%m/%Y") if x["pago_ok"] else "", x["est_cli"]])
     return Response("﻿" + b.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="cobranza_{mes}_{ver}.csv"'})
+
+
+def _activos_deuda(mmin: int = 0, q: str = "") -> list[dict]:
+    """Clientes con servicio ACTIVO que tienen facturas vencidas sin pagar (Julio 18/12)."""
+    hoy = date.today()
+    xs = [dict(x) for x in filas(
+        "SELECT u.id idcliente, u.nombre, u.cedula, u.movil, COUNT(*) nf, SUM(f.total) deuda, MIN(f.vencimiento) desde, MAX(f.vencimiento) ultima "
+        "FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE f.tipo=2 AND f.estado='No pagado' AND f.total>0 AND f.vencimiento<CURDATE() "
+        "AND u.estado='ACTIVO' GROUP BY u.id ORDER BY deuda DESC")]
+    if not xs:
+        return []
+    ids = ",".join(str(int(x["idcliente"])) for x in xs)
+    pagos = {int(p["idcliente"]): p["f"] for p in filas(f"SELECT idcliente, MAX(pago) f FROM facturas WHERE tipo=2 AND estado='pagado' AND idcliente IN ({ids}) GROUP BY idcliente")}
+    react = {int(p["idcliente"]): p for p in filas(
+        "SELECT l.idcliente, MAX(l.fechalog) f, SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(o.nombre, IF(l.operador=0,'Sistema',l.operador)) ORDER BY l.fechalog DESC), ',', 1) quien "
+        f"FROM logsistema l LEFT JOIN login o ON o.id=l.operador WHERE l.idcliente IN ({ids}) AND l.log LIKE 'Servicio Activado%' GROUP BY l.idcliente")}
+    prom = {int(p["idcliente"]): p["f"] for p in filas(f"SELECT idcliente, MAX(fechalimite) f FROM iw_promesas WHERE estado='activa' AND idcliente IN ({ids}) GROUP BY idcliente")}
+    out = []
+    for x in xs:
+        d = x["desde"]
+        x["meses"] = (hoy.year - d.year) * 12 + hoy.month - d.month + (1 if hoy.day >= d.day else 0)
+        x["ult_pago"] = pagos.get(int(x["idcliente"]))
+        r_ = react.get(int(x["idcliente"]))
+        x["react"] = f"{r_['quien']} · {r_['f']:%d/%m/%Y %H:%M}" if r_ else ""
+        x["promesa"] = prom.get(int(x["idcliente"]))
+        x["tipo"] = "Deuda antigua (más de 2 meses)" if x["meses"] > 2 else "Reactivado sin pagar este mes" if x["meses"] <= 1 else "Debe 2 meses"
+        if x["meses"] < mmin:
+            continue
+        if q and q.lower() not in f"{x['nombre']} {x['cedula']} {x['idcliente']}".lower():
+            continue
+        out.append(x)
+    return out
+
+
+@r.get(BASE + "/activos-deuda")
+def activos_deuda(request: Request, mmin: int = 0, q: str = ""):
+    xs = _activos_deuda(mmin, q)
+    grupos = {}
+    for x in xs:
+        g = grupos.setdefault(x["tipo"], {"n": 0, "t": 0.0})
+        g["n"] += 1
+        g["t"] += float(x["deuda"])
+    return _pagina(request, "rep_activos_deuda.html", titulo="Reporte: activos con deuda", tab="activos", xs=xs, mmin=mmin, q=q, grupos=grupos,
+                   total=sum(float(x["deuda"]) for x in xs), exportar=_puede(request, "exportar"))
+
+
+@r.get(BASE + "/activos-deuda.csv")
+def activos_deuda_csv(request: Request, mmin: int = 0, q: str = ""):
+    b = io.StringIO()
+    w = csv.writer(b, delimiter=";")
+    w.writerow(["Nº cliente", "Cliente", "DNI/RUC", "Celular", "Facturas vencidas", "Deuda", "Debe desde", "Meses", "Último pago", "Última reactivación", "Promesa activa", "Tipo"])
+    for x in _activos_deuda(mmin, q):
+        w.writerow([x["idcliente"], x["nombre"], x["cedula"], x["movil"], x["nf"], f"{float(x['deuda']):.2f}", x["desde"].strftime("%d/%m/%Y"), x["meses"],
+                    x["ult_pago"].strftime("%d/%m/%Y") if x["ult_pago"] else "", x["react"], x["promesa"].strftime("%d/%m/%Y") if x["promesa"] else "", x["tipo"]])
+    return Response("﻿" + b.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="activos_con_deuda_{date.today():%Y%m%d}.csv"'})
