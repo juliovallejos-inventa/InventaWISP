@@ -2,10 +2,9 @@
 <div class="tit-pag2"><h1>{{ v.nombre }}</h1><div class="miga"><a href="/erp/tecnico">ERP / Técnico</a> / {{ titulo }}</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% set abierto = v.estado in ('asignada','en_curso','reprogramada') %}
-<div class="tk-pasos">
-<div class="{{ 'hecho' if v.estado in ('en_curso','instalada') }}"><span>1</span>Iniciar</div>
-<div class="{{ 'hecho' if s and s.coordenadas and ',' in s.coordenadas }}"><span>2</span>Datos del servicio</div>
-<div class="{{ 'hecho' if v.estado == 'instalada' }}"><span>3</span>Confirmar instalada</div></div>
+<div class="tk-pasos" id="tkpasos">
+<div class="{{ 'hecho' if v.estado in ('en_curso','instalada') else 'on' }}"><span>1</span>Iniciar</div>
+{% for n in ['Ubicación','Caja y ONU','WiFi','Terminar'] %}<div class="{{ 'hecho' if v.estado == 'instalada' }}" data-p="{{ loop.index }}"><span>{{ loop.index + 1 }}</span>{{ n }}</div>{% endfor %}</div>
 <div class="tk-grid"><div>
 <div class="panel"><div class="panel-cab azul">{{ 'Servicio adicional' if adicional else 'Instalación nueva' }}<span class="der"><span class="lbl" style="background:{{ v.estado_color }}">{{ v.estado_txt }}</span></span></div>
 <div class="panel-cuerpo tk-res">
@@ -31,15 +30,19 @@
 <div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
 <label>Clave WiFi<input class="f" name="onu_password_wifi" value="{{ s.onu_password_wifi or '' }}"></label></div>
 <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar WiFi</button></form></div></div>{% endif %}
-{% if abierto %}<div class="panel"><div class="panel-cab azul">Datos del servicio</div><div class="panel-cuerpo">
+{% if abierto and v.estado != 'en_curso' %}<p class="tk-ay" style="margin:-6px 0 14px">Cuando llegues donde el cliente pulsa <b>Iniciar instalación</b>: recién ahí se abren los pasos (ubicación, caja y ONU, WiFi y terminar).</p>{% endif %}
+{% if v.estado == 'en_curso' %}<div class="panel"><div class="panel-cab azul">Instalación paso a paso</div><div class="panel-cuerpo">
 {% if not s %}<p class="tk-ay" style="color:#a86b00">El operador aún no asigna los recursos (Aceptar instalación en Clientes › Instalaciones). Cuando lo haga, aquí anotas la ubicación y el equipo.</p>
-{% else %}<form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f">
+{% else %}<form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f" id="tkform">
 {% if servicios|length > 1 %}<label>Servicio<select class="f" name="servicio_id">{% for x in servicios %}<option value="{{ x.id }}" {{ 'selected' if x.id == s.id }}>Nº {{ x.id }} · {{ x.plan or x.descripcion }} · {{ x.pppuser }}</option>{% endfor %}</select></label>{% endif %}
+<div class="tk-st" data-st="1"><div class="tk-sh"><i>1</i><b>Ubicación del equipo</b><span class="tk-sr"></span><button type="button" class="tk-ed">Editar</button></div><div class="tk-bl">Se abre al pulsar Iniciar.</div><div class="tk-sb">
 <label>Ubicación del equipo (GPS)
 <span class="tk-gps"><input class="f" name="ubicacion" id="ubic" required value="{{ s.coordenadas or '' }}" placeholder="-6.7714000,-79.8409000">
 <button type="button" class="btn verde" id="gpsbt"><i class="fa-solid fa-location-crosshairs"></i> Tomar</button></span>
 <small id="gpsmsg" class="tk-ay"{% if not v.gps_precision %} style="color:#a86b00"{% endif %}>{% if not v.gps_precision and s.coordenadas %}La ubicación que figura es la del vendedor. {% endif %}Párate junto al equipo y pulsa Tomar: espera a que la precisión baje a {{ precision_ok }} m o menos.</small>
 <input type="hidden" name="gps_precision" id="gpsprec" value="{{ v.gps_precision or '' }}"></label>
+<button type="button" class="btn prim tk-sig" data-n="1">Guardar ubicación y seguir <i class="fa-solid fa-arrow-right"></i></button></div></div>
+<div class="tk-st" data-st="2"><div class="tk-sh"><i>2</i><b>Caja NAP y ONU</b><span class="tk-sr"></span><button type="button" class="tk-ed">Editar</button></div><div class="tk-bl">Se abre al guardar la ubicación.</div><div class="tk-sb">
 <div class="tk-2"><label>Caja NAP<select class="f" name="idnap" id="nap"><option value="0">Sin caja</option>{% for n in naps %}<option value="{{ n.id }}" data-p="{{ n.puertos }}" {{ 'selected' if n.id == s.idnap }}>{{ n.descripcion }}</option>{% endfor %}</select></label>
 <label>Puerto<select class="f" name="portnap" id="puerto" data-v="{{ s.portnap or '' }}" data-oc="{{ ocupados.keys()|list|join(',') }}"></select></label></div>
 <label>Serie ONU / router del cliente
@@ -49,17 +52,20 @@
 <div id="onucam" hidden style="margin-top:8px"></div>
 <div id="onuaut" hidden class="tk-aut"></div>
 <small id="onumsg" class="tk-ay">Escanea el código de barras de la etiqueta de la ONU (SN / GPON SN) o escríbelo.</small></label>
-<div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
-<label>Clave WiFi<input class="f" name="onu_password_wifi" value="{{ s.onu_password_wifi or '' }}"></label></div>
-<small class="tk-ay">Velocidad, usuario PPPoE y accesos los pone el operador; aquí solo el equipo y su ubicación.</small>
-<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos del servicio</button> <small id="autog" class="tk-ay" style="display:inline"></small></form>{% endif %}
-</div></div>
+<small class="tk-ay">El WiFi se abre cuando la ONU está autorizada y asociada a este cliente.</small></div></div>
+<div class="tk-st" data-st="3"><div class="tk-sh"><i>3</i><b>WiFi del cliente</b><span class="tk-sr"></span><button type="button" class="tk-ed">Editar</button></div><div class="tk-bl">Se abre al autorizar la ONU.</div><div class="tk-sb">
+<div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" id="wssid" value="{{ s.onu_ssid_wifi or '' }}"></label>
+<label>Clave WiFi<input class="f" name="onu_password_wifi" id="wclave" value="{{ s.onu_password_wifi or '' }}"></label></div>
+<button type="button" class="btn prim tk-sig" data-n="3">Guardar WiFi y seguir <i class="fa-solid fa-arrow-right"></i></button></div></div>
+<small id="autog" class="tk-ay"></small></form>
+<div class="tk-st" data-st="4"><div class="tk-sh"><i>4</i><b>Terminar instalación</b><span class="tk-sr"></span></div><div class="tk-bl">Se abre al guardar el WiFi.</div><div class="tk-sb">
+<p class="tk-ay" style="margin-top:0">Ubicación, caja, ONU y WiFi listos. Al terminar, la instalación pasa a «Instalada». Los materiales, fotos y actas se registran aparte.</p>
+<form method="post" action="/erp/tecnico/{{ vid }}/instalada" onsubmit="return confirm('¿Terminar la instalación? Confirma que quedó instalado y funcionando.')">
+<button class="btn verde tk-grande" style="margin:0" {{ 'disabled' if falta }}><i class="fa-regular fa-circle-check"></i> Terminar instalación</button></form>
+{% if falta %}<small class="tk-ay" style="color:#a86b00">Falta {{ falta|join(' y ') }}.</small>{% endif %}</div></div>
+{% endif %}</div></div>{% endif %}
 
-<div class="panel"><div class="panel-cab azul">Cerrar</div><div class="panel-cuerpo">
-{% if v.estado == 'en_curso' %}<form method="post" action="/erp/tecnico/{{ vid }}/instalada" onsubmit="return confirm('¿Completar la instalación? Confirma que quedó instalado y funcionando.')">
-<button class="btn verde tk-grande" {{ 'disabled' if falta }}><i class="fa-regular fa-circle-check"></i> Completar instalación</button></form>
-{% if falta %}<small class="tk-ay" style="color:#a86b00">Falta {{ falta|join(' y ') }}.</small>{% endif %}
-{% else %}<small class="tk-ay">Primero pulsa Iniciar instalación.</small>{% endif %}
+{% if abierto %}<div class="panel"><div class="panel-cab azul">Reprogramar o cancelar</div><div class="panel-cuerpo">
 <div class="tk-acc">
 <button type="button" class="btn tk-ab" data-f="tk-rep"><i class="fa-regular fa-calendar"></i> Reprogramar</button>
 <button type="button" class="btn rojo tk-ab" data-f="tk-can"><i class="fa-solid fa-ban"></i> Cancelar instalación</button></div>
@@ -146,6 +152,20 @@ async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnic
 .tk-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tk-gps{display:flex;gap:6px}.tk-pend{text-align:left;font-size:13px}.tk-aut{border:1px solid #cfe3d4;background:rgba(46,125,50,.05);border-radius:6px;padding:10px;margin:8px 0;display:grid;gap:6px}.btn.rojo{background:#e05545;border-color:#e05545;color:#fff}.tk-acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}.tk-acc .btn{padding:10px;font-size:14px}.tk-op{border-top:1px solid #e3e8ef;padding-top:10px}.tk-det summary{cursor:pointer;font-weight:600;font-size:13px;margin:10px 0}
 .tk-log{list-style:none;margin:0;padding:0}.tk-log li{font-size:12.5px;padding:0 0 10px 10px;border-left:2px solid #eef1f4}
 .btn.chico{padding:3px 8px;font-size:12px}
+.tk-pasos .on{background:#dbe8fb;color:#1f3b66}.tk-pasos .on span{background:#2f6fd6}
+.tk-st{border:1px solid var(--borde,#e3e8ef);border-radius:10px;margin:0 0 10px;padding:10px 12px}.tk-sh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tk-sh i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#c5ccd3;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.tk-sh b{font-size:14px}.tk-sr{margin-left:auto;font-size:12.5px;color:#00807f;font-weight:600}.tk-ed{display:none;border:0;background:none;color:#2f6fd6;font-size:12.5px;padding:4px;cursor:pointer}
+.tk-sb{display:none;flex-direction:column;gap:10px;margin-top:10px}.tk-bl{display:none;font-size:12.5px;color:#6b7785;margin-top:4px}
+.tk-st.on{border-color:#2f6fd6;box-shadow:0 0 0 2px rgba(47,111,214,.12)}.tk-st.on .tk-sh i{background:#2f6fd6}.tk-st.on .tk-sb{display:flex}
+.tk-st.ok .tk-sh i{background:#00807f}.tk-st.ok .tk-ed{display:inline}.tk-st.ok.abre .tk-sb{display:flex}.tk-st.ok:not(.abre) .tk-sb{display:none}
+.tk-st.bloq{border-style:dashed;background:rgba(0,0,0,.015)}.tk-st.bloq .tk-bl{display:block}.tk-st.bloq b{color:#6b7785}
+.tk-sig{align-self:stretch;justify-content:center;height:44px}
+.tk-hoja{position:fixed;inset:0;z-index:3000;background:rgba(15,25,40,.55);display:flex;align-items:flex-end;justify-content:center}
+.tk-hoja>div{background:var(--fondo-panel,#fff);color:var(--texto,#1f2a37);border-radius:16px 16px 0 0;padding:16px;width:100%;max-width:520px;box-sizing:border-box}
+.tk-hoja h4{margin:0 0 6px;font-size:16px}.tk-eti{display:flex;gap:10px;align-items:center;border:1px solid var(--borde,#e2e7eb);border-radius:10px;padding:10px;margin:10px 0}
+.tk-eti b{font-size:16px}.tk-hoja .btn{width:100%;justify-content:center;height:46px;margin-top:8px;font-size:15px}
+@media(min-width:700px){.tk-hoja{align-items:center}.tk-hoja>div{border-radius:14px}}
 </style>
 <script>
 (function(){
@@ -161,7 +181,7 @@ async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnic
   if(f&&f.servicio_id)fd.append('servicio_id',f.servicio_id.value);msg.textContent='Precisión ±'+mejor.a+' m · guardando…';
   try{const r=await (await fetch('/erp/tecnico/{{ vid }}/gps',{method:'POST',body:fd})).json();
    msg.textContent=r.ok?'Precisión ±'+mejor.a+' m · ✓ ubicación guardada':'No se guardó: '+r.error;msg.style.color=r.ok?'#2e7d32':'#e05545'}
-  catch(e){msg.textContent='Precisión ±'+mejor.a+' m · sin conexión: pulsa Guardar datos del servicio';msg.style.color='#e6a23c'}};
+  catch(e){msg.textContent='Precisión ±'+mejor.a+' m · sin conexión: se guardará al volver la señal';msg.style.color='#e6a23c'}};
  bt.onclick=()=>{if(!window.isSecureContext){msg.innerHTML='Para usar el GPS abre el sistema por <a href="https://'+location.host+location.pathname+'">https</a>.';return}
   if(!navigator.geolocation){msg.textContent='Este celular no da la ubicación.';return}
   mejor=null;bt.disabled=true;bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando';msg.textContent='Buscando señal GPS…';
@@ -180,21 +200,32 @@ const pinta=(t,c)=>{msg.textContent=t;msg.style.color=c||'#555'};
 async function validar(){const sn=inp.value.trim();if(!sn){pinta('Escribe o escanea la serie','#e05545');return}pinta('Validando en InventaOLT…');
  try{const r=await (await fetch('/erp/tecnico/{{ vid }}/onu.json?sn='+encodeURIComponent(sn))).json();
   if(!r.ok){pinta(r.error,'#e05545');return}inp.value=r.sn;window.iwAutoguardar&&window.iwAutoguardar();
-  autor(r);pinta((r.en_olt?'✓ ':'• ')+r.texto+(r.en_olt?' ('+[r.olt,r.puerto,r.estado,r.senal?r.senal+' dBm':''].filter(Boolean).join(' · ')+')':''),r.en_olt?(r.mio?'#2e7d32':'#e6a23c'):'#1a79fe')}
+  autor(r);window.iwPasos&&window.iwPasos.onu(!!(r.en_olt&&r.mio));
+  if(r.en_olt&&r.tipo_distinto){box.hidden=false;box.innerHTML='<div class="tk-ay" style="color:#a86b00;margin:0"><b>⚠ El modelo real es '+esc(r.modelo_detectado)+', no '+esc(r.tipo)+'.</b> El cliente tiene servicio; avisa a la oficina para que corrija el tipo desde InventaOLT, sin apuro.</div>'}pinta((r.en_olt?'✓ ':'• ')+r.texto+(r.en_olt?' ('+[r.olt,r.puerto,r.estado,r.senal?r.senal+' dBm':''].filter(Boolean).join(' · ')+')':''),r.en_olt?(r.mio?'#2e7d32':'#e6a23c'):'#1a79fe')}
  catch(e){pinta('Sin conexión para validar','#e05545')}}
 const box=document.getElementById('onuaut');const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function hoja(r,ti,sv){return new Promise(res=>{const i=(r.tipos_info||{})[ti]||{},d=[];if(i.eth)d.push(i.eth+' puerto'+(i.eth>1?'s':'')+' LAN');if(i.wifi)d.push('WiFi');if(i.catv)d.push('salida de TV (CATV)');if(i.voip)d.push('teléfono');
+ const h=document.createElement('div');h.className='tk-hoja';h.innerHTML='<div role="dialog" aria-modal="true"><h4>¿Es este el modelo de la ONU?</h4><div class="tk-ay" style="margin:0">Revísalo en la etiqueta del equipo antes de autorizar.</div>'+
+  '<div class="tk-eti"><div>Tipo elegido<br><b>'+esc(ti)+'</b><br><small>'+esc(d.join(' · ')||'sin datos del catálogo')+'</small></div></div>'+
+  '<div class="tk-eti"><div>Serie en la etiqueta<br><b>'+esc(r.sn)+'</b><br><small>'+esc(r.olt)+' · puerto '+esc(r.puerto)+' · ID '+esc(r.onu_id)+' · PPPoE '+esc(sv.pppoe||'')+'</small></div></div>'+
+  '<button type="button" class="btn verde" data-r="1"><i class="fa-solid fa-bolt"></i> Sí, es '+esc(ti)+': autorizar</button><button type="button" class="btn" data-r="0">No, elegir otro tipo</button></div>';
+ const fin=v=>{h.remove();document.removeEventListener('keydown',k);res(v)},k=e=>{if(e.key==='Escape')fin(false)};
+ h.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b)fin(b.dataset.r==='1');else if(e.target===h)fin(false)});document.addEventListener('keydown',k);document.body.append(h)})}
 function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hidden=false;
   box.innerHTML='<b>ONU pendientes de autorizar en las OLT</b><div class="tk-ay">La serie escaneada no está. Si la tuya es una de estas (serie GPON), elígela:</div>'+
   r.pendientes.map(p=>'<button type="button" class="btn tk-pend" data-sn="'+esc(p.sn)+'"><b>'+esc(p.sn)+'</b> · '+esc(p.olt)+' '+esc(p.puerto)+'</button>').join('');
   box.querySelectorAll('.tk-pend').forEach(b=>b.onclick=()=>{inp.value=b.dataset.sn;validar()});return}
  box.hidden=true;box.innerHTML='';return}const sv=r.servicio||{};box.hidden=false;
  box.innerHTML='<b><i class="fa-solid fa-satellite-dish"></i> Autorizar en InventaOLT</b>'+
- '<div class="tk-ay">OLT <b>'+esc(r.olt)+'</b> · puerto <b>'+esc(r.puerto)+'</b> · ID <b>'+esc(r.onu_id||'sin libre')+'</b>'+(r.detalle?' · '+esc(r.detalle):'')+'</div>'+
+ '<div class="tk-ay">OLT <b>'+esc(r.olt)+'</b> · puerto <b>'+esc(r.puerto)+'</b> · ID <b>'+esc(r.onu_id||'sin libre')+'</b>'+' · Modelo: '+(r.tipo_sugerido_txt||'se detecta al autorizar')+'</div>'+
  (r.aviso?'<div class="tk-ay" style="color:#c9372c"><b>'+esc(r.aviso)+'</b></div>':'')+(sv.pppoe?'<div class="tk-ay">PPPoE <b>'+esc(sv.pppoe)+'</b> · plan '+esc(sv.plan)+' ('+esc(sv.plan_mbps)+' Mbps)</div>':'<div class="tk-ay" style="color:#c9372c">El servicio aún no tiene PPPoE: la oficina debe asignar los recursos.</div>')+
- '<div class="tk-2"><label>Tipo de ONU<select class="f" id="auttipo">'+(r.tipo?'':'<option value="" selected>Elige el modelo de la etiqueta…</option>')+(r.tipos||[]).map(t=>'<option'+(t===r.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+(r.tipo&&!(r.tipos||[]).includes(r.tipo)?'<option selected>'+esc(r.tipo)+'</option>':'')+'</select></label>'+
+ '<div class="tk-2"><label>Tipo de ONU<select class="f" id="auttipo">'+(r.tipo?'':'<option value="" selected>Elige el modelo de la etiqueta…</option>')+(()=>{const sg=r.tipos_sugeridos||[],o=t=>'<option'+(t===r.tipo?' selected':'')+'>'+esc(t)+'</option>';
+  return sg.length?'<optgroup label="Según la serie">'+sg.map(o).join('')+'</optgroup><optgroup label="Otros (revisa la etiqueta)">'+(r.tipos||[]).filter(t=>!sg.includes(t)).map(o).join('')+'</optgroup>':(r.tipos||[]).map(o).join('')})()+'</select></label>'+
  '<label>VLAN<input class="f" id="autvlan" value="'+esc(r.vlan)+'" inputmode="numeric"></label></div>'+
  '<button type="button" class="btn verde tk-grande" id="autbt" '+(sv.pppoe&&r.onu_id?'':'disabled')+'><i class="fa-solid fa-bolt"></i> Autorizar en InventaOLT</button>';
- document.getElementById('autbt').onclick=async()=>{if(!confirm('¿Autorizar la ONU '+r.sn+' en '+r.olt+' '+r.puerto+' con el PPPoE '+(sv.pppoe||'')+'?'))return;
+ document.getElementById('autbt').onclick=async()=>{const ti=document.getElementById('auttipo').value;if(!ti){pinta('Elige el tipo de ONU según la etiqueta del equipo','#e05545');document.getElementById('auttipo').focus();return}
+  const sug=r.tipos_sugeridos||[];if(sug.length&&!sug.includes(ti)&&!confirm('La serie '+r.sn+' no corresponde a '+ti+' (se esperaba '+sug.join(' o ')+'). Revisa la etiqueta del equipo. ¿Seguir con '+ti+'?'))return;
+  if(!await hoja(r,ti,sv)){document.getElementById('auttipo').focus();pinta('Elige el tipo correcto y vuelve a pulsar Autorizar','#e6a23c');return}
   const b=document.getElementById('autbt');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Autorizando… espera la respuesta de la OLT';
   const bloq=[document.getElementById('onuval'),document.getElementById('onuesc'),document.getElementById('auttipo'),document.getElementById('autvlan')];
   bloq.forEach(x=>x&&(x.disabled=true));inp.readOnly=true;const t0=Date.now();
@@ -204,13 +235,14 @@ function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hid
   const fd=new FormData();fd.append('sn',r.sn);fd.append('tipo',document.getElementById('auttipo').value);fd.append('vlan',document.getElementById('autvlan').value);
   try{const x=await (await fetch('/erp/tecnico/{{ vid }}/onu/autorizar',{method:'POST',body:fd})).json();
    suelta();
-   if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+esc(x.texto)+'</b>';pinta('✓ Autorizada en '+Math.round((Date.now()-t0)/1000)+' s. Espera un minuto y pulsa Validar para ver la señal.','#2e7d32')}
+   if(x.ok){box.innerHTML='<b style="color:'+(x.aviso?'#e6a23c':'#2e7d32')+'">'+(x.aviso?'⚠ ':'✓ ')+esc(x.texto)+'</b>';pinta('✓ Autorizada en '+Math.round((Date.now()-t0)/1000)+' s. Espera un minuto y pulsa Validar para ver la señal.','#2e7d32');window.iwPasos&&window.iwPasos.onu(true)}
    else{b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('✗ '+x.error,'#e05545')}}
   catch(e){suelta();b.disabled=false;b.innerHTML='<i class="fa-solid fa-bolt"></i> Reintentar autorización';pinta('Se perdió la conexión mientras se autorizaba. NO vuelvas a autorizar: espera un minuto y pulsa Validar para ver si quedó.','#e05545')}}}
 document.getElementById('onuesc').onclick=()=>{if(lector)lector.cerrar();const op={pendientes:{}};
  lector=iwEscaner.abrir(cam,s=>{lector=null;inp.value=s;validar()},pinta,op);
  fetch('/erp/tecnico/pendientes.json').then(r=>r.json()).then(p=>{Object.assign(op.pendientes,p||{});lector&&lector.refrescar()}).catch(()=>{})};
 document.getElementById('onuval').onclick=validar;
+if(inp.value.trim())validar();
 })();
 </script>
 <script>
@@ -226,5 +258,24 @@ document.getElementById('onuval').onclick=validar;
  f.querySelectorAll('input:not([type=hidden])').forEach(x=>{x.addEventListener('input',()=>pronto(1500));x.addEventListener('change',()=>pronto(300))});
  window.addEventListener('online',()=>pronto(500));window.iwAutoguardar=()=>pronto(300);
 })();
+</script>
+<script>
+/* Instalación paso a paso (Julio, 18/12): cada paso se abre al completar el anterior */
+(function(){const f=document.getElementById('tkform');if(!f)return;const st=[...document.querySelectorAll('.tk-st')],ps=[...document.querySelectorAll('#tkpasos [data-p]')];
+ const $=i=>document.getElementById(i);let onu=false;const pas={1:!!$('ubic').value.trim()&&!!$('gpsprec').value,3:!!($('wssid').value.trim()&&$('wclave').value.trim())},abre={};
+ const hecho=n=>n===1?pas[1]:n===2?onu:n===3?pas[3]:false;
+ const resumen=n=>{if(n===1)return '✓ guardada'+(+$('gpsprec').value?' (±'+$('gpsprec').value+' m)':'');
+  if(n===2){const c=$('nap').selectedOptions[0],p=$('puerto').value;return '✓ '+(c&&$('nap').value!=='0'?c.text+(p&&p!=='0'?' p.'+p:'')+' · ':'')+$('onusn').value}
+  if(n===3)return '✓ '+$('wssid').value;return ''};
+ function pinta(){let cur=1;while(cur<4&&hecho(cur))cur++;
+  st.forEach(x=>{const n=+x.dataset.st;x.classList.remove('on','ok','bloq');if(n<cur){x.classList.add('ok');x.classList.toggle('abre',!!abre[n]);x.querySelector('.tk-sr').textContent=resumen(n)}
+   else if(n===cur)x.classList.add('on');else x.classList.add('bloq')});
+  ps.forEach(x=>{const n=+x.dataset.p;x.classList.toggle('hecho',n<cur);x.classList.toggle('on',n===cur)})}
+ st.forEach(x=>{const e=x.querySelector('.tk-ed');if(e)e.onclick=()=>{const n=+x.dataset.st;abre[n]=!abre[n];pinta()}});
+ f.querySelectorAll('.tk-sig').forEach(b=>b.onclick=()=>{const n=+b.dataset.n,m=$('autog');
+  if(n===1){if(!$('ubic').value.includes(',')){$('gpsmsg').textContent='Primero pulsa Tomar y espera la precisión';$('gpsmsg').style.color='#e05545';return}if(!$('gpsprec').value)$('gpsprec').value='0';pas[1]=true}
+  if(n===3){if(!$('wssid').value.trim()||!$('wclave').value.trim()){m.textContent='Escribe el nombre y la clave del WiFi';m.style.color='#e05545';return}pas[3]=true}
+  abre[n]=false;window.iwAutoguardar&&window.iwAutoguardar();pinta();const sig=st.find(x=>x.classList.contains('on'));sig&&sig.scrollIntoView({behavior:'smooth',block:'start'})});
+ window.iwPasos={onu(v){onu=v;pinta()}};pinta()})();
 </script>
 {% endblock %}

@@ -63,6 +63,8 @@ def _post(ruta: str, datos: dict):
     except urllib.error.HTTPError as e:
         try:
             det = json.loads(e.read().decode("utf-8") or "{}")
+            if isinstance(det, dict) and det.get("resultado") in ("revertida", "a_medias"):
+                return det  # autorización todo o nada: la respuesta trae qué pasó con la ONU
             msg = det.get("error") or det.get("detail") or det.get("mensaje") or ""
         except Exception:  # noqa: BLE001
             msg = ""
@@ -88,16 +90,20 @@ def sugerencia_autorizar(sn: str) -> dict | None:
     libre = next((i for i in range(1, 129) if i not in usados), None)
     vlan = Counter(str(o.get("vlan_servicio") or o.get("vlan") or "") for o in vecinas if (o.get("vlan_servicio") or o.get("vlan"))).most_common(1)
     tipo = Counter(str(o.get("tipo") or "") for o in vecinas if o.get("tipo")).most_common(1)
-    tipos = sorted({str(t.get("nombre")) for t in (_opcional("/api/v1/tipos_onu") or []) if t.get("nombre")})
+    cat = [t for t in (_opcional("/api/v1/tipos_onu") or []) if t.get("nombre")]
+    tipos = sorted({str(t.get("nombre")) for t in cat})
+    info = {str(t["nombre"]): {"eth": int(t.get("eth") or 0), "wifi": bool(t.get("wifi")), "catv": bool(t.get("catv")), "voip": int(t.get("voip") or 0),
+                               "wan_web": str(t.get("wan") or "") == "web", "imagen": t.get("imagen") or ""} for t in cat}
     sids = [int(o["servicio_id"]) for o in vecinas if o.get("servicio_id")]
     router = Counter(int(x["nodo"]) for x in filas(f"SELECT nodo FROM tblservicios WHERE id IN ({','.join(map(str, sids))})") if x["nodo"]).most_common(1) if sids else []
     # tipo: el que reporta la OLT; si es «unknown», el tipo_sugerido de InventaOLT; si tampoco hay, el técnico lo confirma en la etiqueta
     # (no se adivina por las vecinas: 18/12 una HWTC G24AT se autorizó como XC220-G3)
     t_olt = str(pend.get("tipo") or "").strip()
     t_sug = str(pend.get("tipo_sugerido") or "").strip()
-    t = t_olt if t_olt and t_olt.lower() != "unknown" and t_olt in tipos else t_sug if t_sug in tipos else ""
+    sugs = [str(x) for x in (pend.get("tipos_sugeridos") or ([t_sug] if t_sug else [])) if str(x) in tipos]
+    t = t_olt if t_olt and t_olt.lower() != "unknown" and t_olt in tipos else t_sug if t_sug in tipos else (sugs[0] if sugs else "")
     return {"olt_id": oid, "olt": pend.get("olt") or "", "puerto": pto, "onu_id": libre, "router_habitual": router[0][0] if router else 0, "detalle": pend.get("detalle") or "",
-            "vlan": vlan[0][0] if vlan else "", "tipo": t, "tipo_vecinas": tipo[0][0] if tipo else "", "tipos": tipos,
+            "vlan": vlan[0][0] if vlan else "", "tipo": t, "tipo_vecinas": tipo[0][0] if tipo else "", "tipos": tipos, "tipos_info": info, "tipos_sugeridos": sugs,
             "tipo_confirmar": not t}
 
 

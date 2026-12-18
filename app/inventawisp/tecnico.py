@@ -453,6 +453,7 @@ def onu_validar(request: Request, vid: int, sn: str = ""):
     return JSONResponse({"ok": True, "sn": sn, "en_olt": True, "estado": o.get("estado"), "senal": o.get("senal"),
                          "olt": o.get("olt") or o.get("olt_nombre"), "puerto": o.get("puerto") or o.get("pon"),
                          "pppoe": o.get("pppoe"), "cliente": o.get("cliente"), "mio": bool(mio),
+                         "tipo_distinto": bool(o.get("tipo_distinto")), "modelo_detectado": o.get("modelo_detectado") or "", "tipo": o.get("tipo") or "",
                          "texto": ("Ya está en InventaOLT y asociada a este cliente." if mio else
                                    f"Ya está en InventaOLT{(' asociada a ' + o['cliente']) if o.get('cliente') else ''}: revisa que sea la serie correcta.")})
 
@@ -532,6 +533,17 @@ async def onu_autorizar(request: Request, vid: int):
                                                    "y si no aparece avisa a la oficina."})
     finally:
         _AUTORIZANDO.pop(sn, None)
+    if isinstance(r_, dict) and r_.get("resultado") == "revertida":  # todo o nada: InventaOLT la borró sola y vuelve a pendiente
+        td = str(r_.get("tipo_detectado") or "")
+        mot = str(r_.get("motivo") or r_.get("error") or "")
+        crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: revertida ({mot[:200]})" + (f"; modelo real {td}" if td else ""))
+        return JSONResponse({"ok": False, "revertida": True, "tipo_detectado": td,
+                             "error": ("La ONU se borró sola de la OLT porque " + (f"el modelo real es {td}, no {tipo}" if td and td != tipo else f"falló: {mot[:200]}")
+                                       + ". Espera 1 o 2 minutos, pulsa validar y vuelve a autorizar" + (f" eligiendo {td}" if td and td != tipo else "") + ".")})
+    if isinstance(r_, dict) and r_.get("resultado") == "a_medias":
+        crud.log(int(v["cliente_id"]), vc._op(request), f"Autorizar ONU {sn} en InventaOLT: A MEDIAS {r_.get('posicion') or ''} {str(r_.get('error') or '')[:200]}")
+        return JSONResponse({"ok": False, "a_medias": True,
+                             "error": f"La ONU quedó a medias en la OLT ({r_.get('posicion') or ''}) y no se pudo borrar sola. NO reintentes: avisa a la oficina."})
     if isinstance(r_, dict):  # rechazo por señal baja: InventaOLT autoriza y luego la elimina, pero responde ok=true con un aviso
         aud = r_.get("auditoria") or r_.get("auditorias") or []
         aud = aud if isinstance(aud, list) else [aud]
