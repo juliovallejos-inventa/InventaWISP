@@ -812,13 +812,20 @@ def _onu_actual(o) -> dict | None:
     sns = filas("SELECT v.sn, v.servicio_id FROM iw_onu_vinculo v WHERE v.idcliente=:c", c=int(o["cliente_id"]))
     sns += [{"sn": x["onu_sn"], "servicio_id": x["id"]} for x in
             filas("SELECT id, onu_sn FROM tblservicios WHERE idcliente=:c AND onu_sn<>''", c=int(o["cliente_id"]))]
-    if not sns:
-        return None
-    onus = {(x.get("sn") or "").strip().upper().replace("-", ""): x for x in olt.datos(forzar=True)["onus"]}
+    lista = olt.datos(forzar=True)["onus"]
+    onus = {(x.get("sn") or "").strip().upper().replace("-", ""): x for x in lista}
     for x in sns:
         k = "".join(ch for ch in str(x["sn"] or "").upper() if ch.isalnum())
         if k in onus:
             return {**dict(onus[k]), "sn": k, "servicio_id": int(x["servicio_id"])}
+    # Julio 18/12 (cliente 179): el servicio no tiene la serie anotada, pero InventaOLT sí tiene la ONU ligada al cliente/servicio
+    sid = int(o.get("servicio_id") or 0)
+    propias = [x for x in lista if int(x.get("idcliente") or 0) == int(o["cliente_id"]) and int(x.get("servicio_id") or 0)]
+    if sid:
+        propias = [x for x in propias if int(x["servicio_id"]) == sid] or propias
+    if len(propias) == 1:
+        x = propias[0]
+        return {**dict(x), "sn": "".join(ch for ch in str(x.get("sn") or "").upper() if ch.isalnum()), "servicio_id": int(x["servicio_id"])}
     return None
 
 
