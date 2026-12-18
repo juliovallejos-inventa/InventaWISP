@@ -78,7 +78,7 @@ def _cobranza(op):
     if y and y["tot"] and y["sin"]:
         out.append(_a("rojo" if int(y["susp"] or 0) > 50 else "ambar", "fa-user-slash",
                       f"{int(y['sin'])} clientes del corte de este mes siguen sin pagar ({_s(y['monto'])})",
-                      f"{int(y['susp'] or 0)} suspendidos (prospectos de retiro) · {int(y['act'] or 0)} activos sin pagar (reactivados o con promesa)",
+                      f"{int(y['susp'] or 0)} suspendidos (prospectos de retiro) · {int(y['act'] or 0)} activos (reactivados sin pagar)",
                       f"/erp/reportes/cobranza?ver=sin_suspendido", G))
     return out
 
@@ -527,14 +527,30 @@ def registro(request: Request, usuario: int = 0, desde: str = "", hasta: str = "
                   accion=accion, acciones=ACCIONES)
 
 
+ROLES_TXT = {"admin_erp": "Administrador", "jefe_ventas": "Jefe de ventas", "supervisor": "Supervisor", "vendedor": "Vendedor", "coordinador": "Coordinador",
+             "jefe_planta": "Jefe de planta", "tecnico": "Técnico", "almacenero": "Almacén", "": "Sin ficha ERP"}
+
+
 @r.get("/erp/alertas")
-def pantalla(request: Request):
+def pantalla(request: Request, usuario: int = 0):
+    from . import acceso
     op = getattr(request.state, "op", None)
-    items = de(op, fresco=True)
+    jefe = bool(op) and (acceso.es_libre(op) or acceso.puede_permiso(op, "crm/reportes/menu"))
+    usuarios, viendo = [], None
+    if jefe:
+        usuarios = [dict(x) for x in filas("SELECT l.id, l.nombre, COALESCE(p.rol,'') rol FROM login l LEFT JOIN iw_crm_personal p ON p.operador_id=l.id AND p.interno=0 "
+                                           "WHERE l.estado='activo' OR p.activo=1 GROUP BY l.id ORDER BY FIELD(COALESCE(p.rol,''),'admin_erp','jefe_ventas','supervisor','vendedor','coordinador','jefe_planta','tecnico','almacenero',''), l.nombre")]
+        if usuario and usuario != int(op["id"]):
+            viendo = next((u for u in usuarios if int(u["id"]) == usuario), None)
+    if viendo:
+        items = [dict(x, quitada=False) for x in calcular({"id": int(viendo["id"]), "nombre": viendo["nombre"]})]
+    else:
+        items = de(op, fresco=True)
     items.sort(key=lambda x: ORDEN.get(x["nivel"], 9))
     grupos: dict[str, list] = {}
     for x in sorted(items, key=lambda x: ORDEN.get(x["nivel"], 9)):
         grupos.setdefault(x["grupo"] or "General", []).append(x)
     from .main import pagina
-    return pagina(request, "alertas.html", titulo="Mis alertas", grupos=grupos, n_rojo=sum(1 for x in items if x["nivel"] == "rojo"),
+    return pagina(request, "alertas.html", titulo="Alertas de " + viendo["nombre"] if viendo else "Mis alertas", grupos=grupos, usuarios=usuarios,
+                  viendo=viendo, usuario=usuario, roles=ROLES_TXT, n_rojo=sum(1 for x in items if x["nivel"] == "rojo"),
                   n_ambar=sum(1 for x in items if x["nivel"] == "ambar"), total=len(items))
