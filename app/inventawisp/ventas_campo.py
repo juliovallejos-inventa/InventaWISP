@@ -1129,6 +1129,46 @@ def _chat_cruzado(chat: str, otro: str) -> str:
     return ""
 
 
+def texto_registro(v: dict, estado: str = "prospecto", quien: str = "") -> str:
+    """Ficha de la venta como la mandaban los asesores al grupo (formato de Julio 18/12)."""
+    import re
+    e = lambda x: html.escape(str(x or ""), quote=False)  # noqa: E731
+    ref, fachada = (v.get("referencia") or ""), ""
+    m = re.split(r"\s*-?\s*COLOR\s*/\s*TIPO DE FACHADA:\s*", ref, maxsplit=1, flags=re.I)
+    if len(m) == 2:
+        ref, fachada = m
+    mb = re.search(r"(\d+)\s*Mbps", v.get("nplan") or "", re.I)
+    obs = " · ".join(x for x in ((v.get("nota") or "").strip(" ()"), ("Prefiere: " + v["pref_txt"]) if v.get("pref_txt") else "") if x)
+    asesor = " / ".join(x for x in (v.get("nvendedor") or "", v.get("vendedor_dni") or "") if x)
+    tit = "🆕 NUEVA PREVENTA" if estado == "prospecto" else "✅ VENTA VALIDADA · pasa a la bandeja del operador"
+    lin = [f"<b>{tit} · Nº {v['id']}</b>", ""]
+    if obs:
+        lin += [f"<b>OBSERVACIÓN:</b> ({e(obs)})", ""]
+    lin += [f"<b>NOMBRE:</b> {e(v.get('nombre'))}", f"<b>DNI:</b> {e(v.get('dni'))}", f"<b>DIRECCIÓN:</b> {e(v.get('direccion'))}"]
+    if v.get("nzona"):
+        lin.append(f"<b>DISTRITO:</b> {e(v['nzona'])}")
+    if ref.strip():
+        lin.append(f"<b>REFERENCIA:</b> {e(ref.strip())}")
+    if fachada.strip():
+        lin.append(f"<b>COLOR / TIPO DE FACHADA:</b> {e(fachada.strip())}")
+    lin.append(f"<b>TELÉFONO 1:</b> {e(v.get('celular'))}")
+    if v.get("celular2"):
+        lin.append(f"<b>TELÉFONO 2:</b> {e(v['celular2'])}")
+    if v.get("coordenadas"):
+        c_ = (v["coordenadas"] or "").replace(",", ", ")
+        lin.append(f"<b>COORDENADAS:</b> {e(c_)} · https://maps.google.com/?q={e(v['coordenadas'])}")
+    if v.get("nplan"):
+        lin.append(f"<b>PLAN:</b> {mb.group(1) + ' Mbps' if mb else e(v['nplan'])}")
+    if v.get("costo"):
+        lin.append(f"<b>COSTO REGULAR:</b> S/ {float(v['costo']):.2f}")
+    lin += ["", f"<b>ASESOR/DNI:</b> {e(asesor)}"]
+    if v.get("tipo_txt"):
+        lin += ["", "<b>TIPO DE SERVICIO:</b>", f"✓ {e(v['tipo_txt'])}"]
+    if quien:
+        lin += ["", f"<i>Registró: {e(quien)}</i>"]
+    return "\n".join(lin)
+
+
 def alerta_venta(vid: int, estado: str, texto: str, op: int):
     try:
         conf = tgv_conf()
@@ -1137,8 +1177,15 @@ def alerta_venta(vid: int, estado: str, texto: str, op: int):
         v = _venta(vid)
         if not v:
             return
-        e = html.escape
         quien = (valor("SELECT nombre FROM login WHERE id=:i", i=op) or "") if op else "Sistema"
+        if estado in ("prospecto", "preventa"):
+            err = _tg_enviar(conf["token"], conf["chat"], texto_registro(v, estado, quien))
+            if err:
+                with engine.begin() as c:
+                    c.execute(text("INSERT INTO iw_erp_ventas_log (venta_id, operador, estado, texto) VALUES (:v, 0, '', :t)"),
+                              {"v": vid, "t": f"No se pudo enviar la alerta de ventas por Telegram: {err}"[:500]})
+            return
+        e = html.escape
         lin = [f"<b>{_EMOJI.get(estado, '•')} Venta Nº {vid} · {e(EVENTOS_VENTA[estado])}</b>",
                f"<b>Cliente:</b> {e(v['nombre'] or '')} (DNI {e(v['dni'] or '')})", f"<b>Celular:</b> {e(v['celular'] or '')}"]
         dire = " · ".join(x for x in (v.get("direccion") or "", v.get("nzona") or "") if x)
@@ -1190,8 +1237,14 @@ async def alertas_ventas_guardar(request: Request):
         conf = tgv_conf()
         if not conf["activo"]:
             return _ir(volver, error="Falta el token del bot o el ID del grupo")
-        err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: alertas de ventas conectadas a este grupo")
-        return _ir(volver, error=f"Telegram respondió: {err}") if err else _ir(volver, ok="Mensaje de prueba enviado al grupo de ventas")
+        err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: alertas de ventas conectadas a este grupo. Así se verá cada preventa registrada (ejemplo con la última):")
+        if err:
+            return _ir(volver, error=f"Telegram respondió: {err}")
+        ult = valor("SELECT MAX(id) FROM iw_erp_ventas WHERE estado<>'anulada'")
+        v = _venta(int(ult)) if ult else None
+        if v:
+            _tg_enviar(conf["token"], conf["chat"], "🧪 PRUEBA\n" + texto_registro(v, "prospecto"))
+        return _ir(volver, ok="Mensaje de prueba y ejemplo de preventa enviados al grupo de ventas")
     return _ir(volver, ok="Alertas de ventas guardadas")
 
 
