@@ -1,0 +1,478 @@
+"""Alertas por persona (Julio 18/12/2026): un ícono arriba con el número de alertas y la pantalla /alertas.
+
+Cada bloque sale según los PERMISOS del usuario (no por el nombre del rol), así cualquiera a quien se le active un
+permiso ve también sus alertas:
+- Cobranza y caja (admin, crm/reportes): cuentas por cobrar vencidas, clientes que no pagaron al corte y siguen sin pagar,
+  pagos de la empresa vencidos o por vencer (crm/tesoreria).
+- Ventas generales (admin, crm/campo/admin, jefatura que ve todo): instaladas del mes contra la meta total, contra el ritmo
+  del mes y contra el mes pasado a la misma fecha; preventas esperando validación.
+- Mi meta (jefe de ventas, supervisor, vendedor con ficha): avance de su meta (o de su organización), cuánto falta por día,
+  comparación con el mes pasado a la misma fecha y quién de su equipo va sin instalaciones.
+- Supervisor: zonas sin visitar hace más de 14 días y equipo sin ruta para mañana.
+- Almacén: productos bajo el mínimo o agotados, entregas sin «Recibí», recojos por validar.
+- Carros: SOAT / revisiones vencidos o por vencer (30 días) y mantenimientos atrasados.
+- Técnico: órdenes asignadas, instalaciones de hoy, materiales por recibir, recojos sin marcar y su stock.
+Niveles: rojo (urgente), ambar (atención), azul (información), verde (va bien).
+"""
+import threading
+import time
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Request
+
+from .db import fila, filas, valor
+
+r = APIRouter()
+_CACHE: dict[int, tuple[float, list]] = {}
+_CALC: set[int] = set()
+TTL = 180
+
+
+def _a(nivel, icono, titulo, detalle="", url="", grupo=""):
+    return {"nivel": nivel, "icono": icono, "titulo": titulo, "detalle": detalle, "url": url, "grupo": grupo}
+
+
+def _s(v) -> str:
+    return "S/ {:,.2f}".format(float(v or 0))
+
+
+def _p(op, perm) -> bool:
+    from . import acceso
+    return acceso.puede_permiso(op, perm)
+
+
+def _libre(op) -> bool:
+    from . import acceso
+    return acceso.es_libre(op)
+
+
+def _seguro(f, *a):
+    try:
+        return f(*a) or []
+    except Exception:  # noqa: BLE001 - una alerta que falla no debe romper las demás
+        return []
+
+
+# ---------------------------------------------------------------- cobranza y caja
+def _cobranza(op):
+    if not (_libre(op) or _p(op, "crm/reportes/menu")):
+        return []
+    G, out, hoy = "Cobranza", [], date.today()
+    x = fila("SELECT COUNT(DISTINCT IF(u.estado='ACTIVO', f.idcliente, NULL)) ca, SUM(IF(u.estado='ACTIVO', f.total, 0)) ta, "
+             "COUNT(DISTINCT IF(u.estado='SUSPENDIDO' AND a.fecha_suspendido>=DATE_SUB(CURDATE(), INTERVAL 90 DAY), f.idcliente, NULL)) cs, "
+             "SUM(IF(u.estado='SUSPENDIDO' AND a.fecha_suspendido>=DATE_SUB(CURDATE(), INTERVAL 90 DAY), f.total, 0)) ts, "
+             "SUM(IF(u.estado='SUSPENDIDO' AND (a.fecha_suspendido IS NULL OR a.fecha_suspendido<DATE_SUB(CURDATE(), INTERVAL 90 DAY)), f.total, 0)) tv "
+             "FROM facturas f JOIN usuarios u ON u.id=f.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id "
+             "WHERE f.tipo=2 AND f.estado='No pagado' AND f.total>0 AND f.vencimiento<CURDATE() AND u.estado<>'RETIRADO'")
+    if x and (x["ca"] or x["cs"]):
+        out.append(_a("ambar", "fa-file-invoice-dollar", f"Por cobrar (recuperable): {_s(float(x['ta'] or 0) + float(x['ts'] or 0))}",
+                      f"{x['ca']} clientes activos deben {_s(x['ta'])} · {x['cs']} suspendidos hace menos de 3 meses deben {_s(x['ts'])}"
+                      f" · (suspendidos más antiguos: {_s(x['tv'])})", "/erp/reportes/bajas?estado=SUSPENDIDO&mmin=0&mmax=2&deuda=con", G))
+    ini = hoy.replace(day=1)
+    fin = date(ini.year + (ini.month == 12), ini.month % 12 + 1, 1)
+    y = fila("SELECT SUM(f.estado='No pagado') sin, SUM(IF(f.estado='No pagado', f.total, 0)) monto, "
+             "SUM(f.estado='No pagado' AND u.estado='SUSPENDIDO') susp, SUM(f.estado='No pagado' AND u.estado='ACTIVO') act, COUNT(*) tot "
+             "FROM facturas f JOIN usuarios u ON u.id=f.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE f.tipo=2 AND f.estado<>'anulado' "
+             "AND f.total>0 AND f.vencimiento>=:i AND f.vencimiento<:f AND DATE_ADD(f.vencimiento, INTERVAL COALESCE(a.corteautomatico,0) DAY)<CURDATE()",
+             i=ini, f=fin)
+    if y and y["tot"] and y["sin"]:
+        out.append(_a("rojo" if int(y["susp"] or 0) > 50 else "ambar", "fa-user-slash",
+                      f"{int(y['sin'])} clientes del corte de este mes siguen sin pagar ({_s(y['monto'])})",
+                      f"{int(y['susp'] or 0)} suspendidos (prospectos de retiro) · {int(y['act'] or 0)} activos sin pagar (reactivados o con promesa)",
+                      f"/erp/reportes/cobranza?ver=sin_suspendido", G))
+    return out
+
+
+def _caja(op):
+    if not (_libre(op) or _p(op, "crm/tesoreria/menu")):
+        return []
+    from . import tesoreria
+    it = tesoreria.agenda(7)
+    v = [x for x in it if x["alerta"] == "vencido"]
+    p = [x for x in it if x["alerta"] == "pronto"]
+    out = []
+    if v:
+        out.append(_a("rojo", "fa-building-columns", f"{len(v)} pagos de la empresa vencidos: {_s(sum(x['monto'] for x in v))}",
+                      " · ".join(f"{x['titulo']} ({x['vence']:%d/%m})" for x in v[:3]), "/erp/finanzas", "Finanzas internas"))
+    if p:
+        out.append(_a("ambar", "fa-calendar-day", f"{len(p)} pagos vencen en los próximos 7 días: {_s(sum(x['monto'] for x in p))}",
+                      " · ".join(f"{x['titulo']} ({x['vence']:%d/%m})" for x in p[:3]), "/erp/finanzas", "Finanzas internas"))
+    return out
+
+
+# ---------------------------------------------------------------- ventas
+def _mes():
+    hoy = date.today()
+    ini = hoy.replace(day=1)
+    fin = date(ini.year + (ini.month == 12), ini.month % 12 + 1, 1)
+    pini = date(ini.year - (ini.month == 1), (ini.month - 2) % 12 + 1, 1)
+    import calendar
+    pdia = min(hoy.day, calendar.monthrange(pini.year, pini.month)[1])
+    return hoy, ini, fin, pini, pini.replace(day=pdia) + timedelta(days=1)
+
+
+def _ventas_de(ids, desde, hasta) -> tuple[int, float]:
+    from . import metas
+    cif = metas._cifras(desde, hasta)
+    t = metas._suma(ids, cif) if ids is not None else metas._suma(list(cif), cif)
+    return int(t["inst"]), float(t["monto"])
+
+
+def _ritmo(hoy, ini, fin) -> float:
+    return ((hoy - ini).days + 1) / (fin - ini).days
+
+
+def _ventas_generales(op):
+    from . import ventas_campo as vc
+    if not (_libre(op) or _p(op, "crm/campo/admin")):
+        return []
+    from . import metas
+    metas.tablas()
+    G, out = "Ventas del mes", []
+    hoy, ini, fin, pini, phasta = _mes()
+    inst, monto = _ventas_de(None, ini, hoy + timedelta(days=1))
+    pinst, pmonto = _ventas_de(None, pini, phasta)
+    meta_m = metas._metas(f"{ini:%Y-%m}")
+    gente = metas._gente()
+    jefes = [i for i in gente if gente[i]["rol"] == "jefe_ventas"]
+    meta = sum(meta_m.get(i, {}).get("meta", 0) for i in jefes)
+    ritmo = _ritmo(hoy, ini, fin)
+    if meta:
+        av = inst / meta
+        esperado = round(meta * ritmo)
+        nivel = "verde" if av >= ritmo else ("ambar" if av >= ritmo * 0.8 else "rojo")
+        out.append(_a(nivel, "fa-bullseye", f"Instaladas {inst} de {meta} de la meta ({round(av * 100)}%)",
+                      f"A esta fecha deberían ir {esperado}" + (f": faltan {esperado - inst} para estar al día" if inst < esperado else ": van al día")
+                      + f" · {_s(monto)} vendidos", "/erp/metas", G))
+    else:
+        out.append(_a("ambar", "fa-bullseye", "No hay meta de ventas para este mes", "Asígnala a los jefes de ventas en Metas y resultados", "/erp/metas", G))
+    if pinst or inst:
+        dif = inst - pinst
+        out.append(_a("verde" if dif >= 0 else ("ambar" if inst >= pinst * 0.8 else "rojo"), "fa-chart-line",
+                      f"{inst} instaladas vs {pinst} el mes pasado a la misma fecha ({'+' if dif >= 0 else ''}{dif})",
+                      f"Monto: {_s(monto)} vs {_s(pmonto)}", "/erp/ventas", G))
+    n = valor("SELECT COUNT(*) FROM iw_erp_ventas WHERE estado='prospecto' AND creado < DATE_SUB(NOW(), INTERVAL 1 DAY)")
+    if n:
+        out.append(_a("ambar", "fa-hourglass-half", f"{n} preventas esperan validación hace más de un día", "", "/erp/jefatura", G))
+    _ = vc
+    return out
+
+
+def _mi_meta(op, me):
+    """Jefe de ventas, supervisor o vendedor con ficha: su meta (o la de su organización) y su equipo."""
+    if not me or me["rol"] not in ("jefe_ventas", "supervisor", "vendedor"):
+        return []
+    from . import metas
+    from . import ventas_campo as vc
+    metas.tablas()
+    G, out = "Mi meta", []
+    hoy, ini, fin, pini, phasta = _mes()
+    pid = int(me["id"])
+    rama = [i for i in vc.equipo_de(pid)] or [pid]
+    m = metas._metas(f"{ini:%Y-%m}").get(pid)
+    inst, monto = _ventas_de(rama, ini, hoy + timedelta(days=1))
+    pinst, pmonto = _ventas_de(rama, pini, phasta)
+    ritmo = _ritmo(hoy, ini, fin)
+    quien = "Tu equipo" if me["rol"] != "vendedor" else "Tú"
+    if m and (m["meta"] or m["monto"]):
+        if m["meta"]:
+            av = inst / m["meta"]
+            faltan = max(m["meta"] - inst, 0)
+            dias = max((fin - hoy).days, 1)
+            nivel = "verde" if av >= ritmo or not faltan else ("ambar" if av >= ritmo * 0.8 else "rojo")
+            out.append(_a(nivel, "fa-bullseye", f"Meta {metas.MESES[ini.month]}: {inst} de {m['meta']} instaladas ({round(av * 100)}%)",
+                          (f"Faltan {faltan} en {dias} días: unas {faltan / dias:.1f} por día. " if faltan else "¡Meta cumplida! ")
+                          + f"A esta fecha deberían ir {round(m['meta'] * ritmo)}.", "/erp/vendedor" if me["rol"] == "vendedor" else "/erp/metas", G))
+        if m["monto"]:
+            avm = monto / m["monto"]
+            out.append(_a("verde" if avm >= ritmo else ("ambar" if avm >= ritmo * 0.8 else "rojo"), "fa-sack-dollar",
+                          f"Meta en soles: {_s(monto)} de {_s(m['monto'])} ({round(avm * 100)}%)", "", "/erp/metas", G))
+    else:
+        out.append(_a("azul", "fa-bullseye", "Aún no tienes meta asignada este mes", f"{quien}: {inst} instaladas en lo que va del mes", "", G))
+    dif = inst - pinst
+    out.append(_a("verde" if dif >= 0 else "ambar", "fa-chart-line", f"{quien}: {inst} instaladas vs {pinst} el mes pasado a esta fecha",
+                  f"{'+' if dif >= 0 else ''}{dif} · {_s(monto)} vs {_s(pmonto)}", "", G))
+    if me["rol"] in ("jefe_ventas", "supervisor") and hoy.day >= 7:
+        cif = metas._cifras(ini, hoy + timedelta(days=1))
+        gente = metas._gente()
+        ceros = [gente[i]["nombre"] for i in rama if i != pid and i in gente and gente[i]["rol"] == "vendedor" and not (cif.get(i) or {}).get("inst")]
+        if ceros:
+            out.append(_a("ambar", "fa-user-clock", f"{len(ceros)} vendedores sin instalaciones este mes",
+                          ", ".join(n.title() for n in ceros[:6]) + ("…" if len(ceros) > 6 else ""), "/erp/supervisor" if me["rol"] == "supervisor" else "/erp/jefatura", G))
+    if me["rol"] == "vendedor":
+        n = valor("SELECT COUNT(*) FROM iw_erp_ventas WHERE vendedor_id=:p AND estado IN ('asignada','en_curso','reprogramada')", p=pid)
+        b = valor("SELECT COUNT(*) FROM iw_erp_ventas WHERE vendedor_id=:p AND estado IN ('prospecto','preventa')", p=pid)
+        if n or b:
+            out.append(_a("azul", "fa-list-check", f"{n} ventas en agenda de instalación · {b} en bandeja", "Siguen su curso; revisa que tengan datos completos",
+                          "/erp/vendedor", G))
+    return out
+
+
+def _zonas(op, me):
+    if not me or me["rol"] not in ("supervisor", "jefe_ventas"):
+        return []
+    from . import rrhh
+    G, out, hoy = "Zonas y rutas", [], date.today()
+    uv = rrhh.ultimas_visitas()
+    zs = filas("SELECT id, nombre FROM iw_rrhh_zonas WHERE activo=1")
+    viejas = [(z["nombre"], (hoy - uv[int(z["id"])]["fecha"]).days if int(z["id"]) in uv else None) for z in zs]
+    viejas = [x for x in viejas if x[1] is None or x[1] > 14]
+    if viejas:
+        viejas.sort(key=lambda x: -(x[1] if x[1] is not None else 9999))
+        out.append(_a("ambar", "fa-map-location-dot", f"{len(viejas)} zonas sin visitar hace más de 14 días",
+                      ", ".join(f"{n} ({'nunca' if d is None else str(d) + ' d'})" for n, d in viejas[:6]), "/erp/equipos/rutas", G))
+    grupos = filas("SELECT id, nombre FROM iw_rrhh_grupos WHERE lider_id=:p", p=int(me["id"]))
+    man = hoy + timedelta(days=1 if hoy.weekday() < 5 else 7 - hoy.weekday())
+    sin = [g["nombre"] for g in grupos if not valor("SELECT COUNT(*) FROM iw_rrhh_rutas WHERE grupo_id=:g AND fecha=:f AND zonas<>''", g=g["id"], f=man)]
+    if sin:
+        out.append(_a("ambar", "fa-route", f"Sin ruta para el {man:%d/%m}: {', '.join(sin)}", "Arma la ruta para que el equipo sepa a qué zona ir",
+                      "/erp/equipos/rutas", G))
+    return out
+
+
+# ---------------------------------------------------------------- coordinación
+def _coordinador(op):
+    if _libre(op) or not any(_p(op, "crm/campo/" + k) for k in ("asignar", "validar", "ordenes")):
+        return []
+    G, out = "Coordinación", []
+    if _p(op, "crm/campo/validar"):
+        n = valor("SELECT COUNT(*) FROM iw_erp_ventas WHERE estado='prospecto'")
+        if n:
+            out.append(_a("ambar", "fa-clipboard-check", f"{n} preventas por validar", "Pasan a tu bandeja para asignar técnico", "/erp/jefatura", G))
+    if _p(op, "crm/campo/asignar"):
+        x = fila("SELECT SUM(estado='preventa') pa, SUM(estado='reprogramada') re, SUM(estado IN ('asignada','reprogramada') AND fecha_prog < CURDATE()) atr "
+                 "FROM iw_erp_ventas")
+        if x and x["pa"]:
+            out.append(_a("rojo" if int(x["pa"]) > 10 else "ambar", "fa-user-gear", f"{int(x['pa'])} instalaciones por asignar técnico", "", "/erp/jefatura", G))
+        if x and x["atr"]:
+            out.append(_a("rojo", "fa-calendar-xmark", f"{int(x['atr'])} instalaciones con fecha pasada sin cerrar", "Reprograma o confirma con el técnico", "/erp/jefatura", G))
+    if _p(op, "crm/campo/ordenes"):
+        o = fila("SELECT SUM(tipo<>'recojo') n, SUM(tipo='recojo') rec, SUM(prioridad='urgente') urg FROM iw_erp_ordenes WHERE estado='pendiente'")
+        if o and o["n"]:
+            out.append(_a("rojo" if o["urg"] else "ambar", "fa-screwdriver-wrench", f"{int(o['n'])} órdenes de trabajo por asignar",
+                          f"{int(o['urg'])} urgentes" if o["urg"] else "", "/erp/ordenes", G))
+        if o and o["rec"]:
+            out.append(_a("ambar", "fa-box-open", f"{int(o['rec'])} recojos de equipos por asignar", "Clientes retirados o suspendidos hace tiempo",
+                          "/erp/recojos?ver=abiertas", G))
+        s_ = valor("SELECT COUNT(*) FROM iw_erp_solicitudes WHERE estado='pendiente'")
+        if s_:
+            out.append(_a("ambar", "fa-hand", f"{s_} solicitudes de técnicos sin responder", "", "/erp/solicitudes", G))
+    if _p(op, "crm/campo/planta"):
+        me = fila("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0", o=int(op["id"]))
+        if me:
+            pl = valor("SELECT COUNT(*) FROM iw_erp_ordenes WHERE jefe_planta_id=:j AND estado='pendiente'", j=int(me["id"]))
+            if pl:
+                out.append(_a("ambar", "fa-tower-cell", f"{pl} trabajos de planta en tu bandeja sin asignar", "", "/erp/planta/bandeja", "Planta"))
+    pr = fila("SELECT SUM(p.fechalimite=CURDATE()) hoy, SUM(p.fechalimite<CURDATE()) venc FROM iw_promesas p JOIN facturas f ON f.id=p.idfactura "
+              "WHERE p.estado='activa' AND f.estado='No pagado'")
+    if pr and pr["hoy"]:
+        out.append(_a("ambar", "fa-handshake", f"Cobros por hacer: {int(pr['hoy'])} promesas de pago vencen hoy", "Llama antes de que el corte los vuelva a suspender",
+                      "", "Cobros"))
+    if pr and pr["venc"]:
+        out.append(_a("rojo", "fa-handshake-slash", f"{int(pr['venc'])} promesas de pago vencidas sin pagar", "", "", "Cobros"))
+    if not out:
+        out.append(_a("verde", "fa-circle-check", "Tu bandeja está al día", "Sin preventas por validar, instalaciones u órdenes por asignar", "", G))
+    return out
+
+
+# ---------------------------------------------------------------- almacén y carros
+def _almacen(op):
+    if not (_libre(op) or _p(op, "almacen/productos/menu")):
+        return []
+    from . import kardex
+    if not kardex.listo():
+        return []
+    G, out = "Almacén", []
+    st = kardex.stock_total()
+    pr = kardex._prods()
+    bajo = [(p["producto"], st.get(i, 0), float(p["stock_min"] or 0)) for i, p in pr.items()
+            if int(p["activo"] or 0) and float(p["stock_min"] or 0) > 0 and st.get(i, 0) <= float(p["stock_min"] or 0)]
+    agot = [b for b in bajo if b[1] <= 0]
+    if agot:
+        out.append(_a("rojo", "fa-box-open", f"{len(agot)} productos agotados", ", ".join(b[0] for b in agot[:6]), "/almacen/kardex", G))
+    resto = [b for b in bajo if b[1] > 0]
+    if resto:
+        out.append(_a("ambar", "fa-boxes-stacked", f"{len(resto)} productos en el mínimo o por debajo",
+                      ", ".join(f"{b[0]} ({b[1]:g} de mín. {b[2]:g})" for b in resto[:5]), "/almacen/kardex", G))
+    n = valor("SELECT COUNT(*) FROM iw_alm_movs WHERE estado='por_recibir' AND creado < DATE_SUB(NOW(), INTERVAL 1 DAY)")
+    if n:
+        out.append(_a("ambar", "fa-people-carry-box", f"{n} entregas a técnicos sin «Recibí» hace más de un día", "", "/almacen/kardex/movimientos?estado=por_recibir", G))
+    try:
+        rv = valor("SELECT COUNT(DISTINCT o.id) FROM iw_erp_ordenes o JOIN iw_recojo_items i ON i.orden_id=o.id WHERE o.tipo='recojo' "
+                   "AND o.estado='cerrada' AND i.estado IN ('recogido','danado') AND i.validado IS NULL")
+    except Exception:  # noqa: BLE001
+        rv = 0
+    if rv:
+        out.append(_a("ambar", "fa-box-open", f"{rv} recojos de equipos por validar", "El técnico ya los trajo: valida para que entren al stock", "/erp/recojos", G))
+    return out
+
+
+def _carros(op):
+    if not (_libre(op) or _p(op, "modulos/carros/dashboard_view")):
+        return []
+    G, out = "Carros", []
+    docs = filas("SELECT v.placa, d.tipo, MAX(d.vence) vence FROM iw_car_documentos d JOIN iw_car_vehiculos v ON v.id=d.vehiculo_id "
+                 "GROUP BY d.vehiculo_id, d.tipo HAVING vence <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) ORDER BY vence")
+    hoy = date.today()
+    venc = [d for d in docs if d["vence"] < hoy]
+    prox = [d for d in docs if d["vence"] >= hoy]
+    if venc:
+        out.append(_a("rojo", "fa-file-circle-exclamation", f"{len(venc)} documentos de carros vencidos",
+                      ", ".join(f"{d['placa']} {d['tipo']} ({d['vence']:%d/%m})" for d in venc[:5]), "/carros", G))
+    if prox:
+        out.append(_a("ambar", "fa-car", f"{len(prox)} documentos de carros vencen en 30 días",
+                      ", ".join(f"{d['placa']} {d['tipo']} ({d['vence']:%d/%m})" for d in prox[:5]), "/carros", G))
+    m = filas("SELECT v.placa, m.titulo, m.estimado FROM iw_car_mantenimientos m JOIN iw_car_vehiculos v ON v.id=m.vehiculo_id "
+              "WHERE m.estado='Pendiente' AND m.eliminado IS NULL AND m.estimado <= DATE_ADD(CURDATE(), INTERVAL 7 DAY) ORDER BY m.estimado")
+    if m:
+        out.append(_a("rojo" if any(x["estimado"] < hoy for x in m) else "ambar", "fa-screwdriver-wrench", f"{len(m)} mantenimientos atrasados o de esta semana",
+                      ", ".join(f"{x['placa']}: {x['titulo']} ({x['estimado']:%d/%m})" for x in m[:4]), "/carros", G))
+    return out
+
+
+# ---------------------------------------------------------------- técnico
+def _tecnico(op, me):
+    if not _p(op, "crm/campo/tecnico") or _libre(op):
+        return []
+    G, out, lid = "Mi trabajo", [], int(op["id"])
+    from . import kardex
+    pid = int(me["id"]) if me else 0
+    if pid:
+        o = fila("SELECT COUNT(*) n, SUM(prioridad='urgente') urg, SUM(tipo='recojo') rec, SUM(estado='en_curso') cur FROM iw_erp_ordenes "
+                 "WHERE tecnico_id=:p AND estado IN ('asignada','en_curso')", p=pid)
+        if o and o["n"]:
+            out.append(_a("rojo" if o["urg"] else "azul", "fa-screwdriver-wrench", f"Tienes {o['n']} órdenes de trabajo abiertas",
+                          (f"{int(o['urg'])} urgentes · " if o["urg"] else "") + (f"{int(o['rec'])} recojos de equipos · " if o["rec"] else "")
+                          + (f"{int(o['cur'])} en curso" if o["cur"] else "sin iniciar"), "/erp/tecnico", G))
+    v = valor("SELECT COUNT(*) FROM iw_erp_ventas WHERE tecnico_id=:l AND estado IN ('asignada','en_curso','reprogramada')", l=lid)
+    if v:
+        out.append(_a("azul", "fa-house-signal", f"{v} instalaciones asignadas", "Revisa tu agenda y registra los materiales usados en cada una", "/erp/tecnico", G))
+    n = kardex.pendientes_login(lid)
+    if n:
+        out.append(_a("ambar", "fa-people-carry-box", f"El almacén te entregó material: {n} entrega{'s' if n != 1 else ''} por confirmar",
+                      "Revisa y pulsa «Recibí todo»", "/almacen/mi-stock", G))
+    if kardex.listo():
+        st = filas("SELECT p.producto, SUM(k.entrada-k.salida) n FROM iw_alm_kardex k JOIN iw_almacenes a ON a.id=k.almacen_id "
+                   "JOIN iw_crm_personal pe ON pe.id=a.responsable_id JOIN productos p ON p.id=k.producto_id WHERE a.tipo='movil' AND pe.operador_id=:o "
+                   "GROUP BY k.producto_id HAVING n>0", o=lid)
+        if st:
+            out.append(_a("azul", "fa-truck-pickup", f"En tu móvil: {len(st)} productos", ", ".join(f"{x['producto']} {float(x['n']):g}" for x in st[:6]),
+                          "/almacen/mi-stock", G))
+    if not out:
+        out.append(_a("verde", "fa-circle-check", "No tienes trabajos pendientes", "Cuando te asignen una instalación u orden aparecerá aquí", "/erp/tecnico", G))
+    return out
+
+
+# ---------------------------------------------------------------- armado
+ORDEN = {"rojo": 0, "ambar": 1, "azul": 2, "verde": 3}
+
+
+def calcular(op) -> list[dict]:
+    if not op:
+        return []
+    me = fila("SELECT id, nombre, rol FROM iw_crm_personal WHERE operador_id=:o AND interno=0 AND activo=1", o=int(op["id"]))
+    out = []
+    for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
+                    (_caja, (op,)), (_almacen, (op,)), (_carros, (op,))):
+        out += _seguro(f, *args)
+    return out
+
+
+def _clave(x) -> str:
+    import re
+    return (x["grupo"] + ":" + re.sub(r"[\d.,]+|S/", "#", x["titulo"]))[:150]
+
+
+def tablas():
+    from sqlalchemy import text
+    from .db import engine
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_alertas_vistas (login_id INT NOT NULL, clave VARCHAR(150) NOT NULL, accion VARCHAR(8) NOT NULL, "
+                       "nivel VARCHAR(6) NOT NULL DEFAULT '', fecha DATE NOT NULL, PRIMARY KEY (login_id, clave, accion)) DEFAULT CHARSET=utf8mb4"))
+
+
+def _marcar(items: list, lid: int) -> list:
+    """cerrada = ya no sale como aviso emergente hoy; quitada = no sale en la campana mientras siga en el mismo nivel."""
+    tablas()
+    vs = {(x["clave"], x["accion"]): x for x in filas("SELECT clave, accion, nivel, fecha FROM iw_alertas_vistas WHERE login_id=:l", l=lid)}
+    hoy = date.today()
+    for x in items:
+        x["clave"] = _clave(x)
+        c = vs.get((x["clave"], "cerrada"))
+        q = vs.get((x["clave"], "quitada"))
+        x["popup"] = x["nivel"] in ("rojo", "ambar") and not (c and c["fecha"] == hoy) and not (q and q["nivel"] == x["nivel"])
+        x["quitada"] = bool(q and q["nivel"] == x["nivel"])
+    return items
+
+
+def de(op, fresco: bool = False) -> list[dict]:
+    if not op:
+        return []
+    k = int(op["id"])
+    c = _CACHE.get(k)
+    if fresco or not c or time.time() - c[0] > TTL:
+        v = calcular(op)
+        _CACHE[k] = (time.time(), v)
+        return _marcar([dict(x) for x in v], k)
+    return _marcar([dict(x) for x in c[1]], k)
+
+
+def conteo(op) -> int | None:
+    """Para el ícono de arriba: alertas rojas y ámbar. Si el dato está viejo se recalcula en segundo plano."""
+    if not op:
+        return None
+    k = int(op["id"])
+    c = _CACHE.get(k)
+    if (not c or time.time() - c[0] > TTL) and k not in _CALC:
+        _CALC.add(k)
+
+        def run():
+            try:
+                _CACHE[k] = (time.time(), calcular(op))
+            finally:
+                _CALC.discard(k)
+        threading.Thread(target=run, daemon=True).start()
+    if not c:
+        return None
+    return sum(1 for x in _marcar([dict(x) for x in c[1]], k) if x["nivel"] in ("rojo", "ambar") and not x["quitada"])
+
+
+@r.get("/erp/alertas.json")
+def json_(request: Request):
+    op = getattr(request.state, "op", None)
+    items = [x for x in de(op) if not x["quitada"]]
+    items.sort(key=lambda x: ORDEN.get(x["nivel"], 9))
+    return {"items": items, "n": sum(1 for x in items if x["nivel"] in ("rojo", "ambar"))}
+
+
+@r.post("/erp/alertas/{accion}")
+async def accion(request: Request, accion: str):
+    from sqlalchemy import text
+    from .db import engine
+    op = getattr(request.state, "op", None)
+    f = await request.form()
+    if not op or accion not in ("cerrar", "quitar", "restaurar"):
+        return {"ok": False}
+    tablas()
+    cl = str(f.get("clave") or "")[:150]
+    with engine.begin() as c:
+        if accion == "restaurar":
+            c.execute(text("DELETE FROM iw_alertas_vistas WHERE login_id=:l AND clave=:c"), {"l": int(op["id"]), "c": cl})
+        else:
+            c.execute(text("INSERT INTO iw_alertas_vistas (login_id, clave, accion, nivel, fecha) VALUES (:l,:c,:a,:n,CURDATE()) "
+                           "ON DUPLICATE KEY UPDATE nivel=:n, fecha=CURDATE()"),
+                      {"l": int(op["id"]), "c": cl, "a": "cerrada" if accion == "cerrar" else "quitada", "n": str(f.get("nivel") or "")[:6]})
+    return {"ok": True}
+
+
+@r.get("/erp/alertas")
+def pantalla(request: Request):
+    op = getattr(request.state, "op", None)
+    items = de(op, fresco=True)
+    items.sort(key=lambda x: ORDEN.get(x["nivel"], 9))
+    grupos: dict[str, list] = {}
+    for x in sorted(items, key=lambda x: ORDEN.get(x["nivel"], 9)):
+        grupos.setdefault(x["grupo"] or "General", []).append(x)
+    from .main import pagina
+    return pagina(request, "alertas.html", titulo="Mis alertas", grupos=grupos, n_rojo=sum(1 for x in items if x["nivel"] == "rojo"),
+                  n_ambar=sum(1 for x in items if x["nivel"] == "ambar"), total=len(items))

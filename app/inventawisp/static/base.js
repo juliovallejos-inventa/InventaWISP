@@ -89,6 +89,20 @@ function modalClave(){document.querySelectorAll('.dd-w.on').forEach(x=>x.classLi
 async function guardarClave(){const fd=new FormData();fd.append('antigua',document.getElementById('c-ant').value);fd.append('nueva',document.getElementById('c-nue').value);
  const r=await (await fetch('/mi-cuenta/clave',{method:'POST',body:fd})).json();document.getElementById('c-msg').innerHTML='<div class="aviso '+(r.ok?'ok':'err')+'">'+esc(r.msg)+'</div>';if(r.ok)setTimeout(()=>document.getElementById('m-clave').classList.remove('on'),1200)}
 notiCargar();setInterval(notiCargar,120000);
+/* Alertas por persona: campana de indicadores + avisos emergentes que se pueden cerrar (Julio 18/12) */
+const AL_C={rojo:'#e05545',ambar:'#f0a020',azul:'#348fe2',verde:'#00acac'};
+async function alAcc(a,clave,nivel){const fd=new FormData();fd.append('clave',clave);fd.append('nivel',nivel||'');await fetch('/erp/alertas/'+a,{method:'POST',body:fd})}
+function alItem(x,q){return `<div class="al-i" style="--c:${AL_C[x.nivel]}"><span class="al-ic"><i class="fa-solid ${x.icono}"></i></span><a href="${x.url||'/erp/alertas'}"><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small></a>${q?`<button title="Quitar de la campana" onclick="event.stopPropagation();alQuitar(this,'${encodeURIComponent(x.clave)}','${x.nivel}')">×</button>`:''}</div>`}
+async function alQuitar(b,c,n){await alAcc('quitar',decodeURIComponent(c),n);b.closest('.al-i').remove();alCargar(true)}
+async function alCargar(sinPop){let d;try{const r=await fetch('/erp/alertas.json');if(!r.ok)return;d=await r.json()}catch(e){return}
+ const n=document.getElementById('n-al');if(!n)return;n.textContent=d.n;n.hidden=!d.n;
+ document.getElementById('l-al').innerHTML=d.items.map(x=>alItem(x,true)).join('')||'<div class="dd-vacio">Todo en orden 👍</div>';
+ if(sinPop||sessionStorage.alPop==location.pathname)return;sessionStorage.alPop=location.pathname;
+ const pops=d.items.filter(x=>x.popup);if(!pops.length)return;let w=document.getElementById('al-pop');if(!w){w=document.createElement('div');w.id='al-pop';document.body.appendChild(w)}
+ w.innerHTML=pops.slice(0,3).map(x=>`<div class="al-t" style="--c:${AL_C[x.nivel]}"><i class="fa-solid ${x.icono}"></i><a href="${x.url||'/erp/alertas'}"><b>${esc(x.titulo)}</b><small>${esc(x.detalle)}</small></a><button title="Cerrar (queda en la campana)" data-c="${encodeURIComponent(x.clave)}" data-n="${x.nivel}">×</button></div>`).join('')+(pops.length>3?`<a class="al-mas" href="/erp/alertas">y ${pops.length-3} alertas más…</a>`:'');
+ w.querySelectorAll('.al-t button').forEach(b=>b.onclick=()=>{alAcc('cerrar',decodeURIComponent(b.dataset.c),b.dataset.n);b.closest('.al-t').remove();if(!w.querySelector('.al-t'))w.remove()});
+ setTimeout(()=>{w&&w.classList.add('al-fuera')},20000)}
+setTimeout(alCargar,1500);setInterval(()=>alCargar(true),300000);
 (async()=>{try{const t=(await (await fetch('/mi-cuenta/timeout.json')).json()).timeout;if(!t)return;let h;const r=()=>{clearTimeout(h);h=setTimeout(()=>location='/salir',t*60000)};['mousemove','keydown','click','scroll'].forEach(e=>document.addEventListener(e,r,{passive:true}));r()}catch(e){}})();
 ;
 /* Ordenar (asc/desc) y filtrar por columna en todas las tablas con contenido */
