@@ -523,11 +523,23 @@ def instalaciones(request: Request, tab: str = "registro", desde: str = "", hast
         for x in lista:
             x["estate_color"] = colores.get(x["estate"])
         from html import escape as _esc
+        # el coordinador abre la pantalla del técnico desde la fila (Julio, 18/12)
+        ver_tec = _acc.puede(request.state.op, "GET", "/erp/tecnico/1")
+        ventas = {}
+        if ver_tec and lista:
+            ids = ",".join(str(int(x["id"])) for x in lista)
+            ventas = {int(v["instalacion_id"]): int(v["id"]) for v in filas(
+                f"SELECT id, instalacion_id FROM iw_erp_ventas WHERE instalacion_id IN ({ids})")}
         for x in lista:
             x["finst"] = _fdmy(x["fecha_instalacion"])
-            # al pasar el mouse sobre el usuario (DNI) del técnico se ve su nombre
-            x["tecnico_h"] = (f'<span title="{_esc(x["tecnico_nombre"] or "")}" style="cursor:help;border-bottom:1px dotted currentColor">{_esc(x["tecnico"])}</span>'
-                              if x["tecnico"] else "")
+            x["venta_id"] = ventas.get(int(x["id"]))
+            # al pasar el mouse sobre el usuario (DNI) del técnico se ve su nombre; con la venta, abre su pantalla
+            if x["tecnico"] and x["venta_id"]:
+                x["tecnico_h"] = (f'<a href="/erp/tecnico/{x["venta_id"]}" title="Ver la pantalla del técnico ({_esc(x["tecnico_nombre"] or "")})" '
+                                  f'style="border-bottom:1px dotted currentColor">{_esc(x["tecnico"])}</a>')
+            else:
+                x["tecnico_h"] = (f'<span title="{_esc(x["tecnico_nombre"] or "")}" style="cursor:help;border-bottom:1px dotted currentColor">{_esc(x["tecnico"])}</span>'
+                                  if x["tecnico"] else "")
         return _pagina(request, "lista.html", titulo="Instalaciones", pk="id", filas=lista, barra=barra, pestanas=pest, pestana="instalaciones",
                        columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("tecnico_h", "Técnico", "html"), ("zona", "Ubicación", ""),
                                  ("fecha_ingreso", "Fecha", "fecha"), ("cedula", "Nº Cedula", ""), ("finst", "Fecha Instalación", ""),
@@ -535,7 +547,8 @@ def instalaciones(request: Request, tab: str = "registro", desde: str = "", hast
                                  ("notas", "Notas", ""), ("estate", "Estado", "lbl"), ("Vendedor", "Vendedor", ""), ("origen", "origen", "")],
                        ocultas=["origen"],
                        url_editar="/instalaciones/{id}",
-                       acciones=[{"url": "/instalaciones/{id}/hoja", "titulo": "Imprimir hoja de instalación", "icono": "fa-solid fa-print"}])
+                       acciones=([{"url": "/erp/tecnico/{venta_id}", "titulo": "Pantalla del técnico", "icono": "fa-solid fa-helmet-safety", "si": "venta_id"}] if ver_tec else [])
+                       + [{"url": "/instalaciones/{id}/hoja", "titulo": "Imprimir hoja de instalación", "icono": "fa-solid fa-print"}])
     lista = filas(base + "WHERE i.estate='PENDIENTE' AND i.fecha_ingreso BETWEEN :d AND :h ORDER BY i.id DESC", d=desde, h=hasta)
     for x in lista:
         x["finst"] = _fdmy(x["fecha_instalacion"])
