@@ -413,8 +413,13 @@ def fijos(request: Request):
     for f in filas("SELECT * FROM iw_fin_fijos ORDER BY activo DESC, dia, concepto"):
         f = dict(f)
         pagos = {p["vence"]: p for p in filas("SELECT * FROM iw_fin_fijos_pagos WHERE fijo_id=:f", f=f["id"])}
+        # solo el periodo del mes en curso (pagado o no) y los vencidos sin pagar; los meses que vienen no se muestran
+        fin_mes = _sumar_meses(date(hoy.year, hoy.month, 1), 1) - timedelta(days=1)
         f["periodos"] = [{"vence": d, "pago": pagos.get(d), "alerta": "" if d in pagos else _alerta(d, hoy)}
-                         for d in _ocurrencias(f, _sumar_meses(date(hoy.year, hoy.month, 1), -2), _sumar_meses(hoy, 2))]
+                         for d in _ocurrencias(f, _sumar_meses(date(hoy.year, hoy.month, 1), -24), fin_mes)
+                         if (d.year, d.month) == (hoy.year, hoy.month) or (d < hoy and d not in pagos)]
+        prox = [d for d in _ocurrencias(f, fin_mes + timedelta(days=1), _sumar_meses(fin_mes, 13)) if d > fin_mes]
+        f["proximo"] = prox[0] if prox else None
         f["frec"] = FRECS.get(int(f["cada"]), "")
         lista.append(f)
     mensual = sum(float(f["monto"]) / int(f["cada"] or 1) for f in lista if f["activo"])
