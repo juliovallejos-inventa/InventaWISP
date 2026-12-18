@@ -106,7 +106,15 @@ async def cambiar_clave(request: Request):
         return JSONResponse({"ok": False, "msg": "La nueva contraseña debe tener al menos 6 caracteres"})
     if not seguridad.autenticar(request.state.op["usuario"], antigua):
         return JSONResponse({"ok": False, "msg": "La contraseña antigua no es correcta"})
+    if nueva != (f.get("repite") or nueva):
+        return JSONResponse({"ok": False, "msg": "Las contraseñas no coinciden"})
+    dni = str(fila("SELECT COALESCE((SELECT dni FROM iw_crm_personal WHERE operador_id=:i LIMIT 1), '') d", i=_op(request))["d"] or "")
+    if nueva == antigua or (dni and nueva == dni):
+        return JSONResponse({"ok": False, "msg": "Usa una contraseña distinta a tu DNI y a la anterior"})
     h = bcrypt.hashpw(nueva.encode(), bcrypt.gensalt()).decode()
     with engine.begin() as c:
         c.execute(text("REPLACE INTO iw_operador_clave (login_id, hash) VALUES (:i, :h)"), {"i": _op(request), "h": h})
+        c.execute(text("UPDATE iw_erp_acceso SET cambiar_clave=0 WHERE login_id=:i"), {"i": _op(request)})
+    from . import accesos
+    accesos.olvidar(_op(request))
     return JSONResponse({"ok": True, "msg": "Contraseña actualizada"})

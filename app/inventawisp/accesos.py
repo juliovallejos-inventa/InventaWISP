@@ -69,7 +69,7 @@ TIPOS_ERP = [("admin_erp", "Administrador ERP"), ("vendedor", "Vendedor ERP"), (
 # pantalla de inicio según rol
 INICIO = {"admin_erp": "/erp/organizacion", "vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/ordenes", "almacenero": "/almacen", "rrhh": "/erp/rrhh",
           "tecnico": "/erp/tecnico", "lider_cuadrilla": "/erp/tecnico", "jefe_planta": "/erp/planta"}
-LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema")
+LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema", "/mi-cuenta")  # Julio 18/12: todos editan su perfil y su clave
 _cache: dict[int, tuple[float, dict | None]] = {}
 
 
