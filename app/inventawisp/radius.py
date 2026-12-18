@@ -17,7 +17,7 @@ import struct
 
 from sqlalchemy import text
 
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 GRUPO_MOROSO = "iw_moroso"
 
@@ -91,6 +91,7 @@ def espejo_resumen(sid: int) -> dict:
     return {"activo": sid in routers_prueba(), "n": int(x.get("n") or 0), "ultima": x.get("ult")}
 
 
+@una_vez
 def preparar_tablas():
     """radpostauth de MikroWISP no guarda el router: se agrega la columna (se repite tras cada resincronización)."""
     with engine.begin() as c:
@@ -233,11 +234,21 @@ def estado() -> dict:
     attrs = _atributo(80, b"\x00" * 16)
     paquete = struct.pack("!BBH16s", 12, secrets.randbelow(256), 20 + len(attrs), autent) + attrs
     paquete = paquete[:-16] + hmac.new(secreto, paquete, hashlib.md5).digest()
+    # Si el contenedor está apagado el nombre «radius» no existe y la búsqueda DNS tardaba ~5 s: se resuelve aparte con
+    # tiempo corto, así Ajustes › Freeradius abre al instante aunque el servicio esté detenido.
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError as _TO
+    ex = ThreadPoolExecutor(1)
+    try:
+        ip = ex.submit(socket.gethostbyname, "radius").result(timeout=0.3)  # encendido responde en milisegundos
+    except (_TO, OSError):
+        return {"activo": False, "texto": "Detenido (el servicio RADIUS no está encendido)"}
+    finally:
+        ex.shutdown(wait=False)
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.settimeout(3)
+    s.settimeout(2)
     t0 = _t.time()
     try:
-        s.sendto(paquete, ("radius", 1812))
+        s.sendto(paquete, (ip, 1812))
         s.recvfrom(4096)
         return {"activo": True, "texto": f"Activo · responde en {(_t.time() - t0) * 1000:.0f} ms"}
     except OSError as e:

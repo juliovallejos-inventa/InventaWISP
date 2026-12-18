@@ -21,7 +21,7 @@ from sqlalchemy import text
 
 from . import fotos
 from . import crud, ventas_campo as vc
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
 BASE = "/erp/tecnico"
@@ -70,6 +70,7 @@ def _servicio_de(v, servicios):
     return servicios[-1] if servicios else None
 
 
+@una_vez
 def tablas():
     vc.tablas()
     with engine.begin() as c:
@@ -683,6 +684,7 @@ SOL_ESTADOS = {"pendiente": ("Por autorizar", "#f59c1a"), "aprobada": ("Autoriza
                "rechazada": ("Rechazada", "#ff5b57"), "error": ("Autorizada con error", "#e05545")}
 
 
+@una_vez
 def tablas_sol():
     with engine.begin() as c:
         c.execute(text(

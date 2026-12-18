@@ -16,7 +16,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
 BASE = "/erp/finanzas"
@@ -25,6 +25,7 @@ FRECS = {1: "Mensual", 2: "Bimestral", 3: "Trimestral", 6: "Semestral", 12: "Anu
 AVISO_DIAS = 7
 
 
+@una_vez
 def tablas():
     with engine.begin() as c:
         c.execute(text(

@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from . import rrhh
 from . import ventas_campo as vc
-from .db import engine, filas
+from .db import engine, filas, una_vez
 from .metas import MESES, _avance, _mes
 
 r = APIRouter()
@@ -28,6 +28,7 @@ CUENTA_SOLA = tuple(ACTIVIDADES)  # todo se cuenta solo: ventas instaladas + ór
 TECNICOS = ("tecnico", "lider_cuadrilla")
 
 
+@una_vez
 def tablas():
     with engine.begin() as c:
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_erp_tecnico_funciones (personal_id INT NOT NULL, funcion VARCHAR(20) NOT NULL, "

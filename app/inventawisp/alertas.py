@@ -20,7 +20,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Request
 
-from .db import fila, filas, valor
+from .db import fila, filas, valor, una_vez
 
 r = APIRouter()
 _CACHE: dict[int, tuple[float, list]] = {}
@@ -457,6 +457,7 @@ def _clave(x) -> str:
     return (x["grupo"] + ":" + re.sub(r"[\d.,]+|S/", "#", x["titulo"]))[:150]
 
 
+@una_vez
 def tablas():
     from sqlalchemy import text
     from .db import engine
@@ -622,7 +623,7 @@ def pantalla(request: Request, usuario: int = 0):
     if viendo:
         items = [dict(x, quitada=False) for x in calcular({"id": int(viendo["id"]), "nombre": viendo["nombre"]})]
     else:
-        items = de(op, fresco=True)
+        items = de(op, fresco=time.time() - _CACHE.get(int(op["id"]), (0.0,))[0] > 30)  # recién calculadas: no se repite
     items.sort(key=lambda x: ORDEN.get(x["nivel"], 9))
     grupos: dict[str, list] = {}
     for x in sorted(items, key=lambda x: ORDEN.get(x["nivel"], 9)):

@@ -19,7 +19,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy import text
 
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
 CARPETA = "/archivos/almacen/productos"
@@ -33,6 +33,7 @@ TIPO_ALM_TXT = dict(TIPOS_ALM)
 MAX_FOTOS = 8
 
 
+@una_vez
 def tablas():
     with engine.begin() as c:
         c.execute(text(
@@ -452,6 +453,7 @@ CARP_CAR = "/archivos/almacen/catalogo/carretes"
 EST_CAR = {"disponible": "Disponible", "en_uso": "En uso", "agotado": "Agotado", "baja": "De baja"}
 
 
+@una_vez
 def tablas_carretes():
     tablas()
     with engine.begin() as c:
@@ -738,6 +740,7 @@ def carrete_eliminar(cid: int):
 
 
 # ================================================================ CONTEO DE INVENTARIO (celular + escáner)
+@una_vez
 def tablas_conteo():
     tablas()
     with engine.begin() as c:

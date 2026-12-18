@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from . import inventario as inv
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
 
@@ -50,6 +50,7 @@ PASAN = ("entrega", "devolucion", "traslado")
 MENU = "almacen/productos/menu"
 
 
+@una_vez
 def tablas():
     inv.tablas_carretes()
     inv.tablas_conteo()

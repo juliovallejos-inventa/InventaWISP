@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from . import ordenes as od
 from . import ventas_campo as vc
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
 BASE = "/erp/recojos"
@@ -24,6 +24,7 @@ EST = {"pendiente": ("Por marcar", "#8a96a3"), "recogido": ("Recogido", "#00acac
 _LOCK = threading.Lock()
 
 
+@una_vez
 def tablas():
     with engine.begin() as c:
         c.execute(text(
@@ -105,6 +106,27 @@ def items(oid: int) -> list[dict]:
     tablas()
     return [dict(x) for x in filas("SELECT i.*, p.producto FROM iw_recojo_items i LEFT JOIN productos p ON p.id=i.producto_id "
                                    "WHERE i.orden_id=:o ORDER BY i.id", o=oid)]
+
+
+def _num(v) -> int:
+    """Número entero de un campo del formulario; 0 si viene vacío o con algo que no es número."""
+    try:
+        return int(str(v or "0").strip())
+    except ValueError:
+        return 0
+
+
+def items_de(oids: list[int]) -> dict[int, list[dict]]:
+    """Los equipos de varias órdenes en una sola consulta (la lista de recojos tenía cientos de órdenes)."""
+    out: dict[int, list[dict]] = {}
+    if not oids:
+        return out
+    tablas()
+    lst = ",".join(str(int(o)) for o in oids)
+    for x in filas("SELECT i.*, p.producto FROM iw_recojo_items i LEFT JOIN productos p ON p.id=i.producto_id "
+                   f"WHERE i.orden_id IN ({lst}) ORDER BY i.id"):
+        out.setdefault(int(x["orden_id"]), []).append(dict(x))
+    return out
 
 
 def resumen(oid: int) -> dict:
@@ -285,9 +307,10 @@ def lista(request: Request, ver: str = "validar"):
     out = []
     its = intentos([int(o["id"]) for o in ords])
     vend = vendedores_de([int(o["cliente_id"]) for o in ords if o["cliente_id"]])
+    todos = items_de([int(o["id"]) for o in ords])
     for o in ords:
         o = dict(o)
-        o["items"] = items(o["id"])
+        o["items"] = todos.get(int(o["id"]), [])
         o["intentos"] = its.get(int(o["id"]), [])
         o["vendedor"] = vend.get(int(o["cliente_id"] or 0), "")
         b = o.get("baja")
@@ -320,7 +343,7 @@ async def validar(request: Request, oid: int):
     f = await request.form()
     k = _alm()
     volver = BASE
-    alm = int(f.get("almacen") or 0)
+    alm = _num(f.get("almacen"))
     o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i AND tipo='recojo'", i=oid)
     if not o:
         return vc._ir(volver, error="La orden no existe")
@@ -331,7 +354,7 @@ async def validar(request: Request, oid: int):
     lineas: dict[int, dict] = {}
     con_stock = []
     for x in xs:
-        pid = int(f.get(f"prod_{x['id']}") or 0)
+        pid = _num(f.get(f"prod_{x['id']}"))
         if not pid:
             continue  # se valida sin entrar al stock (equipo que no se controla en almacén)
         p = pr.get(pid)

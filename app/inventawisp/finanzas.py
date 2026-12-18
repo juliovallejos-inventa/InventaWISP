@@ -37,16 +37,31 @@ def _op(request):
 
 
 # ---------------------------------------------------------------- Estadísticas
+_ANOS = [0.0, []]
+
+
+def _anos_pagos() -> list:
+    """Años con pagos (selector de Estadísticas): recorre todas las operaciones, se guarda 1 hora."""
+    import time as _t
+    if _t.time() - _ANOS[0] > 3600 or not _ANOS[1]:
+        _ANOS[1] = [x["a"] for x in filas("SELECT DISTINCT YEAR(fecha_pago) a FROM operaciones WHERE fecha_pago>'2000-01-01' ORDER BY a DESC")]
+        _ANOS[0] = _t.time()
+    if date.today().year not in _ANOS[1]:
+        _ANOS[1] = [date.today().year] + _ANOS[1]
+    return _ANOS[1]
 @r.get("/finanzas/estadisticas")
 def estadisticas(request: Request, ano: int = 0, pop: int = 0):
     ano = ano or date.today().year
-    cond_o, cond_g, p = "", "", {"a": ano}
+    cond_o, cond_g, p = "", "", {"a": ano, "d": f"{ano}-01-01", "h": f"{ano + 1}-01-01"}
     if pop:
         cond_o = "AND EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)"
         cond_g = "AND g.idnodo=:pop"
         p["pop"] = pop
     cob = {r_["m"]: r_ for r_ in filas(f"SELECT MONTH(o.fecha_pago) m, SUM(o.cobrado) cobrado, SUM(o.comision) comision "
-                                        f"FROM operaciones o WHERE YEAR(o.fecha_pago)=:a {cond_o} GROUP BY m", **p)}
+                                        f"FROM operaciones o WHERE o.fecha_pago>=:d AND o.fecha_pago<:h {cond_o} GROUP BY m", **p)}
+    # cantidad de operaciones por mes en una sola consulta (antes eran 12) y por rango de fechas, que usa el índice
+    n_op = {int(r_["m"]): int(r_["n"]) for r_ in filas("SELECT MONTH(fecha_pago) m, COUNT(*) n FROM operaciones WHERE fecha_pago>=:d AND fecha_pago<:h "
+                                                        "GROUP BY m", d=p["d"], h=p["h"])}
     gas = {r_["m"]: r_ for r_ in filas(f"SELECT MONTH(g.fecha) m, SUM(CASE WHEN g.tipo='ingreso' THEN g.monto ELSE 0 END) ing, "
                                         f"SUM(CASE WHEN g.tipo<>'ingreso' THEN g.monto ELSE 0 END) egr FROM gastos g "
                                         f"WHERE YEAR(g.fecha)=:a {cond_g} GROUP BY m", **p)}
@@ -57,11 +72,11 @@ def estadisticas(request: Request, ano: int = 0, pop: int = 0):
              "ingresos": Decimal(g.get("ing") or 0), "egresos": Decimal(g.get("egr") or 0)}
         x["bruto"] = x["cobrado"] + x["ingresos"]
         x["neto"] = x["bruto"] - x["comision"] - x["egresos"]
-        x["total_op"] = valor("SELECT COUNT(*) FROM operaciones WHERE YEAR(fecha_pago)=:a AND MONTH(fecha_pago)=:m", a=ano, m=m)
+        x["total_op"] = n_op.get(m, 0)
         for k in tot:
             tot[k] += x[k]
         lista.append(x)
-    anos = [x["a"] for x in filas("SELECT DISTINCT YEAR(fecha_pago) a FROM operaciones WHERE fecha_pago>'2000-01-01' ORDER BY a DESC")]
+    anos = _anos_pagos()
     pops = filas("SELECT id, nodo FROM server ORDER BY id")
     # como MikroWISP: filtros arriba (se aplican al cambiar), gráfico de barras y luego la tabla
     form = ('<form class="es-f" onchange="this.submit()"><div><label>Router</label><select class="f" name="pop"><option value="0">Todos los Router</option>' +

@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from . import rrhh
 from . import ventas_campo as vc
-from .db import engine, filas, valor
+from .db import engine, filas, valor, una_vez
 
 r = APIRouter()
 BASE = "/erp/metas"
@@ -25,6 +25,7 @@ CAMPOS = ("inst", "monto", "t_internet", "t_duo", "t_migracion", "t_adicional", 
 RAIZ = 0  # nodo virtual: el Administrador ERP
 
 
+@una_vez
 def tablas():
     with engine.begin() as c:
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_erp_metas (mes CHAR(7) NOT NULL, personal_id INT NOT NULL, meta INT NOT NULL DEFAULT 0, "

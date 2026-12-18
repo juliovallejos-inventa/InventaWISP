@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from sqlalchemy import text
 
 from . import ventas_campo as vc
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
 BASE = "/erp/ordenes"
@@ -39,6 +39,7 @@ MOTIVOS_CAMBIO = {"malograda": "Malograda / no enciende", "senal": "Sin señal /
                   "cliente": "El cliente pidió el cambio", "otro": "Otro motivo"}
 
 
+@una_vez
 def tablas():
     with engine.begin() as c:
         c.execute(text(

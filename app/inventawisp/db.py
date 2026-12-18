@@ -23,3 +23,23 @@ def fila(sql: str, **params) -> dict | None:
 def valor(sql: str, **params):
     with engine.connect() as c:
         return c.execute(text(sql), params).scalar()
+
+
+def una_vez(fn):
+    """Para las funciones que crean o ajustan tablas (CREATE TABLE IF NOT EXISTS, ALTER…): corren una sola vez por proceso
+    en vez de en cada página. Si fallan, se reintentan en la siguiente llamada."""
+    import functools
+    import threading
+    hecho = [False]
+    candado = threading.Lock()
+
+    @functools.wraps(fn)
+    def envoltura():
+        if hecho[0]:
+            return None
+        with candado:
+            if not hecho[0]:
+                fn()
+                hecho[0] = True
+        return None
+    return envoltura

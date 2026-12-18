@@ -1010,12 +1010,25 @@ def cloud_respaldar(request: Request):
     return _ir("/ajustes/cloud", ok="Respaldo iniciado: tarda unos minutos. El resultado aparece abajo y en el grupo de Telegram.")
 
 
+_TG_BOT: dict[str, tuple[float, dict]] = {}
+
+
 def _tg_bot(token: str) -> dict:
+    """Nombre del bot (@usuario). Se pregunta a Telegram una vez por hora: antes cada carga de la página esperaba la respuesta."""
+    import hashlib
+    import time as _t
     from . import respaldo
     if not token:
         return {}
+    k = hashlib.sha256(token.encode()).hexdigest()
+    c = _TG_BOT.get(k)
+    if c and _t.time() - c[0] < 3600:
+        return c[1]
     r_ = respaldo._tg(token, "getMe", b"", "application/x-www-form-urlencoded", 6)
-    return {"usuario": (r_.get("result") or {}).get("username", ""), "error": "" if r_.get("ok") else (r_.get("description") or "Token no válido")}
+    v = {"usuario": (r_.get("result") or {}).get("username", ""), "error": "" if r_.get("ok") else (r_.get("description") or "Token no válido")}
+    if not v["error"]:
+        _TG_BOT[k] = (_t.time(), v)
+    return v
 
 
 @r.post("/ajustes/cloud/telegram")

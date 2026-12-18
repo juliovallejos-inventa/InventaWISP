@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import text
 
 from . import ventas_campo as vc
-from .db import engine, fila, filas
+from .db import engine, fila, filas, una_vez
 
 r = APIRouter()
 BASE = "/erp/fotos"
@@ -31,6 +31,7 @@ CATEGORIAS = {"acta": "Acta", "contrato": "Contrato", "dni": "DNI", "equipo": "E
               "trabajo": "Trabajo", "otro": "Otro"}
 
 
+@una_vez
 def tablas():
     with engine.begin() as c:
         c.execute(text(
