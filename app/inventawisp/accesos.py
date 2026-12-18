@@ -29,9 +29,10 @@ _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/s
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR,
-    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar", "crm/personal/brevete",
+    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/personal/brevete",
                                    "crm/reportes/menu", "crm/reportes/exportar", "crm/rendimiento/exportar"],
     "coordinador": ["crm/reportes/menu", "crm/reportes/exportar", "crm/kpi/menu", "crm/rendimiento/menu", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
+                    "crm/zonas/menu", "crm/zonas/editar",  # Julio 18/12: zonas las editan coordinador, jefe de planta y admin; ventas solo las ve
                     # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
                     "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
                     "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/editar-instalacion",
@@ -49,7 +50,7 @@ PERFILES = {
     # jefe de planta: registra y edita a sus técnicos; en Personal solo ve a los que tiene a cargo y los que él registró
     # (Julio 12/12) también arma cuadrillas y ve/marca asistencia de su personal; rutas no
     "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
-                    "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete"],
+                    "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete", "crm/zonas/menu", "crm/zonas/editar"],
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
     "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")]
                   + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its
