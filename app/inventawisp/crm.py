@@ -561,7 +561,7 @@ def _alcance_personal(request):
     un supervisor o jefe ve solo su rama (debajo de su rango) y las fichas que él registró."""
     from . import acceso, ventas_campo as vc
     op = request.state.op or {}
-    if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or acceso.puede_permiso(op, "crm/campo/admin"):
+    if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or acceso.puede_permiso(op, "crm/campo/admin") or es_rrhh(request):
         return None
     me = vc.yo(request)
     if not me:
@@ -575,6 +575,18 @@ def _alcance_personal(request):
 
 
 _MANDOS = ("supervisor", "jefe_ventas", "jefe_planta")
+
+
+def _es_admin_erp(request) -> bool:
+    from . import acceso
+    op = request.state.op or {}
+    return acceso.es_libre(op) or int(op.get("id") or 0) == 1 or acceso.puede_permiso(op, "crm/campo/admin")
+
+
+def es_rrhh(request) -> bool:
+    """Recursos humanos (Julio 18/12): ve y edita a todo el personal y su asistencia."""
+    from . import acceso
+    return acceso.puede_permiso(request.state.op or {}, "crm/rrhh/menu")
 
 
 def _rol_nuevo(request) -> str:
@@ -933,6 +945,10 @@ async def personal_guardar(request: Request, pid: int = 0):
                 d.update(grupo_id=g, jornada=propios.get("jornada") or "", turno=propios.get("turno") or "",
                          horario_estudios=propios.get("horario_estudios") or "")
         d["rol"] = d.get("rol") if d.get("rol") in rrhh.ROLES else ""
+        if d["rol"] == "admin_erp" and not _es_admin_erp(request):
+            antes = valor("SELECT rol FROM iw_crm_personal WHERE id=:i", i=pid) if pid else ""
+            if antes != "admin_erp":
+                raise ValueError("Solo el Administrador ERP puede dar el rol Administrador ERP")
         d["jornada"] = d.get("jornada") if d.get("jornada") in rrhh.JORNADAS else ""
         d["turno"] = d.get("turno") if d.get("turno") in rrhh.TURNOS else ""
         d["horario_estudios"] = " ".join((d.get("horario_estudios") or "").split())[:255]

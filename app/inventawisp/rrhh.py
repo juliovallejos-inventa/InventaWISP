@@ -30,13 +30,13 @@ from .db import engine, fila, filas, valor
 r = APIRouter()
 BASE = "/erp/equipos"
 ROLES = {"admin_erp": "Administrador ERP", "vendedor": "Vendedor", "supervisor": "Supervisor de ventas", "jefe_ventas": "Jefe de ventas", "jefe_planta": "Jefe de planta", "almacenero": "Almacenero", "tecnico": "Técnico",
-         "lider_cuadrilla": "Líder de cuadrilla", "coordinador": "Coordinación / validación", "administrativo": "Administrativo", "otro": "Otro"}
+         "lider_cuadrilla": "Líder de cuadrilla", "coordinador": "Coordinación / validación", "administrativo": "Administrativo", "rrhh": "Recursos humanos", "otro": "Otro"}
 JORNADAS = ["Part time", "Full time"]
 TURNOS = ["Mañana", "Tarde", "Completo"]
 TIPOS_GRUPO = {"ventas": "Equipo de ventas", "cuadrilla": "Cuadrilla técnica"}
 # marcas de asistencia: (texto, color de fondo)
 MARCAS = {"A": ("Asistió", "#00acac"), "F": ("Falta", "#ff5b57"), "D": ("Descanso", "#8a96a3"), "T": ("Tardanza", "#f59c1a"), "P": ("Permiso", "#727cb6"), "V": ("Vacaciones", "#348fe2"),
-          "Fe": ("Feriado / no laborable", "#9b6fd0")}
+          "Fe": ("Feriado / no laborable", "#9b6fd0"), "DM": ("Descanso médico", "#2d9cdb"), "L": ("Licencia", "#5b6b82")}
 # domingos y feriados del calendario: sin marca cuentan como «Fe» (no laborable, no es falta ni descuenta)
 
 
@@ -368,6 +368,8 @@ def _alcance(request):
     su gente ((rama, login)); el resto (operadores de MikroWISP, oficina) solo el personal que no está en ningún grupo."""
     from . import crm
     a = crm._alcance_personal(request) if request is not None else None
+    if request is not None and crm.es_rrhh(request):
+        return None
     if a is None and request is not None and not _es_admin(request):
         return "sin_grupo"
     return a

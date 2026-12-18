@@ -1,0 +1,77 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<style>{% include "_rend_css.html" %}
+.rh-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px}
+.rh-c{border:1px solid #e3e8ef;border-radius:12px;padding:12px 14px;background:#fff}
+.rh-c h3{margin:0 0 8px;font-size:15px;color:#1f3b66;display:flex;align-items:center;gap:8px}
+.rh-c h3 small{margin-left:auto;font-weight:400;color:#7a8699}
+.rh-t{width:100%;border-collapse:collapse;font-size:13px}.rh-t td,.rh-t th{padding:5px 6px;border-bottom:1px solid #eef1f5;text-align:left}
+.rh-t th{font-size:11px;text-transform:uppercase;color:#6b778a}.rh-t td.n,.rh-t th.n{text-align:right}
+.rh-tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;margin:1px 2px;background:#fde3e0;color:#c9372c}
+.rh-m{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;color:#fff}
+.rh-vacio{color:#8a96a3;font-size:13px;padding:6px 0}
+.rh-f{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr;gap:8px;align-items:end}.rh-f label{font-size:12px;color:#6b778a;display:block}
+</style>
+<div class="panel rp"><div class="panel-cab azul">Recursos humanos · {{ meses[mes] }} {{ anio }}</div><div class="panel-cuerpo">
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+<b style="font-size:13px">Mes:</b><select class="f" name="mes" style="width:auto" onchange="this.form.submit()">{% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if m == mes }}>{{ meses[m] }}</option>{% endfor %}</select>
+<select class="f" name="anio" style="width:auto" onchange="this.form.submit()">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select>
+<span style="margin-left:auto;display:flex;gap:6px">
+{% if nuevo %}<a class="btn prim" href="/erp/personal/nuevo"><i class="fa-solid fa-user-plus"></i> Registrar persona</a>{% endif %}
+<a class="btn" href="/erp/personal"><i class="fa-solid fa-id-card"></i> Lista de personal</a>
+<a class="btn" href="/erp/equipos/asistencia?anio={{ anio }}&mes={{ mes }}"><i class="fa-solid fa-calendar-check"></i> Asistencia</a></span></form>
+
+<div class="rp-kpi">
+<div class="rp-k"><small>Personal activo</small><b>{{ act|length }}</b><small>{% for t, n in por_tipo[:4] %}{{ t }} {{ n }}{{ ' · ' if not loop.last }}{% endfor %}</small></div>
+<div class="rp-k v"><small>Ingresos del mes</small><b>{{ ingresos|length }}</b><small>{{ prueba|length }} en periodo de prueba (menos de 3 meses)</small></div>
+<div class="rp-k r"><small>Salidas del mes</small><b>{{ salidas|length }}</b><small>rotación {{ rot }}%</small></div>
+<div class="rp-k {{ 'v' if pct_as and pct_as >= 95 else ('a' if pct_as and pct_as >= 85 else 'r') }}"><small>Asistencia del mes</small><b>{{ pct_as if pct_as is not none else '—' }}{{ '%' if pct_as is not none }}</b><small>{{ cnt.get('F', 0) }} faltas · {{ cnt.get('T', 0) }} tardanzas</small></div>
+<div class="rp-k a"><small>Ausentes hoy</small><b>{{ hoy_aus|length }}</b><small>vacaciones, permisos, descansos médicos y licencias</small></div>
+<div class="rp-k {{ 'r' if incompletas else 'v' }}"><small>Fichas incompletas</small><b>{{ incompletas|length }}</b><small>de {{ act|length }} activos</small></div>
+</div>
+
+<div class="rh-g">
+{% if aus_edit %}<div class="rh-c" style="grid-column:1/-1"><h3><i class="fa-solid fa-umbrella-beach"></i> Registrar vacaciones o ausencia <small>se marca sola en Asistencia, día por día (domingos y feriados no)</small></h3>
+<form method="post" action="/erp/rrhh/ausencias"><div class="rh-f" style="grid-template-columns:2fr 1.2fr 1fr 1fr 2fr auto">
+<div><label>Persona</label><select class="f" name="personal_id" required><option value="">— Elige —</option>{% for p in gente_sel %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}</select></div>
+<div><label>Tipo</label><select class="f" name="tipo">{% for k, t in tipos_aus.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></div>
+<div><label>Desde</label><input class="f" type="date" name="desde" required value="{{ hoy.isoformat() }}"></div>
+<div><label>Hasta</label><input class="f" type="date" name="hasta" required value="{{ hoy.isoformat() }}"></div>
+<div><label>Nota (opcional)</label><input class="f" name="nota" maxlength="200" placeholder="Ej. vacaciones 2026, certificado médico Nº…"></div>
+<div><button class="btn prim">Registrar</button></div></div></form></div>{% endif %}
+
+<div class="rh-c"><h3><i class="fa-solid fa-plane-departure"></i> Ausencias en curso y próximas <small>{{ aus|length }}</small></h3>
+{% if aus %}<table class="rh-t no-dt"><tr><th>Persona</th><th>Tipo</th><th>Fechas</th><th class="n">Días</th><th></th></tr>
+{% for a in aus %}<tr{% if a.estado == 'pasada' %} style="opacity:.55"{% endif %}><td><b>{{ a.nombre }}</b>{% if a.nota %}<br><small>{{ a.nota }}</small>{% endif %}</td>
+<td><span class="rh-m" style="background:{{ marcas.get(a.tipo, ('', '#8a96a3'))[1] }}">{{ a.tipo_txt }}</span>{% if a.estado == 'hoy' %} <small style="color:#d98a00;font-weight:700">hoy</small>{% endif %}</td>
+<td style="white-space:nowrap">{{ a.desde.strftime('%d/%m') }} → {{ a.hasta.strftime('%d/%m/%Y') }}</td><td class="n">{{ a.dias }}</td>
+<td>{% if aus_edit and a.estado != 'pasada' %}<form method="post" action="/erp/rrhh/ausencias/{{ a.id }}/anular" onsubmit="return confirm('¿Anular esta ausencia? Se quita de Asistencia.')"><button class="btn-s" title="Anular"><i class="fa-solid fa-xmark"></i></button></form>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<div class="rh-vacio">No hay ausencias registradas.</div>{% endif %}</div>
+
+<div class="rh-c"><h3><i class="fa-solid fa-clipboard-list"></i> Fichas incompletas <small>revisa: {{ campos_ficha|join(', ') }}</small></h3>
+{% if incompletas %}<div style="max-height:360px;overflow:auto"><table class="rh-t no-dt"><tr><th>Persona</th><th>Le falta</th><th></th></tr>
+{% for x in incompletas %}<tr><td><b>{{ x.p.nombre }}</b><br><small>{{ x.p.tipo or '' }}</small></td><td>{% for f in x.falta %}<span class="rh-tag">{{ f }}</span>{% endfor %}</td>
+<td>{% if editar %}<a class="btn-s" href="/erp/personal/{{ x.p.id }}" data-modal="lg" title="Completar ficha"><i class="fa-solid fa-pen"></i></a>{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<div class="rh-vacio">Todas las fichas activas están completas.</div>{% endif %}</div>
+
+<div class="rh-c"><h3><i class="fa-solid fa-user-clock"></i> Faltas y tardanzas de {{ meses[mes] }}</h3>
+{% if ranking %}<table class="rh-t no-dt"><tr><th>Persona</th><th class="n">Faltas</th><th class="n">Tardanzas</th></tr>
+{% for x in ranking %}<tr><td>{{ x.p.nombre }}</td><td class="n" style="color:#e05545;font-weight:700">{{ x.F }}</td><td class="n" style="color:#d98a00;font-weight:700">{{ x.T }}</td></tr>{% endfor %}</table>
+{% else %}<div class="rh-vacio">Sin faltas ni tardanzas marcadas este mes.</div>{% endif %}
+<p class="rp-ay" style="margin:8px 0 0">Marcas del mes: {% for k, v in marcas.items() if cnt.get(k) %}<span class="rh-m" style="background:{{ v[1] }}">{{ v[0] }} {{ cnt[k] }}</span> {% endfor %}</p></div>
+
+<div class="rh-c"><h3><i class="fa-solid fa-right-left"></i> Ingresos y salidas de {{ meses[mes] }}</h3>
+{% if ingresos or salidas %}<table class="rh-t no-dt"><tr><th>Persona</th><th>Movimiento</th><th>Fecha</th></tr>
+{% for p in ingresos %}<tr><td>{{ p.nombre }}</td><td style="color:#00a3a3;font-weight:700">Ingreso</td><td>{{ p.fecha_ingreso.strftime('%d/%m/%Y') }}</td></tr>{% endfor %}
+{% for p in salidas %}<tr><td>{{ p.nombre }}</td><td style="color:#e05545;font-weight:700">Salida</td><td>{{ p.fecha_salida.strftime('%d/%m/%Y') }}</td></tr>{% endfor %}</table>
+{% else %}<div class="rh-vacio">Sin ingresos ni salidas este mes.</div>{% endif %}
+{% if prueba %}<p class="rp-ay" style="margin:8px 0 0"><b>En periodo de prueba:</b> {% for p in prueba %}{{ p.nombre }} ({{ p.antig }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}</div>
+
+<div class="rh-c"><h3><i class="fa-solid fa-cake-candles"></i> Cumpleaños de {{ meses[mes] }}</h3>
+{% if cumple %}<table class="rh-t no-dt">{% for p in cumple %}<tr><td><b>{{ p.fecha_nacimiento.strftime('%d/%m') }}</b></td><td>{{ p.nombre }}</td><td class="n">{{ p.edad }} años</td></tr>{% endfor %}</table>
+{% else %}<div class="rh-vacio">Nadie cumple años este mes (o falta la fecha de nacimiento en la ficha).</div>{% endif %}</div>
+
+<div class="rh-c"><h3><i class="fa-solid fa-id-card-clip"></i> Licencias de conducir por vencer <small>próximos 45 días</small></h3>
+{% if lic %}<table class="rh-t no-dt">{% for p in lic %}<tr><td>{{ p.nombre }}</td><td>{{ p.brevete_clase or '' }}</td><td class="n" style="color:{{ '#e05545' if p.brevete_vence < hoy else '#d98a00' }};font-weight:700">{{ 'venció' if p.brevete_vence < hoy else 'vence' }} {{ p.brevete_vence.strftime('%d/%m/%Y') }}</td></tr>{% endfor %}</table>
+{% else %}<div class="rh-vacio">Ninguna licencia vence pronto.</div>{% endif %}</div>
+</div>
+</div></div>{% endblock %}

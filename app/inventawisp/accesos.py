@@ -41,6 +41,10 @@ PERFILES = {
     "administrativo": ["crm/personal/menu"],
     # Administrador ERP: todo el ERP (todas las llaves de la sección ERP de Gestión personal)
     "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items if ruta[0] == "crm"],
+    # Julio 18/12: Recursos humanos — todo el personal (fichas, cuenta de pago, brevetes), asistencia y ausencias, rendimiento
+    "rrhh": ["crm/rrhh/menu", "crm/rrhh/ausencias", "crm/personal/menu", "crm/personal/nuevo", "crm/personal/editar", "crm/personal/brevete",
+             "crm/personal/exportar", "crm/personal/tipos", "crm/personal/pago", "crm/equipos/menu", "crm/asistencia/menu", "crm/asistencia/marcar",
+             "crm/rendimiento/menu", "crm/rendimiento/exportar"],
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
     # jefe de planta: registra y edita a sus técnicos; en Personal solo ve a los que tiene a cargo y los que él registró
     # (Julio 12/12) también arma cuadrillas y ve/marca asistencia de su personal; rutas no
@@ -56,13 +60,13 @@ ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/superviso
              "crm/personal/menu": "Ver personal", "crm/personal/brevete": "Ver brevetes", "clientes/instalaciones/menu": "Clientes › Instalaciones", "clientes/contratos/menu": "Clientes › Contratos", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
-             "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes", "crm/rendimiento/menu": "Rendimiento de vendedores",
+             "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes", "crm/rendimiento/menu": "Rendimiento de vendedores", "crm/rrhh/menu": "Panel de RRHH", "crm/rrhh/ausencias": "Vacaciones y ausencias",
              "almacen/productos/menu": "Almacén", "modulos/carros/dashboard_view": "Carros"}
 # Tipos de operador «Solo ERP» (Ajustes › Gestión personal › Tipo de Operador)
 TIPOS_ERP = [("admin_erp", "Administrador ERP"), ("vendedor", "Vendedor ERP"), ("supervisor", "Supervisor ERP"), ("jefe_ventas", "Jefe de ventas ERP"),
-             ("coordinador", "Coordinación ERP"), ("jefe_planta", "Jefe de planta ERP"), ("tecnico", "Técnico ERP"), ("almacenero", "Almacenero ERP")]
+             ("coordinador", "Coordinación ERP"), ("jefe_planta", "Jefe de planta ERP"), ("tecnico", "Técnico ERP"), ("almacenero", "Almacenero ERP"), ("rrhh", "RRHH ERP")]
 # pantalla de inicio según rol
-INICIO = {"admin_erp": "/erp/organizacion", "vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/ordenes", "almacenero": "/almacen",
+INICIO = {"admin_erp": "/erp/organizacion", "vendedor": "/erp/vendedor", "supervisor": "/erp/supervisor", "jefe_ventas": "/erp/jefatura", "coordinador": "/erp/ordenes", "almacenero": "/almacen", "rrhh": "/erp/rrhh",
           "tecnico": "/erp/tecnico", "lider_cuadrilla": "/erp/tecnico", "jefe_planta": "/erp/planta"}
 LIBRES_SOLO_ERP = ("/erp", "/salir", "/static", "/logo/", "/favicon", "/tema")
 _cache: dict[int, tuple[float, dict | None]] = {}

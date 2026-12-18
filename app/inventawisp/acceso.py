@@ -118,6 +118,8 @@ _R = [
     (G, r"/erp/equipos/zonas", ["crm/zonas/menu"]),
     (A, rf"/erp/equipos/(nuevo|{N})", ["crm/equipos/editar"]),
     (G, r"/erp/equipos", ["crm/equipos/menu", "crm/asistencia/menu", "crm/rutas/menu", "crm/zonas/menu"]),
+    (P, rf"/erp/rrhh/ausencias(/{N}/anular)?", ["crm/rrhh/ausencias"]),
+    (G, r"/erp/rrhh", ["crm/rrhh/menu"]),
     (A, r"/erp/personal/accesos", ["crm/personal/accesos"]),
     (P, rf"/erp/personal/{N}/acceso", ["crm/personal/accesos"]),
     (P, rf"/erp/personal/{N}/acceso-equipo", ["crm/personal/editar", "crm/personal/accesos"]),

@@ -274,7 +274,7 @@ def alcance_ventas(op) -> list[int] | None:
     """None = todos; si no, los vendedores (ids de ficha) que ve: él mismo y su equipo."""
     from . import acceso
     from . import ventas_campo as vc
-    if not op or acceso.es_libre(op) or acceso.puede_permiso(op, "crm/campo/admin"):
+    if not op or acceso.es_libre(op) or acceso.puede_permiso(op, "crm/campo/admin") or acceso.puede_permiso(op, "crm/rrhh/menu"):
         return None  # admin: todos (Julio 18/12: jefes, supervisores y coordinación solo su equipo; vendedor lo suyo)
     me = valor("SELECT id FROM iw_crm_personal WHERE operador_id=:o AND interno=0 AND activo=1", o=int(op["id"]))
     if not me:

@@ -106,6 +106,8 @@ SECCIONES = [
                                               ("pago", "Ver y editar cuenta de pago (banco, cuenta, CCI)"),
                                               ("importar", "Importar trabajadores desde Excel"),
                                               ("accesos", "Crear y vincular usuarios del sistema para el personal")])),
+        ("Recursos humanos", _g(("crm", "rrhh"), [("menu", "Panel de RRHH: ve y edita a todo el personal y su asistencia"),
+                                                  ("ausencias", "Registrar vacaciones, permisos, descansos médicos y licencias")])),
         ("Equipos y cuadrillas", _g(("crm", "equipos"), [("menu", M), ("editar", "Crear y editar equipos y cuadrillas")])),
         ("Zonas", _g(("crm", "zonas"), [("menu", M), ("editar", "Crear y editar zonas")])),
         ("Ruta semanal", _g(("crm", "rutas"), [("menu", M), ("editar", "Armar la ruta de la semana")])),

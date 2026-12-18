@@ -15,7 +15,7 @@ MENU = [
         ("Operaciones de campo", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"), ("Solicitudes del técnico", "/erp/solicitudes"),
         ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
         ("Recojo de equipos", "/erp/recojos"),
-        ("Recursos humanos", "#grupo"), ("Personal", "/erp/personal"), ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"),
+        ("Recursos humanos", "#grupo"), ("Panel de RRHH", "/erp/rrhh"), ("Personal", "/erp/personal"), ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"),
         ("Equivalencias de vendedor", "/erp/vendedores"),
         ("Finanzas internas", "#grupo"), ("Agenda de pagos", "/erp/finanzas"), ("Préstamos bancarios", "/erp/finanzas/prestamos"),
         ("Proveedores por pagar", "/erp/finanzas/proveedores"), ("Pagos fijos", "/erp/finanzas/fijos"), ("Préstamos al personal", "/erp/pagos/adelantos"),

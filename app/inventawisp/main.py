@@ -1273,3 +1273,5 @@ from . import alertas as _alertas  # noqa: E402
 app.include_router(_alertas.r)
 from . import rendimiento as _rendimiento  # noqa: E402
 app.include_router(_rendimiento.r)
+from . import rrhh_panel as _rrhh_panel  # noqa: E402
+app.include_router(_rrhh_panel.r)
