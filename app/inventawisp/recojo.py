@@ -267,13 +267,15 @@ def lista(request: Request, ver: str = "validar"):
     od.tablas()
     k = _alm()
     k.tablas()
-    base = ("SELECT o.id, o.cliente_id, o.nombre, o.direccion, o.telefono, o.estado, o.creado, o.cerrado, o.nota_cierre, t.nombre ntecnico FROM iw_erp_ordenes o "
-            "LEFT JOIN iw_crm_personal t ON t.id=o.tecnico_id WHERE o.tipo='recojo' ")
+    base = ("SELECT o.id, o.cliente_id, o.nombre, o.direccion, o.telefono, o.estado, o.creado, o.cerrado, o.nota_cierre, t.nombre ntecnico, u.estado est_cli, "
+            "IF(u.estado='RETIRADO', a.fecha_retirado, DATE(a.fecha_suspendido)) baja FROM iw_erp_ordenes o "
+            "LEFT JOIN iw_crm_personal t ON t.id=o.tecnico_id LEFT JOIN usuarios u ON u.id=o.cliente_id LEFT JOIN tblavisouser a ON a.cliente=o.cliente_id "
+            "WHERE o.tipo='recojo' ")
     if ver == "validar":
         ords = filas(base + "AND o.estado='cerrada' AND EXISTS (SELECT 1 FROM iw_recojo_items i WHERE i.orden_id=o.id AND i.estado IN "
                      "('recogido','danado') AND i.validado IS NULL) ORDER BY o.cerrado")
     elif ver == "abiertas":
-        ords = filas(base + "AND o.estado IN ('pendiente','asignada','en_curso') ORDER BY o.creado")
+        ords = filas(base + "AND o.estado IN ('pendiente','asignada','en_curso') ORDER BY baja IS NULL, baja DESC, o.id DESC")
     elif ver == "no_devueltos":
         ords = filas(base + "AND o.estado='cerrada' AND EXISTS (SELECT 1 FROM iw_recojo_items i WHERE i.orden_id=o.id AND i.estado='no_entrego') "
                      "ORDER BY o.cerrado DESC LIMIT 300")
