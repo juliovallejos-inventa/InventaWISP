@@ -51,7 +51,8 @@ def captcha():
 def _enviar(para: str, asunto: str, cuerpo: str, forzar: bool = False) -> str:
     """Envía por SMTP si está habilitado; si no, queda como pendiente. Devuelve el estado."""
     _tabla()
-    real = forzar or (valor("SELECT valor FROM iw_ajustes WHERE clave='correo_recuperar_real'") or "") == "on"
+    from .envio_correo import activo as _envio_on
+    real = forzar or _envio_on() or (valor("SELECT valor FROM iw_ajustes WHERE clave='correo_recuperar_real'") or "") == "on"
     estado, detalle = "pendiente", "Envío real desactivado (Ajustes: correo_recuperar_real)"
     if real:
         import smtplib

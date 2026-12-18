@@ -776,7 +776,7 @@ async def correos_reenviar(request: Request):
         m = fila("SELECT * FROM mail WHERE id=:i", i=mid)
         if m:
             d = {k: v for k, v in dict(m).items() if k != "id"}
-            d.update(estado="pendiente", enviado=datetime.now())
+            d.update(estado="pendiente", enviado=datetime.now(), log="En cola (reenvío)")
             crud.guardar("mail", "id", 0, d)
             n += 1
     return _ir("/correos", ok=f"{n} correos en cola para reenviar (pendiente)")
@@ -819,7 +819,7 @@ def correo_reenviar(request: Request, mid: int):
     if not m:
         return _ir("/correos", error="Correo no encontrado")
     d = {k: v for k, v in dict(m).items() if k != "id"}
-    d.update(estado="pendiente", enviado=datetime.now())
+    d.update(estado="pendiente", enviado=datetime.now(), log="En cola (reenvío)")
     crud.guardar("mail", "id", 0, d)
     return _ir(crud.volver_ficha(request, "/correos"), ok="Correo en cola para reenviar (pendiente)")
 
@@ -1142,7 +1142,7 @@ async def nuevo_correo(request: Request, cid: int):
                        "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'En cola', '', 0)"),
                   {"u": cid, "a": (form.get("asunto") or "")[:250], "b": form.get("cuerpo") or "", "r": remitente, "d": destino})
     crud.log(cid, _op(request), f"Correo registrado (pendiente de envío) a {destino}")
-    return _ir(f"/clientes/{cid}?tab=mensajes", ok="Correo guardado como PENDIENTE. El envío real se activa al pasar a producción.")
+    return _ir(f"/clientes/{cid}?tab=mensajes", ok="Correo en cola: sale en menos de un minuto" if _envio_on() else "Correo guardado como PENDIENTE (el envío de correos está apagado en Ajustes)")
 
 
 # ---------------------------------------------------------------- Servicios Voip y Productos recurrentes (como MikroWISP)

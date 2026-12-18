@@ -61,7 +61,10 @@ def _mensaje(c, m) -> EmailMessage:
         cuerpo = html.unescape(cuerpo)
     usuario = c.get("correo_user") or ""
     msg = EmailMessage()
-    msg["Subject"] = (m["asunto"] or "Inventa").replace("\n", " ")[:250]
+    asunto = (m["asunto"] or "Inventa").replace("\n", " ")[:250]
+    if (m.get("adjunto") or "") == "factura":  # copias viejas decían «Recibo» también con el formato Factura
+        asunto = asunto.replace("Recibo N°", "Factura N°")
+    msg["Subject"] = asunto
     msg["From"] = formataddr(("Inventa Telecom", usuario))
     rem = (m["mailremitente"] or "").strip()
     if rem and rem.lower() != usuario.lower():

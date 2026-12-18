@@ -427,6 +427,7 @@ def herramientas(request: Request):
 async def herramientas_email(request: Request):
     """Deja en la cola de correos (pendiente, sin envío real) el aviso de cada factura filtrada a su cliente."""
     from .diseno import correo_html
+    from .envio_correo import activo as _envio_on
     f = await request.form()
     ids = _herr_ids(f)
     remitente = fila("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or {}
@@ -443,7 +444,7 @@ async def herramientas_email(request: Request):
                       {"u": u["id"], "a": asunto[:250], "b": cuerpo, "r": remitente.get("value") or "", "d": u["correo"].strip(), "f": fid})
             hechos += 1
     return _pagina(request, "herramientas_facturas.html", titulo="Herramientas Facturas", pops=[], resultado=
-                   f"{hechos} correos quedaron en la cola como PENDIENTE (el envío real está desactivado)."
+                   f"{hechos} correos en cola" + (": salen en unos minutos, con el PDF de la factura." if _envio_on() else " como PENDIENTE (el envío de correos está apagado en Ajustes).")
                    + (f" {sin} clientes no tienen correo." if sin else "") if ids else "No hay facturas con esos filtros.")
 
 
