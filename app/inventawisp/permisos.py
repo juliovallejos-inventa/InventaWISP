@@ -115,6 +115,7 @@ SECCIONES = [
                                                        ("archivo", "Generar archivo Telecrédito"), ("ajustes", "Ajustes (cuenta de cargo)"),
                                                        ("montos", "Ver montos y sueldos (sin esto genera, registra y cierra pero no ve cifras)")])),
         ("KPI clientes", _g(("crm", "kpi"), [("menu", M), ("exportar", "Exportar a Excel")])),
+        ("Rendimiento de vendedores", _g(("crm", "rendimiento"), [("menu", "Ver rendimiento y analizar a su equipo (admin: a todos)"), ("exportar", "Exportar a Excel")])),
         ("Reportes", _g(("crm", "reportes"), [("menu", "Ver reportes (suspendidos y retirados, cobranza del mes)"), ("exportar", "Exportar a Excel")])),
         ("Finanzas internas", _g(("crm", "tesoreria"), [("menu", "Ver préstamos, proveedores, pagos fijos y agenda de pagos (montos de la empresa)"),
                                                         ("editar", "Registrar y editar préstamos, deudas con proveedores y pagos fijos"),

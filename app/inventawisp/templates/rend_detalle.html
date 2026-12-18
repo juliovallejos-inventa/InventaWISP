@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<style>{% include "_rend_css.html" %}</style>
+<div class="panel rp"><div class="panel-cab azul">{{ 'Mi rendimiento' if propio else 'Análisis de vendedor' }} · {{ anio }}</div><div class="panel-cuerpo">
+{% if error %}<p class="rp-ay" style="font-size:14px">{{ error }}</p>{% if not propio %}<a class="btn" href="/erp/rendimiento">← Volver a la lista</a>{% endif %}{% else %}
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">{% if not propio %}<a class="btn" href="/erp/rendimiento?anio={{ anio }}">← Lista</a>{% endif %}
+<b style="font-size:13px">Año:</b><select class="f" name="anio" style="width:auto" onchange="this.form.submit()">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></form>
+<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><h3 style="margin:0">{{ g.nombre }}</h3><span class="rd-b {{ g.color }}" style="font-size:15px;padding:5px 14px">{{ g.ver }}</span></div>
+<ul style="margin:0 0 12px 18px;font-size:13px">{% for m in g.motivos %}<li>{{ m|capitalize }}</li>{% endfor %}</ul>
+<div class="rp-kpi">
+<div class="rp-k"><small>Ventas instaladas en {{ anio }}</small><b>{{ g.inst }}</b><small>{{ g.reg }} registradas en el año</small></div>
+<div class="rp-k {{ 'v' if g.prom >= prom else 'r' }}"><small>Promedio por mes</small><b>{{ '%.1f'|format(g.prom) }}</b><small>promedio del grupo {{ '%.1f'|format(prom) }}</small></div>
+<div class="rp-k"><small>Este mes</small><b>{{ g.mes_actual }}</b><small>instaladas en {{ meses_txt[hoy.month] }}</small></div>
+<div class="rp-k {{ 'v' if g.ult3 >= g.ant3 else 'r' }}"><small>Últimos 3 meses completos</small><b>{{ g.ult3 }}</b><small>3 meses anteriores: {{ g.ant3 }}</small></div>
+</div><div class="rp-kpi">
+<div class="rp-k v"><small>Clientes al día</small><b>{{ g.al_dia }}</b><small>de {{ g.n_cli }} clientes instalados en el año</small></div>
+<div class="rp-k a"><small>Dejaron de pagar</small><b>{{ g.dejo }}</b><small>pagaron alguna y ahora deben</small></div>
+<div class="rp-k r"><small>Nunca pagaron</small><b>{{ g.nunca }}</b><small>posible mala venta</small></div>
+<div class="rp-k {{ 'r' if g.p_moro >= 30 else ('a' if g.p_moro >= 15 else 'v') }}"><small>% morosos</small><b>{{ g.p_moro }}%</b><small>{{ g.perdidos }} ya suspendidos o retirados</small></div>
+</div>
+<h4 style="margin:14px 0 6px">Ventas instaladas por mes</h4>
+{% set lim = hoy.month if anio == hoy.year else 12 %}{% set mx = [g.mes[1:lim + 1]|max, prom_mes[1:lim + 1]|max, 1]|max %}
+<div style="display:flex;gap:8px;align-items:flex-end;height:170px;border-bottom:1px solid #e2e7eb;padding:0 4px">{% for m in range(1, lim + 1) %}
+<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;position:relative" title="{{ meses_txt[m] }}: {{ g.mes[m] }} ventas{% if not propio %} · promedio del equipo {{ prom_mes[m] }}{% endif %}">
+<b style="font-size:12px">{{ g.mes[m] }}</b><div style="height:{{ (g.mes[m] * 130 / mx)|round }}px;background:{{ '#00acac' if g.mes[m] >= prom_mes[m] else '#f0a020' }};border-radius:5px 5px 0 0"></div>
+{% if not propio and prom_mes[m] %}<i style="position:absolute;left:0;right:0;bottom:{{ (prom_mes[m] * 130 / mx)|round }}px;border-top:2px dashed #5a6b85"></i>{% endif %}</div>{% endfor %}</div>
+<div style="display:flex;gap:8px;padding:4px">{% for m in range(1, lim + 1) %}<small style="flex:1;text-align:center;color:#5a6b85">{{ meses_txt[m] }}</small>{% endfor %}</div>
+{% if not propio %}<p class="rp-ay">La línea punteada es el promedio del grupo ese mes. Verde: igual o sobre el promedio; naranja: debajo.</p>{% endif %}
+{% if ver_clientes %}<h4 style="margin:14px 0 6px">Sus clientes del año ({{ clientes|length }})</h4>
+<div class="rp-tw"><table class="rp-t no-dt"><tr><th>ID</th><th>Cliente</th><th>Instalado</th><th>Estado</th><th>Situación</th><th class="n">Pagadas</th><th class="n">Vencidas</th><th class="n">Deuda</th></tr>
+{% for c in clientes %}<tr><td>{{ c.idcliente|int }}</td><td><a href="/clientes/{{ c.idcliente|int }}" target="_blank">{{ c.nombre }}</a></td><td>{{ c.instalado.strftime('%d/%m/%Y') if c.instalado else '' }}</td><td><small>{{ c.est_cli }}</small></td>
+<td><span class="rd-b {{ 'r' if c.situacion == 'Nunca pagó' else ('a' if c.situacion == 'Dejó de pagar' else 'v') }}">{{ c.situacion }}</span></td><td class="n">{{ c.pagadas or 0 }}</td><td class="n">{{ c.vencidas or 0 }}</td><td class="n">{{ 'S/ {:,.2f}'.format(c.deuda|float) if c.deuda else '—' }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endif %}</div></div>{% endblock %}

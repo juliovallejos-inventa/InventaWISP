@@ -25,13 +25,13 @@ _LISTO = False
 _VENTAS = ["crm/campo/vendedor"]  # el vendedor no ve Personal (Administración); su equipo lo llena el supervisor
 _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/supervisor", "crm/personal/editar", "crm/equipos/menu",
                          "crm/equipos/editar", "crm/zonas/menu", "crm/rutas/menu",
-                         "crm/rutas/editar", "crm/asistencia/menu", "crm/asistencia/marcar"]
+                         "crm/rutas/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/rendimiento/menu"]
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR,
     "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/zonas/editar", "crm/personal/brevete",
-                                   "crm/reportes/menu", "crm/reportes/exportar"],
-    "coordinador": ["crm/reportes/menu", "crm/reportes/exportar", "crm/kpi/menu", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
+                                   "crm/reportes/menu", "crm/reportes/exportar", "crm/rendimiento/exportar"],
+    "coordinador": ["crm/reportes/menu", "crm/reportes/exportar", "crm/kpi/menu", "crm/rendimiento/menu", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
                     # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
                     "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
                     "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/editar-instalacion",
@@ -56,7 +56,7 @@ ETIQUETAS = {"crm/campo/vendedor": "Vendedor (sus ventas)", "crm/campo/superviso
              "crm/personal/menu": "Ver personal", "crm/personal/brevete": "Ver brevetes", "clientes/instalaciones/menu": "Clientes › Instalaciones", "clientes/contratos/menu": "Clientes › Contratos", "crm/personal/nuevo": "Registrar personal", "crm/personal/editar": "Editar personal",
              "crm/equipos/menu": "Equipos", "crm/equipos/editar": "Crear equipos", "crm/zonas/menu": "Zonas", "crm/zonas/editar": "Crear zonas",
              "crm/rutas/menu": "Ruta semanal", "crm/rutas/editar": "Armar ruta", "crm/asistencia/menu": "Asistencia",
-             "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes",
+             "crm/asistencia/marcar": "Marcar asistencia", "crm/ventas/menu": "Reportes de ventas", "crm/kpi/menu": "KPI clientes", "crm/rendimiento/menu": "Rendimiento de vendedores",
              "almacen/productos/menu": "Almacén", "modulos/carros/dashboard_view": "Carros"}
 # Tipos de operador «Solo ERP» (Ajustes › Gestión personal › Tipo de Operador)
 TIPOS_ERP = [("admin_erp", "Administrador ERP"), ("vendedor", "Vendedor ERP"), ("supervisor", "Supervisor ERP"), ("jefe_ventas", "Jefe de ventas ERP"),

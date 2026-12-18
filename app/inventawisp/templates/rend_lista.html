@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<style>{% include "_rend_css.html" %}</style>
+<div class="panel rp"><div class="panel-cab azul">Rendimiento de vendedores · {{ anio }}</div><div class="panel-cuerpo">
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="hidden" name="orden" value="{{ orden }}">
+<b style="font-size:13px">Año:</b><select class="f" name="anio" style="width:auto" onchange="this.form.submit()">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select>
+<span class="rp-ay" style="margin:0">Ves {{ 'a todas las personas que registran ventas' if alcance == 'todos' else 'a las personas que tienes a cargo' }}. Toca <b>Analizar</b> para ver el detalle de cada una.</span>
+{% if exportar %}<a class="btn" style="margin-left:auto" href="/erp/rendimiento.csv?anio={{ anio }}"><i class="fa-solid fa-file-excel"></i> Excel</a>{% endif %}</form>
+<div class="rp-kpi">
+<div class="rp-k"><small>Ventas instaladas en {{ anio }}</small><b>{{ tot.inst }}</b><small>{{ tot.mes_actual }} este mes · promedio {{ '%.1f'|format(prom) }} por vendedor al mes</small></div>
+<div class="rp-k v"><small>Rinden</small><b>{{ conteo['Rinde'] }}</b><small>sobre el promedio y con clientes que pagan</small></div>
+<div class="rp-k a"><small>Regular</small><b>{{ conteo['Regular'] }}</b><small>les falta volumen o calidad</small></div>
+<div class="rp-k r"><small>No rinden</small><b>{{ conteo['No rinde'] }}</b><small>bajo volumen y/o clientes que no pagan (solo activos)</small></div>
+<div class="rp-k r"><small>Clientes que no pagan</small><b>{{ tot.nunca + tot.dejo }}</b><small>{{ tot.nunca }} nunca pagaron · {{ tot.dejo }} dejaron de pagar · de {{ tot.n_cli }}</small></div>
+</div>
+{% macro th(k, t, cls='n') %}<th class="{{ cls }}"><a href="?anio={{ anio }}&orden={{ k }}" class="{{ 'on' if orden == k }}">{{ t }}</a></th>{% endmacro %}
+<div class="rp-tw"><table class="rp-t no-dt"><tr>{{ th('nombre', 'Vendedor', '') }}<th>Rol</th>{{ th('inst', 'Instaladas') }}{{ th('mes', 'Este mes') }}<th class="n" title="Instaladas por mes en el año">Prom./mes</th>
+<th class="n" title="Últimos 3 meses completos frente a los 3 anteriores">Tendencia</th><th class="n">Al día</th><th class="n">Dejaron</th><th class="n">Nunca</th>{{ th('moro', '% morosos') }}<th class="n">Perdidos</th>{{ th('ver', 'Veredicto', '') }}<th></th></tr>
+{% for g in gente %}<tr{% if not g.activo %} style="opacity:.6"{% endif %}><td><a href="/erp/rendimiento/{{ g.id }}?anio={{ anio }}">{{ g.nombre }}</a>{% if not g.activo %} <small>(inactivo)</small>{% endif %}</td><td><small>{{ (g.rol or '')|replace('_', ' ') }}</small></td>
+<td class="n"><b>{{ g.inst }}</b></td><td class="n">{{ g.mes_actual }}</td><td class="n">{{ '%.1f'|format(g.prom) }}</td>
+<td class="n">{% if g.ult3 or g.ant3 %}<span class="{{ 'rd-up' if g.ult3 > g.ant3 else ('rd-dn' if g.ult3 < g.ant3 else '') }}">{{ '▲' if g.ult3 > g.ant3 else ('▼' if g.ult3 < g.ant3 else '=') }} {{ g.ult3 }}</span> <small>vs {{ g.ant3 }}</small>{% else %}—{% endif %}</td>
+<td class="n">{{ g.al_dia }}</td><td class="n">{{ g.dejo }}</td><td class="n">{{ g.nunca }}</td>
+<td class="n" style="font-weight:700;color:{{ '#e05545' if g.p_moro >= 30 else ('#d98a00' if g.p_moro >= 15 else '#00a3a3') }}">{{ g.p_moro }}%</td><td class="n">{{ g.perdidos }}</td>
+<td>{% if g.inst or g.reg %}<span class="rd-b {{ g.color }}" title="{{ g.motivos|join(' · ') }}">{{ g.ver }}</span>{% else %}<small>sin ventas</small>{% endif %}</td>
+<td><a class="rd-an" href="/erp/rendimiento/{{ g.id }}?anio={{ anio }}"><i class="fa-solid fa-magnifying-glass-chart"></i> Analizar</a></td></tr>{% endfor %}</table></div>
+<p class="rp-ay"><b>Veredicto</b>: suma volumen (ventas por mes desde que empezó a vender, frente al promedio de quienes tienen 5 o más ventas), calidad (% de sus clientes del año que no pagan, frente al del grupo) y tendencia (últimos 3 meses completos frente a los 3 anteriores). Pasa el mouse sobre el veredicto para ver los motivos. Los clientes y su pago se miden a hoy.</p>
+</div></div>{% endblock %}

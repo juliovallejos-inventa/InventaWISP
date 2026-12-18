@@ -270,8 +270,9 @@ def alcance_ventas(op) -> list[int] | None:
     return list({int(me), *[int(i) for i in vc.equipo_de(int(me))]})
 
 
-def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False, ref: date | None = None) -> list[dict]:
-    ini, fin = ventana_nuevos(ref)
+def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False, ref: date | None = None,
+                     desde: date | None = None, hasta: date | None = None) -> list[dict]:
+    ini, fin = (desde, hasta) if desde and hasta else ventana_nuevos(ref)
     if alc is not None and not alc:
         return []
     filtro = "" if alc is None else f" AND v.vendedor_id IN ({','.join(str(int(i)) for i in alc)})"

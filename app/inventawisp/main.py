@@ -1271,3 +1271,5 @@ app.include_router(_reportes.r)
 
 from . import alertas as _alertas  # noqa: E402
 app.include_router(_alertas.r)
+from . import rendimiento as _rendimiento  # noqa: E402
+app.include_router(_rendimiento.r)
