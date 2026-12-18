@@ -1,1 +1,15 @@
 {% macro delta(a, b, inv=False, suf='', din=False) %}{% set d = (a - b) %}{% if d|abs < 0.05 %}<span class="sg-d eq">= igual</span>{% else %}{% set bueno = (d > 0) != inv %}<span class="sg-d {{ 'up' if bueno else 'dn' }}">{{ '▲' if d > 0 else '▼' }} {{ ('S/ {:,.2f}'.format(d|abs)) if din else (d|abs|round(1)) ~ suf }}</span>{% endif %}{% endmacro %}
+{% set AYUDA = {
+ 'n': 'Clientes nuevos que se instalaron en esos 3 meses (no cuenta migraciones ni servicios adicionales de clientes que ya existían).',
+ 'p_al_dia': 'De los instalados, cuántos no deben ninguna factura vencida hoy.',
+ 'p_primera': 'Cuántos pagaron la primera factura que se les emitió. Es la mejor medida para comparar trimestres porque no depende de cuánto tiempo pasó.',
+ 'p_nunca': 'Tienen facturas vencidas y nunca pagaron ninguna: posible mala venta o cliente que no quería el servicio.',
+ 'p_dejo': 'Pagaron al menos una factura y ahora deben alguna vencida.',
+ 'p_moroso': 'Nunca pagaron + dejaron de pagar: todos los que hoy deben.',
+ 'p_activos': 'Retención: cuántos siguen con el servicio ACTIVO hoy.',
+ 'p_perdida': 'Pérdida: cuántos están hoy suspendidos o retirados.',
+ 'cobrado90': 'Lo que pagaron en facturas que vencieron dentro de sus primeros 3 meses desde la instalación. Comparable entre trimestres (el último puede estar incompleto).',
+ 'ticket90': 'Cobrado en los primeros 3 meses dividido entre los clientes instalados: cuánto deja en promedio cada cliente nuevo al inicio.',
+ 'cobrado': 'Todo lo que han pagado desde que se instalaron hasta hoy. Crece solo con el tiempo: no sirve para comparar trimestres.',
+ 'deuda': 'Suma de las facturas vencidas que esos clientes deben hoy.',
+ 'crec': 'Variación de clientes instalados frente al trimestre anterior.'} %}
