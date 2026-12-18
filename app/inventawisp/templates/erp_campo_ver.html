@@ -8,7 +8,7 @@
 {% if v.estado == 'anulada' %}<div class="ec-paso anulada"><span><i class="fa-solid fa-xmark"></i></span>Anulada</div>{% endif %}</div>
 <div class="ec-grid">
 <div>
-<div class="panel"><div class="panel-cab azul">Datos del cliente<span class="der"><span class="lbl" style="background:{{ v.estado_color }}">{{ v.estado_txt }}</span></span></div><div class="panel-cuerpo">
+<div class="panel"><div class="panel-cab azul">Datos del cliente<span class="der">{% if p_asignar and v.estado in ('asignada','en_curso','reprogramada','instalada') %}<a class="btn" style="height:24px;margin-right:6px" href="/erp/tecnico/{{ v.id }}" title="La misma pantalla que ve el técnico: datos del servicio, ONU, WiFi, materiales, fotos e historial"><i class="fa-solid fa-mobile-screen"></i> Pantalla del técnico</a>{% endif %}<span class="lbl" style="background:{{ v.estado_color }}">{{ v.estado_txt }}</span></span></div><div class="panel-cuerpo">
 {% if editar %}<form method="post" action="/erp/campo/{{ vid }}">{% set solo = false %}{% include "_erp_campo_campos.html" %}
 <div style="margin-top:12px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar datos</button></div></form>
 {% else %}{% set solo = true %}{% include "_erp_campo_campos.html" %}{% endif %}
