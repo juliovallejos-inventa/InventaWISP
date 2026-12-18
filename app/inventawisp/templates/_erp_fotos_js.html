@@ -28,3 +28,26 @@ window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp
 .ft-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ft-f select{width:auto;flex:0 0 auto}.ft-nota{flex:1 1 140px;min-width:120px}
 .ft-tomar{cursor:pointer;margin:0}.ft-n{font-size:12px;color:#00807f}
 </style>
+<script>
+/* Visor de fotos y actas en ventana, con descarga (Julio, 18/12) */
+if(!window.iwVisor){window.iwVisor=1;
+document.addEventListener('click',e=>{const a=e.target.closest('a.ft-ver');if(!a||e.ctrlKey||e.metaKey)return;e.preventDefault();
+ const todas=[...a.closest('.ft-grid').querySelectorAll('a.ft-ver')];let i=todas.indexOf(a);
+ const v=document.createElement('div');v.className='ft-visor';v.innerHTML='<div class="ft-vb"><span class="ft-vt"></span><a class="btn verde ft-vd" download><i class="fa-solid fa-download"></i> Descargar</a><a class="btn ft-vn" target="_blank" title="Abrir en otra pestaña"><i class="fa-solid fa-up-right-from-square"></i></a><button class="btn ft-vc" title="Cerrar"><i class="fa-solid fa-xmark"></i></button></div><div class="ft-vi"><button class="ft-va" data-d="-1" aria-label="Anterior">‹</button><img alt=""><button class="ft-va" data-d="1" aria-label="Siguiente">›</button></div>';
+ const ir=d=>{i=(i+d+todas.length)%todas.length;const x=todas[i];v.querySelector('img').src='/erp/fotos/'+x.dataset.id;
+  v.querySelector('.ft-vt').innerHTML='<b></b><small></small>';v.querySelector('.ft-vt b').textContent=(i+1)+'/'+todas.length+' · '+x.dataset.cat;v.querySelector('.ft-vt small').textContent=x.dataset.quien;
+  v.querySelector('.ft-vd').href='/erp/fotos/'+x.dataset.id+'?descargar=1';v.querySelector('.ft-vn').href='/erp/fotos/'+x.dataset.id;
+  v.querySelectorAll('.ft-va').forEach(b=>b.hidden=todas.length<2)};
+ const cerrar=()=>{v.remove();document.removeEventListener('keydown',k)},k=e=>{if(e.key==='Escape')cerrar();if(e.key==='ArrowLeft')ir(-1);if(e.key==='ArrowRight')ir(1)};
+ v.addEventListener('click',e=>{const b=e.target.closest('.ft-va');if(b)ir(+b.dataset.d);else if(e.target.closest('.ft-vc')||e.target===v||e.target.classList.contains('ft-vi'))cerrar()});
+ let x0=null;v.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});v.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)ir(dx<0?1:-1);x0=null});
+ document.addEventListener('keydown',k);document.body.append(v);ir(0)});}
+</script>
+<style>
+.ft-visor{position:fixed;inset:0;z-index:3500;background:rgba(10,15,25,.88);display:flex;flex-direction:column}
+.ft-vb{display:flex;gap:8px;align-items:center;padding:10px 12px;color:#fff}.ft-vt{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px}.ft-vt small{color:#c7d0da}
+.ft-vb .btn{height:38px}.ft-vi{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;padding:0 8px 12px}
+.ft-vi img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff}
+.ft-va{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff;font-size:34px;cursor:pointer}.ft-va[data-d="-1"]{left:8px}.ft-va[data-d="1"]{right:8px}
+@media(max-width:560px){.ft-vd{font-size:0;gap:0}.ft-vd i{font-size:15px}}
+</style>

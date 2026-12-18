@@ -173,7 +173,7 @@ async def subir(request: Request, tipo: str, ref: int):
 
 
 @r.get(BASE + "/{fid:int}")
-def ver(request: Request, fid: int):
+def ver(request: Request, fid: int, descargar: int = 0):
     tablas()
     f = fila("SELECT * FROM iw_erp_fotos WHERE id=:i", i=fid)
     if not f or not permitido(request, f["tipo"], int(f["ref_id"])):
@@ -182,6 +182,10 @@ def ver(request: Request, fid: int):
     p = os.path.realpath(os.path.join(base, f["archivo"]))
     if not p.startswith(base + os.sep) or not os.path.isfile(p):
         return HTMLResponse("No encontrada", status_code=404)
+    if descargar:  # botón Descargar del visor
+        import re as _re
+        nom = _re.sub(r"[^A-Za-z0-9_-]+", "_", f"{f['tipo']}_{f['ref_id']}_{f.get('categoria') or 'foto'}_{fid}") + ".jpg"
+        return FileResponse(p, media_type="image/jpeg", filename=nom, headers={"Cache-Control": "private, max-age=86400"})
     return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
