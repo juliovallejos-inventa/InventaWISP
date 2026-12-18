@@ -76,6 +76,9 @@ def tablas():
             "actualizado DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY u_s (serie), KEY k_pa (producto_id, almacen_id)) "
             "DEFAULT CHARSET=utf8mb4"))
         c.execute(text("ALTER TABLE iw_alm_productos ADD COLUMN IF NOT EXISTS costo_prom DECIMAL(12,4) NOT NULL DEFAULT 0"))
+        c.execute(text("ALTER TABLE iw_alm_movs ADD COLUMN IF NOT EXISTS ref_tipo VARCHAR(10) NOT NULL DEFAULT ''"))
+        c.execute(text("ALTER TABLE iw_alm_movs ADD COLUMN IF NOT EXISTS ref_id INT NOT NULL DEFAULT 0"))
+        c.execute(text("ALTER TABLE iw_alm_movs ADD COLUMN IF NOT EXISTS cliente_id INT NOT NULL DEFAULT 0"))
         c.execute(text("ALTER TABLE iw_alm_carretes ADD COLUMN IF NOT EXISTS mov_id INT NOT NULL DEFAULT 0"))
         c.execute(text("ALTER TABLE iw_alm_conteos ADD COLUMN IF NOT EXISTS mov_id INT NOT NULL DEFAULT 0"))
         # carretes registrados antes del Kardex: su metraje actual entra como saldo inicial
@@ -345,6 +348,9 @@ def registrar(c, tipo: str, cab: dict, lineas: list[dict], op: int) -> tuple[int
         {"t": tipo, "o": o if tipo in SALEN else 0, "d": d if tipo not in ("salida", "baja") else 0, "pv": int(cab.get("proveedor") or 0),
          "doc": inv._txt(cab.get("documento"), 60), "mot": inv._txt(cab.get("motivo"), 20), "ref": inv._txt(cab.get("referencia"), 150),
          "n": str(cab.get("notas") or "").strip()[:2000], "e": estado, "cn": int(cab.get("conteo") or 0), "op": op}).lastrowid)
+    if cab.get("ref_tipo"):
+        c.execute(text("UPDATE iw_alm_movs SET ref_tipo=:t, ref_id=:i, cliente_id=:c WHERE id=:m"),
+                  {"t": cab["ref_tipo"], "i": int(cab.get("ref_id") or 0), "c": int(cab.get("cliente") or 0), "m": mid})
     numero = _numerar(c, mid, tipo)
     ref = inv._txt(cab.get("referencia"), 120)
     det = {"ingreso": inv._txt(cab.get("documento"), 60) or "Ingreso", "salida": ref, "baja": ref, "ajuste": ref}.get(tipo, "")
@@ -405,7 +411,7 @@ def registrar(c, tipo: str, cab: dict, lineas: list[dict], op: int) -> tuple[int
                     _mover_serie(c, x, s, pid, d, "almacen", mid)
                     kx(c, d, pid, tipo, 1, f"De {n_o}", op, mid, serie=s)
                 else:
-                    _mover_serie(c, x, s, pid, o, "cliente" if tipo == "salida" else "baja", mid)
+                    _mover_serie(c, x, s, pid, o, "cliente" if tipo == "salida" else "baja", mid, int(cab.get("cliente") or 0))
         else:  # metros: por carrete
             if tipo == "ajuste":
                 raise Error(f"{nom}: los metros se corrigen desde el carrete (Catálogo › Carretes)")
@@ -699,3 +705,115 @@ def mi_stock(request: Request, alm: int = 0):
                 "LEFT JOIN iw_almacenes d ON d.id=m.destino_id WHERE (m.origen_id=:a OR m.destino_id=:a) ORDER BY m.id DESC LIMIT 15", a=aid) if aid else []
     return inv._pagina(request, "alm_mi_stock.html", titulo="Mi stock", a=a, aid=aid, items=items, pend=pend, ult=ult, gestor=gestor,
                        moviles=todos if gestor else [x for x in todos if x["id"] in mios], tipos=TIPOS, estados=ESTADOS)
+
+
+# ---------------------------------------------------------------- materiales usados en un trabajo (bandeja del técnico)
+def _trabajo(request, tipo: str, tid: int) -> dict:
+    """Instalación (venta) u orden de trabajo, si el usuario puede declarar sus materiales."""
+    from . import ordenes, tecnico, ventas_campo as vc
+    if tipo == "venta":
+        v = vc._venta(tid)
+        if not v or not (tecnico._es_mia(request, v) or _puede(request, MENU)):
+            raise Error("Ese trabajo no está asignado a ti")
+        s = tecnico._servicio_de(v, tecnico._servicios(int(v["cliente_id"] or 0))) if v["cliente_id"] else None
+        return {"tipo": tipo, "id": tid, "titulo": f"Instalación Nº {tid}", "cliente": int(v["cliente_id"] or 0),
+                "nombre": v.get("nombre") or v.get("cliente") or "", "volver": f"/erp/tecnico/{tid}", "tecnico_login": int(v["tecnico_id"] or 0),
+                "onu": ((s or {}).get("onu_sn") or "").strip().upper(), "abierto": v["estado"] in ("asignada", "en_curso", "reprogramada", "instalada")}
+    o = fila("SELECT o.*, p.operador_id FROM iw_erp_ordenes o LEFT JOIN iw_crm_personal p ON p.id=o.tecnico_id WHERE o.id=:i", i=tid)
+    if not o:
+        raise Error("La orden no existe")
+    if not _puede(request, MENU):
+        try:
+            ordenes._mia(request, tid)
+        except ValueError as e:
+            raise Error(str(e))
+    return {"tipo": "orden", "id": tid, "titulo": f"Orden Nº {tid} · {str(o['tipo']).replace('_', ' ').capitalize()}", "cliente": int(o["cliente_id"] or 0),
+            "nombre": o["nombre"] or "", "volver": "/erp/tecnico", "tecnico_login": int(o["operador_id"] or 0),
+            "onu": (o.get("onu_nueva") or "").strip().upper(), "abierto": True}
+
+
+def _movil_para(request, t: dict) -> int:
+    mios = _mis_moviles(request)
+    if mios:
+        return mios[0]
+    return int(valor("SELECT a.id FROM iw_almacenes a JOIN iw_crm_personal p ON p.id=a.responsable_id WHERE a.tipo='movil' AND p.operador_id=:o "
+                     "LIMIT 1", o=t["tecnico_login"]) or 0)
+
+
+def materiales_de(tipo: str, tid: int) -> list[dict]:
+    if not listo():
+        return []
+    return [dict(x) for x in filas(
+        "SELECT p.producto, k.serie, c.etiqueta, SUM(k.salida-k.entrada) n, COALESCE(NULLIF(e.unidad,''),'unidades') unidad, m.id mov_id "
+        "FROM iw_alm_movs m JOIN iw_alm_kardex k ON k.mov_id=m.id AND k.tipo<>'anulacion' JOIN productos p ON p.id=k.producto_id "
+        "LEFT JOIN iw_alm_productos e ON e.producto_id=p.id LEFT JOIN iw_alm_carretes c ON c.id=k.carrete_id "
+        "WHERE m.ref_tipo=:t AND m.ref_id=:i AND m.estado<>'anulado' GROUP BY m.id, k.producto_id, k.serie, k.carrete_id ORDER BY m.id, p.producto",
+        t=tipo, i=tid)]
+
+
+@r.get("/almacen/consumo/{tipo}/{tid:int}")
+def consumo(request: Request, tipo: str, tid: int):
+    tablas()
+    moviles()
+    try:
+        t = _trabajo(request, tipo, tid)
+    except Error as e:
+        return inv._ir("/erp/tecnico", error=str(e))
+    aid = _movil_para(request, t)
+    a = fila("SELECT nombre FROM iw_almacenes WHERE id=:i", i=aid) if aid else None
+    pr = _prods()
+    stock_ = []
+    if aid:
+        for x in filas("SELECT producto_id, SUM(entrada-salida) n FROM iw_alm_kardex WHERE almacen_id=:a GROUP BY producto_id HAVING n>0.001", a=aid):
+            p = pr.get(int(x["producto_id"]))
+            if p:
+                stock_.append({"id": int(x["producto_id"]), "producto": p["producto"], "control": p["control"], "unidad": p["unidad"],
+                               "foto": p.get("foto"), "n": round(float(x["n"]), 2)})
+        stock_.sort(key=lambda z: z["producto"])
+    hechos = materiales_de(t["tipo"], tid)
+    lid = inv._op(request)
+    movs = {int(x["mov_id"]) for x in hechos}
+    quitar = {mid for mid in movs if valor("SELECT 1 FROM iw_alm_movs WHERE id=:i AND DATE(creado)=CURDATE() AND (op=:o OR :g)", i=mid, o=lid,
+                                           g=1 if _puede(request, "almacen/productos/eliminar") else 0)}
+    sug = t["onu"] if t["onu"] and valor("SELECT 1 FROM iw_alm_series WHERE serie=:s AND almacen_id=:a AND estado='almacen'", s=t["onu"], a=aid) else ""
+    return inv._pagina(request, "alm_consumo.html", titulo="Materiales usados", t=t, aid=aid, almacen=(a or {}).get("nombre", ""), stock=stock_,
+                       hechos=hechos, quitar=quitar, sug=sug)
+
+
+@r.post("/almacen/consumo/{tipo}/{tid:int}")
+async def consumo_guardar(request: Request, tipo: str, tid: int):
+    tablas()
+    try:
+        datos = await request.json()
+        t = _trabajo(request, tipo, tid)
+        aid = _movil_para(request, t)
+        if not aid:
+            raise Error("No tienes almacén móvil: pide al almacén que te registre")
+        ref = f"{t['titulo']}" + (f" · {t['nombre']}" if t["nombre"] else "")
+        with engine.begin() as c:
+            _mid, numero = registrar(c, "salida", {"origen": aid, "referencia": ref[:150], "ref_tipo": t["tipo"], "ref_id": tid,
+                                                   "cliente": t["cliente"], "notas": datos.get("notas") or ""},
+                                     list(datos.get("lineas") or []), inv._op(request))
+    except Error as e:
+        return {"ok": False, "error": str(e)}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "error": "Datos no válidos"}
+    return {"ok": True, "url": f"/almacen/consumo/{t['tipo']}/{tid}?ok=" + f"Materiales registrados ({numero})"}
+
+
+@r.post("/almacen/consumo/{tipo}/{tid:int}/quitar/{mid:int}")
+def consumo_quitar(request: Request, tipo: str, tid: int, mid: int):
+    """El técnico corrige lo declarado el mismo día: se anula ese vale y todo vuelve a su stock."""
+    volver = f"/almacen/consumo/{tipo}/{tid}"
+    try:
+        _trabajo(request, tipo, tid)
+        with engine.begin() as c:
+            m = c.execute(text("SELECT * FROM iw_alm_movs WHERE id=:i AND ref_tipo=:t AND ref_id=:r FOR UPDATE"), {"i": mid, "t": tipo, "r": tid}).mappings().first()
+            if not m or m["estado"] == "anulado":
+                raise Error("Ya no está")
+            if not (_puede(request, "almacen/productos/eliminar") or (int(m["op"]) == inv._op(request) and m["creado"].date() == datetime.now().date())):
+                raise Error("Solo se puede corregir el mismo día; pide al almacén que lo anule")
+            _anular(c, m, inv._op(request), "Corrección del técnico")
+    except Error as e:
+        return inv._ir(volver, error=str(e))
+    return inv._ir(volver, ok="Quitado: el material volvió a tu stock")

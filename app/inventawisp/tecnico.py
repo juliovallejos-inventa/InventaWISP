@@ -152,6 +152,9 @@ def agenda(request: Request, tec: int = 0):
         o["fotos"] = fts.get(int(o["id"]), [])
     for o in ords:
         o["wifi"] = ordenes.wifi_de(o) if o.get("cliente_id") else {}
+    from . import kardex as _kx
+    for o in ords:
+        o["n_mat"] = len(_kx.materiales_de("orden", int(o["id"])))
     ords_hoy = ordenes.cerradas_hoy(lid)
     fh = fotos.de("orden", [o["id"] for o in ords_hoy])
     for o in ords_hoy:
@@ -203,7 +206,12 @@ def trabajo(request: Request, vid: int):
                       ocupados=ocupados, obs=obs, adicional=adicional, log=log, falta=falta, hoy=date.today().isoformat(),
                       franjas=vc.FRANJAS, precision_ok=PRECISION_OK, oficina=_puede(request, "asignar"),
                       fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS, editable=_editable(v), mismo_dia=_mismo_dia(v), sols=solicitudes_de(vid),
-                      motivos_cambio=ordenes.MOTIVOS_CAMBIO)
+                      motivos_cambio=ordenes.MOTIVOS_CAMBIO, mats=_mats("venta", vid))
+
+
+def _mats(tipo: str, tid: int) -> list[dict]:
+    from . import kardex
+    return kardex.materiales_de(tipo, tid)
 
 
 def _editable(v) -> bool:

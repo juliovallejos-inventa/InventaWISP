@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel kx"><div class="panel-cab azul"><a href="{{ t.volver }}" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; Materiales usados</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="cs-cab"><b>{{ t.titulo }}</b>{% if t.nombre %}<small>{{ t.nombre }}</small>{% endif %}<small><i class="fa-solid fa-truck-pickup"></i> Sale de: {{ almacen or 'sin almacén móvil' }}</small></div>
+{% if hechos %}<div class="cs-sec"><b><i class="fa-solid fa-check"></i> Ya registrado en este trabajo</b></div>
+{% for h in hechos %}<div class="cs-h"><span>{{ h.producto }}{% if h.serie %} <code>{{ h.serie }}</code>{% endif %}{% if h.etiqueta %} <code>{{ h.etiqueta }}</code>{% endif %}</span><b>{{ h.n|float|round(2)|string|replace('.0','') }} {{ h.unidad }}</b>
+ {% if h.mov_id in quitar and (loop.last or hechos[loop.index].mov_id != h.mov_id) %}<form method="post" action="/almacen/consumo/{{ t.tipo }}/{{ t.id }}/quitar/{{ h.mov_id }}" onsubmit="return confirm('¿Quitar lo registrado en este grupo? Vuelve a tu stock.')"><button class="cs-x" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</div>{% endfor %}{% endif %}
+{% if not aid %}<div class="aviso err">No tienes almacén móvil. Pide al almacén que te registre como técnico.</div>
+{% elif not stock %}<p class="kx-vacio">No tienes material asignado en tu móvil. Pide la entrega al almacén y confírmala en <a href="/almacen/mi-stock">Mi stock</a>.</p>
+{% else %}
+<div class="cs-sec"><b><i class="fa-solid fa-plus"></i> Agregar lo que usaste</b></div>
+{% if sug %}<button type="button" class="btn verde cs-sug" id="cs-sug" data-s="{{ sug }}"><i class="fa-solid fa-wand-magic-sparkles"></i> Agregar la ONU instalada {{ sug }}</button>{% endif %}
+<div id="cs-err" class="aviso err" hidden></div>
+<div class="cs-prods">{% for p in stock %}<div class="cs-p" data-id="{{ p.id }}" data-ctl="{{ p.control }}" data-uni="{{ p.unidad }}" data-nom="{{ p.producto }}" data-n="{{ p.n }}">
+ <div class="cs-pt"><span class="cs-pi">{% if p.foto %}<img loading="lazy" src="/almacen/catalogo/foto/{{ p.foto }}?t=1" alt="">{% else %}<i class="fa-solid fa-box"></i>{% endif %}</span>
+  <span><b>{{ p.producto }}</b><small>Tienes {{ p.n|round(2)|string|replace('.0','') }} {{ p.unidad }}</small></span></div>
+ <div class="cs-in">{% if p.control == 'cantidad' %}<button type="button" class="btn cs-m">−</button><input class="f cs-n" type="number" min="0" step="any" inputmode="decimal" value="0"><button type="button" class="btn cs-mas">+</button>
+ {% elif p.control == 'serie' %}<button type="button" class="btn cs-ver"><i class="fa-solid fa-barcode"></i> Elegir serie</button>
+ {% else %}<button type="button" class="btn cs-ver"><i class="fa-solid fa-compact-disc"></i> Metros</button>{% endif %}</div>
+ <div class="cs-det" hidden></div></div>{% endfor %}</div>
+<input class="f" id="cs-notas" placeholder="Nota (opcional)" style="margin-top:10px">
+<button type="button" class="btn prim cs-ok" id="cs-ok"><i class="fa-solid fa-check"></i> Guardar materiales</button>
+{% endif %}
+</div></div>
+{% include "_escaner_js.html" %}
+<style>.kx{max-width:720px}.kx-vacio{color:#707478;text-align:center;padding:16px 0}
+.cs-cab{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:10px;background:#f3f7fe;margin-bottom:10px}.cs-cab small{color:#5a6b85;font-size:12px}
+.cs-sec{margin:14px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--borde,#e2e7eb)}
+.cs-h{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--borde,#eef1f4);font-size:13px}.cs-h span{flex:1}.cs-h form{margin:0}.cs-x{border:0;background:none;color:#e05545;cursor:pointer;padding:4px 8px}
+.cs-sug{width:100%;justify-content:center;height:46px;margin-bottom:10px}
+.cs-prods{display:flex;flex-direction:column;gap:6px}.cs-p{border:1px solid var(--borde,#e2e7eb);border-radius:10px;padding:8px}.cs-p.usa{border-color:#00acac;background:#f2fbfa}
+.cs-p{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.cs-pt{display:flex;gap:8px;align-items:center;min-width:0}.cs-pt small{display:block;color:#707478;font-size:11px}
+.cs-pi{width:40px;height:40px;flex:0 0 40px;border-radius:8px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.cs-pi img{width:100%;height:100%;object-fit:cover}
+.cs-in{display:flex;gap:4px;align-items:center}.cs-in .cs-n{width:70px;text-align:center}.cs-in .btn{min-width:38px;justify-content:center}
+.cs-det{grid-column:1/-1}.k-chks{display:flex;flex-wrap:wrap;gap:6px}.k-chk{display:flex;gap:4px;align-items:center;font-size:12px;border:1px solid var(--borde,#e2e7eb);border-radius:6px;padding:6px 8px;font-family:monospace}
+.cs-fila{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.cs-fila .f{flex:1;min-width:110px}
+.cs-ok{width:100%;justify-content:center;height:52px;font-size:16px;margin-top:10px}</style>
+<script>(()=>{const AID={{ aid or 0 }},$=i=>document.getElementById(i),U='/almacen/consumo/{{ t.tipo }}/{{ t.id }}';const L=new Map(),CAR={};
+const err=t=>{const e=$('cs-err');if(!e)return;e.hidden=!t;e.textContent=t||'';if(t)e.scrollIntoView({block:'center',behavior:'smooth'})};
+const marca=c=>{const l=L.get(c.dataset.id);c.classList.toggle('usa',!!l&&(l.cant>0||l.series.length||l.usos.length))};
+const lin=c=>{if(!L.has(c.dataset.id))L.set(c.dataset.id,{pid:+c.dataset.id,cant:0,series:[],usos:[]});return L.get(c.dataset.id)};
+document.querySelectorAll('.cs-p').forEach(c=>{const n=c.querySelector('.cs-n');
+ if(n){const set=v=>{v=Math.max(0,Math.min(+c.dataset.n,Math.round(v*100)/100));n.value=v;lin(c).cant=v;marca(c)};
+  c.querySelector('.cs-m').onclick=()=>set((+n.value||0)-1);c.querySelector('.cs-mas').onclick=()=>set((+n.value||0)+1);n.oninput=()=>set(+String(n.value).replace(',','.')||0);return}
+ c.querySelector('.cs-ver').onclick=async()=>{const d=c.querySelector('.cs-det');if(!d.hidden){d.hidden=true;return}d.hidden=false;d.textContent='Cargando…';
+  const D=await (await fetch('/almacen/kardex/disponible.json?alm='+AID+'&pid='+c.dataset.id,{credentials:'same-origin'})).json();d.innerHTML='';const l=lin(c);
+  if(c.dataset.ctl==='serie'){const box=document.createElement('div');box.className='k-chks';D.series.forEach(s=>{const lb=document.createElement('label');lb.className='k-chk';const i=document.createElement('input');i.type='checkbox';i.value=s;i.checked=l.series.includes(s);
+    i.onchange=()=>{if(i.checked){if(!l.series.includes(s))l.series.push(s)}else l.series=l.series.filter(x=>x!==s);marca(c)};lb.append(i,' '+s);box.append(lb)});
+   const esc=document.createElement('button');esc.type='button';esc.className='btn prim';esc.style.marginTop='6px';esc.innerHTML='<i class="fa-solid fa-barcode"></i> Escanear';const cam=document.createElement('div');
+   esc.onclick=()=>iwEscaner.abrir(cam,s=>{s=String(s).toUpperCase().replace(/[^A-Z0-9:\-]/g,'');const i=[...box.querySelectorAll('input')].find(x=>x.value===s);if(!i){err('La serie '+s+' no está en tu stock');return}err('');i.checked=true;i.onchange()},()=>{},{});
+   d.append(box,esc,cam)}
+  else{D.carretes.forEach(k=>CAR[k.id]=k);const f=document.createElement('div');f.className='cs-fila';
+   f.innerHTML='<select class="f"></select><input class="f" type="number" step="any" min="0" inputmode="decimal" placeholder="Metros usados"><button type="button" class="btn prim">Agregar</button>';
+   const sel=f.querySelector('select');D.carretes.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.etiqueta+' · '+k.metros+' m';sel.append(o)});
+   const lst=document.createElement('div');lst.className='k-chks';lst.style.marginTop='6px';const pin=()=>{lst.innerHTML='';l.usos.forEach((u,ix)=>{const sp=document.createElement('span');sp.className='k-chk';sp.textContent=CAR[u.id].etiqueta+' · '+u.m+' m ';const x=document.createElement('button');x.type='button';x.textContent='×';x.className='cs-x';x.onclick=()=>{l.usos.splice(ix,1);pin();marca(c)};sp.append(x);lst.append(sp)})};
+   f.querySelector('button').onclick=()=>{const m=+String(f.querySelector('input').value).replace(',','.');if(!(m>0))return err('Pon los metros usados');const id=+sel.value;
+    if(l.usos.filter(u=>u.id===id).reduce((a,u)=>a+u.m,0)+m>CAR[id].metros+0.001)return err(CAR[id].etiqueta+' solo tiene '+CAR[id].metros+' m');err('');l.usos.push({id,m});f.querySelector('input').value='';pin();marca(c)};
+   d.append(f,lst);pin()}}});
+const sg=$('cs-sug');if(sg)sg.onclick=async()=>{const s=sg.dataset.s;for(const c of document.querySelectorAll('.cs-p[data-ctl="serie"]')){const D=await (await fetch('/almacen/kardex/disponible.json?alm='+AID+'&pid='+c.dataset.id,{credentials:'same-origin'})).json();
+ if(D.series.includes(s)){const l=lin(c);if(!l.series.includes(s))l.series.push(s);marca(c);sg.disabled=true;sg.innerHTML='<i class="fa-solid fa-check"></i> ONU '+s+' agregada';return}}err('No encontré la ONU '+s+' en tu stock')};
+const ok=$('cs-ok');if(ok)ok.onclick=async()=>{const lineas=[...L.values()].filter(l=>l.cant>0||l.series.length||l.usos.length);if(!lineas.length)return err('Marca al menos un material');
+ ok.disabled=true;ok.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Guardando…';
+ try{const r=await (await fetch(U,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({lineas,notas:$('cs-notas').value})})).json();if(r.ok){location.href=r.url;return}err(r.error)}catch(e){err('No se pudo guardar: '+e)}
+ ok.disabled=false;ok.innerHTML='<i class="fa-solid fa-check"></i> Guardar materiales'};})()</script>
+{% endblock %}
