@@ -292,7 +292,7 @@ _R = [
     (A, rf"/erp/recojo/{N}(/reprogramar)?", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/admin"]),
     (P, rf"/erp/recojos/{N}/validar", ["almacen/productos/nuevo"]),
     (P, r"/erp/recojos/(ajustes|crear)", ["crm/campo/ordenes", "crm/campo/admin", "almacen/productos/editar"]),
-    (P, rf"/erp/recojos/cliente/{N}/marcar", ["crm/campo/ordenes", "crm/campo/admin", "crm/campo/jefatura", "almacen/productos/editar"]),
+    (P, rf"/erp/recojos/cliente/{N}/marcar", ["crm/campo/ordenes", "crm/campo/admin"]),
     (G, r"/erp/recojos", ["almacen/productos/menu", "crm/campo/ordenes", "crm/campo/admin", "crm/campo/jefatura"]),
     (G, r"/almacen/tipos", ["almacen/categorias/menu"]),
     (A, r"/almacen/tipos/nuevo", ["almacen/categorias/nuevo"]),

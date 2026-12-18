@@ -106,7 +106,7 @@ def _equipos(op, me):
                "AND o.estado='cerrada' AND i.estado='no_entrego' AND YEAR(o.cerrado)=YEAR(CURDATE())") or 0
     return [_a("rojo", "fa-box-archive", f"{int(x['n'])} clientes deben devolver su equipo",
                f"{int(x['ret'] or 0)} retirados · {int(x['sus'] or 0)} suspendidos más de 3 meses · {int(x['sin'] or 0)} sin técnico asignado"
-               + (f" · {int(no)} no lo entregaron este año" if no else "") + ". Marca «Recogido» o «No lo entregó».",
+               + (f" · {int(no)} no lo entregaron este año" if no else "") + ".",
                "/erp/recojos?ver=abiertas", "Equipos por recoger")]
 
 

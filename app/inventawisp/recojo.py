@@ -267,7 +267,7 @@ def lista(request: Request, ver: str = "validar"):
     od.tablas()
     k = _alm()
     k.tablas()
-    base = ("SELECT o.id, o.cliente_id, o.nombre, o.direccion, o.estado, o.creado, o.cerrado, o.nota_cierre, t.nombre ntecnico FROM iw_erp_ordenes o "
+    base = ("SELECT o.id, o.cliente_id, o.nombre, o.direccion, o.telefono, o.estado, o.creado, o.cerrado, o.nota_cierre, t.nombre ntecnico FROM iw_erp_ordenes o "
             "LEFT JOIN iw_crm_personal t ON t.id=o.tecnico_id WHERE o.tipo='recojo' ")
     if ver == "validar":
         ords = filas(base + "AND o.estado='cerrada' AND EXISTS (SELECT 1 FROM iw_recojo_items i WHERE i.orden_id=o.id AND i.estado IN "
@@ -297,7 +297,7 @@ def lista(request: Request, ver: str = "validar"):
     alms = [a for a in k._almacenes() if a["tipo"] != "movil"]
     from .main import pagina
     return pagina(request, "rec_lista.html", titulo="Recojo de equipos", ver=ver, ords=out, est=EST, cuenta=cuenta, prods=prods, onu=onu,
-                  alms=alms, dias=dias_suspendido(), validar=k._puede(request, "almacen/productos/nuevo"),
+                  alms=alms, dias=dias_suspendido(), marca=vc._puede(request, "ordenes") or vc._puede(request, "admin"), validar=k._puede(request, "almacen/productos/nuevo"),
                   ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 

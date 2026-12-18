@@ -94,7 +94,7 @@ def bajas(request: Request, estado: str = "SUSPENDIDO", mmin: int = 1, mmax: int
         x["pide_eq"] = bool(x["eq"]) or (bool(x["desde"]) and x["desde"].year == date.today().year and (x["estado"] == "RETIRADO" or x["meses"] >= 3))
     from . import acceso
     op = getattr(request.state, "op", None)
-    marca = any(acceso.puede_permiso(op, k) for k in ("crm/campo/ordenes", "crm/campo/admin", "crm/campo/jefatura", "almacen/productos/editar"))
+    marca = any(acceso.puede_permiso(op, k) for k in ("crm/campo/ordenes", "crm/campo/admin"))
     return _pagina(request, "rep_bajas.html", marca=marca, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
                    volver=str(request.url.path) + ("?" + str(request.url.query) if request.url.query else ""), titulo="Reporte: suspendidos y retirados", tab="bajas", estado=estado, mmin=mmin, mmax=mmax,
                    q=q, deuda=deuda, orden=orden, lista=lista[:1500], total=len(lista), tramos=tramos,
