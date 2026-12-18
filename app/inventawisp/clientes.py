@@ -1419,6 +1419,8 @@ def _acordeon_contrato(it: dict) -> str:
 
 @r.get("/clientes/{cid:int}/contrato/nuevo")
 def contrato_form(request: Request, cid: int):
+    from . import contrato_inventa
+    pid_inventa = contrato_inventa.asegurar_plantilla()
     plantillas_ = [(str(x["id"]), x["asuntofactura"] or "CONTRATO") for x in filas("SELECT id, asuntofactura FROM formatos WHERE tipoaviso='contrato' ORDER BY id")]
     g = [("", [Campo("titulo", "Título", requerido=True, placeholder=f"Contrato {date.today().year}"),
                Campo("numero_externo", "Nº Externo", nota="Al completar este campo el Nº de contrato interno será reemplazado por este número en la plantilla."),
@@ -1428,7 +1430,7 @@ def contrato_form(request: Request, cid: int):
                Campo("estado", "Estado", "select", ESTADOS_CONTRATO)]),
          ("", [Campo("portal", "Mostrar al cliente", "switch"), Campo("logo_contrato", "Mostrar Logo", "switch")])]
     js = "const fi=document.querySelector('[name=inicio]');if(fi)fi.style.maxWidth='160px'"
-    return _pagina(request, "form.html", titulo="Nuevo Contrato", grupos=g, valores={"inicio": date.today().isoformat(), "meses": "12"},
+    return _pagina(request, "form.html", titulo="Nuevo Contrato", grupos=g, valores={"inicio": date.today().isoformat(), "meses": "12", "plantilla": str(pid_inventa)},
                    boton="Generar contrato", volver=f"/clientes/{cid}?tab=documentos", entre_html=_acordeon_contrato(_contrato_items(cid)),
                    extra_js=js)
 
@@ -1447,7 +1449,9 @@ async def contrato_guardar(request: Request, cid: int):
             fin_d = inicio.replace(year=inicio.year + y, month=m + 1, day=min(inicio.day, 28))
             fin = fin_d.isoformat()
         p = fila("SELECT html FROM formatos WHERE id=:i", i=int(f.get("plantilla") or 0)) or {}
+        from . import contrato_inventa
         datos = _contexto_cliente(cid)
+        datos.update(contrato_inventa.datos(cid))
         emp = crud.ajustes_leer(["nombre_empresa", "direccion_empresa", "telefono_empresa", "ruc_empresa"])
         u = fila("SELECT nombre, cedula, direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
         e = html.escape

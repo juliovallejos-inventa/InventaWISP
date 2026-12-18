@@ -715,6 +715,21 @@ def puede_eliminar_dia(request, v) -> bool:
     return (v["estado"] in ABIERTOS and not int(v["cliente_id"] or 0) and creado == date.today() and _de_mi_lado(request, v))
 
 
+@r.get(BASE + "/{vid:int}/contrato")
+def contrato(request: Request, vid: int):
+    """Julio 18/12: el contrato impreso de Inventa (hojas 1 y 2) ya llenado con los datos de la venta y, si ya se creó,
+    del cliente (código, plan y precio). Solo se muestra para imprimir: no guarda nada."""
+    from fastapi.responses import HTMLResponse
+    from . import contrato_inventa
+    from .pdf import como_pdf
+    v = _venta(vid)
+    if not v or not _puede_ver(request, v):
+        return _ir("/erp/vendedor", error="La venta no existe o no es de tu equipo")
+    cuerpo = contrato_inventa.documento(int(v["cliente_id"] or 0), v)
+    return como_pdf(request, HTMLResponse(f"<html><head><meta charset='utf-8'><title>Contrato venta {vid}</title></head><body>{cuerpo}</body></html>"),
+                    f"Contrato - Venta Nº {vid} - {v['nombre'] or ''}")
+
+
 @r.get(BASE + "/{vid:int}")
 def ver(request: Request, vid: int):
     sincronizar()
