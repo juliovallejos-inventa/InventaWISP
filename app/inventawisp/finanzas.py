@@ -49,53 +49,170 @@ def _anos_pagos() -> list:
     if date.today().year not in _ANOS[1]:
         _ANOS[1] = [date.today().year] + _ANOS[1]
     return _ANOS[1]
+def _curva_corte23(ano: int, pop: int) -> list:
+    """Cuadre de cobranza con corte al 23 (pestaña «Curva corte 23» de Estadísticas).
+    Por mes: cobrado del mes, cobrado del 1 al 23, cola (24 a fin de mes) y la proyección
+    = cola del mes anterior + cobrado al 23 del mes, que es la cobranza de un ciclo del 24 al 23.
+    Se compara con el mes real y con lo facturado del ciclo (recibos del 20 del mes anterior al 19)."""
+    hoy = date.today()
+    p = {"d": f"{ano - 1}-12-01", "h": f"{ano + 1}-01-01", "fd": f"{ano - 1}-12-20", "fh": f"{ano}-12-20"}
+    co = cf = ""
+    if pop:
+        co = "AND EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)"
+        cf = "AND EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=f.idcliente AND s.nodo=:pop)"
+        p["pop"] = pop
+    cob = {(int(x["a"]), int(x["m"])): x for x in filas(
+        "SELECT YEAR(o.fecha_pago) a, MONTH(o.fecha_pago) m, SUM(o.cobrado) tot, "
+        "SUM(CASE WHEN DAY(o.fecha_pago)<=23 THEN o.cobrado ELSE 0 END) h23 FROM operaciones o "
+        f"WHERE o.fecha_pago>=:d AND o.fecha_pago<:h {co} GROUP BY a, m", **p)}
+    fac = {}
+    for x in filas("SELECT YEAR(f.emitido) a, MONTH(f.emitido) m, DAY(f.emitido)>=20 sig, SUM(f.total) t FROM facturas f "
+                   f"WHERE f.emitido>=:fd AND f.emitido<:fh AND f.estado<>'anulado' {cf} GROUP BY a, m, sig", **p):
+        a, m = int(x["a"]), int(x["m"])
+        if int(x["sig"]):
+            a, m = (a + 1, 1) if m == 12 else (a, m + 1)
+        fac[(a, m)] = fac.get((a, m), Decimal(0)) + Decimal(x["t"] or 0)
+
+    def _d(k, c):
+        return Decimal((cob.get(k) or {}).get(c) or 0)
+    ant = (ano - 1, 12)
+    cola_ant = _d(ant, "tot") - _d(ant, "h23")
+    lista, proy_ant = [], None
+    for m in range(1, 13):
+        k = (ano, m)
+        futuro = (ano, m) > (hoy.year, hoy.month)
+        abierto = (ano, m) == (hoy.year, hoy.month)
+        tot, h23 = _d(k, "tot"), _d(k, "h23")
+        x = {"n": m, "mes": MESES[m] + (" (en curso)" if abierto else ""), "cobrado": None, "h23": None, "cola": None,
+             "proy": None, "dif": "", "dif_pct": "", "crec": "", "fact": fac.get(k), "cumpl": ""}
+        if not futuro:
+            x["h23"] = h23
+            x["proy"] = cola_ant + h23
+            if not abierto:
+                x["cobrado"], x["cola"] = tot, tot - h23
+                dif = x["proy"] - tot
+                x["dif"] = _sig(dif)
+                x["dif_pct"] = f"{float(dif / tot * 100):+.1f}%" if tot else ""
+            if proy_ant is not None:
+                x["crec"] = _sig(x["proy"] - proy_ant)
+            if x["fact"]:
+                x["cumpl"] = f"{float(x['proy'] / x['fact'] * 100):.1f}%"
+            proy_ant = x["proy"]
+            cola_ant = tot - h23
+        for c in ("cobrado", "h23", "cola", "proy", "fact"):
+            x[c + "_t"] = "" if x[c] is None else f"S/. {float(x[c]):,.2f}"
+        lista.append(x)
+    return lista
+
+
+def _sig(v) -> str:
+    color = "#00acac" if v >= 0 else "#ff5b57"
+    return f'<span style="color:{color}">{"+" if v >= 0 else "-"}S/. {abs(float(v)):,.2f}</span>'
+
+
+def _svg_curva(lista) -> str:
+    """Gráfico de líneas: cobrado real del mes, proyección 23-a-23 y facturado del ciclo (tooltip en cada punto)."""
+    series = [("cobrado", "Cobrado real del mes", "#348fe2"), ("proy", "Proyección ciclo 24 al 23", "#f59c1a"),
+              ("fact", "Facturado del ciclo", "#00acac")]
+    vals = [float(x[k]) for x in lista for k, _, _ in series if x.get(k)]
+    if not vals:
+        return '<p style="color:#707478">Sin pagos en este año.</p>'
+    bajo, alto = min(vals), max(vals)
+    margen = max((alto - bajo) * 0.15, alto * 0.02, 1)
+    lo, hi = max(0.0, bajo - margen), alto + margen
+    W, H, L, T, B = 1000, 280, 70, 12, 30
+    ancho = (W - L - 10) / 12
+
+    def X(i):
+        return L + ancho * (i + 0.5)
+
+    def Y(v):
+        return T + (H - T - B) * (1 - (v - lo) / (hi - lo))
+    paso = 10 ** max(0, len(str(int(hi - lo))) - 1)
+    if (hi - lo) / paso < 3:
+        paso //= 2 or 1
+    g = []
+    v = (int(lo // paso) + 1) * paso
+    while v < hi:
+        g.append(f'<line x1="{L}" x2="{W - 10}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="#e6e8eb"/>'
+                 f'<text x="{L - 6}" y="{Y(v) + 4:.1f}" text-anchor="end" font-size="11" fill="#707478">PEN {v:,}</text>')
+        v += paso
+    for i, x in enumerate(lista):
+        g.append(f'<text x="{X(i):.1f}" y="{H - 8}" text-anchor="middle" font-size="11" fill="#707478">{x["mes"].split(" ")[0][:3]}</text>')
+    for k, nombre, color in series:
+        pts = [(X(i), Y(float(x[k])), x) for i, x in enumerate(lista) if x.get(k)]
+        if len(pts) > 1:
+            g.append(f'<polyline fill="none" stroke="{color}" stroke-width="2" points="' + " ".join(f"{a:.1f},{b:.1f}" for a, b, _ in pts) + '"/>')
+        for a, b, x in pts:
+            hueco = k != "fact" and "en curso" in x["mes"]
+            g.append(f'<g><title>{x["mes"]} · {nombre}: S/. {float(x[k]):,.2f}</title><circle cx="{a:.1f}" cy="{b:.1f}" r="12" fill="transparent"/>'
+                     f'<circle cx="{a:.1f}" cy="{b:.1f}" r="4.5" fill="{"#fff" if hueco else color}" '
+                     f'stroke="{color if hueco else "#fff"}" stroke-width="2"/></g>')
+    ley = "".join(f'<span><i style="background:{c}"></i>{n}</span>' for _, n, c in series)
+    return (f'<div class="es-ley">{ley}</div><svg viewBox="0 0 {W} {H}" style="width:100%;height:auto;max-height:320px">{"".join(g)}</svg>'
+            '<p class="es-nota">Proyección = lo cobrado del 24 a fin del mes anterior + lo cobrado del 1 al 23 del mes (ciclo del 24 al 23). El mes en curso va con punto hueco porque aún no cierra. '
+            'Facturado del ciclo = recibos emitidos del 20 del mes anterior al 19 del mes. Pasa el mouse por un punto para ver el monto.</p>')
+
+
 @r.get("/finanzas/estadisticas")
-def estadisticas(request: Request, ano: int = 0, pop: int = 0):
+def estadisticas(request: Request, ano: int = 0, pop: int = 0, vista: str = ""):
     ano = ano or date.today().year
+    vista = "curva" if vista == "curva" else ""
+    anos = _anos_pagos()
+    pops = filas("SELECT id, nodo FROM server ORDER BY id")
+    # como MikroWISP: filtros arriba (se aplican al cambiar), pestañas, gráfico y luego la tabla; los filtros valen para ambas pestañas
+    form = (f'<form class="es-f" onchange="this.submit()"><input type="hidden" name="vista" value="{vista}"><div><label>Router</label>'
+            '<select class="f" name="pop"><option value="0">Todos los Router</option>' +
+            "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
+            '</select></div><div><label>Año</label><select class="f" name="ano">' +
+            "".join(f'<option {"selected" if a == ano else ""}>{a}</option>' for a in anos) + "</select></div></form>")
+    q = f"ano={ano}&pop={pop}"
+    tabs = ('<div class="es-tabs">'
+            f'<a href="/finanzas/estadisticas?{q}" class="{"" if vista else "on"}">Cobrado por mes</a>'
+            f'<a href="/finanzas/estadisticas?{q}&vista=curva" class="{"on" if vista else ""}">Curva corte 23 (proyección)</a></div>')
+    estilo = (('<style>.es-f{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:16px;max-width:none}.es-f label{display:block;margin-bottom:6px}.es-f .f{width:100%}'
+              '.es-f>div:last-child .f{max-width:260px}.es-g{height:300px;margin:0 0 20px 70px}.es-p{position:relative;height:220px}.es-y{position:absolute;left:0;right:0;border-top:1px solid #e6e8eb}'
+              '.es-y span{position:absolute;left:-70px;top:-8px;font-size:11px;color:#707478;width:64px;text-align:right}.es-bs{position:absolute;inset:0;display:flex}'
+              '.es-b{flex:1;position:relative}.es-bar{position:absolute;bottom:0;left:30%;width:40%;background:#348fe2}'
+              '.es-m{position:absolute;top:100%;left:50%;transform:translate(-50%,8px) rotate(-90deg);transform-origin:center;font-size:11px;color:#707478;white-space:nowrap;margin-top:22px}'
+              '@media(max-width:700px){.es-f{grid-template-columns:1fr}}</style>') +
+              '<style>.es-tabs{display:flex;gap:4px;border-bottom:1px solid #e6e8eb;margin:0 0 16px}.es-tabs a{padding:8px 16px;color:#707478;'
+              'text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.es-tabs a.on{color:#348fe2;border-bottom-color:#348fe2;font-weight:600}'
+              '.es-ley{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-bottom:6px}.es-ley i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}'
+              '.es-nota{font-size:11px;color:#707478;margin:4px 0 16px}</style>')
+    if vista == "curva":
+        curva = _curva_corte23(ano, pop)
+        return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=curva,
+                       arriba=form + tabs + _svg_curva(curva) + estilo,
+                       columnas=[("n", "#", ""), ("mes", "Mes", ""), ("cobrado_t", "Cobrado del mes", ""), ("h23_t", "Cobrado al 23", ""),
+                                 ("cola_t", "Cola (24 a fin)", ""), ("proy_t", "Proyección ciclo 24 al 23", ""),
+                                 ("dif", "Proyección vs real", "html"), ("dif_pct", "Dif. %", ""), ("crec", "Crecimiento vs mes ant.", "html"),
+                                 ("fact_t", "Facturado del ciclo", ""), ("cumpl", "Cobrado / facturado", "")])
     cond_o, cond_g, p = "", "", {"a": ano, "d": f"{ano}-01-01", "h": f"{ano + 1}-01-01"}
     if pop:
         cond_o = "AND EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=o.idcliente AND s.nodo=:pop)"
         cond_g = "AND g.idnodo=:pop"
         p["pop"] = pop
-    cob = {r_["m"]: r_ for r_ in filas(f"SELECT MONTH(o.fecha_pago) m, SUM(o.cobrado) cobrado, SUM(o.comision) comision "
+    cob = {r_["m"]: r_ for r_ in filas(f"SELECT MONTH(o.fecha_pago) m, SUM(o.cobrado) cobrado, SUM(o.comision) comision, COUNT(*) n "
                                         f"FROM operaciones o WHERE o.fecha_pago>=:d AND o.fecha_pago<:h {cond_o} GROUP BY m", **p)}
-    # cantidad de operaciones por mes en una sola consulta (antes eran 12) y por rango de fechas, que usa el índice
-    n_op = {int(r_["m"]): int(r_["n"]) for r_ in filas("SELECT MONTH(fecha_pago) m, COUNT(*) n FROM operaciones WHERE fecha_pago>=:d AND fecha_pago<:h "
-                                                        "GROUP BY m", d=p["d"], h=p["h"])}
     gas = {r_["m"]: r_ for r_ in filas(f"SELECT MONTH(g.fecha) m, SUM(CASE WHEN g.tipo='ingreso' THEN g.monto ELSE 0 END) ing, "
                                         f"SUM(CASE WHEN g.tipo<>'ingreso' THEN g.monto ELSE 0 END) egr FROM gastos g "
                                         f"WHERE YEAR(g.fecha)=:a {cond_g} GROUP BY m", **p)}
-    lista, tot = [], {k: Decimal(0) for k in ("cobrado", "comision", "ingresos", "egresos", "bruto", "neto")}
+    lista = []
     for m in range(1, 13):
         c, g = cob.get(m, {}), gas.get(m, {})
         x = {"n": m, "mes": MESES[m], "cobrado": Decimal(c.get("cobrado") or 0), "comision": Decimal(c.get("comision") or 0),
-             "ingresos": Decimal(g.get("ing") or 0), "egresos": Decimal(g.get("egr") or 0)}
+             "ingresos": Decimal(g.get("ing") or 0), "egresos": Decimal(g.get("egr") or 0), "total_op": int(c.get("n") or 0)}
         x["bruto"] = x["cobrado"] + x["ingresos"]
         x["neto"] = x["bruto"] - x["comision"] - x["egresos"]
-        x["total_op"] = n_op.get(m, 0)
-        for k in tot:
-            tot[k] += x[k]
         lista.append(x)
-    anos = _anos_pagos()
-    pops = filas("SELECT id, nodo FROM server ORDER BY id")
-    # como MikroWISP: filtros arriba (se aplican al cambiar), gráfico de barras y luego la tabla
-    form = ('<form class="es-f" onchange="this.submit()"><div><label>Router</label><select class="f" name="pop"><option value="0">Todos los Router</option>' +
-            "".join(f'<option value="{x["id"]}" {"selected" if x["id"] == pop else ""}>{x["nodo"]}</option>' for x in pops) +
-            '</select></div><div><label>Año</label><select class="f" name="ano">' +
-            "".join(f'<option {"selected" if a == ano else ""}>{a}</option>' for a in anos) + "</select></div></form>")
     tope = max([float(x["cobrado"]) for x in lista] + [1])
     paso = 25000 if tope > 50000 else (10000 if tope > 20000 else (5000 if tope > 5000 else 1000))
     techo = paso * (int(tope // paso) + 1)
     lineas = "".join(f'<div class="es-y" style="bottom:{int(220 * v / techo)}px"><span>PEN {v}</span></div>' for v in range(0, techo + 1, paso))
     barras = "".join(f'<div class="es-b"><div class="es-bar" title="{x["mes"]}: S/. {x["cobrado"]:,.2f}" style="height:{int(220 * float(x["cobrado"]) / techo)}px"></div>'
                      f'<span class="es-m">{x["mes"]}</span></div>' for x in lista)
-    arriba = (form + f'<div class="es-g"><div class="es-p">{lineas}<div class="es-bs">{barras}</div></div></div>'
-              '<style>.es-f{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:16px;max-width:none}.es-f label{display:block;margin-bottom:6px}.es-f .f{width:100%}'
-              '.es-f>div:last-child .f{max-width:260px}.es-g{height:300px;margin:0 0 20px 70px}.es-p{position:relative;height:220px}.es-y{position:absolute;left:0;right:0;border-top:1px solid #e6e8eb}'
-              '.es-y span{position:absolute;left:-70px;top:-8px;font-size:11px;color:#707478;width:64px;text-align:right}.es-bs{position:absolute;inset:0;display:flex}'
-              '.es-b{flex:1;position:relative}.es-bar{position:absolute;bottom:0;left:30%;width:40%;background:#348fe2}'
-              '.es-m{position:absolute;top:100%;left:50%;transform:translate(-50%,8px) rotate(-90deg);transform-origin:center;font-size:11px;color:#707478;white-space:nowrap;margin-top:22px}'
-              '@media(max-width:700px){.es-f{grid-template-columns:1fr}}</style>')
+    arriba = form + tabs + f'<div class="es-g"><div class="es-p">{lineas}<div class="es-bs">{barras}</div></div></div>' + estilo
     return _pagina(request, "lista.html", titulo="RESUMEN DE TRANSACCIONES", pk="n", filas=lista, arriba=arriba,
                    columnas=[("n", "#", ""), ("mes", "Mes", ""), ("cobrado", "Cobrado", "soles"), ("comision", "Comisión", "soles"),
                              ("ingresos", "Ingresos", "soles"), ("egresos", "Egresos", "soles"), ("total_op", "Total Op.", "num"),
