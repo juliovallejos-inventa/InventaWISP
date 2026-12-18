@@ -155,9 +155,19 @@ def cobranza(request: Request, mes: str = "", ver: str = ""):
             ac += por_dia.get(d, 0)
             curva.append({"d": d, "n": por_dia.get(d, 0), "ac": ac, "pend": len(no_corte) - ac})
             d += timedelta(days=1)
-    detalle = {"recuperados": recup, "sin_activo": sin_est["ACTIVO"], "sin_suspendido": sin_est["SUSPENDIDO"],
+    detalle = {"sin": sin, "recuperados": recup, "sin_activo": sin_est["ACTIVO"], "sin_suspendido": sin_est["SUSPENDIDO"],
                "sin_retirado": sin_est["RETIRADO"], "no_corte": no_corte}.get(ver, [])
     detalle = sorted(detalle, key=lambda x: (x["pago_ok"] or date.max, x["nombre"] or ""))
+    if ver in ("sin", "sin_activo"):
+        detalle = [dict(x) for x in detalle]
+        ids = [int(x["idcliente"]) for x in detalle if x["est_cli"] == "ACTIVO"]
+        if ids:
+            rs = filas("SELECT l.idcliente, MAX(l.fechalog) f, SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(o.nombre, IF(l.operador=0,'Sistema',l.operador)) ORDER BY l.fechalog DESC), ',', 1) quien "
+                       "FROM logsistema l LEFT JOIN login o ON o.id=l.operador WHERE l.idcliente IN (" + ",".join(str(i) for i in ids) + ") "
+                       "AND l.fechalog>=:c AND l.log LIKE 'Servicio Activado%' GROUP BY l.idcliente", c=corte)
+            rq = {int(x["idcliente"]): f"{x['quien']} · {x['f']:%d/%m %H:%M}" for x in rs}
+            for x in detalle:
+                x["react"] = rq.get(int(x["idcliente"]), "")
     meses = [f"{hoy.year + (hoy.month - 1 - i) // 12}-{(hoy.month - 1 - i) % 12 + 1:02d}" for i in range(-1, 18)]
     return _pagina(request, "rep_cobranza.html", titulo="Reporte: cobranza del mes", tab="cobranza", mes=f"{anio}-{m:02d}", meses=meses,
                    mes_txt=f"{MESES_TXT[m]} {anio}", total=total, antes=len(antes), no_corte=len(no_corte), recup=len(recup), sin=len(sin),
@@ -170,7 +180,7 @@ def cobranza(request: Request, mes: str = "", ver: str = ""):
 def cobranza_csv(request: Request, mes: str = "", ver: str = "no_corte"):
     anio, m = (int(p) for p in mes.split("-")[:2])
     xs = [x for x in _cohorte(anio, m) if not x["al_corte"]]
-    sel = {"recuperados": [x for x in xs if x["pago_ok"]], "sin_activo": [x for x in xs if not x["pago_ok"] and x["est_cli"] == "ACTIVO"],
+    sel = {"sin": [x for x in xs if not x["pago_ok"]], "recuperados": [x for x in xs if x["pago_ok"]], "sin_activo": [x for x in xs if not x["pago_ok"] and x["est_cli"] == "ACTIVO"],
            "sin_suspendido": [x for x in xs if not x["pago_ok"] and x["est_cli"] == "SUSPENDIDO"],
            "sin_retirado": [x for x in xs if not x["pago_ok"] and x["est_cli"] == "RETIRADO"]}.get(ver, xs)
     b = io.StringIO()

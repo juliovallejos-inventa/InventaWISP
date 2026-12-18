@@ -443,9 +443,11 @@ def conteo(op) -> int | None:
 @r.get("/erp/alertas.json")
 def json_(request: Request):
     op = getattr(request.state, "op", None)
-    items = [x for x in de(op) if not x["quitada"]]
+    items = [dict(x, popup=(x["nivel"] in ("rojo", "ambar"))) for x in de(op) if not x["quitada"]]
     items.sort(key=lambda x: ORDEN.get(x["nivel"], 9))
-    return {"items": items, "n": sum(1 for x in items if x["nivel"] in ("rojo", "ambar"))}
+    import hashlib
+    ses = hashlib.sha1((request.cookies.get("iw_sesion") or "").encode()).hexdigest()[:12]
+    return {"items": items, "n": sum(1 for x in items if x["nivel"] in ("rojo", "ambar")), "sesion": ses}
 
 
 @r.post("/erp/alertas/{accion}")
