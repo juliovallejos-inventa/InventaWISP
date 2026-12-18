@@ -717,7 +717,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         for x in logs:
             t = _html.escape(x["log"] or "").replace("{{cliente}}", nom).replace("{{ cliente }}", nom)
             t = _re.sub(r"(Factura ID: (\d+))", lambda m: f'<a href="/facturas/{m.group(2)}/ver" data-modal="lg" style="color:inherit"><b>{m.group(1)}</b></a>', t)
-            t = _re.sub(r"(Servicio ID: (\d+))", lambda m: f'<a href="/clientes/{cid}/servicios/{m.group(2)}" style="color:inherit;text-decoration:underline"><b>{m.group(1)}</b></a>', t)
+            t = _re.sub(r"(Servicio ID: (\d+))", lambda m: f'<a href="/clientes/{cid}/servicios/{m.group(2)}" data-modal="lg" style="color:inherit;text-decoration:underline"><b>{m.group(1)}</b></a>', t)
             x["detalle"] = t
             x["op_txt"] = x["operador"] or ("[SISTEMA]" if not int(x["idop"] or 0) else "")
             x["fecha_txt"] = x["fechalog"].strftime("%d/%m/%Y %I:%M:%S %p").lower().replace("am", "am").replace("pm", "pm") if hasattr(x["fechalog"], "strftime") else x["fechalog"]
