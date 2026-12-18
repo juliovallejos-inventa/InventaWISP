@@ -1,0 +1,75 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel cn"><div class="panel-cab azul"><a href="/almacen/conteos" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ c.nombre }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="cn-cab"><div><small>Almacén</small><b>{{ c.almacen }}</b></div><div><small>Estado</small><b>{{ {'abierto':'En curso','cerrado':'Cerrado','anulado':'Anulado'}[c.estado] }}</b></div>
+<div class="cn-bts"><a class="btn" href="/almacen/conteos/{{ c.id }}/excel"><i class="fa-solid fa-file-excel"></i> Excel</a>
+<form method="post" action="/almacen/conteos/{{ c.id }}/estado" onsubmit="return confirm(this.estado.value=='cerrado'?'¿Cerrar el conteo? Ya no se podrá agregar nada (se puede reabrir).':'¿Seguro?')">
+{% if c.estado == 'abierto' %}<input type="hidden" name="estado" value="cerrado"><button class="btn verde"><i class="fa-solid fa-lock"></i> Cerrar conteo</button>
+{% else %}<input type="hidden" name="estado" value="abierto"><button class="btn"><i class="fa-solid fa-lock-open"></i> Reabrir</button>{% endif %}</form></div></div>
+{% if c.estado == 'abierto' %}
+<div class="cn-cap">
+ <div class="cn-paso"><b>1.</b> Producto</div>
+ <input class="f" id="cn-q" type="search" placeholder="Buscar producto o código…" autocomplete="off">
+ <div class="cn-prods" id="cn-prods">{% for p in prods %}<button type="button" class="cn-p" data-id="{{ p.id }}" data-ctl="{{ p.control }}" data-uni="{{ p.unidad }}" data-q="{{ (p.producto ~ ' ' ~ (p.codigo or ''))|lower }}">
+  <span class="cn-pi">{% if p.foto %}<img loading="lazy" src="/almacen/catalogo/foto/{{ p.foto }}?t=1" alt="">{% else %}<i class="fa-solid fa-box"></i>{% endif %}</span><span>{{ p.producto }}<small>{{ {'serie':'por serie','cantidad':'por cantidad','metros':'por metros'}[p.control] }}</small></span></button>{% else %}<p style="color:#707478">No hay productos en el <a href="/almacen/catalogo/nuevo">Catálogo</a>.</p>{% endfor %}</div>
+ <div id="cn-form" hidden>
+  <div class="cn-paso"><b>2.</b> <span id="cn-sel"></span> <a href="javascript:;" id="cn-cambiar" style="font-size:12px">cambiar</a></div>
+  {% if ubic %}<select class="f" id="cn-ubic" style="margin-bottom:8px"><option value="">Ubicación (opcional)</option>{% for u in ubic %}<option>{{ u }}</option>{% endfor %}</select>{% endif %}
+  <div id="cn-serie" hidden><button type="button" class="btn prim cn-esc" id="cn-esc"><i class="fa-solid fa-barcode"></i> Escanear serie</button>
+   <div class="cn-fila"><input class="f" id="cn-s" placeholder="o escribe la serie / MAC" autocapitalize="characters" autocomplete="off"><button type="button" class="btn" id="cn-add-s"><i class="fa-solid fa-plus"></i></button></div></div>
+  <div id="cn-cant" hidden><div class="cn-fila"><input class="f" id="cn-n" type="number" step="any" min="0" inputmode="decimal" placeholder="Cantidad"><span id="cn-u" class="cn-u"></span><button type="button" class="btn prim" id="cn-add-n"><i class="fa-solid fa-plus"></i> Agregar</button></div></div>
+  <div id="cn-met" hidden class="cn-met"><i class="fa-solid fa-circle-info"></i> Los cables se cuentan por carrete: registra cada bobina en <a href="/almacen/carretes/nuevo">Carretes</a> con este almacén.
+   {% if car %}<br><small>Ya registrados aquí: {% for k in car %}{{ k.etiqueta }} ({{ k.metros|float|round(0)|int }} m){{ ', ' if not loop.last }}{% endfor %}</small>{% endif %}</div>
+  <div id="cn-msg" class="cn-msg"></div><div id="cn-cam"></div>
+ </div>
+</div>{% endif %}
+<div class="cn-sec"><b><i class="fa-solid fa-list-check"></i> Resumen</b></div>
+<table class="t" data-dt="0" id="cn-res"><tr><th>Producto</th><th class="c">Contado</th></tr>
+{% for r in res %}<tr data-p="{{ r.producto_id }}"><td>{{ r.producto }}</td><td class="c"><b>{{ r.total|float|round(2)|string|replace('.0','') }}</b> {{ r.unidad }}</td></tr>{% else %}<tr class="vacio"><td colspan="2" style="color:#707478;text-align:center">Nada contado todavía</td></tr>{% endfor %}</table>
+<div class="cn-sec"><b><i class="fa-solid fa-clock-rotate-left"></i> Últimos registrados</b></div>
+<div id="cn-items">{% for i in items %}<div class="cn-i" data-id="{{ i.id }}"><div><b>{{ i.producto }}</b><small>{% if i.serie %}<code>{{ i.serie }}</code>{% else %}{{ i.cantidad|float|round(2)|string|replace('.0','') }}{% endif %}{% if i.ubicacion %} · {{ i.ubicacion }}{% endif %} · {{ i.quien or '' }} {{ i.creado.strftime('%H:%M') }}</small></div>
+ {% if c.estado == 'abierto' %}<button type="button" class="cn-x" title="Quitar"><i class="fa-regular fa-trash-can"></i></button>{% endif %}</div>{% endfor %}</div>
+</div></div>
+{% include "_escaner_js.html" %}
+<style>
+.cn{max-width:860px}.cn-cab{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:#f3f7fe;margin-bottom:14px}
+.cn-cab div{display:flex;flex-direction:column}.cn-cab small{color:#707478;font-size:11px}.cn-cab b{font-size:15px}.cn-bts{flex-direction:row!important;gap:8px;margin-left:auto}.cn-bts form{margin:0}
+.cn-cap{border:2px solid #2f6fd6;border-radius:12px;padding:12px;margin-bottom:16px}.cn-paso{font-size:13px;margin:2px 0 8px;color:#5a6b85}.cn-paso b{color:#2f6fd6}
+.cn-prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:300px;overflow:auto;margin-top:8px}
+.cn-p{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--borde,#e2e7eb);background:var(--fondo-panel,#fff);border-radius:8px;padding:6px;cursor:pointer;font:inherit;color:inherit;font-size:13px}
+.cn-p small{display:block;color:#707478;font-size:10px}.cn-pi{width:38px;height:38px;flex:0 0 38px;border-radius:6px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.cn-pi img{width:100%;height:100%;object-fit:cover}
+.cn-esc{width:100%;justify-content:center;height:52px;font-size:16px;margin-bottom:8px}.cn-fila{display:flex;gap:8px;align-items:center}.cn-fila .f{flex:1;min-width:0}.cn-u{color:#707478;font-size:13px}
+.cn-msg{margin-top:8px;font-size:14px;font-weight:600;min-height:20px}.cn-met{font-size:13px;color:#d9822b;background:#fff8ee;border-radius:8px;padding:10px}
+.cn-sec{margin:14px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--borde,#e2e7eb)}
+.cn-i{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--borde,#eef1f4)}.cn-i div{flex:1;display:flex;flex-direction:column;min-width:0}.cn-i small{color:#707478;font-size:12px}
+.cn-i.nuevo{background:#eefaf5}.cn-x{border:0;background:none;color:#e05545;cursor:pointer;font-size:15px;padding:6px}
+@media(max-width:600px){.cn-bts{margin-left:0;width:100%}.cn-bts .btn,.cn-bts form{flex:1}.cn-bts .btn{width:100%;justify-content:center}.cn-prods{grid-template-columns:1fr}#cn-cant .cn-fila{flex-wrap:wrap}#cn-add-n{width:100%;justify-content:center;height:46px}}
+</style>
+<script>(()=>{const CID={{ c.id }},$=i=>document.getElementById(i),msg=(t,col)=>{const m=$('cn-msg');if(m){m.textContent=t;m.style.color=col||'#00807f'}};
+let P=null;const q=$('cn-q');if(!q)return bind();
+q.oninput=()=>{const t=q.value.trim().toLowerCase();document.querySelectorAll('.cn-p').forEach(b=>b.hidden=t&&!b.dataset.q.includes(t))};
+document.querySelectorAll('.cn-p').forEach(b=>b.onclick=()=>{P={id:b.dataset.id,ctl:b.dataset.ctl,uni:b.dataset.uni,nom:b.textContent.trim()};
+ $('cn-sel').textContent=b.querySelector('span:last-child').firstChild.textContent;$('cn-prods').hidden=true;q.hidden=true;$('cn-form').hidden=false;
+ $('cn-serie').hidden=P.ctl!=='serie';$('cn-cant').hidden=P.ctl!=='cantidad';$('cn-met').hidden=P.ctl!=='metros';$('cn-u').textContent=P.uni;msg('');
+ (P.ctl==='serie'?$('cn-s'):$('cn-n')).focus()});
+$('cn-cambiar').onclick=()=>{$('cn-prods').hidden=false;q.hidden=false;$('cn-form').hidden=true;q.focus()};
+async function agregar(serie,cant){const fd=new FormData();fd.append('producto_id',P.id);fd.append('serie',serie||'');fd.append('cantidad',cant||'');
+ const u=$('cn-ubic');if(u)fd.append('ubicacion',u.value);
+ const r=await (await fetch('/almacen/conteos/'+CID+'/item',{method:'POST',body:fd,credentials:'same-origin'})).json();
+ if(!r.ok){msg('✖ '+r.error,'#e05545');try{navigator.vibrate&&navigator.vibrate([80,60,80])}catch(e){}return false}
+ msg('✔ '+(r.serie||(r.cantidad+' '+r.unidad))+' agregado · total '+r.producto+': '+r.total+' '+r.unidad);
+ const d=document.createElement('div');d.className='cn-i nuevo';d.dataset.id=r.id;
+ d.innerHTML='<div><b></b><small></small></div><button type="button" class="cn-x" title="Quitar"><i class="fa-regular fa-trash-can"></i></button>';
+ d.querySelector('b').textContent=r.producto;d.querySelector('small').textContent=(r.serie||r.cantidad)+(r.ubicacion?' · '+r.ubicacion:'')+' · ahora';$('cn-items').prepend(d);bind();
+ const tb=$('cn-res');tb.querySelector('.vacio')?.remove();let tr=tb.querySelector('tr[data-p="'+P.id+'"]');
+ if(!tr){tr=document.createElement('tr');tr.dataset.p=P.id;tr.innerHTML='<td></td><td class="c"></td>';tr.children[0].textContent=r.producto;tb.append(tr)}
+ tr.children[1].innerHTML='<b>'+r.total+'</b> '+r.unidad;return true}
+$('cn-add-s').onclick=async()=>{const s=$('cn-s');if(await agregar(s.value))s.value='';s.focus()};
+$('cn-s').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('cn-add-s').click()}};
+$('cn-add-n').onclick=async()=>{const n=$('cn-n');if(await agregar('',n.value))n.value=''};
+$('cn-n').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('cn-add-n').click()}};
+$('cn-esc').onclick=()=>iwEscaner.abrir($('cn-cam'),s=>{agregar(s)},(t,col)=>msg(t,col),{});
+bind();
+function bind(){document.querySelectorAll('.cn-x').forEach(b=>b.onclick=async()=>{const it=b.closest('.cn-i');if(!confirm('¿Quitar esta línea del conteo?'))return;
+ const r=await (await fetch('/almacen/conteos/'+CID+'/item/'+it.dataset.id+'/eliminar',{method:'POST',credentials:'same-origin'})).json();if(r.ok)location.reload();else alert(r.error)})}})()</script>
+{% endblock %}

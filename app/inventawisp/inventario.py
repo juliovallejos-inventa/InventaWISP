@@ -620,3 +620,139 @@ def carrete_eliminar(cid: int):
         c.execute(text("DELETE FROM iw_alm_carrete_mov WHERE carrete_id=:c"), {"c": cid})
         c.execute(text("DELETE FROM iw_alm_carretes WHERE id=:c"), {"c": cid})
     return _ir("/almacen/carretes", ok="Eliminado")
+
+
+# ================================================================ CONTEO DE INVENTARIO (celular + escáner)
+def tablas_conteo():
+    tablas()
+    with engine.begin() as c:
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_alm_conteos (id INT AUTO_INCREMENT PRIMARY KEY, almacen_id INT NOT NULL, nombre VARCHAR(120) NOT NULL DEFAULT '', "
+            "estado VARCHAR(10) NOT NULL DEFAULT 'abierto', notas TEXT, creado_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
+            "cerrado DATETIME NULL, cerrado_por INT NOT NULL DEFAULT 0, KEY k_a (almacen_id)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_alm_conteo_items (id INT AUTO_INCREMENT PRIMARY KEY, conteo_id INT NOT NULL, producto_id INT NOT NULL, "
+            "serie VARCHAR(60) NOT NULL DEFAULT '', cantidad DECIMAL(12,2) NOT NULL DEFAULT 1, ubicacion VARCHAR(80) NOT NULL DEFAULT '', "
+            "nota VARCHAR(150) NOT NULL DEFAULT '', op INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
+            "KEY k_c (conteo_id), KEY k_s (serie)) DEFAULT CHARSET=utf8mb4"))
+
+
+def _prod_cat():
+    return [dict(x) for x in filas(
+        "SELECT p.id, p.producto, COALESCE(e.control, IF(p.tipo='producto','serie','cantidad')) control, "
+        "COALESCE(NULLIF(e.unidad,''), NULLIF(p.medida,''), 'unidades') unidad, e.codigo, "
+        "(SELECT f.id FROM iw_alm_fotos f WHERE f.producto_id=p.id ORDER BY f.principal DESC, f.id LIMIT 1) foto "
+        "FROM productos p LEFT JOIN iw_alm_productos e ON e.producto_id=p.id "
+        "WHERE p.tipo IN ('producto','accesorio') AND COALESCE(e.activo,1)=1 ORDER BY p.producto")]
+
+
+@r.get("/almacen/conteos")
+def conteos(request: Request):
+    tablas_conteo()
+    lista = filas("SELECT c.*, a.nombre almacen, l.nombre quien, (SELECT COUNT(*) FROM iw_alm_conteo_items i WHERE i.conteo_id=c.id) items "
+                  "FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id LEFT JOIN login l ON l.id=c.creado_por ORDER BY c.id DESC")
+    return _pagina(request, "alm_conteos.html", titulo="Conteo de inventario", lista=lista, alms=_almacenes_act())
+
+
+@r.post("/almacen/conteos/nuevo")
+async def conteo_nuevo(request: Request):
+    tablas_conteo()
+    f = await request.form()
+    aid = int(_num(f.get("almacen_id")))
+    if not aid:
+        return _ir("/almacen/conteos", error="Elige el almacén a contar")
+    nombre = _txt(f.get("nombre"), 120) or f"Conteo {datetime.now():%d/%m/%Y}"
+    with engine.begin() as c:
+        cid = int(c.execute(text("INSERT INTO iw_alm_conteos (almacen_id, nombre, creado_por) VALUES (:a,:n,:o)"),
+                            {"a": aid, "n": nombre, "o": _op(request)}).lastrowid)
+    return _ir(f"/almacen/conteos/{cid}")
+
+
+def _resumen(cid: int):
+    return [dict(x) for x in filas(
+        "SELECT i.producto_id, p.producto, COALESCE(e.control,'cantidad') control, COALESCE(NULLIF(e.unidad,''),'unidades') unidad, "
+        "SUM(i.cantidad) total, COUNT(*) lineas FROM iw_alm_conteo_items i JOIN productos p ON p.id=i.producto_id "
+        "LEFT JOIN iw_alm_productos e ON e.producto_id=p.id WHERE i.conteo_id=:c GROUP BY i.producto_id ORDER BY p.producto", c=cid)]
+
+
+@r.get("/almacen/conteos/{cid:int}")
+def conteo_ver(request: Request, cid: int):
+    tablas_conteo()
+    x = fila("SELECT c.*, a.nombre almacen FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id WHERE c.id=:i", i=cid)
+    if not x:
+        return _ir("/almacen/conteos", error="Ese conteo no existe")
+    items = filas("SELECT i.*, p.producto, l.nombre quien FROM iw_alm_conteo_items i JOIN productos p ON p.id=i.producto_id "
+                  "LEFT JOIN login l ON l.id=i.op WHERE i.conteo_id=:c ORDER BY i.id DESC LIMIT 300", c=cid)
+    ubic = [u["nombre"] for u in filas("SELECT nombre FROM iw_alm_ubicaciones WHERE almacen_id=:a ORDER BY orden, id", a=x["almacen_id"])]
+    car = filas("SELECT c.etiqueta, c.metros, p.producto FROM iw_alm_carretes c JOIN productos p ON p.id=c.producto_id "
+                "WHERE c.almacen_id=:a AND c.estado IN ('disponible','en_uso') ORDER BY p.producto, c.etiqueta", a=x["almacen_id"])
+    return _pagina(request, "alm_conteo.html", titulo=x["nombre"], c=x, items=items, res=_resumen(cid), prods=_prod_cat(), ubic=ubic, car=car)
+
+
+@r.post("/almacen/conteos/{cid:int}/item")
+async def conteo_item(request: Request, cid: int):
+    """Agrega una línea (desde el celular, sin recargar). Devuelve JSON."""
+    f = await request.form()
+    x = fila("SELECT estado FROM iw_alm_conteos WHERE id=:i", i=cid)
+    if not x or x["estado"] != "abierto":
+        return {"ok": False, "error": "El conteo ya está cerrado"}
+    pid = int(_num(f.get("producto_id")))
+    p = next((y for y in _prod_cat() if y["id"] == pid), None)
+    if not p:
+        return {"ok": False, "error": "Elige el producto"}
+    serie = "".join(ch for ch in str(f.get("serie") or "").upper() if ch.isalnum() or ch in ":-")[:60]
+    cant = 1.0 if p["control"] == "serie" else round(_num(f.get("cantidad")), 2)
+    if p["control"] == "serie":
+        if len(serie) < 4:
+            return {"ok": False, "error": "Escanea o escribe la serie"}
+        dup = fila("SELECT c.nombre, a.nombre almacen FROM iw_alm_conteo_items i JOIN iw_alm_conteos c ON c.id=i.conteo_id "
+                   "LEFT JOIN iw_almacenes a ON a.id=c.almacen_id WHERE i.serie=:s AND c.estado<>'anulado' LIMIT 1", s=serie)
+        if dup:
+            return {"ok": False, "error": f"La serie {serie} ya está contada ({dup['almacen'] or ''} · {dup['nombre']})"}
+    elif cant <= 0:
+        return {"ok": False, "error": "Pon la cantidad"}
+    with engine.begin() as c:
+        iid = int(c.execute(text("INSERT INTO iw_alm_conteo_items (conteo_id, producto_id, serie, cantidad, ubicacion, nota, op) "
+                                 "VALUES (:c,:p,:s,:q,:u,:n,:o)"),
+                            {"c": cid, "p": pid, "s": serie, "q": cant, "u": _txt(f.get("ubicacion"), 80), "n": _txt(f.get("nota"), 150),
+                             "o": _op(request)}).lastrowid)
+    tot = valor("SELECT SUM(cantidad) FROM iw_alm_conteo_items WHERE conteo_id=:c AND producto_id=:p", c=cid, p=pid) or 0
+    return {"ok": True, "id": iid, "producto": p["producto"], "serie": serie, "cantidad": cant, "unidad": p["unidad"],
+            "total": float(tot), "ubicacion": _txt(f.get("ubicacion"), 80)}
+
+
+@r.post("/almacen/conteos/{cid:int}/item/{iid:int}/eliminar")
+def conteo_item_eliminar(cid: int, iid: int):
+    if (fila("SELECT estado FROM iw_alm_conteos WHERE id=:i", i=cid) or {}).get("estado") != "abierto":
+        return {"ok": False, "error": "El conteo ya está cerrado"}
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_alm_conteo_items WHERE id=:i AND conteo_id=:c"), {"i": iid, "c": cid})
+    return {"ok": True}
+
+
+@r.post("/almacen/conteos/{cid:int}/estado")
+async def conteo_estado(request: Request, cid: int):
+    f = await request.form()
+    nuevo = str(f.get("estado") or "")
+    if nuevo not in ("abierto", "cerrado", "anulado"):
+        return _ir(f"/almacen/conteos/{cid}", error="Estado no válido")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_alm_conteos SET estado=:e, cerrado=IF(:e='abierto',NULL,NOW()), cerrado_por=:o WHERE id=:i"),
+                  {"e": nuevo, "o": _op(request), "i": cid})
+    return _ir(f"/almacen/conteos/{cid}" if nuevo != "anulado" else "/almacen/conteos",
+               ok={"abierto": "Conteo reabierto", "cerrado": "Conteo cerrado", "anulado": "Conteo anulado"}[nuevo])
+
+
+@r.get("/almacen/conteos/{cid:int}/excel")
+def conteo_excel(cid: int):
+    import csv
+    x = fila("SELECT c.nombre, a.nombre almacen FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id WHERE c.id=:i", i=cid)
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    w.writerow(["Almacén", "Producto", "Serie", "Cantidad", "Ubicación", "Nota", "Contado por", "Fecha"])
+    for i in filas("SELECT i.*, p.producto, l.nombre quien FROM iw_alm_conteo_items i JOIN productos p ON p.id=i.producto_id "
+                   "LEFT JOIN login l ON l.id=i.op WHERE i.conteo_id=:c ORDER BY p.producto, i.id", c=cid):
+        w.writerow([(x or {}).get("almacen") or "", i["producto"], i["serie"], f"{float(i['cantidad']):g}".replace(".", ","), i["ubicacion"],
+                    i["nota"], i["quien"] or "", i["creado"].strftime("%d/%m/%Y %H:%M")])
+    return Response("﻿" + out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="conteo_{cid}.csv"'})
