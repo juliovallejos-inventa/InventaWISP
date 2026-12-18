@@ -528,6 +528,19 @@ def vendedores_de(cids: list[int]) -> dict[int, str]:
     """Quién le vendió a cada cliente (su última venta instalada), para que ayude a contactarlo."""
     if not cids:
         return {}
-    return {int(x["cliente_id"]): x["nombre"] for x in filas(
+    lst = ",".join(str(int(c)) for c in cids)
+    out = {int(x["cliente_id"]): x["nombre"] for x in filas(
         "SELECT v.cliente_id, p.nombre FROM iw_erp_ventas v JOIN iw_crm_personal p ON p.id=v.vendedor_id "
-        f"WHERE v.id IN (SELECT MAX(id) FROM iw_erp_ventas WHERE cliente_id IN ({','.join(str(int(c)) for c in cids)}) GROUP BY cliente_id)")}
+        f"WHERE v.id IN (SELECT MAX(id) FROM iw_erp_ventas WHERE cliente_id IN ({lst}) GROUP BY cliente_id)")}
+    # clientes de antes del ERP: el campo «Vendedor» de MikroWISP (DNI o nombre escrito a mano, con sus equivalencias)
+    falta = [c for c in cids if int(c) not in out]
+    if falta:
+        from . import vendedores
+        m = vendedores.mapa()
+        por_dni = {(x["dni"] or "").strip(): x["nombre"] for x in filas("SELECT dni, nombre FROM iw_crm_personal WHERE dni IS NOT NULL AND dni<>''")}
+        for x in filas(f"SELECT id, Vendedor FROM usuarios WHERE id IN ({','.join(str(int(c)) for c in falta)}) AND Vendedor IS NOT NULL AND Vendedor<>''"):
+            v = str(x["Vendedor"]).strip()
+            d = vendedores.resolver(v, m)
+            nom = por_dni.get(d) or por_dni.get(v) or ("Oficina" if v.lower() == "oficina" else (v if not v.isdigit() else f"DNI {v}"))
+            out[int(x["id"])] = nom
+    return out
