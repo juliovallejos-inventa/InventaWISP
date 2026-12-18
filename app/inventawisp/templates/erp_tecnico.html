@@ -115,11 +115,18 @@ e=>{alert('No se pudo leer el GPS: '+e.message);b.disabled=false;b.innerHTML=t;w
 /* Cambio de equipo (Julio 07/12): ONU nueva en el lugar de la vieja con el mismo PPPoE (reemplazo de InventaOLT) */
 const tkE=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MOT={{ motivos|tojson }};
-async function tkRem(b,oid){const w=b.closest('.tk-rem'),box=w.querySelector('.tk-remb'),m=w.querySelector('.tk-remm');window.tkOcupado=true;
+async function tkRem(b,oid,antS){const w=b.closest('.tk-rem'),box=w.querySelector('.tk-remb'),m=w.querySelector('.tk-remm');window.tkOcupado=true;
  m.textContent='Buscando la ONU actual del cliente en InventaOLT…';m.style.color='#555';
- let r;try{r=await (await fetch('/erp/ordenes/'+oid+'/equipo.json')).json()}catch(e){m.textContent='Sin conexión';m.style.color='#e05545';return}
+ let r;try{r=await (await fetch('/erp/ordenes/'+oid+'/equipo.json'+(antS?'?ant='+encodeURIComponent(antS):''))).json()}catch(e){m.textContent='Sin conexión';m.style.color='#e05545';return}
  if(!r.ok){m.textContent=r.error;m.style.color='#e05545';return}
- if(!r.actual){m.textContent='No encuentro la ONU actual del cliente en InventaOLT: pide a la oficina que la vincule.';m.style.color='#e05545';return}
+ if(!r.actual){b.hidden=true;box.hidden=false;
+  m.textContent=antS?'La serie '+antS+' no aparece en InventaOLT como de este cliente. Revisa la etiqueta o pide a la oficina que la vincule.':'';m.style.color='#e05545';
+  box.innerHTML='<div class="tk-l2">El sistema no tiene anotada la ONU de este cliente. Empieza por la serie del equipo que retiras:</div>'+
+   '<label class="tk-l2"><b>Paso 1 ·</b> Serie del equipo que retiras (de su etiqueta)<span style="display:flex;gap:6px"><input class="f tk-ant0" value="'+tkE(antS||'')+'" placeholder="Escribe o escanea la serie" autocapitalize="characters" style="flex:1"><button type="button" class="btn verde tk-e0" style="white-space:nowrap"><i class="fa-solid fa-barcode"></i> Escanear</button></span></label><div class="tk-c0" hidden></div>'+
+   '<button type="button" class="btn naranja tk-b0" style="margin-top:6px;width:100%;justify-content:center"><i class="fa-solid fa-magnifying-glass"></i> Buscar este equipo y seguir</button>';
+  const i0=box.querySelector('.tk-ant0'),go0=()=>{const v=i0.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase();if(v.length<8){m.textContent='Escribe o escanea la serie completa';m.style.color='#e05545';return}tkRem(b,oid,v)};
+  box.querySelector('.tk-e0').onclick=()=>{iwEscaner.abrir(box.querySelector('.tk-c0'),s=>{i0.value=s;go0()},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},{pendientes:{}})};
+  box.querySelector('.tk-b0').onclick=go0;return}
  const a=r.actual;b.hidden=true;box.hidden=false;m.textContent='';
  box.innerHTML='<div class="tk-l2"><b>ONU actual:</b> '+tkE(a.sn)+' · '+tkE(a.tipo)+' · '+tkE(a.olt)+' '+tkE(a.puerto)+':'+tkE(a.onu_id)+' · '+tkE(a.estado)+(a.senal?' '+tkE(a.senal)+' dBm':'')+'</div>'+
   '<label class="tk-l2"><b>Paso 1 ·</b> Serie del equipo que retiras (de su etiqueta)<span style="display:flex;gap:6px"><input class="f tk-ant" placeholder="Escribe o escanea la serie" autocapitalize="characters" style="flex:1"><button type="button" class="btn verde tk-esc2" style="white-space:nowrap"><i class="fa-solid fa-barcode"></i> Escanear</button></span></label><div class="tk-cam2" hidden></div><small class="tk-antm" style="display:block"></small>'+
@@ -133,7 +140,7 @@ async function tkRem(b,oid){const w=b.closest('.tk-rem'),box=w.querySelector('.t
  if(w.dataset.mot)box.querySelector('.tk-mot').value=w.dataset.mot;
  const lim=x=>String(x||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
  const chk=()=>{const v=lim(ant.value);if(v.length<8){antm.textContent='';return false}const ok=v===lim(a.sn);antm.textContent=ok?'✓ Coincide con la ONU del servicio':'✗ No coincide con la ONU del servicio ('+a.sn+'). Revisa la etiqueta; si es otro equipo, avisa a coordinación.';antm.style.color=ok?'#2e7d32':'#e05545';return ok};
- ant.oninput=chk;
+ ant.oninput=chk;if(antS){ant.value=antS;chk()}
  box.querySelector('.tk-esc2').onclick=()=>{iwEscaner.abrir(box.querySelector('.tk-cam2'),s=>{ant.value=s;chk()},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},{pendientes:{}})};
  box.querySelector('.tk-esc').onclick=()=>{const op={pendientes:{}};const L=iwEscaner.abrir(cam,s=>{sn.value=s},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},op);
   fetch('/erp/tecnico/pendientes.json').then(r=>r.json()).then(p=>{Object.assign(op.pendientes,p||{});L.refrescar()}).catch(()=>{})};

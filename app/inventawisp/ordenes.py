@@ -804,7 +804,7 @@ def estado_onu(sn: str) -> dict:
     return {"en_linea": ok, "texto": est + (f", señal {o.get('senal')} dBm" if o.get("senal") not in (None, "") else ""), **dict(o)}
 
 
-def _onu_actual(o) -> dict | None:
+def _onu_actual(o, sn_ant: str = "") -> dict | None:
     """ONU vinculada al servicio del cliente de la orden (la del primer servicio que tenga una en InventaOLT)."""
     from . import olt
     if not o["cliente_id"]:
@@ -826,11 +826,20 @@ def _onu_actual(o) -> dict | None:
     if len(propias) == 1:
         x = propias[0]
         return {**dict(x), "sn": "".join(ch for ch in str(x.get("sn") or "").upper() if ch.isalnum()), "servicio_id": int(x["servicio_id"])}
+    # la serie que escaneó el técnico del equipo que retira: vale si en InventaOLT es de este cliente o no está ligada a nadie
+    k = "".join(ch for ch in str(sn_ant or "").upper() if ch.isalnum())
+    if len(k) >= 8:
+        x = next((y for y in lista if (y.get("sn") or "").strip().upper().replace("-", "") == k), None)
+        if x and int(x.get("idcliente") or 0) in (0, int(o["cliente_id"])):
+            svs = filas("SELECT id FROM tblservicios WHERE idcliente=:c ORDER BY id", c=int(o["cliente_id"]))
+            sid2 = int(x.get("servicio_id") or 0) or sid or (int(svs[0]["id"]) if len(svs) == 1 else 0)
+            if sid2:
+                return {**dict(x), "sn": k, "servicio_id": sid2}
     return None
 
 
 @r.get(BASE + "/{oid:int}/equipo.json")
-def equipo(request: Request, oid: int, sn: str = ""):
+def equipo(request: Request, oid: int, sn: str = "", ant: str = ""):
     """Para «Reemplazar equipo»: ONU actual del cliente y, si se pasa la serie nueva, si está lista para usarse."""
     from fastapi.responses import JSONResponse
     from . import olt
@@ -840,7 +849,7 @@ def equipo(request: Request, oid: int, sn: str = ""):
     except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e)})
     try:
-        act = _onu_actual(o)
+        act = _onu_actual(o, ant)
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": f"No se pudo consultar InventaOLT: {e}"})
     r_ = {"ok": True, "actual": None, "reemplazado": bool(o.get("onu_nueva")), "onu_nueva": o.get("onu_nueva") or "",
@@ -1004,9 +1013,9 @@ async def reemplazar(request: Request, oid: int):
         return JSONResponse({"ok": False, "error": "El reemplazo ya se está haciendo: espera la respuesta"})
     _REEMPLAZANDO[oid] = _t.time()
     try:
-        act = _onu_actual(o)
+        act = _onu_actual(o, vieja)
         if not act:
-            return JSONResponse({"ok": False, "error": "No encuentro la ONU actual del cliente en InventaOLT: pide a la oficina que la vincule"})
+            return JSONResponse({"ok": False, "error": f"No encuentro la ONU {vieja} en InventaOLT como de este cliente: revisa la serie o pide a la oficina que la vincule"})
         if vieja != act["sn"]:
             return JSONResponse({"ok": False, "error": f"La serie del equipo que retiras ({vieja}) no coincide con la ONU del servicio. "
                                                        "Revisa la etiqueta del equipo: si es otro, avisa a coordinación"})
