@@ -69,13 +69,16 @@ def _cobranza(op):
     x = fila("SELECT COUNT(DISTINCT IF(u.estado='ACTIVO', f.idcliente, NULL)) ca, SUM(IF(u.estado='ACTIVO', f.total, 0)) ta, "
              "COUNT(DISTINCT IF(u.estado='SUSPENDIDO' AND a.fecha_suspendido>=DATE_SUB(CURDATE(), INTERVAL 90 DAY), f.idcliente, NULL)) cs, "
              "SUM(IF(u.estado='SUSPENDIDO' AND a.fecha_suspendido>=DATE_SUB(CURDATE(), INTERVAL 90 DAY), f.total, 0)) ts, "
-             "SUM(IF(u.estado='SUSPENDIDO' AND (a.fecha_suspendido IS NULL OR a.fecha_suspendido<DATE_SUB(CURDATE(), INTERVAL 90 DAY)), f.total, 0)) tv "
+             "SUM(IF(u.estado='SUSPENDIDO' AND (a.fecha_suspendido IS NULL OR a.fecha_suspendido<DATE_SUB(CURDATE(), INTERVAL 90 DAY)), f.total, 0)) tv, "
+             "(SELECT COUNT(*) FROM iw_erp_ordenes o JOIN usuarios u2 ON u2.id=o.cliente_id AND u2.estado='SUSPENDIDO' WHERE o.tipo='recojo' "
+             "AND o.estado IN ('pendiente','asignada','en_curso')) rq "
              "FROM facturas f JOIN usuarios u ON u.id=f.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id "
              "WHERE f.tipo=2 AND f.estado='No pagado' AND f.total>0 AND f.vencimiento<CURDATE() AND u.estado<>'RETIRADO'")
     if x and (x["ca"] or x["cs"]):
         out.append(_a("ambar", "fa-file-invoice-dollar", f"Por cobrar (recuperable): {_s(float(x['ta'] or 0) + float(x['ts'] or 0))}",
                       f"{x['ca']} clientes con servicio ACTIVO tienen facturas vencidas por {_s(x['ta'])} · {x['cs']} suspendidos hace menos de 3 meses deben {_s(x['ts'])}"
-                      f" · (suspendidos más antiguos: {_s(x['tv'])})", "/erp/reportes/activos-deuda", G))
+                      f" · (suspendidos más antiguos: {_s(x['tv'])}"
+                      + (f"; {int(x['rq'])} de ellos requieren recoger el equipo" if x.get("rq") else "") + ")", "/erp/reportes/activos-deuda", G))
     ini = hoy.replace(day=1)
     fin = date(ini.year + (ini.month == 12), ini.month % 12 + 1, 1)
     y = fila("SELECT SUM(f.estado='No pagado') sin, SUM(IF(f.estado='No pagado', f.total, 0)) monto, "
@@ -89,6 +92,22 @@ def _cobranza(op):
                       f"{int(y['susp'] or 0)} suspendidos (prospectos de retiro) · {int(y['act'] or 0)} activos (reactivados sin pagar)",
                       f"/erp/reportes/cobranza?ver=sin_suspendido", G))
     return out
+
+
+def _equipos(op, me):
+    """Equipos por recoger de clientes retirados o con más de 3 meses suspendidos (admin, jefe de ventas, coordinación)."""
+    if not (_FORZAR.get() or _libre(op) or (me and me["rol"] in ("admin_erp", "jefe_ventas", "coordinador"))):
+        return []
+    x = fila("SELECT COUNT(*) n, SUM(u.estado='RETIRADO') ret, SUM(u.estado='SUSPENDIDO') sus, SUM(u.estado='ACTIVO') act, SUM(o.estado='pendiente') sin "
+             "FROM iw_erp_ordenes o LEFT JOIN usuarios u ON u.id=o.cliente_id WHERE o.tipo='recojo' AND o.estado IN ('pendiente','asignada','en_curso')")
+    if not x or not x["n"]:
+        return []
+    no = valor("SELECT COUNT(DISTINCT o.cliente_id) FROM iw_erp_ordenes o JOIN iw_recojo_items i ON i.orden_id=o.id WHERE o.tipo='recojo' "
+               "AND o.estado='cerrada' AND i.estado='no_entrego' AND YEAR(o.cerrado)=YEAR(CURDATE())") or 0
+    return [_a("rojo", "fa-box-archive", f"{int(x['n'])} clientes deben devolver su equipo",
+               f"{int(x['ret'] or 0)} retirados · {int(x['sus'] or 0)} suspendidos más de 3 meses · {int(x['sin'] or 0)} sin técnico asignado"
+               + (f" · {int(no)} no lo entregaron este año" if no else "") + ". Marca «Recogido» o «No lo entregó».",
+               "/erp/recojos?ver=abiertas", "Equipos por recoger")]
 
 
 def _caja(op):
@@ -382,7 +401,7 @@ def calcular(op) -> list[dict]:
     rol = (me["rol"] if me else "") or ("admin_erp" if _libre(op) else "")
     cfg = {k: v for (k, r_), v in config().items() if r_ == rol} if rol else {}
     out = []
-    for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_nuevos, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
+    for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_nuevos, (op, me)), (_equipos, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
                     (_caja, (op,)), (_almacen, (op,)), (_carros, (op,))):
         out += [x for x in _seguro(f, *args) if cfg.get(x["t"], True)]
     # alertas asignadas a mano a este rol aunque sus permisos no las den
@@ -393,6 +412,7 @@ def calcular(op) -> list[dict]:
             for f in (_ventas_generales, _coordinador, _cobranza, _caja, _almacen, _carros):
                 out += [x for x in _seguro(f, op) if x["t"] in extra]
             out += [x for x in _seguro(_nuevos, op, me) if x["t"] in extra]
+            out += [x for x in _seguro(_equipos, op, me) if x["t"] in extra]
         finally:
             _FORZAR.reset(tk)
     return out
@@ -618,6 +638,8 @@ def pantalla(request: Request, usuario: int = 0):
 CATALOGO = [
     ("nue_pago", "Clientes nuevos", "Clientes instalados en los 3 meses anteriores que nunca pagaron o dejaron de pagar (el vendedor ve los suyos, supervisor y jefe su equipo)",
      "rojo si alguno nunca pagó, ámbar", ("rol", ["admin_erp", "vendedor", "supervisor", "jefe_ventas", "coordinador"]), False, [("Clientes nuevos", "fa-user-plus")]),
+    ("rec_eq", "Equipos por recoger", "Clientes retirados o con más de 3 meses suspendidos que deben devolver su equipo (hasta marcar Recogido / No lo entregó)",
+     "rojo", ("rol", ["admin_erp", "jefe_ventas", "coordinador"]), False, [("Equipos por recoger", "fa-box-archive")]),
     ("cob_recup", "Cobranza", "Por cobrar recuperable (activos con deuda y suspendidos de menos de 3 meses)", "ámbar", ("perm", ["crm/reportes/menu"]), False, [("Cobranza", "fa-file-invoice-dollar")]),
     ("cob_corte", "Cobranza", "Clientes del corte de este mes que siguen sin pagar", "rojo si >50 suspendidos, ámbar", ("perm", ["crm/reportes/menu"]), False, [("Cobranza", "fa-user-slash")]),
     ("caja_venc", "Pagos de la empresa", "Pagos vencidos (préstamos, proveedores, pagos fijos)", "rojo", ("perm", ["crm/tesoreria/menu"]), False, [("Finanzas internas", "fa-building-columns")]),

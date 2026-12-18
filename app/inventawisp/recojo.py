@@ -149,6 +149,8 @@ def barrido() -> dict:
         ahora = datetime.now()
         actual = {int(x["id"]): x["estado"] for x in filas("SELECT id, estado FROM usuarios WHERE estado IN ('RETIRADO','SUSPENDIDO')")}
         out = {"creadas": 0, "anuladas": 0}
+        if cfg("sembrado") == "si" and cfg("sembrado_anio") != "si":
+            out["sembrados_anio"] = sembrar_anio()
         with engine.begin() as c:
             if cfg("sembrado") != "si":  # primera vez: los que ya estaban así no generan orden
                 for cid, e in actual.items():
@@ -381,3 +383,85 @@ async def crear(request: Request):
 
 def a_json(x) -> str:
     return json.dumps(x, default=str)
+
+
+# ---------------------------------------------------------------- seguimiento simple (Julio 18/12): recogido o no, desde reportes y alertas
+def sembrar_anio() -> int:
+    """Una sola vez: los retirados de este año y los suspendidos de este año con más de 3 meses, que quedaron sin orden
+    cuando se sembró el seguimiento, reciben su orden de recojo para empezar a recoger."""
+    if cfg("sembrado_anio") == "si":
+        return 0
+    n = 0
+    with engine.begin() as c:
+        xs = c.execute(text(
+            "SELECT u.id, u.estado FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id JOIN iw_recojo_seg s ON s.cliente_id=u.id AND s.orden_id<=0 "
+            "WHERE (u.estado='RETIRADO' AND YEAR(a.fecha_retirado)=YEAR(CURDATE())) OR (u.estado='SUSPENDIDO' AND YEAR(a.fecha_suspendido)=YEAR(CURDATE()) "
+            "AND a.fecha_suspendido<=DATE_SUB(CURDATE(), INTERVAL 3 MONTH))")).mappings().all()
+        for x in xs:
+            cid = int(x["id"])
+            if c.execute(text("SELECT COUNT(*) FROM iw_erp_ordenes WHERE cliente_id=:c AND tipo='recojo'"), {"c": cid}).scalar():
+                continue
+            oid = _crear_orden(c, cid, "se retiró" if x["estado"] == "RETIRADO" else "lleva más de 3 meses suspendido")
+            c.execute(text("UPDATE iw_recojo_seg SET orden_id=:o WHERE cliente_id=:c"), {"o": oid or -3, "c": cid})
+            n += 1 if oid else 0
+        _set_cfg(c, "sembrado_anio", "si")
+        if not cfg("dias_susp"):
+            _set_cfg(c, "dias_susp", "90")
+    return n
+
+
+def estado_equipos(cids: list[int]) -> dict[int, dict]:
+    """Por cliente, su último recojo: «pend» (orden abierta, sin recoger), «ok» (recogido), «no» (no lo entregó)."""
+    if not cids:
+        return {}
+    tablas()
+    out: dict[int, dict] = {}
+    lst = ",".join(str(int(i)) for i in cids)
+    for x in filas("SELECT o.id, o.cliente_id, o.estado, o.cerrado, SUM(i.estado IN ('recogido','danado')) rec, SUM(i.estado='no_entrego') noe "
+                   "FROM iw_erp_ordenes o LEFT JOIN iw_recojo_items i ON i.orden_id=o.id "
+                   f"WHERE o.tipo='recojo' AND o.estado<>'anulada' AND o.cliente_id IN ({lst}) GROUP BY o.id ORDER BY o.id"):
+        abierta = x["estado"] in ("pendiente", "asignada", "en_curso")
+        e = "pend" if abierta else ("ok" if int(x["rec"] or 0) else "no")
+        out[int(x["cliente_id"])] = {"e": e, "oid": int(x["id"]), "fecha": x["cerrado"]}
+    return out
+
+
+def marcar_cliente(cid: int, estado: str, op: int, nota: str = "") -> int:
+    """Marca todos los equipos del cliente como recogidos o no entregados y cierra su orden de recojo (la crea si no tiene)."""
+    tablas()
+    od.tablas()
+    if estado not in ("recogido", "no_entrego"):
+        raise ValueError("Estado no válido")
+    with engine.begin() as c:
+        oid = c.execute(text("SELECT id FROM iw_erp_ordenes WHERE cliente_id=:c AND tipo='recojo' AND estado IN ('pendiente','asignada','en_curso') "
+                             "ORDER BY id DESC LIMIT 1"), {"c": cid}).scalar()
+        if not oid:
+            oid = _crear_orden(c, cid, "marcado desde oficina")
+            if not oid:
+                raise ValueError("No encuentro al cliente")
+        _prefill(c, int(oid), cid)
+        c.execute(text("UPDATE iw_recojo_items SET estado=:e, marcado=NOW() WHERE orden_id=:o AND estado='pendiente' AND validado IS NULL"),
+                  {"e": estado, "o": oid})
+        txt = ("Equipos recogidos" if estado == "recogido" else "El cliente no entregó los equipos") + (f": {nota}" if nota else "") + " (marcado desde oficina)"
+        c.execute(text("UPDATE iw_erp_ordenes SET estado='cerrada', cerrado=NOW(), cerrado_por=:u, nota_cierre=:n WHERE id=:o"),
+                  {"u": op, "n": txt[:500], "o": oid})
+        c.execute(text("INSERT INTO iw_recojo_seg (cliente_id, estado, desde, orden_id) SELECT id, estado, NOW(), :o FROM usuarios WHERE id=:c "
+                       "AND estado IN ('RETIRADO','SUSPENDIDO') ON DUPLICATE KEY UPDATE orden_id=:o"), {"o": oid, "c": cid})
+    from . import crud
+    crud.log(cid, op, f"Recojo de equipos (OT {oid}): {txt}")
+    return int(oid)
+
+
+@r.post(BASE + "/cliente/{cid:int}/marcar")
+async def marcar(request: Request, cid: int):
+    f = await request.form()
+    volver = str(f.get("volver") or BASE + "?ver=abiertas")
+    if not volver.startswith("/"):
+        volver = BASE
+    e = str(f.get("estado") or "")
+    try:
+        oid = marcar_cliente(cid, e, vc._op(request), " ".join(str(f.get("nota") or "").split())[:200])
+    except ValueError as ex:
+        return vc._ir(volver, error=str(ex))
+    return vc._ir(volver, ok=(f"Cliente {cid}: equipo recogido. Pasa a Almacén › Recojos por validar para reingresarlo (OT {oid})" if e == "recogido"
+                               else f"Cliente {cid}: marcado como «no entregó el equipo» (OT {oid})"))

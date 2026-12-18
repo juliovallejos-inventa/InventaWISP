@@ -86,7 +86,17 @@ def bajas(request: Request, estado: str = "SUSPENDIDO", mmin: int = 1, mmax: int
                        "con_deuda": sum(1 for x in xs if float(x["deuda"] or 0) > 0)})
     lista = _filtrar(todos, mmin, mmax, q, deuda)
     lista.sort(key=(lambda x: -float(x["deuda"] or 0)) if orden == "deuda" else (lambda x: (-x["meses"], x["nombre"] or "")))
-    return _pagina(request, "rep_bajas.html", titulo="Reporte: suspendidos y retirados", tab="bajas", estado=estado, mmin=mmin, mmax=mmax,
+    from . import recojo
+    eq = recojo.estado_equipos([int(x["id"]) for x in lista[:1500]])
+    for x in lista[:1500]:
+        x["eq"] = eq.get(int(x["id"]))
+        # desde este año: retirados, o suspendidos hace 3 meses o más (los más antiguos no se persiguen salvo que tengan orden)
+        x["pide_eq"] = bool(x["eq"]) or (bool(x["desde"]) and x["desde"].year == date.today().year and (x["estado"] == "RETIRADO" or x["meses"] >= 3))
+    from . import acceso
+    op = getattr(request.state, "op", None)
+    marca = any(acceso.puede_permiso(op, k) for k in ("crm/campo/ordenes", "crm/campo/admin", "crm/campo/jefatura", "almacen/productos/editar"))
+    return _pagina(request, "rep_bajas.html", marca=marca, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""),
+                   volver=str(request.url.path) + ("?" + str(request.url.query) if request.url.query else ""), titulo="Reporte: suspendidos y retirados", tab="bajas", estado=estado, mmin=mmin, mmax=mmax,
                    q=q, deuda=deuda, orden=orden, lista=lista[:1500], total=len(lista), tramos=tramos,
                    suma=sum(float(x["deuda"] or 0) for x in lista), exportar=_puede(request, "exportar"))
 
