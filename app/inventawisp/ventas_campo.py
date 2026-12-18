@@ -620,7 +620,11 @@ def _ctx_form(request, v, vid=0):
     puede_elegir = _puede(request, "jefatura") or _puede(request, "validar") or (_puede(request, "supervisor") and me)
     vend = []
     if puede_elegir:
-        vend = _vendedores(None if (_puede(request, "jefatura") or _puede(request, "validar")) else equipo_de(int(me["id"])))
+        # Julio 18/12: el jefe de ventas con ficha y el supervisor registran ventas de su gente (también externos sin usuario);
+        # la oficina (valida / asigna) elige a cualquiera. Solo personal de ventas, no técnicos ni almacén.
+        todo = _puede(request, "validar") or (_puede(request, "jefatura") and ve_todo(request))
+        vend = [x for x in _vendedores(None if todo or not me else equipo_de(int(me["id"])))
+                if (x["rol"] or "") in ("vendedor", "supervisor", "jefe_ventas", "")]
     return dict(v=v, vid=vid, zonas=_zonas(), perfiles=_perfiles(), tipos=TIPOS, franjas=FRANJAS, vendedores=vend, yo=me)
 
 
