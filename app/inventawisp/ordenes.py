@@ -1035,6 +1035,7 @@ async def reemplazar(request: Request, oid: int):
                 return JSONResponse({"ok": False, "error": "La OLT no tiene el PPPoE de esta ONU: confirma que lo configurarás en la ONU nueva con el "
                                                            "usuario y la clave del servicio"})
             wan_manual = sv["pppuser"]
+            wan_sv = sv
         tipo = str(form.get("tipo") or act.get("tipo") or "").strip()
         r_ = olt._post("/api/v1/onu/cambio", {"olt": act["olt_id"], "olt_id": act["olt_id"], "puerto": act["puerto"], "onu_id": act["onu_id"],
                                               "onu": f"{act['puerto']}:{act['onu_id']}", "accion": "reemplazar", "sn": sn, "tipo": tipo})
@@ -1063,7 +1064,22 @@ async def reemplazar(request: Request, oid: int):
     _al_ticket(oid, vc._op(request), txt)
     if o.get("cambio_estado") == "aprobado":
         avisar_orden(request, oid, "cambio_hecho", txt)
-    if wan_manual:
+    if wan_manual:  # Julio 18/12: si el modelo acepta la WAN por CLI, el PPPoE del servicio se envía por la OLT (Modo ONU › Routing PPPoE)
+        try:
+            vlan = str(act.get("vlan") or act.get("vlan_servicio") or "")
+            r2 = olt._post("/api/v1/onu/cambio", {"olt": act["olt_id"], "olt_id": act["olt_id"], "puerto": act["puerto"], "onu_id": act["onu_id"],
+                                                  "onu": f"{act['puerto']}:{act['onu_id']}", "accion": "modo", "modo": "routing", "wan": "pppoe",
+                                                  "vlan": vlan, "usuario": wan_sv["pppuser"], "clave": wan_sv["ppppass"]}) if vlan else None
+        except Exception as e:  # noqa: BLE001
+            r2 = {"ok": False, "error": str(e)}
+        if isinstance(r2, dict) and r2.get("ok"):
+            t2 = f"PPPoE {wan_manual} enviado a la ONU nueva por la OLT"
+            crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: {t2}")
+            _al_ticket(oid, vc._op(request), t2)
+            return JSONResponse({"ok": True, "aviso": aviso, "texto": txt.replace(" a configurar en la ONU nueva (la OLT no lo tenía)", "")
+                                 + f". {t2}. Espera un minuto y pulsa «Verificar». Luego anota el WiFi nuevo y cierra la orden."})
+        err2 = str((r2 or {}).get("error") or "sin VLAN") if isinstance(r2, dict) or r2 is None else ""
+        crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: no se pudo enviar el PPPoE por la OLT ({err2[:150]}); va a mano")
         return JSONResponse({"ok": True, "wan_manual": True, "aviso": aviso, "texto": txt + " AHORA entra a la página de la ONU nueva y configura la "
                              "conexión PPPoE con el usuario y la clave del servicio; luego pulsa «Verificar», anota el WiFi y cierra la orden."})
     return JSONResponse({"ok": True, "texto": txt + " Espera un minuto y pulsa «Verificar». Luego anota el WiFi nuevo y cierra la orden: eso cierra el ticket.",
