@@ -251,7 +251,7 @@ def activos_deuda_csv(request: Request, mmin: int = 0, q: str = ""):
 
 # ---------------------------------------------------------------- clientes nuevos (instalados en los últimos 3 meses) que no pagan (Julio 18/12)
 def ventana_nuevos(hoy: date | None = None) -> tuple[date, date]:
-    """Los 3 meses completos anteriores al actual: en diciembre, del 1 de septiembre al 30 de noviembre."""
+    """Los 3 meses completos anteriores al mes dado (por defecto el actual): en diciembre, del 1 de septiembre al 30 de noviembre."""
     hoy = hoy or date.today()
     m = hoy.month - 3
     ini = date(hoy.year + (m - 1) // 12, (m - 1) % 12 + 1, 1)
@@ -270,8 +270,8 @@ def alcance_ventas(op) -> list[int] | None:
     return list({int(me), *[int(i) for i in vc.equipo_de(int(me))]})
 
 
-def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False) -> list[dict]:
-    ini, fin = ventana_nuevos()
+def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False, ref: date | None = None) -> list[dict]:
+    ini, fin = ventana_nuevos(ref)
     if alc is not None and not alc:
         return []
     filtro = "" if alc is None else f" AND v.vendedor_id IN ({','.join(str(int(i)) for i in alc)})"
@@ -286,14 +286,15 @@ def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False) 
         "SELECT idcliente, SUM(estado='pagado') pagadas, SUM(estado='No pagado' AND total>0 AND vencimiento<CURDATE()) vencidas, "
         "SUM(IF(estado='No pagado' AND total>0 AND vencimiento<CURDATE(), total, 0)) deuda, MAX(IF(estado='pagado', pago, NULL)) ult_pago, "
         "MIN(IF(estado='No pagado' AND total>0 AND vencimiento<CURDATE(), vencimiento, NULL)) debe_desde, COUNT(*) emitidas, "
-        "SUM(vencimiento<:i) previas "
+        "SUM(vencimiento<:i) previas, SUM(IF(estado='pagado', total, 0)) cobrado, "
+        "SUBSTRING_INDEX(GROUP_CONCAT(estado ORDER BY vencimiento), ',', 1) primera "
         f"FROM facturas WHERE tipo=2 AND estado<>'anulado' AND idcliente IN ({ids}) GROUP BY idcliente", i=ini - timedelta(days=31))}
     out = []
     for x in xs:
         f = fac.get(int(x["idcliente"])) or {}
         if int(f.get("previas") or 0):
             continue  # ya era cliente antes (migración o servicio adicional): no es un cliente nuevo
-        x.update({k: f.get(k) for k in ("pagadas", "vencidas", "deuda", "ult_pago", "debe_desde", "emitidas")})
+        x.update({k: f.get(k) for k in ("pagadas", "vencidas", "deuda", "ult_pago", "debe_desde", "emitidas", "cobrado", "primera")})
         pag, ven = int(x["pagadas"] or 0), int(x["vencidas"] or 0)
         x["situacion"] = "Nunca pagó" if ven and not pag else "Dejó de pagar" if ven else "Al día"
         if solo_problema and x["situacion"] == "Al día":
@@ -303,21 +304,87 @@ def nuevos_sin_pagar(alc: list[int] | None = None, solo_problema: bool = False) 
     return sorted(out, key=lambda x: (orden[x["situacion"]], -(float(x["deuda"] or 0)), x["nombre"] or ""))
 
 
+def _mes_ref(mes: str) -> date:
+    hoy = date.today()
+    try:
+        a, m = (int(p) for p in mes.split("-")[:2])
+        return date(a, m, 1)
+    except (ValueError, AttributeError):
+        return date(hoy.year, hoy.month, 1)
+
+
+def _mas_meses(d: date, n: int) -> date:
+    m = d.month - 1 + n
+    return date(d.year + m // 12, m % 12 + 1, 1)
+
+
+def kpi_trimestre(xs: list[dict], ini: date, fin: date) -> dict:
+    """Indicadores de un grupo de clientes nuevos (Julio 18/12)."""
+    n = len(xs)
+    c = lambda f: sum(1 for x in xs if f(x))  # noqa: E731
+    pct = lambda a: round(a * 100 / n, 1) if n else 0.0  # noqa: E731
+    k = {"ini": ini, "fin": fin - timedelta(days=1), "n": n,
+         "al_dia": c(lambda x: x["situacion"] == "Al día"), "nunca": c(lambda x: x["situacion"] == "Nunca pagó"),
+         "dejo": c(lambda x: x["situacion"] == "Dejó de pagar"), "primera": c(lambda x: x.get("primera") == "pagado"),
+         "activos": c(lambda x: x["est_cli"] == "ACTIVO"), "suspendidos": c(lambda x: x["est_cli"] == "SUSPENDIDO"),
+         "retirados": c(lambda x: x["est_cli"] == "RETIRADO"),
+         "cobrado": sum(float(x.get("cobrado") or 0) for x in xs), "deuda": sum(float(x.get("deuda") or 0) for x in xs)}
+    k.update({"p_al_dia": pct(k["al_dia"]), "p_nunca": pct(k["nunca"]), "p_dejo": pct(k["dejo"]), "p_primera": pct(k["primera"]),
+              "p_activos": pct(k["activos"]), "p_perdida": pct(k["suspendidos"] + k["retirados"]), "p_moroso": pct(k["nunca"] + k["dejo"]),
+              "ticket": round(k["cobrado"] / n, 2) if n else 0})
+    meses = {}
+    for x in xs:
+        meses.setdefault(f"{x['instalado']:%Y-%m}", []).append(x)
+    k["por_mes"] = [{"mes": f"{MESES_TXT[int(m[5:])].capitalize()} {m[:4]}", "n": len(v), "al_dia": sum(1 for x in v if x["situacion"] == "Al día"),
+                     "nunca": sum(1 for x in v if x["situacion"] == "Nunca pagó"), "dejo": sum(1 for x in v if x["situacion"] == "Dejó de pagar"),
+                     "activos": sum(1 for x in v if x["est_cli"] == "ACTIVO")} for m, v in sorted(meses.items())]
+    vend = {}
+    for x in xs:
+        vend.setdefault((x["vendedor"] or "Sin vendedor").title(), []).append(x)
+    k["por_vendedor"] = sorted(({"nombre": nm, "n": len(v), "al_dia": sum(1 for x in v if x["situacion"] == "Al día"),
+                                 "moroso": sum(1 for x in v if x["situacion"] != "Al día"), "perdidos": sum(1 for x in v if x["est_cli"] != "ACTIVO"),
+                                 "deuda": sum(float(x.get("deuda") or 0) for x in v)} for nm, v in vend.items()), key=lambda v: -v["n"])
+    for v in k["por_vendedor"]:
+        v["p_moroso"] = round(v["moroso"] * 100 / v["n"], 1) if v["n"] else 0
+    return k
+
+
 @r.get("/erp/seguimiento")
-def nuevos(request: Request, ver: str = "problema", vendedor: int = 0):
+def nuevos(request: Request, ver: str = "problema", vendedor: int = 0, mes: str = "", tab: str = "clientes", a: str = "", b: str = ""):
     alc = alcance_ventas(getattr(request.state, "op", None))
-    xs = nuevos_sin_pagar(alc)
+    hoy = date.today()
+    ref = _mes_ref(mes)
+    ini, fin = ventana_nuevos(ref)
+    meses = [_mas_meses(date(hoy.year, hoy.month, 1), -i) for i in range(0, 25)]
+    ctx = {"tab": tab, "mes": f"{ref:%Y-%m}", "meses": meses, "ini": ini, "fin": fin - timedelta(days=1), "mtxt": MESES_TXT,
+           "titulo": "Seguimiento últimos 3 meses", "alcance": "todos" if alc is None else ("tuyos" if len(alc or []) == 1 else "de tu equipo")}
+    if tab == "kpi":
+        xs = nuevos_sin_pagar(alc, ref=ref)
+        pini, pfin = ventana_nuevos(_mas_meses(ref, -3))
+        ctx.update(k=kpi_trimestre(xs, ini, fin), p=kpi_trimestre(nuevos_sin_pagar(alc, ref=_mas_meses(ref, -3)), pini, pfin))
+        return _pagina(request, "rep_seg_kpi.html", **ctx)
+    if tab == "comparar":
+        ra, rb = _mes_ref(a) if a else _mas_meses(ref, -3), _mes_ref(b) if b else ref
+        serie = []
+        for i in range(5, -1, -1):  # últimos 6 trimestres sin solaparse, terminando en el mes elegido
+            r_ = _mas_meses(ref, -3 * i)
+            ii, ff = ventana_nuevos(r_)
+            serie.append(dict(kpi_trimestre(nuevos_sin_pagar(alc, ref=r_), ii, ff), ref=f"{r_:%Y-%m}"))
+        ka = kpi_trimestre(nuevos_sin_pagar(alc, ref=ra), *ventana_nuevos(ra))
+        kb = kpi_trimestre(nuevos_sin_pagar(alc, ref=rb), *ventana_nuevos(rb))
+        ctx.update(serie=serie, ka=ka, kb=kb, a=f"{ra:%Y-%m}", b=f"{rb:%Y-%m}")
+        return _pagina(request, "rep_seg_comp.html", **ctx)
+    xs = nuevos_sin_pagar(alc, ref=ref)
     vendedores = sorted({(int(x["vendedor_id"] or -1), (x["vendedor"] or "Sin vendedor").title()) for x in xs}, key=lambda v: v[1])
-    tot = {s: [x for x in xs if x["situacion"] == s] for s in ("Nunca pagó", "Dejó de pagar", "Al día")}
+    tot = {s_: [x for x in xs if x["situacion"] == s_] for s_ in ("Nunca pagó", "Dejó de pagar", "Al día")}
     sel = [x for x in xs if (ver == "todos" or (ver == "problema" and x["situacion"] != "Al día") or x["situacion"] == ver) and (not vendedor or int(x["vendedor_id"] or -1) == vendedor)]
-    ini, fin = ventana_nuevos()
-    return _pagina(request, "rep_nuevos.html", titulo="Seguimiento últimos 3 meses", tab="nuevos", xs=sel, tot=tot, total=len(xs), ver=ver,
-                   vendedor=vendedor, vendedores=vendedores, ini=ini, fin=fin - timedelta(days=1), mtxt=MESES_TXT, exportar=_puede(request, "exportar") or alc is not None)
+    ctx.update(xs=sel, tot=tot, total=len(xs), ver=ver, vendedor=vendedor, vendedores=vendedores, exportar=_puede(request, "exportar") or alc is not None)
+    return _pagina(request, "rep_nuevos.html", **ctx)
 
 
 @r.get("/erp/seguimiento.csv")
-def nuevos_csv(request: Request):
-    xs = nuevos_sin_pagar(alcance_ventas(getattr(request.state, "op", None)))
+def nuevos_csv(request: Request, mes: str = ""):
+    xs = nuevos_sin_pagar(alcance_ventas(getattr(request.state, "op", None)), ref=_mes_ref(mes))
     b = io.StringIO()
     w = csv.writer(b, delimiter=";")
     w.writerow(["Nº cliente", "Cliente", "DNI/RUC", "Celular", "Vendedor", "Instalado", "Estado hoy", "Situación", "Facturas pagadas", "Vencidas sin pagar", "Deuda", "Debe desde", "Último pago"])

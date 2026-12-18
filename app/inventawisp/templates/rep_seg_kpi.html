@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}{% from "_seg_mac.html" import delta %}
+<div class="panel rp"><div class="panel-cab azul">Seguimiento de clientes nuevos · últimos 3 meses</div><div class="panel-cuerpo">{% include "_seg_cab.html" %}
+<p class="rp-ay" style="margin-top:0">Comparado con el trimestre anterior ({{ mtxt[p.ini.month] }} a {{ mtxt[p.fin.month] }} {{ p.fin.year }}). ▲ verde = mejora · ▼ rojo = empeora.</p>
+<div class="rp-kpi">
+<div class="rp-k"><small>Clientes nuevos instalados</small><b>{{ k.n }}</b><small>antes {{ p.n }} · {{ delta(k.n, p.n) }} {% if p.n %}({{ ((k.n - p.n) * 100 / p.n)|round(1) }}% crecimiento){% endif %}</small></div>
+<div class="rp-k v"><small>Al día</small><b>{{ k.p_al_dia }}%</b><small>{{ k.al_dia }} clientes · antes {{ p.p_al_dia }}% · {{ delta(k.p_al_dia, p.p_al_dia, suf=' pts') }}</small></div>
+<div class="rp-k v"><small>Pagaron su 1ª factura</small><b>{{ k.p_primera }}%</b><small>{{ k.primera }} · antes {{ p.p_primera }}% · {{ delta(k.p_primera, p.p_primera, suf=' pts') }}</small></div>
+<div class="rp-k r"><small>Nunca pagaron</small><b>{{ k.p_nunca }}%</b><small>{{ k.nunca }} · antes {{ p.p_nunca }}% · {{ delta(k.p_nunca, p.p_nunca, True, ' pts') }}</small></div>
+<div class="rp-k a"><small>Dejaron de pagar</small><b>{{ k.p_dejo }}%</b><small>{{ k.dejo }} · antes {{ p.p_dejo }}% · {{ delta(k.p_dejo, p.p_dejo, True, ' pts') }}</small></div>
+</div><div class="rp-kpi">
+<div class="rp-k v"><small>Siguen activos hoy (retención)</small><b>{{ k.p_activos }}%</b><small>{{ k.activos }} · antes {{ p.p_activos }}% · {{ delta(k.p_activos, p.p_activos, suf=' pts') }}</small></div>
+<div class="rp-k r"><small>Pérdida (suspendidos + retirados)</small><b>{{ k.p_perdida }}%</b><small>{{ k.suspendidos }} susp. · {{ k.retirados }} ret. · antes {{ p.p_perdida }}% · {{ delta(k.p_perdida, p.p_perdida, True, ' pts') }}</small></div>
+<div class="rp-k v"><small>Cobrado a estos clientes</small><b>S/ {{ '{:,.0f}'.format(k.cobrado) }}</b><small>S/ {{ '{:,.2f}'.format(k.ticket) }} por cliente · {{ delta(k.cobrado, p.cobrado, din=True) }}</small></div>
+<div class="rp-k r"><small>Deuda vencida</small><b>S/ {{ '{:,.0f}'.format(k.deuda) }}</b><small>antes S/ {{ '{:,.0f}'.format(p.deuda) }} · {{ delta(k.deuda, p.deuda, True, din=True) }}</small></div>
+</div>
+<h4 style="margin:14px 0 6px">Mes por mes</h4>
+{% set mx = [k.por_mes|map(attribute='n')|max if k.por_mes else 1, 1]|max %}
+<div style="display:grid;gap:8px;margin-bottom:6px">{% for m in k.por_mes %}<div style="display:grid;grid-template-columns:130px 1fr 60px;gap:10px;align-items:center;font-size:13px"><b>{{ m.mes }}</b>
+<div style="display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--surface-1,#eef3fa);width:{{ (m.n * 100 / mx)|round(1) }}%" title="{{ m.al_dia }} al día · {{ m.dejo }} dejaron · {{ m.nunca }} nunca">
+<i style="flex:{{ m.al_dia }};background:#00acac"></i><i style="flex:{{ m.dejo }};background:#f0a020"></i><i style="flex:{{ m.nunca }};background:#e05545"></i></div><span>{{ m.n }}</span></div>{% endfor %}</div>
+<p class="rp-ay"><span style="color:#00acac">■</span> al día · <span style="color:#f0a020">■</span> dejaron de pagar · <span style="color:#e05545">■</span> nunca pagaron</p>
+<h4 style="margin:14px 0 6px">Por vendedor</h4>
+<div class="rp-tw"><table class="rp-t no-dt"><tr><th>Vendedor</th><th class="n">Instalados</th><th class="n">Al día</th><th class="n">Morosos</th><th class="n">% morosidad</th><th class="n">Perdidos hoy</th><th class="n">Deuda</th></tr>
+{% for v in k.por_vendedor %}<tr><td>{{ v.nombre }}</td><td class="n">{{ v.n }}</td><td class="n">{{ v.al_dia }}</td><td class="n">{{ v.moroso }}</td>
+<td class="n" style="font-weight:700;color:{{ '#e05545' if v.p_moroso >= 30 else ('#d98a00' if v.p_moroso >= 15 else '#00a3a3') }}">{{ v.p_moroso }}%</td><td class="n">{{ v.perdidos }}</td><td class="n">{{ 'S/ {:,.2f}'.format(v.deuda) if v.deuda else '—' }}</td></tr>{% endfor %}</table></div>
+</div></div>{% endblock %}

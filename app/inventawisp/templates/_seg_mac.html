@@ -1,0 +1,1 @@
+{% macro delta(a, b, inv=False, suf='', din=False) %}{% set d = (a - b) %}{% if d|abs < 0.05 %}<span class="sg-d eq">= igual</span>{% else %}{% set bueno = (d > 0) != inv %}<span class="sg-d {{ 'up' if bueno else 'dn' }}">{{ '▲' if d > 0 else '▼' }} {{ ('S/ {:,.2f}'.format(d|abs)) if din else (d|abs|round(1)) ~ suf }}</span>{% endif %}{% endmacro %}

@@ -1,0 +1,7 @@
+<style>{% include "_rep_css.html" %}.sg-d{font-size:12px;font-weight:700}.sg-d.up{color:#00a3a3}.sg-d.dn{color:#e05545}.sg-d.eq{color:#7a8699}</style>
+<div class="cat-tabs"><a href="/erp/seguimiento?mes={{ mes }}" class="{{ 'on' if tab not in ('kpi', 'comparar') }}"><i class="fa-solid fa-users"></i> Clientes</a>
+<a href="/erp/seguimiento?tab=kpi&mes={{ mes }}" class="{{ 'on' if tab == 'kpi' }}"><i class="fa-solid fa-chart-column"></i> KPI del trimestre</a>
+<a href="/erp/seguimiento?tab=comparar&mes={{ mes }}" class="{{ 'on' if tab == 'comparar' }}"><i class="fa-solid fa-code-compare"></i> Comparar trimestres</a></div>
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="hidden" name="tab" value="{{ tab }}">
+<b style="font-size:13px">Mes a consultar:</b><select class="f" name="mes" style="width:auto" onchange="this.form.submit()">{% for m in meses %}<option value="{{ m.strftime('%Y-%m') }}" {{ 'selected' if m.strftime('%Y-%m') == mes }}>{{ mtxt[m.month]|capitalize }} {{ m.year }}</option>{% endfor %}</select>
+<span class="rp-ay" style="margin:0">→ clientes instalados del <b>{{ ini.strftime('%d/%m/%Y') }}</b> al <b>{{ fin.strftime('%d/%m/%Y') }}</b> ({{ mtxt[ini.month] }} a {{ mtxt[fin.month] }}) · {{ "ves a todos" if alcance == "todos" else "ves los " ~ alcance }}. El pago se mide a hoy.</span></form>
