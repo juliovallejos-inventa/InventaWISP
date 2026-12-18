@@ -494,6 +494,21 @@ def iniciar(request: Request, oid: int):
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} en curso")
 
 
+def _gps_onu_orden(request, oid: int, olt_id, puerto, onu_id, servicio_id) -> None:
+    """Julio 18/12: la ubicación que tomó el técnico en la orden va a la ficha de la ONU en InventaOLT (solo su BD, no la OLT)."""
+    from . import crud, olt
+    try:
+        o = fila("SELECT cliente_id, coordenadas, ubic_nueva FROM iw_erp_ordenes WHERE id=:i", i=oid) or {}
+        g = o.get("ubic_nueva") or o.get("coordenadas") or ""
+        if "," not in g:
+            return
+        e = olt.ubicacion(int(olt_id), str(puerto), int(onu_id), g, olt.datos_ficha(int(servicio_id or 0)))
+        crud.log(int(o.get("cliente_id") or 0), vc._op(request) if request is not None else 0,
+                 f"Orden Nº {oid}: ubicación {g} " + ("puesta en la ONU en InventaOLT" if not e else f"no se pudo poner en InventaOLT ({e[:120]})"))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 @r.post(BASE + "/{oid:int}/ubicacion")
 async def ubicacion(request: Request, oid: int):
     """El técnico (o coordinación) guarda dónde está el trabajo: GPS del celular o coordenadas pegadas."""
@@ -518,6 +533,12 @@ async def ubicacion(request: Request, oid: int):
                           {"g": g, "a": _gps_cliente(int(o["cliente_id"]), int(o.get("servicio_id") or 0)), "p": int(prec) if prec.isdigit() else None,
                            "m": mot if mot in MOTIVOS_UBIC else "", "n": " ".join(str(form.get("nota") or "").split())[:250], "o": vc._op(request), "i": oid})
         _a_tarea(oid)
+        x = fila("SELECT onu_nueva, servicio_id FROM iw_erp_ordenes WHERE id=:i", i=oid) or {}
+        if x.get("onu_nueva"):
+            from . import olt
+            a_ = next((y for y in olt.datos(False).get("onus", []) if (y.get("sn") or "").upper() == x["onu_nueva"].upper()), None)
+            if a_:
+                _gps_onu_orden(request, oid, a_["olt_id"], a_["puerto"], a_["onu_id"], x.get("servicio_id"))
     except ValueError as e:
         return vc._ir(volver, error=str(e))
     return vc._ir(volver, ok=f"Ubicación de la orden Nº {oid} guardada")
@@ -1064,6 +1085,7 @@ async def reemplazar(request: Request, oid: int):
     _al_ticket(oid, vc._op(request), txt)
     if o.get("cambio_estado") == "aprobado":
         avisar_orden(request, oid, "cambio_hecho", txt)
+    _gps_onu_orden(request, oid, act["olt_id"], act["puerto"], act["onu_id"], act["servicio_id"])
     if wan_manual:  # Julio 18/12: si el modelo acepta la WAN por CLI, el PPPoE del servicio se envía por la OLT (Modo ONU › Routing PPPoE)
         try:
             vlan = str(act.get("vlan") or act.get("vlan_servicio") or "")
