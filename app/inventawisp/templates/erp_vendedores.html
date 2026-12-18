@@ -3,19 +3,22 @@
 <div class="panel"><div class="panel-cab" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
 <span>{{ filas|length }} texto(s) · {{ resueltos }} equivalencia(s) guardadas</span>
 {% if por_pasar %}<form method="post" action="/erp/vendedores/pasar-todos" style="display:inline"><button class="btn" style="background:#348fe2;color:#fff;border-color:#348fe2" onclick="return confirm('Se cambiará el vendedor escrito a mano por el DNI del vendedor en {{ por_pasar }} clientes. Queda registrado el valor anterior. ¿Continuar?')"><i class="fa-solid fa-id-card"></i> Pasar a DNI en las fichas ({{ por_pasar }} clientes)</button></form>{% endif %}
-<span><a class="btn {{ 'prim' if ver == 'pendientes' }}" href="?ver=pendientes">Pendientes</a><a class="btn {{ 'prim' if ver == 'todos' }}" href="?ver=todos">Todos</a></span></div>
+<span style="display:flex;gap:6px;align-items:center"><select class="f" style="width:auto" onchange="location='?ver={{ ver }}&orden='+this.value">{% for k, t in [('reciente','Ventas más recientes primero (agrupado por año)'),('antiguo','Ventas más antiguas primero'),('clientes','Más clientes'),('activos','Más clientes activos')] %}<option value="{{ k }}" {{ 'selected' if k == orden }}>{{ t }}</option>{% endfor %}</select>
+<a class="btn {{ 'prim' if ver == 'pendientes' }}" href="?ver=pendientes&orden={{ orden }}">Pendientes</a><a class="btn {{ 'prim' if ver == 'todos' }}" href="?ver=todos&orden={{ orden }}">Todos</a></span></div>
 <div style="padding:12px 18px">
 <p style="margin:0 0 10px;color:#5b6b7f">El KPI de clientes y el Reporte de ventas reconocen al vendedor por su DNI. Cuando en el cliente se escribió el nombre
-(«tatiana asenjo», «Anyela Castillo»…), elige aquí a qué persona de Personal corresponde y sus ventas se sumarán a ella. <b>No se modifica ningún cliente.</b>
+(«tatiana asenjo», «Anyela Castillo»…), elige aquí a qué persona de Personal corresponde: sus ventas se suman a ella y <b>la ficha de esos clientes pasa al DNI del vendedor</b> (queda registrado el valor anterior).
+Los textos cuya última venta es antigua y sin clientes activos probablemente no valen la pena: márcalos «No es un vendedor» o déjalos.
 Las que coincidían con una sola persona ya se unieron solas (marcadas «automático»).</p>
-<table class="t no-dt"><thead><tr><th>Texto en el cliente</th><th class="num">Clientes</th><th>Corresponde a</th><th></th></tr></thead><tbody>
-{% for x in filas %}<tr><td><b>{{ x.texto }}</b>{% if x.a and x.a.auto %} <small class="badge b-teal">automático</small>{% endif %}</td><td class="num">{{ x.n }}</td>
+<table class="t no-dt"><thead><tr><th>Texto en el cliente</th><th>Ventas</th><th class="num">Clientes</th><th class="num">Activos hoy</th><th>Corresponde a</th><th></th></tr></thead><tbody>
+{% for x in filas %}{% if orden in ('reciente', 'antiguo') and (loop.first or x.anio != loop.previtem.anio) %}<tr><td colspan="6" style="background:#eef3fa;font-weight:700;color:#2a4d8f">{{ x.anio if x.anio else 'Sin fecha de instalación' }}</td></tr>{% endif %}<tr><td><b>{{ x.texto }}</b>{% if x.a and x.a.auto %} <small class="badge b-teal">automático</small>{% endif %}</td><td style="white-space:nowrap;font-size:12.5px">{% if x.desde %}{{ x.desde.strftime('%m/%Y') }}{% if x.hasta and x.hasta.strftime('%m/%Y') != x.desde.strftime('%m/%Y') %} → {{ x.hasta.strftime('%m/%Y') }}{% endif %}{% else %}—{% endif %}</td><td class="num">{{ x.n }}</td>
+<td class="num" style="font-weight:700;color:{{ '#00a3a3' if x.act else '#a0a8b5' }}">{{ x.act }}</td>
 <td><form method="post" action="/erp/vendedores" style="display:flex;gap:6px;margin:0"><input type="hidden" name="texto" value="{{ x.texto }}"><input type="hidden" name="ver" value="{{ ver }}">
 <select class="f" name="personal_id" style="min-width:320px"><option value="">— Sin asignar —</option><option value="ignorar" {{ 'selected' if x.a and x.a.por == 'ignorar' }}>No es un vendedor (oficina, campaña…)</option>
 {% if x.sugeridos %}<optgroup label="Sugeridos">{% for p in pers if p.id in x.sugeridos %}<option value="{{ p.id }}" {{ 'selected' if x.a and x.a.personal_id == p.id }}>{{ p.nombre }} · {{ p.dni }}{{ ' · ' ~ p.jefe if p.jefe }}{{ '' if p.activo else ' (inactivo)' }}</option>{% endfor %}</optgroup>{% endif %}
 <optgroup label="Todo el personal">{% for p in pers if p.id not in x.sugeridos %}<option value="{{ p.id }}" {{ 'selected' if x.a and x.a.personal_id == p.id }}>{{ p.nombre }} · {{ p.dni }}{{ '' if p.activo else ' (inactivo)' }}</option>{% endfor %}</optgroup></select>
 <button class="btn prim">Guardar</button></form></td>
 <td>{% if x.a and x.a.personal_id %}<small style="color:#1e7a3c"><i class="fa-solid fa-check"></i> {{ x.a.persona }}</small>{% endif %}</td></tr>
-{% else %}<tr><td colspan="4" style="color:#1e7a3c"><i class="fa-solid fa-circle-check"></i> No hay nombres pendientes.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="6" style="color:#1e7a3c"><i class="fa-solid fa-circle-check"></i> No hay nombres pendientes.</td></tr>{% endfor %}
 </tbody></table></div></div>
 {% endblock %}

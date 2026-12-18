@@ -109,15 +109,16 @@ def _pagina(request, nombre, **ctx):
 
 
 @r.get("/erp/vendedores")
-def pantalla(request: Request, ver: str = "pendientes"):
+def pantalla(request: Request, ver: str = "pendientes", orden: str = "reciente"):
     tablas()
     pers = filas("SELECT p.id, p.dni, p.nombre, p.activo, p.rol, j.nombre jefe FROM iw_crm_personal p LEFT JOIN iw_crm_personal j ON j.id=p.jefe_id "
                  "ORDER BY p.activo DESC, p.nombre")
     dnis = {(p["dni"] or "").strip() for p in pers}
     alias = {x["texto"]: x for x in filas("SELECT a.*, p.nombre persona FROM iw_crm_vendedor_alias a LEFT JOIN iw_crm_personal p ON p.id=a.personal_id")}
     filas_ = []
-    for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' "
-                   "GROUP BY TRIM(Vendedor) ORDER BY n DESC"):
+    for x in filas("SELECT TRIM(u.Vendedor) v, COUNT(*) n, SUM(u.estado='ACTIVO') act, MIN(s.inst) desde, MAX(s.inst) hasta FROM usuarios u "
+                   "LEFT JOIN (SELECT idcliente, MIN(NULLIF(instalado,'0000-00-00')) inst FROM tblservicios GROUP BY idcliente) s ON s.idcliente=u.id "
+                   "WHERE TRIM(COALESCE(u.Vendedor,''))<>'' GROUP BY TRIM(u.Vendedor) ORDER BY n DESC"):
         if x["v"] in dnis:
             continue
         a = alias.get(_norm_texto(x["v"]))
@@ -125,11 +126,16 @@ def pantalla(request: Request, ver: str = "pendientes"):
             continue
         if ver == "pendientes" and a and a["personal_id"] is None and a["por"] == "ignorar":
             continue
-        filas_.append({"texto": x["v"], "n": x["n"], "a": a, "sugeridos": [p["id"] for p in _candidatos(x["v"], pers)]})
+        filas_.append({"texto": x["v"], "n": x["n"], "act": int(x["act"] or 0), "desde": x["desde"], "hasta": x["hasta"],
+                       "anio": x["hasta"].year if x["hasta"] else 0, "a": a, "sugeridos": [p["id"] for p in _candidatos(x["v"], pers)]})
+    claves = {"reciente": lambda f: (-f["anio"], -(f["hasta"].toordinal() if f["hasta"] else 0), -f["n"]),
+              "antiguo": lambda f: (f["anio"] or 9999, f["hasta"].toordinal() if f["hasta"] else 0),
+              "clientes": lambda f: -f["n"], "activos": lambda f: (-f["act"], -f["n"])}
+    filas_.sort(key=claves.get(orden, claves["reciente"]))
     resueltos = sum(1 for a in alias.values() if a["personal_id"])
     por_pasar = sum(int(x["n"]) for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' GROUP BY TRIM(Vendedor)")
                     if x["v"] not in dnis and (alias.get(_norm_texto(x["v"])) or {}).get("personal_id"))
-    return _pagina(request, "erp_vendedores.html", filas=filas_, pers=pers, ver=ver, resueltos=resueltos, por_pasar=por_pasar)
+    return _pagina(request, "erp_vendedores.html", filas=filas_, pers=pers, ver=ver, resueltos=resueltos, por_pasar=por_pasar, orden=orden)
 
 
 @r.post("/erp/vendedores")
