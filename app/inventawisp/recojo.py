@@ -277,7 +277,8 @@ def lista(request: Request, ver: str = "validar"):
     elif ver == "abiertas":
         ords = filas(base + "AND o.estado IN ('pendiente','asignada','en_curso') ORDER BY baja IS NULL, baja DESC, o.id DESC")
     elif ver == "no_devueltos":
-        ords = filas(base + "AND o.estado='cerrada' AND EXISTS (SELECT 1 FROM iw_recojo_items i WHERE i.orden_id=o.id AND i.estado='no_entrego') "
+        ords = filas(base + "AND o.estado='cerrada' AND EXISTS (SELECT 1 FROM iw_recojo_items i WHERE i.orden_id=o.id AND i.estado='no_entrego')"
+                     " AND NOT EXISTS (SELECT 1 FROM iw_erp_ordenes o2 WHERE o2.cliente_id=o.cliente_id AND o2.tipo='recojo' AND o2.id>o.id AND o2.estado<>'anulada') "
                      "ORDER BY o.cerrado DESC LIMIT 300")
     else:
         ords = filas(base + "AND o.estado='cerrada' ORDER BY o.cerrado DESC LIMIT 200")
@@ -300,7 +301,8 @@ def lista(request: Request, ver: str = "validar"):
                                "AND o.estado='cerrada' AND i.estado IN ('recogido','danado') AND i.validado IS NULL"),
               "abiertas": valor("SELECT COUNT(*) FROM iw_erp_ordenes WHERE tipo='recojo' AND estado IN ('pendiente','asignada','en_curso')"),
               "no_devueltos": valor("SELECT COUNT(DISTINCT orden_id) FROM iw_recojo_items i JOIN iw_erp_ordenes o ON o.id=i.orden_id "
-                                    "WHERE o.estado='cerrada' AND i.estado='no_entrego'")}
+                                    "WHERE o.estado='cerrada' AND i.estado='no_entrego'"
+                                    " AND NOT EXISTS (SELECT 1 FROM iw_erp_ordenes o2 WHERE o2.cliente_id=o.cliente_id AND o2.tipo='recojo' AND o2.id>o.id AND o2.estado<>'anulada')")}
     prods = filas("SELECT p.id, p.producto, COALESCE(e.control,'cantidad') control FROM productos p JOIN iw_alm_productos e ON e.producto_id=p.id "
                   "WHERE e.activo=1 ORDER BY p.producto")
     onu = next((int(p["id"]) for p in prods if p["control"] == "serie" and "onu" in p["producto"].lower()), 0)
