@@ -425,7 +425,7 @@ def _nuevos(op, me):
     nun = [x for x in xs if x["situacion"] == "Nunca pagó"]
     dej = [x for x in xs if x["situacion"] == "Dejó de pagar"]
     ini, fin = reportes.ventana_nuevos()
-    quien = "Tus clientes" if rol == "vendedor" else ("Clientes de tu equipo" if rol in ("supervisor", "jefe_ventas") and alc is not None else "Clientes")
+    quien = "Clientes" if alc is None else ("Tus clientes" if len(alc) == 1 else "Clientes de tu equipo")
     deuda = sum(float(x["deuda"] or 0) for x in xs)
     return [_a("rojo" if nun else "ambar", "fa-user-plus", f"{quien} nuevos sin pagar: {len(nun)} nunca pagaron · {len(dej)} dejaron de pagar",
                f"Instalados de {reportes.MESES_TXT[ini.month]} a {reportes.MESES_TXT[(fin - timedelta(days=1)).month]} · deben {_s(deuda)} · "
