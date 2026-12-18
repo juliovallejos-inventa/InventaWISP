@@ -4,7 +4,10 @@
 @font-face{font-family:"Inter Var";font-style:normal;font-weight:100 900;font-display:swap;src:url(/static/fuentes/Inter-var-latin.woff2) format("woff2")}
 
 body.tm-tabler{--side:#182433;--side-act:rgba(255,255,255,.06);--side-txt:rgba(255,255,255,.72);--fondo:#f6f8fb;--borde:#dce1e7;--borde2:#e6e9ee;
- --texto:#182433;--gris:#667382;--sup:#fff;--sup2:#f6f8fb;--oscuro:#182433;--teal:#2fb344;--verde:#2fb344;--naranja:#f76707;--rojo:#d63939;
+ --texto:#182433;--gris:#5b6776;--sup:#fff;--sup2:#f6f8fb;--oscuro:#182433;--teal:#2b7a3b;--verde:#2b7a3b;--naranja:#c2410c;--rojo:#c92a2a;
+ /* etiquetas: fondo suave (--xb) y texto (--xt) medidos para contraste AA ≥ 4.5 sobre el fondo y sobre la fila resaltada */
+ --vb:#e6f6e9;--vt:#217636;--nb:#feede1;--nt:#a74a10;--rb:#fae7e7;--rt:#ba3436;--pb:#fae7ed;--pt:#b62e60;--ab:#e1eef9;--at:#0764bc;
+ --ib:#e8ecfd;--it:#3c5bd7;--gb:#edeef0;--gt:#5b6776;--yb:#fef3e0;--yt:#8e610e;--cb:#e3f4f6;--ct:#137184;--mb:#f5e8f9;--mt:#9a39b5;
  --indigo:#4263eb;--purpura:#ae3ec9;--rosa:#d6336c;--r:6px;--rg:8px;--sombra:0 1px 2px rgba(24,36,51,.04);--anillo:0 0 0 3px color-mix(in srgb,var(--azul) 22%,transparent);
  font-family:"Inter Var",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;font-size:13px;line-height:1.45;
  font-feature-settings:"cv03","cv04","cv11";-webkit-font-smoothing:antialiased;background:var(--fondo);color:var(--texto)}
@@ -38,8 +41,8 @@ body.tm-tabler #lat{background:var(--side);padding-bottom:10px}
 body.tm-tabler #lat .perfil{background:transparent;padding:16px 18px 12px;display:grid;grid-template-columns:34px 1fr;column-gap:10px;align-items:center;border-bottom:1px solid rgba(255,255,255,.07)}
 body.tm-tabler #lat .perfil:after{display:none}
 body.tm-tabler #lat .perfil .av{grid-row:1/3;margin:0;border-radius:var(--r);background:rgba(255,255,255,.1);color:#fff}
-body.tm-tabler #lat .perfil b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.tm-tabler #lat .perfil small{color:rgba(255,255,255,.5);font-size:11.5px}
-body.tm-tabler #lat .tit{text-transform:uppercase;letter-spacing:.06em;font-size:10px;font-weight:600;color:rgba(255,255,255,.4);padding:16px 18px 6px}
+body.tm-tabler #lat .perfil b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.tm-tabler #lat .perfil small{color:rgba(255,255,255,.62);font-size:11.5px}
+body.tm-tabler #lat .tit{text-transform:uppercase;letter-spacing:.06em;font-size:10px;font-weight:600;color:rgba(255,255,255,.55);padding:16px 18px 6px}
 body.tm-tabler #lat>ul>li{margin:1px 8px}
 body.tm-tabler #lat li>a,body.tm-tabler #lat li>span{color:var(--side-txt);border-radius:var(--r);padding:8px 10px;font-size:13px;font-weight:500}
 body.tm-tabler #lat li>a:hover,body.tm-tabler #lat li>span:hover{background:rgba(255,255,255,.05);color:#fff}
@@ -50,7 +53,7 @@ body.tm-tabler #lat ul ul{background:transparent;padding:2px 0 6px}
 body.tm-tabler #lat ul ul a{padding:6px 10px 6px 38px;font-weight:400;font-size:12.5px;margin:1px 0}
 body.tm-tabler #lat ul ul a:before{display:none}
 body.tm-tabler #lat ul ul a.activo{color:#fff;font-weight:500;background:transparent;box-shadow:inset 2px 0 0 var(--azul);border-radius:0 var(--r) var(--r) 0}
-body.tm-tabler #lat ul ul li.mn-grp{padding:10px 10px 3px 38px;font-size:9.5px;color:rgba(255,255,255,.38)}
+body.tm-tabler #lat ul ul li.mn-grp{padding:10px 10px 3px 38px;font-size:9.5px;color:rgba(255,255,255,.55)}
 body.tm-tabler #lat ul ul a.pronto,body.tm-tabler #lat a.pronto{color:rgba(255,255,255,.3)}
 body.tm-tabler.tm-menu-grid #lat>ul,body.tm-tabler.tm-menu-grid #lat>ul>li{border:0}
 body.tm-tabler.tm-menu-grid #lat ul ul:before,body.tm-tabler.tm-menu-grid #lat ul ul a:after{display:none}body.tm-tabler.tm-menu-grid #lat ul ul a{padding-left:38px}
@@ -99,13 +102,13 @@ body.tm-tabler .ptabs a.on{background:var(--azul);border-color:var(--azul);color
 body.tm-tabler .ptab-c{background:var(--sup);border:1px solid var(--borde);border-radius:var(--rg)}
 
 /* ---------- indicadores (tarjetas de cifra) ---------- */
-body.tm-tabler .widget{--w:var(--azul);background:var(--sup)!important;color:var(--texto);border:1px solid var(--borde);border-radius:var(--rg);box-shadow:var(--sombra);padding:16px}
-body.tm-tabler .widget.bg-teal{--w:var(--teal)}body.tm-tabler .widget.bg-azul{--w:var(--azul)}body.tm-tabler .widget.bg-indigo{--w:var(--indigo)}body.tm-tabler .widget.bg-oscuro{--w:#49566c}
+body.tm-tabler .widget{--w:var(--azul);--wt:var(--at);background:var(--sup)!important;color:var(--texto);border:1px solid var(--borde);border-radius:var(--rg);box-shadow:var(--sombra);padding:16px}
+body.tm-tabler .widget.bg-teal{--w:#2fb344;--wt:var(--vt)}body.tm-tabler .widget.bg-azul{--w:var(--azul);--wt:var(--at)}body.tm-tabler .widget.bg-indigo{--w:var(--indigo);--wt:var(--it)}body.tm-tabler .widget.bg-oscuro{--w:#49566c;--wt:var(--gt)}
 body.tm-tabler .widget .t{color:var(--gris);opacity:1;font-size:10.5px;font-weight:600;letter-spacing:.04em}
 body.tm-tabler .widget .v{font-size:24px;font-weight:600;letter-spacing:-.01em;color:var(--texto)}
 body.tm-tabler .widget .barra{background:color-mix(in srgb,var(--w) 15%,transparent);height:3px;border-radius:3px}body.tm-tabler .widget .barra span{background:var(--w);height:3px;border-radius:3px}
 body.tm-tabler .widget .d{color:var(--gris);opacity:1}
-body.tm-tabler .widget .ver,body.tm-tabler .widget a{color:var(--w)}
+body.tm-tabler .widget .ver,body.tm-tabler .widget a{color:var(--wt)}
 body.tm-tabler .widget .fondo{color:var(--w);opacity:1;font-size:18px;right:14px;top:14px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:var(--r);background:color-mix(in srgb,var(--w) 12%,transparent)}
 body.tm-tabler .tile{border-radius:var(--r)}
 
@@ -126,19 +129,26 @@ body.tm-tabler td.acc a:hover,body.tm-tabler td.acc .ib:hover{color:var(--azul);
 body.tm-tabler a.nom-c{color:var(--texto);font-weight:500}body.tm-tabler a.nom-c:hover{color:var(--azul)}body.tm-tabler .mas{color:var(--azul)}
 body.tm-tabler .lista li{border-color:var(--borde2)}
 
-/* ---------- etiquetas y contadores (suaves, como los «badge -lt» de Tabler) ---------- */
-body.tm-tabler .badge,body.tm-tabler .lbl{--c:var(--gris);background:color-mix(in srgb,var(--c) 12%,var(--sup));color:var(--c);border:1px solid color-mix(in srgb,var(--c) 22%,transparent);
+/* ---------- etiquetas y contadores (suaves, como los «badge -lt» de Tabler) ----------
+   :where() deja la especificidad baja para que los estilos propios de cada pantalla sigan mandando.
+   Las que traen el color escrito en la propia etiqueta (style="background:…") las convierte tabler.js al mismo estilo. */
+body.tm-tabler :where(.badge,.lbl){--b:var(--gb);--t:var(--gt);background:var(--b);color:var(--t);border:1px solid color-mix(in srgb,var(--t) 24%,transparent);
  border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;letter-spacing:.02em;line-height:1.5}
-body.tm-tabler .b-teal,body.tm-tabler .b-verde,body.tm-tabler .lbl.ACTIVO,body.tm-tabler .lbl.pagado{--c:#1f9238}
-body.tm-tabler .b-naranja,body.tm-tabler .lbl.SUSPENDIDO,body.tm-tabler .lbl.Nopagado{--c:#d9580a}
-body.tm-tabler .b-rojo,body.tm-tabler .lbl.vencido{--c:var(--rojo)}body.tm-tabler .b-rosa{--c:var(--rosa)}
-body.tm-tabler .b-azul{--c:var(--azul)}body.tm-tabler .b-indigo{--c:var(--indigo)}body.tm-tabler .b-gris,body.tm-tabler .lbl.RETIRADO,body.tm-tabler .lbl.anulado{--c:var(--gris)}
+body.tm-tabler :where(.badge,.lbl)[style*="background"]{color:#fff}
+body.tm-tabler :is(.b-teal,.b-verde,.lbl.ACTIVO,.lbl.pagado){--b:var(--vb);--t:var(--vt)}
+body.tm-tabler :is(.b-naranja,.lbl.SUSPENDIDO,.lbl.Nopagado){--b:var(--nb);--t:var(--nt)}
+body.tm-tabler :is(.b-rojo,.lbl.vencido){--b:var(--rb);--t:var(--rt)}body.tm-tabler .b-rosa{--b:var(--pb);--t:var(--pt)}
+body.tm-tabler .b-azul{--b:var(--ab);--t:var(--at)}body.tm-tabler .b-indigo{--b:var(--ib);--t:var(--it)}
+body.tm-tabler :is(.b-gris,.lbl.RETIRADO,.lbl.anulado){--b:var(--gb);--t:var(--gt)}
+body.tm-tabler :is(.b-amarillo,.lbl.amarillo){--b:var(--yb);--t:var(--yt)}body.tm-tabler .b-celeste{--b:var(--cb);--t:var(--ct)}
+/* el tema base pinta .lbl.ACTIVO, .lbl.pagado… con fondo fuerte y más especificidad: aquí se fuerza el tono suave */
+body.tm-tabler :is(.lbl,.badge):is(.ACTIVO,.pagado,.SUSPENDIDO,.Nopagado,.vencido,.RETIRADO,.anulado,.amarillo){background:var(--b);color:var(--t)}
 body.tm-tabler .lbl-o{border-radius:4px}
 body.tm-tabler #lat .badge{background:var(--azul);color:#fff;border:0}
 
 /* ---------- botones y campos ---------- */
-body.tm-tabler .btn{height:34px;padding:0 12px;border:1px solid var(--borde);background:var(--sup);color:var(--texto);border-radius:var(--r);font-weight:500;box-shadow:var(--sombra);transition:background .15s,border-color .15s,box-shadow .15s}
-body.tm-tabler .btn:hover{background:var(--sup2);border-color:#c5ccd6}
+body.tm-tabler :where(.btn){height:34px;padding:0 12px;border:1px solid var(--borde);background:var(--sup);color:var(--texto);border-radius:var(--r);font-weight:500;box-shadow:var(--sombra);transition:background .15s,border-color .15s,box-shadow .15s}
+body.tm-tabler :where(.btn):hover{background:var(--sup2);border-color:#c5ccd6}
 body.tm-tabler .btn:focus-visible{outline:0;box-shadow:var(--anillo)}
 body.tm-tabler .btn.prim{background:var(--azul);border-color:var(--azul);color:#fff}body.tm-tabler .btn.prim:hover{filter:brightness(.92);background:var(--azul)}
 body.tm-tabler .btn.verde{background:var(--teal);border-color:var(--teal);color:#fff}body.tm-tabler .btn.rojo{background:var(--rojo);border-color:var(--rojo);color:#fff}body.tm-tabler .btn.naranja{background:var(--naranja);border-color:var(--naranja);color:#fff}
@@ -146,7 +156,7 @@ body.tm-tabler .btn.prim-o,body.tm-tabler .btn.borde-redondo{border-radius:var(-
 body.tm-tabler .btn.prim-o:hover,body.tm-tabler .btn.borde-redondo:hover{background:var(--azul)!important;color:#fff!important}
 body.tm-tabler input.f,body.tm-tabler select.f,body.tm-tabler textarea.f,body.tm-tabler .form-h .val,body.tm-tabler .sb-cab,body.tm-tabler .tagbox,body.tm-tabler .mc-form input,body.tm-tabler table.t tr.dt-filtro input{border:1px solid var(--borde);border-radius:var(--r);background:var(--sup);color:var(--texto);box-shadow:var(--sombra)}
 body.tm-tabler input.f,body.tm-tabler select.f{height:34px}
-body.tm-tabler input.f::placeholder,body.tm-tabler textarea.f::placeholder{color:#9ba6b3}
+body.tm-tabler input.f::placeholder,body.tm-tabler textarea.f::placeholder,body.tm-tabler #cab .buscar input::placeholder{color:#6e7a88}
 body.tm-tabler input.f:focus,body.tm-tabler select.f:focus,body.tm-tabler textarea.f:focus,body.tm-tabler table.t tr.dt-filtro input:focus{outline:0;border-color:color-mix(in srgb,var(--azul) 55%,#fff);box-shadow:var(--anillo)}
 body.tm-tabler input[type=checkbox],body.tm-tabler input[type=radio]{accent-color:var(--azul)}
 body.tm-tabler .form-h label,body.tm-tabler .form-v2 .fv2-c>label{color:var(--texto);font-weight:500}
@@ -193,7 +203,10 @@ body.tm-tabler.tm-oscuro .widget{background:var(--sup)!important}body.tm-tabler.
 body.tm-tabler.tm-oscuro .btn:not(.prim):not(.verde):not(.rojo):not(.naranja){background:var(--sup2);border-color:var(--borde)}
 body.tm-tabler.tm-oscuro .btn:not(.prim):hover{background:#22334a;border-color:#3a4c66}
 body.tm-tabler.tm-oscuro input.f,body.tm-tabler.tm-oscuro select.f,body.tm-tabler.tm-oscuro textarea.f{background:#111a26!important;border-color:var(--borde)!important}
-body.tm-tabler.tm-oscuro .badge,body.tm-tabler.tm-oscuro .lbl{background:color-mix(in srgb,var(--c) 18%,transparent);color:color-mix(in srgb,var(--c) 70%,#fff)}
+body.tm-tabler.tm-oscuro{--vb:#1d4337;--vt:#65c775;--nb:#493329;--nt:#f9924c;--rb:#422934;--rt:#e68888;--pb:#422740;--pt:#e685a7;--ab:#143456;--at:#6fabe4;
+ --ib:#21325b;--it:#91a5f3;--gb:#293544;--gt:#a3abb4;--yb:#493f28;--yt:#f6a91a;--cb:#184050;--ct:#61c0cf;--mb:#392a54;--mt:#ce8bdf}
+body.tm-tabler.tm-oscuro #cont a:not(.btn):not(.widget):not(.nom-c),body.tm-tabler.tm-oscuro.en-modal a:not(.btn){color:color-mix(in srgb,var(--azul) 55%,#fff)}
+body.tm-tabler.tm-oscuro .widget .ver,body.tm-tabler.tm-oscuro .widget a{color:var(--wt)!important}
 body.tm-tabler.tm-oscuro #cont table.t.nw td.acc,body.tm-tabler.tm-oscuro.en-modal table.t.nw td.acc{background-color:var(--sup)!important}body.tm-tabler.tm-oscuro #cont table.t.nw tr:hover td.acc{background-color:#1f2e42!important}
 body.tm-tabler.tm-oscuro a.nom-c{color:#e6edf5}
 body.tm-tabler.tm-oscuro #lat{border-right:1px solid var(--borde)}
