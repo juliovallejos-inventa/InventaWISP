@@ -1177,6 +1177,8 @@ def alerta_venta(vid: int, estado: str, texto: str, op: int):
         v = _venta(vid)
         if not v:
             return
+        if estado == "prospecto" and v["estado"] != "prospecto":
+            return  # se validó sola al registrarse: va un solo mensaje (el de validada)
         quien = (valor("SELECT nombre FROM login WHERE id=:i", i=op) or "") if op else "Sistema"
         if estado in ("prospecto", "preventa"):
             err = _tg_enviar(conf["token"], conf["chat"], texto_registro(v, estado, quien))
