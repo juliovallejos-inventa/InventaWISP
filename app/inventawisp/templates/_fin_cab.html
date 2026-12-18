@@ -16,7 +16,7 @@
 .fn-pg{position:relative}.fn-pg summary{list-style:none;cursor:pointer}.fn-pg summary::-webkit-details-marker{display:none}
 .btn-s{display:inline-block;padding:6px 12px;border-radius:8px;border:1px solid #2f6fd6;color:#2f6fd6;font-size:13px;background:none;cursor:pointer;text-decoration:none}
 .fn-pg form{position:absolute;right:0;z-index:20;background:var(--fondo-panel,#fff);border:1px solid var(--borde,#e2e7eb);border-radius:12px;padding:12px;box-shadow:0 8px 24px #0002;width:240px;display:grid;gap:8px}
-.fn-pg label{font-size:12px;color:#667386;display:grid;gap:3px}
+.fn-pg label{font-size:12px;color:#667386;display:grid;gap:3px}.fn-pg form{text-align:left;white-space:normal}.fn-pg form input.f{max-width:none;width:100%;box-sizing:border-box}
 .fn-new{border:1px dashed #9bb7e6;border-radius:12px;padding:12px;margin-bottom:14px}.fn-new summary{cursor:pointer;font-weight:600;color:#2f6fd6}
 .fn-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}.fn-f label{font-size:12px;color:#667386;display:grid;gap:3px}.fn-f .full{grid-column:1/-1}
 .fn-bar{height:8px;border-radius:5px;background:#e8edf3;overflow:hidden;margin-top:5px}.fn-bar i{display:block;height:100%;background:#00acac}
@@ -24,3 +24,14 @@ table.fn-t{width:100%;border-collapse:collapse;font-size:13px}.fn-t th,.fn-t td{
 .fn-t tr.vencido td:first-child{border-left:4px solid #e05545}.fn-t tr.pronto td:first-child{border-left:4px solid #f0a020}.fn-t tr.pag{color:#6b7785}
 .fn-t input.f{padding:4px 6px;max-width:140px}.fn-vacio{color:#667386;padding:14px 0}
 @media(max-width:640px){.fn-i .mt{text-align:left}.fn-pg form{position:fixed;left:12px;right:12px;bottom:12px;width:auto}.fn-t{font-size:12px}}</style>
+<script>/* El cuadro «Pagar» se abre flotando sobre la página (position:fixed), así no queda cortado dentro de la tabla con scroll ni de la tarjeta. */
+(()=>{if(window.__fnPg)return;window.__fnPg=1;
+ const pon=d=>{const f=d.querySelector('form');if(!f||!d.open||innerWidth<=640){if(f&&innerWidth>640)f.style.cssText='';return}
+  const r=d.querySelector('summary').getBoundingClientRect();f.style.position='fixed';f.style.right='auto';const h=f.offsetHeight,w=f.offsetWidth;
+  let top=r.bottom+6;if(top+h>innerHeight-8)top=Math.max(8,r.top-h-6);f.style.top=top+'px';f.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px'};
+ const todos=()=>document.querySelectorAll('details.fn-pg[open]').forEach(pon);
+ document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList||!d.classList.contains('fn-pg'))return;
+  if(d.open)document.querySelectorAll('details.fn-pg[open]').forEach(o=>{if(o!==d)o.open=false});pon(d)},true);
+ addEventListener('scroll',todos,true);addEventListener('resize',todos);
+ document.addEventListener('click',e=>{if(!e.target.closest('details.fn-pg'))document.querySelectorAll('details.fn-pg[open]').forEach(o=>o.open=false)})})();
+</script>
