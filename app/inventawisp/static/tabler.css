@@ -11,7 +11,6 @@ body.tm-tabler{--side:#182433;--side-act:rgba(255,255,255,.06);--side-txt:rgba(2
  --indigo:#4263eb;--purpura:#ae3ec9;--rosa:#d6336c;--r:6px;--rg:8px;--sombra:0 1px 2px rgba(24,36,51,.04);--anillo:0 0 0 3px color-mix(in srgb,var(--azul) 22%,transparent);
  font-family:"Inter Var",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;font-size:13px;line-height:1.45;
  font-feature-settings:"cv03","cv04","cv11";-webkit-font-smoothing:antialiased;background:var(--fondo);color:var(--texto)}
-body.tm-tabler a{color:var(--azul)}
 body.tm-tabler ::selection{background:color-mix(in srgb,var(--azul) 18%,transparent)}
 
 /* ---------- cabecera ---------- */
@@ -111,6 +110,20 @@ body.tm-tabler .widget .d{color:var(--gris);opacity:1}
 body.tm-tabler .widget .ver,body.tm-tabler .widget a{color:var(--wt)}
 body.tm-tabler .widget .fondo{color:var(--w);opacity:1;font-size:18px;right:14px;top:14px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:var(--r);background:color-mix(in srgb,var(--w) 12%,transparent)}
 body.tm-tabler .tile{border-radius:var(--r)}
+/* tarjetas de cifra propias de algunas pantallas (SMARTOLT, Contratos): mismo acabado que los indicadores */
+body.tm-tabler .ow>a,body.tm-tabler .cr-c{--w:var(--azul);--wt:var(--at);background:var(--sup)!important;color:var(--texto);border:1px solid var(--borde);border-radius:var(--rg);
+ box-shadow:var(--sombra);transition:border-color .15s,box-shadow .15s}
+body.tm-tabler .ow>a:hover{border-color:color-mix(in srgb,var(--w) 55%,var(--borde));box-shadow:0 4px 14px rgba(24,36,51,.08)}
+body.tm-tabler .ow>a.bg-teal{--w:#2fb344;--wt:var(--vt)}body.tm-tabler .ow>a.bg-oscuro{--w:#49566c;--wt:var(--gt)}body.tm-tabler .ow>a[style*="background"]{--w:#f59f00;--wt:var(--yt)}
+body.tm-tabler .ow .t,body.tm-tabler .cr-c small{color:var(--gris);opacity:1;font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+body.tm-tabler .ow .v,body.tm-tabler .cr-c b{color:var(--texto);font-weight:600;font-size:26px;letter-spacing:-.01em}
+body.tm-tabler .ow .b{height:3px;border-radius:3px;background:color-mix(in srgb,var(--w) 70%,transparent)}
+body.tm-tabler .ow .d,body.tm-tabler .cr-c span{color:var(--gris);opacity:1}
+body.tm-tabler .ow i.fondo,body.tm-tabler .cr-c i{color:var(--w);opacity:1;font-size:18px;right:14px;top:14px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;
+ border-radius:var(--r);background:color-mix(in srgb,var(--w) 12%,transparent)}
+body.tm-tabler .cr-c{border-left:3px solid var(--w)}
+body.tm-tabler .cr-c:nth-child(1){--w:#f59f00}body.tm-tabler .cr-c:nth-child(2){--w:#17a2b8}body.tm-tabler .cr-c:nth-child(3){--w:#d63939}body.tm-tabler .cr-c:nth-child(4){--w:#49566c}
+body.tm-tabler.tm-oscuro .ow>a.bg-oscuro,body.tm-tabler.tm-oscuro .cr-c:nth-child(4){--w:#8a97ab}
 
 /* ---------- tablas ---------- */
 body.tm-tabler table.t{font-size:12.5px;border-collapse:separate;border-spacing:0}
@@ -205,7 +218,8 @@ body.tm-tabler.tm-oscuro .btn:not(.prim):hover{background:#22334a;border-color:#
 body.tm-tabler.tm-oscuro input.f,body.tm-tabler.tm-oscuro select.f,body.tm-tabler.tm-oscuro textarea.f{background:#111a26!important;border-color:var(--borde)!important}
 body.tm-tabler.tm-oscuro{--vb:#1d4337;--vt:#65c775;--nb:#493329;--nt:#f9924c;--rb:#422934;--rt:#e68888;--pb:#422740;--pt:#e685a7;--ab:#143456;--at:#6fabe4;
  --ib:#21325b;--it:#91a5f3;--gb:#293544;--gt:#a3abb4;--yb:#493f28;--yt:#f6a91a;--cb:#184050;--ct:#61c0cf;--mb:#392a54;--mt:#ce8bdf}
-body.tm-tabler.tm-oscuro #cont a:not(.btn):not(.widget):not(.nom-c),body.tm-tabler.tm-oscuro.en-modal a:not(.btn){color:color-mix(in srgb,var(--azul) 55%,#fff)}
+/* enlaces de texto (sin clase propia ni fondo de color) más claros para que se lean sobre fondo oscuro */
+body.tm-tabler.tm-oscuro #cont a:not([class]):not([style*="background"]),body.tm-tabler.tm-oscuro.en-modal a:not([class]):not([style*="background"]){color:color-mix(in srgb,var(--azul) 55%,#fff)}
 body.tm-tabler.tm-oscuro .widget .ver,body.tm-tabler.tm-oscuro .widget a{color:var(--wt)!important}
 body.tm-tabler.tm-oscuro #cont table.t.nw td.acc,body.tm-tabler.tm-oscuro.en-modal table.t.nw td.acc{background-color:var(--sup)!important}body.tm-tabler.tm-oscuro #cont table.t.nw tr:hover td.acc{background-color:#1f2e42!important}
 body.tm-tabler.tm-oscuro a.nom-c{color:#e6edf5}
