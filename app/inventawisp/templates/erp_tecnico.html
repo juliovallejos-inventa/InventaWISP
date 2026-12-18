@@ -33,7 +33,7 @@
 {% if o.cliente_id and not o.de_planta %}<form method="post" action="/erp/ordenes/{{ o.id }}/ubicacion" class="tk-ubc{{ ' am' if not o.gps_cli and o.ubic_estado != 'pendiente' }}" {{ 'hidden' if o.gps_cli and o.ubic_estado != 'pendiente' }}>
 <input type="hidden" name="coordenadas"><input type="hidden" name="precision"><input type="hidden" name="para_cliente" value="1">
 {% if o.ubic_estado == 'pendiente' %}<b style="color:#00807f"><i class="fa-solid fa-check"></i> Ubicación enviada a coordinación</b><br><small>{{ o.ubic_nueva }} · {{ o.ubic_fecha.strftime('%d/%m %H:%M') if o.ubic_fecha }}. Si te equivocaste, vuelve a tomarla.</small><input type="hidden" name="motivo" value="{{ o.ubic_motivo }}">
-{% elif not o.gps_cli %}<b>Este cliente no tiene ubicación</b><br><small>Párate junto a la ONU y pulsa Tomar. Se guarda en la orden y llega a coordinación, que la asigna al servicio del cliente.</small><input type="hidden" name="motivo" value="sin_ubicacion">
+{% elif not o.gps_cli %}<b>Este cliente no tiene ubicación</b><br><small>Párate en la puerta de la casa del cliente y pulsa Tomar. Se guarda en la orden y llega a coordinación, que la asigna al servicio del cliente.</small><input type="hidden" name="motivo" value="sin_ubicacion">
 {% else %}<b>Actualizar ubicación del cliente</b><br><small>Ubicación actual: {{ o.gps_cli }}</small>
 <label style="display:block;font-size:12px;font-weight:600;margin-top:6px">Motivo<select class="f" name="motivo">{% for k, n in motivos_ubic.items() if k != 'sin_ubicacion' %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>{% endif %}
 <input class="f" name="nota" maxlength="250" placeholder="Nota para coordinación (opcional)" style="margin-top:6px">
