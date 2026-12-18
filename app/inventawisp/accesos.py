@@ -25,7 +25,8 @@ _LISTO = False
 _VENTAS = ["crm/campo/vendedor"]  # el vendedor no ve Personal (Administración); su equipo lo llena el supervisor
 _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/supervisor", "crm/personal/editar", "crm/equipos/menu",
                          "crm/equipos/editar", "crm/zonas/menu", "crm/rutas/menu",
-                         "crm/rutas/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/rendimiento/menu"]
+                         "crm/rutas/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/rendimiento/menu",
+                         "clientes/usuarios/menu", "clientes/usuarios/buscador", "clientes/usuarios/editar"]  # Julio 18/12: abre la ficha de los clientes; guardar pide editarsave
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR,
