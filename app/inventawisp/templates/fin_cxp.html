@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_fin.html" import pagar, alerta, s with context %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel fn"><div class="panel-cab azul">Finanzas internas</div><div class="panel-cuerpo">{% include "_fin_cab.html" %}
+{% if editar %}<details class="fn-new"{% if not lista and ver == 'pendientes' %} open{% endif %}><summary><i class="fa-solid fa-plus"></i> Nueva factura o deuda con proveedor</summary>
+<form method="post" action="/erp/finanzas/proveedores/nuevo" class="fn-f">
+<label>Proveedor<select class="f" name="proveedor_id"><option value="0">— Escribir otro —</option>{% for p in provs %}<option value="{{ p.id }}">{{ p.proveedor }}</option>{% endfor %}</select></label>
+<label>Otro proveedor (si no está en la lista)<input class="f" name="proveedor"></label>
+<label>Documento<input class="f" name="documento" placeholder="F001-1234"></label>
+<label>Concepto<input class="f" name="concepto" placeholder="Fibra, ONUs, internet mayorista…"></label>
+<label>Fecha de emisión<input class="f" type="date" name="emision"></label>
+<label>Vence *<input class="f" type="date" name="vence" required></label>
+<label>Monto total *<input class="f" type="number" step="0.01" name="monto" required></label>
+<label>En cuántas letras / partes mensuales<input class="f" type="number" min="1" max="60" name="letras" value="1"></label>
+<div class="full"><button class="btn azul">Registrar</button> <small style="color:#7a8699">Los proveedores se dan de alta en <a href="/almacen/proveedores">Almacén › Proveedores</a>.</small></div></form></details>{% endif %}
+<form method="get" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select class="f" name="ver" onchange="this.form.submit()" style="max-width:200px">{% for k, t in [('pendientes','Pendientes'),('pagados','Pagados'),('todos','Todos')] %}<option value="{{ k }}" {{ 'selected' if k == ver }}>{{ t }}</option>{% endfor %}</select>
+{% if ver != 'pagados' %}<b>Por pagar: {{ s(tot) }}</b>{% endif %}</form>
+{% for x in lista %}<div class="fn-i {{ x.alerta }}"><span class="ic"><i class="fa-solid fa-truck"></i></span>
+<div class="tx"><b>{{ x.nprov or 'Proveedor' }}</b>{% if x.documento %} · {{ x.documento }}{% endif %}{{ alerta(x.alerta) }}<small>{{ x.concepto }}{% if x.emision %} · emitido {{ x.emision.strftime('%d/%m/%Y') }}{% endif %}</small>
+{% if x.pagado %}<small style="color:#00acac"><i class="fa-solid fa-check"></i> Pagado {{ x.pagado.strftime('%d/%m/%Y') }} · {{ s(x.monto_pagado) }}{% if x.operacion %} · Op. {{ x.operacion }}{% endif %}</small>{% endif %}</div>
+<div class="mt">{{ s(x.monto) }}<small>vence {{ x.vence.strftime('%d/%m/%Y') }}</small></div>
+{% if not x.pagado %}{% if pagar_ok %}{{ pagar('cxp', x.id, x.monto, '/erp/finanzas/proveedores') }}{% endif %}{% if editar %}<form method="post" action="/erp/finanzas/proveedores/{{ x.id }}/anular" onsubmit="return confirm('¿Anular este registro?')"><button class="btn-s" style="border-color:#e05545;color:#e05545" title="Anular"><i class="fa-solid fa-ban"></i></button></form>{% endif %}
+{% elif pagar_ok %}<form method="post" action="/erp/finanzas/despagar" onsubmit="return confirm('¿Deshacer el pago?')"><input type="hidden" name="clase" value="cxp"><input type="hidden" name="id" value="{{ x.id }}"><input type="hidden" name="volver" value="/erp/finanzas/proveedores?ver={{ ver }}"><button class="btn-s" style="border-color:#aaa;color:#888">Deshacer</button></form>{% endif %}</div>
+{% else %}<p class="fn-vacio">No hay registros.</p>{% endfor %}
+</div></div>{% endblock %}

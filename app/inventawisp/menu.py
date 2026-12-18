@@ -16,6 +16,8 @@ MENU = [
         ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
         ("Recursos humanos", "#grupo"), ("Personal", "/erp/personal"), ("Equipos y asistencia", "/erp/equipos"), ("Pagos al personal", "/erp/pagos"),
         ("Equivalencias de vendedor", "/erp/vendedores"),
+        ("Finanzas internas", "#grupo"), ("Agenda de pagos", "/erp/finanzas"), ("Préstamos bancarios", "/erp/finanzas/prestamos"),
+        ("Proveedores por pagar", "/erp/finanzas/proveedores"), ("Pagos fijos", "/erp/finanzas/fijos"), ("Préstamos al personal", "/erp/pagos/adelantos"),
         ("Flota", "#grupo"), ("Carros", "/carros"),
         ("Indicadores y ajustes", "#grupo"), ("KPI clientes", "/erp/kpi"), ("Configuración ERP", "/erp/organizacion")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
@@ -61,7 +63,7 @@ def filtrar(menu: list, op) -> list:
     """Quita del menú lo que los permisos del usuario no le abren, los subtítulos que quedan vacíos y las secciones sin nada."""
     from . import acceso
     if not op or acceso.es_libre(op):
-        return menu
+        return [({**m, "subs": _avisos(m["subs"])} if m.get("subs") else m) for m in menu]
     ve = lambda u: acceso.puede(op, "GET", u.split("?")[0])  # noqa: E731
     out = []
     for m in menu:
@@ -79,5 +81,15 @@ def filtrar(menu: list, op) -> list:
                     pend = None
                 subs.append((n, u, a))
         if subs:
-            out.append({**m, "subs": subs})
+            out.append({**m, "subs": _avisos(subs)})
     return out
+
+
+def _avisos(subs: list) -> list:
+    """Agenda de pagos con el número de pagos vencidos y por vencer."""
+    if not any(u == "/erp/finanzas" for _, u, _a in subs):
+        return subs
+    from . import tesoreria
+    al = tesoreria.alertas()
+    n = al["vencidos"] + al["pronto"]
+    return [((f"{nm} ⚠ {n}" if n else nm) if u == "/erp/finanzas" else nm, u, a) for nm, u, a in subs]

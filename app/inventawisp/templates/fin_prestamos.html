@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% from "_fin.html" import alerta, s with context %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel fn"><div class="panel-cab azul">Finanzas internas</div><div class="panel-cuerpo">{% include "_fin_cab.html" %}
+{% if editar %}<details class="fn-new"{% if not lista %} open{% endif %}><summary><i class="fa-solid fa-plus"></i> Nuevo préstamo, letras o leasing</summary>
+<form method="post" action="/erp/finanzas/prestamos/nuevo" class="fn-f">
+<label>Tipo<select class="f" name="tipo">{% for k, t in tipos.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></label>
+<label>Banco o entidad *<input class="f" name="entidad" required placeholder="BCP, Interbank, Caja Piura…"></label>
+<label>Descripción<input class="f" name="descripcion" placeholder="Capital de trabajo, compra de OLT…"></label>
+<label>N° de préstamo / contrato<input class="f" name="numero"></label>
+<label>Monto recibido (desembolso)<input class="f" type="number" step="0.01" name="monto"></label>
+<label>Fecha de desembolso<input class="f" type="date" name="desembolso"></label>
+<label>N° de cuotas *<input class="f" type="number" min="1" name="n_cuotas" value="12" required></label>
+<label>Cuota (si todas son iguales)<input class="f" type="number" step="0.01" name="cuota" placeholder="o pon el total"></label>
+<label>Total a pagar (capital + intereses)<input class="f" type="number" step="0.01" name="total"></label>
+<label>Primera cuota vence *<input class="f" type="date" name="primera" required></label>
+<label>Frecuencia<select class="f" name="cada"><option value="1">Mensual</option><option value="2">Bimestral</option><option value="3">Trimestral</option><option value="6">Semestral</option><option value="12">Anual</option></select></label>
+<label>Tasa (TEA)<input class="f" name="tasa" placeholder="Ej. 18.5%"></label>
+<label class="full">Notas<input class="f" name="notas"></label>
+<div class="full"><button class="btn azul">Crear y ver cronograma</button> <small style="color:#7a8699">Después puedes ajustar la fecha y el monto de cada cuota según el cronograma del banco.</small></div></form></details>{% endif %}
+<form method="get" style="margin-bottom:10px"><select class="f" name="ver" onchange="this.form.submit()" style="max-width:200px"><option value="activo">Activos</option><option value="cancelado" {{ 'selected' if ver == 'cancelado' }}>Cancelados</option><option value="todos" {{ 'selected' if ver == 'todos' }}>Todos</option></select></form>
+{% for p in lista %}<a class="fn-i {{ p.alerta }}" href="/erp/finanzas/prestamos/{{ p.id }}" style="text-decoration:none;color:inherit"><span class="ic"><i class="fa-solid fa-building-columns"></i></span>
+<div class="tx"><b>{{ p.entidad }}</b>{{ alerta(p.alerta) }}<small>{{ tipos[p.tipo] }}{% if p.descripcion %} · {{ p.descripcion }}{% endif %}{% if p.numero %} · N° {{ p.numero }}{% endif %}</small>
+<small>Pagadas {{ p.pagadas|int }} de {{ p.cuotas }} · quedan {{ p.cuotas - p.pagadas|int }}{% if p.prox %} · va la cuota {{ p.prox_n }} ({{ s(p.prox_monto) }}) el {{ p.prox.strftime('%d/%m/%Y') }}{% endif %}</small><div class="fn-bar"><i style="width:{{ p.pct }}%"></i></div></div>
+<div class="mt">{{ s(p.pendiente or 0) }}<small>por pagar de {{ s(p.total) }}</small><small>recibido {{ s(p.monto) }}</small></div></a>
+{% else %}<p class="fn-vacio">No hay préstamos {{ 'activos' if ver == 'activo' else '' }}.</p>{% endfor %}
+</div></div>{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_fin.html" import pagar, alerta, s with context %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel fn"><div class="panel-cab azul"><a href="/erp/finanzas/prestamos" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a> {{ p.entidad }} · {{ tipos[p.tipo] }}{% if p.estado == 'cancelado' %} · Cancelado{% endif %}</div><div class="panel-cuerpo">{% include "_fin_cab.html" %}
+<div class="fn-kpi"><div class="fn-k"><small>Recibido</small><b>{{ s(p.monto) }}</b><small>{{ p.desembolso.strftime('%d/%m/%Y') if p.desembolso else '' }}</small></div>
+<div class="fn-k"><small>Total a pagar</small><b>{{ s(res.total_cron) }}</b><small>{% if p.monto|float > 0 %}costo {{ s(res.total_cron - p.monto|float) }}{% endif %}</small></div>
+<div class="fn-k"><small>Pagado</small><b>{{ s(res.pagado) }}</b><small>{{ res.pagadas }} cuota{{ 's' if res.pagadas != 1 }}</small></div>
+<div class="fn-k r"><small>Falta pagar</small><b>{{ s(res.pendiente) }}</b><small>quedan {{ res.quedan }} cuota{{ 's' if res.quedan != 1 }}</small></div>
+{% if res.prox %}<div class="fn-k a"><small>Va la cuota {{ res.prox.numero }} de {{ cuotas|length }}</small><b>{{ s(res.prox.monto) }}</b><small>vence {{ res.prox.vence.strftime('%d/%m/%Y') }}</small></div>{% endif %}</div>
+<form method="post" action="/erp/finanzas/prestamos/{{ p.id }}">
+{% if editar %}<div class="fn-f" style="margin-bottom:14px"><label>Entidad<input class="f" name="entidad" value="{{ p.entidad }}"></label><label>Descripción<input class="f" name="descripcion" value="{{ p.descripcion }}"></label>
+<label>N° préstamo<input class="f" name="numero" value="{{ p.numero }}"></label><label>Tasa<input class="f" name="tasa" value="{{ p.tasa }}"></label><label class="full">Notas<input class="f" name="notas" value="{{ p.notas or '' }}"></label></div>{% endif %}
+<div class="fn-tw"><table class="fn-t no-dt"><tr><th>N°</th><th>Vence</th><th class="n">Cuota</th><th>Estado</th><th></th></tr>
+{% for c in cuotas %}<tr class="{{ 'pag' if c.pagado else c.alerta }}"><td>{{ c.numero }}</td>
+<td>{% if editar and not c.pagado %}<input class="f" type="date" name="v_{{ c.id }}" value="{{ c.vence.isoformat() }}">{% else %}{{ c.vence.strftime('%d/%m/%Y') }}{% endif %}</td>
+<td class="n">{% if editar and not c.pagado %}<input class="f" type="number" step="0.01" name="m_{{ c.id }}" value="{{ '%.2f'|format(c.monto|float) }}" style="text-align:right">{% else %}{{ s(c.monto) }}{% endif %}</td>
+<td>{% if c.pagado %}<i class="fa-solid fa-check" style="color:#00acac"></i> Pagada {{ c.pagado.strftime('%d/%m/%Y') }} · {{ s(c.monto_pagado) }}{% if c.operacion %} · Op. {{ c.operacion }}{% endif %}{% else %}Pendiente{{ alerta(c.alerta) }}{% endif %}</td>
+<td>{% if not c.pagado and pagar_ok %}<button type="button" class="btn-s" onclick="fnPagar({{ c.id }}, '{{ '%.2f'|format(c.monto|float) }}')">Pagar</button>{% elif c.pagado and pagar_ok %}<button type="button" class="btn-s" style="border-color:#aaa;color:#888" onclick="fnDes({{ c.id }})">Deshacer</button>{% endif %}</td></tr>{% endfor %}</table></div>
+{% if editar %}<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn azul"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios del cronograma</button></div>{% endif %}</form>
+{% if editar and not res.pagadas %}<form method="post" action="/erp/finanzas/prestamos/{{ p.id }}/eliminar" onsubmit="return confirm('¿Eliminar este préstamo y su cronograma?')" style="margin-top:10px"><button class="btn" style="color:#e05545">Eliminar préstamo</button></form>{% endif %}
+<dialog id="fn-dlg" style="border:0;border-radius:14px;padding:18px;max-width:320px;width:90%"><form method="post" action="/erp/finanzas/pagar" style="display:grid;gap:10px">
+<b>Registrar pago de cuota</b><input type="hidden" name="clase" value="cuota"><input type="hidden" name="id" id="fn-id"><input type="hidden" name="volver" value="/erp/finanzas/prestamos/{{ p.id }}">
+<label style="font-size:12px;color:#7a8699">Fecha de pago<input class="f" type="date" name="fecha" value="{{ hoy.isoformat() }}"></label>
+<label style="font-size:12px;color:#7a8699">Monto pagado<input class="f" type="number" step="0.01" name="monto" id="fn-m"></label>
+<label style="font-size:12px;color:#7a8699">N° de operación<input class="f" name="operacion"></label>
+<div style="display:flex;gap:8px"><button class="btn azul">Registrar</button><button type="button" class="btn" onclick="this.closest('dialog').close()">Cancelar</button></div></form></dialog>
+<form method="post" action="/erp/finanzas/despagar" id="fn-des"><input type="hidden" name="clase" value="cuota"><input type="hidden" name="id"><input type="hidden" name="volver" value="/erp/finanzas/prestamos/{{ p.id }}"></form>
+<script>function fnPagar(i,m){document.getElementById('fn-id').value=i;document.getElementById('fn-m').value=m;document.getElementById('fn-dlg').showModal()}
+function fnDes(i){if(!confirm('¿Deshacer el pago de esta cuota?'))return;const f=document.getElementById('fn-des');f.id.value=i;f.submit()}</script>
+</div></div>{% endblock %}

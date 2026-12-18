@@ -1,0 +1,6 @@
+{% macro pagar(clase, id, monto, volver, periodo='') %}<details class="fn-pg"><summary class="btn-s"><i class="fa-solid fa-check"></i> Pagar</summary>
+<form method="post" action="/erp/finanzas/pagar"><input type="hidden" name="clase" value="{{ clase }}"><input type="hidden" name="id" value="{{ id }}"><input type="hidden" name="periodo" value="{{ periodo }}"><input type="hidden" name="volver" value="{{ volver }}">
+<label>Fecha de pago<input class="f" type="date" name="fecha" value="{{ hoy.isoformat() }}"></label><label>Monto pagado<input class="f" type="number" step="0.01" name="monto" value="{{ '%.2f'|format(monto|float) }}"></label>
+<label>N° de operación<input class="f" name="operacion" placeholder="Opcional"></label><button class="btn azul">Registrar pago</button></form></details>{% endmacro %}
+{% macro alerta(a) %}{% if a == 'vencido' %}<span class="fn-al v">Vencido</span>{% elif a == 'pronto' %}<span class="fn-al p">Por vencer</span>{% endif %}{% endmacro %}
+{% macro s(v) %}S/ {{ '{:,.2f}'.format(v|float) }}{% endmacro %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_fin.html" import pagar, alerta, s with context %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel fn"><div class="panel-cab azul">Finanzas internas</div><div class="panel-cuerpo">{% include "_fin_cab.html" %}
+<div class="fn-kpi"><div class="fn-k r"><small>Vencido sin pagar</small><b>{{ s(kpi.vencido) }}</b><small>{{ kpi.n_vencido }} pago{{ 's' if kpi.n_vencido != 1 }}</small></div>
+<div class="fn-k a"><small>Por vencer (7 días)</small><b>{{ kpi.n_pronto }}</b><small>pago{{ 's' if kpi.n_pronto != 1 }}</small></div>
+<div class="fn-k"><small>Falta pagar este mes</small><b>{{ s(kpi.mes) }}</b></div>
+<div class="fn-k"><small>Deuda bancaria pendiente</small><b>{{ s(kpi.deuda) }}</b></div>
+<div class="fn-k"><small>Proveedores por pagar</small><b>{{ s(kpi.cxp) }}</b></div></div>
+<form method="get" style="margin-bottom:6px"><select class="f" name="dias" onchange="this.form.submit()" style="max-width:220px">{% for d in [30,60,90,180] %}<option value="{{ d }}" {{ 'selected' if d == dias }}>Próximos {{ d }} días</option>{% endfor %}</select></form>
+{% set n = namespace(t=0) %}{% for g, items in grupos %}{% if items %}{% set n.t = n.t + 1 %}<div class="fn-g {{ 'v' if loop.index == 1 else 'p' if loop.index == 2 }}">{{ g }} · {{ s(items|sum(attribute='monto')) }}</div>
+{% for x in items %}<div class="fn-i {{ x.alerta }}"><span class="ic"><i class="fa-solid {{ x.icono }}"></i></span>
+<div class="tx"><a href="{{ x.url }}"><b>{{ x.titulo }}</b></a>{{ alerta(x.alerta) }}<small>{{ x.sub }}</small></div>
+<div class="mt">{{ s(x.monto) }}<small>{{ x.vence.strftime('%d/%m/%Y') }}</small></div>{% if editar %}{{ pagar(x.clase, x.id, x.monto, '/erp/finanzas', x.periodo or '') }}{% endif %}</div>{% endfor %}{% endif %}{% endfor %}
+{% if not n.t %}<p class="fn-vacio">No hay pagos pendientes en este rango. Registra tus <a href="/erp/finanzas/prestamos">préstamos</a>, <a href="/erp/finanzas/proveedores">facturas de proveedores</a> y <a href="/erp/finanzas/fijos">pagos fijos</a> y aparecerán aquí con sus alertas.</p>{% endif %}
+{% if deuda %}<div class="fn-g">Préstamos activos</div><div class="fn-tw"><table class="fn-t no-dt"><tr><th>Entidad</th><th class="n">Cuotas</th><th class="n">Pendiente</th><th>Próxima</th></tr>
+{% for d in deuda %}<tr><td><a href="/erp/finanzas/prestamos/{{ d.id }}">{{ d.entidad }}</a> <small>{{ tipos[d.tipo] }}</small></td><td class="n">{{ d.pagadas|int }} de {{ d.n_cuotas }} · quedan {{ d.n_cuotas - d.pagadas|int }}</td><td class="n">{{ s(d.pendiente or 0) }}</td><td>{{ d.prox.strftime('%d/%m/%Y') if d.prox else '—' }}</td></tr>{% endfor %}</table></div>{% endif %}
+<div class="fn-g">Descuentos al personal (préstamos y adelantos)</div>
+{% if personal %}<div class="fn-tw"><table class="fn-t no-dt"><tr><th>Se descuenta en</th><th>Trabajador</th><th class="n">Cuota</th><th>Detalle</th></tr>{% for p in personal %}<tr><td>{{ p.cuando }}</td><td>{{ p.nombre }}</td><td class="n">{{ s(p.monto) }}</td><td><small>{{ p.nota or '' }} (total {{ s(p.total) }})</small></td></tr>{% endfor %}</table></div>
+{% else %}<p class="fn-vacio">No hay cuotas de préstamos o adelantos al personal en los próximos meses. Se registran en <a href="/erp/pagos/adelantos">Pagos al personal › Adelantos</a> y se descuentan solos en la quincena o fin de mes.</p>{% endif %}
+</div></div>{% endblock %}
