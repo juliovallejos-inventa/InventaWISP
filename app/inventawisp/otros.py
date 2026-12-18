@@ -71,7 +71,7 @@ def tipos(request: Request):
         n = int(x["disponibles"] or 0)
         x["disp"] = f'<span class="badge b-teal" style="font-size:9px">{n} {"unidades" if n else "Unidades"}</span>'
         x["imp"] = f'{float(x["impuesto"] or 0):.2f}'
-    return _pagina(request, "lista.html", titulo="Categorías", pk="id", filas=lista,
+    return _pagina(request, "lista.html", titulo="Tipos de productos (MikroWISP: equipos, accesorios y conceptos de factura)", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("producto", "Producto", ""), ("descripcion", "Descripción", ""), ("tipo", "Tipo", ""),
                              ("imp", "Impuesto (%)", "c"), ("disp", "Disponibles", "html")],
                    url_nuevo="/almacen/tipos/nuevo", url_editar="/almacen/tipos/{id}", url_eliminar="/almacen/tipos/{id}/eliminar", modal_tam="md", modal_tam_editar="sm")
