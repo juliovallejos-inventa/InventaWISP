@@ -155,6 +155,8 @@ def base_facturas(d, op):
 
 
 def get_payment_link(d, op):
+    if not str(d.get("pasarela") or "").strip():
+        return _e("Falta el parámetro «pasarela» (por ejemplo MercadoPago)")
     return _e(f"La pasarela {d.get('pasarela')} no está configurada en Inventa ISP")
 
 

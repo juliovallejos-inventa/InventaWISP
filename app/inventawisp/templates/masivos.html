@@ -3,7 +3,7 @@
 <div class="panel"><div class="panel-cab">Cambios masivos</div><div class="panel-cuerpo">
 <form method="post" id="fmas" onsubmit="return masConfirmar()">
 <p style="margin:0 0 10px">Aquí podemos cambiar la configuración de la facturación cliente, por ejemplo día de pago, activar corte, activar notificaciones, etc. Los cambios son de forma masiva y no se puede volver atrás.</p>
-<p style="margin:0 0 12px;color:#f59c1a;font-weight:600">Si solo deseamos cambiar esta configuración a algunos clientes, solo debemos ingresar a los detalles del cliente → sección facturación → Configuración.</p>
+<p style="margin:0 0 12px;color:#b86e00;font-weight:600">Si solo deseamos cambiar esta configuración a algunos clientes, solo debemos ingresar a los detalles del cliente → sección facturación → Configuración.</p>
 <div class="mas-alerta"><b>ALERTA:</b> realizar estos cambios de manera prudente, una mala configuración podría dejar de funcionar algunos servicios como corte, avisos, facturas del mes actual.</div>
 <div class="mas-filtros">{% for c in filtros %}<label>{{ c.etiqueta }}</label><select class="f" name="{{ c.nombre }}" onchange="masContar()">{% for v, t in c.opciones %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>{% endfor %}</div>
 <div class="mas-cols">
@@ -28,7 +28,7 @@
 .mas-h{background:#f2f3f4;padding:12px 14px;font-weight:600;font-size:12.5px;border-bottom:1px solid var(--borde)}
 .mas-c{display:grid;grid-template-columns:150px minmax(0,360px);gap:10px 16px;align-items:start;padding:16px 14px}
 .mas-c label{text-align:right;font-size:12.5px;padding-top:7px}.mas-c select,.mas-c input{width:100%}
-.mas-c small{display:block;color:#f59c1a;font-size:10.5px;margin-top:4px}.mas-c small.rojo{color:#e05545}
+.mas-c small{display:block;color:#b86e00;font-size:10.5px;margin-top:4px}.mas-c small.rojo{color:#c9372c}
 .mas-sub{grid-column:1/-1;text-align:center;padding-top:6px}.mas-sub b{display:block;font-size:14px}.mas-sub small{color:#555!important;font-size:10.5px}
 .mas-n{background:#fff3c4;border:1px solid #f5d76e;border-radius:4px;padding:10px;text-align:center;font-size:12.5px;margin:4px 14px 14px}
 @media(max-width:1000px){.mas-cols{grid-template-columns:1fr}.mas-filtros{grid-template-columns:140px 1fr}.mas-filtros select{grid-column:2}}

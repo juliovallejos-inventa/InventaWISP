@@ -18,7 +18,7 @@
 <div style="display:grid;gap:8px;margin-bottom:6px">{% for m in k.por_mes %}<div style="display:grid;grid-template-columns:130px 1fr 60px;gap:10px;align-items:center;font-size:13px"><b>{{ m.mes }}</b>
 <div style="display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--surface-1,#eef3fa);width:{{ (m.n * 100 / mx)|round(1) }}%" title="{{ m.al_dia }} al día · {{ m.dejo }} dejaron · {{ m.nunca }} nunca">
 <i style="flex:{{ m.al_dia }};background:#00acac"></i><i style="flex:{{ m.dejo }};background:#f0a020"></i><i style="flex:{{ m.nunca }};background:#e05545"></i></div><span>{{ m.n }}</span></div>{% endfor %}</div>
-<p class="rp-ay"><span style="color:#00acac">■</span> al día · <span style="color:#f0a020">■</span> dejaron de pagar · <span style="color:#e05545">■</span> nunca pagaron</p>
+<p class="rp-ay"><span style="color:#008a8a">■</span> al día · <span style="color:#f0a020">■</span> dejaron de pagar · <span style="color:#c9372c">■</span> nunca pagaron</p>
 <h4 style="margin:14px 0 6px">Por vendedor</h4>
 <div class="rp-tw"><table class="rp-t no-dt"><tr><th>Vendedor</th><th class="n">Instalados</th><th class="n">Al día</th><th class="n">Morosos</th><th class="n">% morosidad</th><th class="n">Perdidos hoy</th><th class="n">Deuda</th></tr>
 {% for v in k.por_vendedor %}<tr><td>{{ v.nombre }}</td><td class="n">{{ v.n }}</td><td class="n">{{ v.al_dia }}</td><td class="n">{{ v.moroso }}</td>

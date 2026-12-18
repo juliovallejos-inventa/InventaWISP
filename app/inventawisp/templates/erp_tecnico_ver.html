@@ -9,7 +9,7 @@
 <div class="tk-grid"><div>
 <div class="panel"><div class="panel-cab azul">{{ 'Servicio adicional' if adicional else 'Instalación nueva' }}<span class="der"><span class="lbl" style="background:{{ v.estado_color }}">{{ v.estado_txt }}</span></span></div>
 <div class="panel-cuerpo tk-res">
-<div><span>Cuándo</span><b>{{ v.prog_txt or 'Sin fecha' }}</b>{% if v.pref_txt %} <small style="color:#e6a23c">(pidió {{ v.pref_txt|lower }})</small>{% endif %}</div>
+<div><span>Cuándo</span><b>{{ v.prog_txt or 'Sin fecha' }}</b>{% if v.pref_txt %} <small style="color:#a86b00">(pidió {{ v.pref_txt|lower }})</small>{% endif %}</div>
 <div><span>Dirección</span>{{ v.direccion or '—' }}{% if v.nzona %} · {{ v.nzona }}{% endif %}</div>
 {% if v.referencia %}<div><span>Referencia</span>{{ v.referencia }}</div>{% endif %}
 <div><span>Celular</span>{% for t in [v.celular, v.celular2] if t %}<a class="btn chico" href="tel:{{ t }}"><i class="fa-solid fa-phone"></i> {{ t }}</a> <a class="btn chico verde" href="https://wa.me/51{{ t|replace(' ','')|replace('+51','') }}" target="_blank"><i class="fa-brands fa-whatsapp"></i></a> {% endfor %}</div>
@@ -27,18 +27,18 @@
 
 {% if editable and v.estado == 'instalada' and s %}<div class="panel"><div class="panel-cab azul">WiFi del cliente</div><div class="panel-cuerpo">
 <form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f"><input type="hidden" name="servicio_id" value="{{ s.id }}">
-<p class="tk-ay" style="color:#e6a23c">Instalación completada: puedes corregir el WiFi hasta las 11:59 PM de hoy. Caja NAP, ONU y ubicación ya quedaron cerradas; después, solo la oficina.</p>
+<p class="tk-ay" style="color:#a86b00">Instalación completada: puedes corregir el WiFi hasta las 11:59 PM de hoy. Caja NAP, ONU y ubicación ya quedaron cerradas; después, solo la oficina.</p>
 <div class="tk-2"><label>WiFi (nombre)<input class="f" name="onu_ssid_wifi" value="{{ s.onu_ssid_wifi or '' }}"></label>
 <label>Clave WiFi<input class="f" name="onu_password_wifi" value="{{ s.onu_password_wifi or '' }}"></label></div>
 <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar WiFi</button></form></div></div>{% endif %}
 {% if abierto %}<div class="panel"><div class="panel-cab azul">Datos del servicio</div><div class="panel-cuerpo">
-{% if not s %}<p class="tk-ay" style="color:#e6a23c">El operador aún no asigna los recursos (Aceptar instalación en Clientes › Instalaciones). Cuando lo haga, aquí anotas la ubicación y el equipo.</p>
+{% if not s %}<p class="tk-ay" style="color:#a86b00">El operador aún no asigna los recursos (Aceptar instalación en Clientes › Instalaciones). Cuando lo haga, aquí anotas la ubicación y el equipo.</p>
 {% else %}<form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f">
 {% if servicios|length > 1 %}<label>Servicio<select class="f" name="servicio_id">{% for x in servicios %}<option value="{{ x.id }}" {{ 'selected' if x.id == s.id }}>Nº {{ x.id }} · {{ x.plan or x.descripcion }} · {{ x.pppuser }}</option>{% endfor %}</select></label>{% endif %}
 <label>Ubicación del equipo (GPS)
 <span class="tk-gps"><input class="f" name="ubicacion" id="ubic" required value="{{ s.coordenadas or '' }}" placeholder="-6.7714000,-79.8409000">
 <button type="button" class="btn verde" id="gpsbt"><i class="fa-solid fa-location-crosshairs"></i> Tomar</button></span>
-<small id="gpsmsg" class="tk-ay"{% if not v.gps_precision %} style="color:#e6a23c"{% endif %}>{% if not v.gps_precision and s.coordenadas %}La ubicación que figura es la del vendedor. {% endif %}Párate junto al equipo y pulsa Tomar: espera a que la precisión baje a {{ precision_ok }} m o menos.</small>
+<small id="gpsmsg" class="tk-ay"{% if not v.gps_precision %} style="color:#a86b00"{% endif %}>{% if not v.gps_precision and s.coordenadas %}La ubicación que figura es la del vendedor. {% endif %}Párate junto al equipo y pulsa Tomar: espera a que la precisión baje a {{ precision_ok }} m o menos.</small>
 <input type="hidden" name="gps_precision" id="gpsprec" value="{{ v.gps_precision or '' }}"></label>
 <div class="tk-2"><label>Caja NAP<select class="f" name="idnap" id="nap"><option value="0">Sin caja</option>{% for n in naps %}<option value="{{ n.id }}" data-p="{{ n.puertos }}" {{ 'selected' if n.id == s.idnap }}>{{ n.descripcion }}</option>{% endfor %}</select></label>
 <label>Puerto<select class="f" name="portnap" id="puerto" data-v="{{ s.portnap or '' }}" data-oc="{{ ocupados.keys()|list|join(',') }}"></select></label></div>
@@ -58,7 +58,7 @@
 <div class="panel"><div class="panel-cab azul">Cerrar</div><div class="panel-cuerpo">
 {% if v.estado == 'en_curso' %}<form method="post" action="/erp/tecnico/{{ vid }}/instalada" onsubmit="return confirm('¿Completar la instalación? Confirma que quedó instalado y funcionando.')">
 <button class="btn verde tk-grande" {{ 'disabled' if falta }}><i class="fa-regular fa-circle-check"></i> Completar instalación</button></form>
-{% if falta %}<small class="tk-ay" style="color:#e6a23c">Falta {{ falta|join(' y ') }}.</small>{% endif %}
+{% if falta %}<small class="tk-ay" style="color:#a86b00">Falta {{ falta|join(' y ') }}.</small>{% endif %}
 {% else %}<small class="tk-ay">Primero pulsa Iniciar instalación.</small>{% endif %}
 <div class="tk-acc">
 <button type="button" class="btn tk-ab" data-f="tk-rep"><i class="fa-regular fa-calendar"></i> Reprogramar</button>
@@ -79,7 +79,7 @@
 {% for x in sols %}<div class="tk-ay" style="border-left:3px solid {{ x.color }};padding-left:8px;margin-bottom:6px"><b>{{ x.tipo_txt }}</b>{% if x.sn_nueva %} por {{ x.sn_nueva }}{% endif %} · <span style="color:{{ x.color }}">{{ x.estado_txt }}</span> · {{ x.creado.strftime('%d/%m %H:%M') }}{% if x.respuesta %}<br>{{ x.respuesta }}{% endif %}{% if x.nres %} <small>({{ x.nres }})</small>{% endif %}</div>{% endfor %}
 {% set pend = sols|selectattr('estado', 'equalto', 'pendiente')|list %}
 {% if v.estado == 'en_curso' and s.onu_sn %}<div class="tk-acc"><button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Reemplazar ONU</button></div>
-{% elif mismo_dia and not pend %}<p class="tk-ay" style="color:#e6a23c">Instalación completada: si hay que reemplazar la ONU o el cliente desiste, solicítalo hoy. Cuando la oficina lo autorice, la instalación vuelve a En curso y lo haces tú.</p>
+{% elif mismo_dia and not pend %}<p class="tk-ay" style="color:#a86b00">Instalación completada: si hay que reemplazar la ONU o el cliente desiste, solicítalo hoy. Cuando la oficina lo autorice, la instalación vuelve a En curso y lo haces tú.</p>
 <div class="tk-acc">{% if s.onu_sn %}<button type="button" class="btn tk-ab2" data-f="tk-ree"><i class="fa-solid fa-right-left"></i> Solicitar reemplazo de ONU</button>{% endif %}
 <button type="button" class="btn rojo tk-ab2" data-f="tk-cin"><i class="fa-solid fa-ban"></i> Solicitar cancelación</button></div>{% endif %}
 {% if (v.estado == 'en_curso' and s.onu_sn) or (mismo_dia and not pend) %}
@@ -98,7 +98,7 @@ document.querySelectorAll('.tk-ab2').forEach(b=>b.onclick=()=>{const f=document.
 async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnico/{{ vid }}/equipo.json')).json()}catch(e){box.innerHTML='';pin('Sin conexión','#e05545');cargado=false;return}
  if(!r.ok){box.innerHTML='';pin(r.error,'#e05545');cargado=false;return}const a=r.actual;
  box.innerHTML='<div class="tk-ay"><b>ONU actual:</b> '+E(a.sn)+' · '+E(a.tipo)+' · '+E(a.olt)+' '+E(a.puerto)+':'+E(a.onu_id)+' · '+E(a.estado)+(a.senal?' '+E(a.senal)+' dBm':'')+'</div>'+
-  (a.pppoe_olt===false?'<div class="tk-ay" style="color:#e05545"><b>Ojo:</b> no tiene el PPPoE guardado en la OLT; el reemplazo no se permitirá.</div>':'')+
+  (a.pppoe_olt===false?'<div class="tk-ay" style="color:#c9372c"><b>Ojo:</b> no tiene el PPPoE guardado en la OLT; el reemplazo no se permitirá.</div>':'')+
   '<label>Serie de la ONU nueva<span class="tk-gps"><input class="f" id="reesn" placeholder="GPON SN, ej. XPON23830A10" autocapitalize="characters"><button type="button" class="btn verde" id="reeesc"><i class="fa-solid fa-barcode"></i> Escanear</button></span></label><div id="reecam" hidden></div>'+
   '<div class="tk-2"><label>Tipo de ONU<select class="f" id="reetipo">'+(r.tipos||[]).map(x=>'<option'+(x===a.tipo?' selected':'')+'>'+E(x)+'</option>').join('')+(a.tipo&&!(r.tipos||[]).includes(a.tipo)?'<option selected>'+E(a.tipo)+'</option>':'')+'</select></label>'+
   '<label>Motivo<select class="f" id="reemot"><option value="">Elige…</option>'+Object.entries(MOT).map(([k,v])=>'<option value="'+k+'">'+E(v)+'</option>').join('')+'</select></label></div>'+
@@ -140,7 +140,7 @@ async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnic
 .tk-pasos{display:flex;gap:6px;margin:0 0 12px}.tk-pasos div{flex:1;background:#e9edf2;color:#707478;border-radius:3px;padding:8px;font-size:12px;font-weight:600;display:flex;gap:6px;align-items:center}
 .tk-pasos span{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#c5ccd3;color:#fff;align-items:center;justify-content:center;font-size:11px}
 .tk-pasos .hecho{background:#e3f4f4;color:#00807f}.tk-pasos .hecho span{background:#00acac}
-.tk-res>div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f4;font-size:13px;flex-wrap:wrap;align-items:center}.tk-res>div>span:first-child{width:80px;flex:none;color:#8a96a3}
+.tk-res>div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f4;font-size:13px;flex-wrap:wrap;align-items:center}.tk-res>div>span:first-child{width:80px;flex:none;color:#6b7785}
 .tk-grande{width:100%;padding:12px;font-size:15px;margin:0 0 14px}.tk-ay{font-size:12px;color:#555;display:block;margin:4px 0 8px;font-weight:400}
 .tk-f{display:flex;flex-direction:column;gap:10px}.tk-f label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600}.tk-f .f{width:100%}
 .tk-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tk-gps{display:flex;gap:6px}.tk-pend{text-align:left;font-size:13px}.tk-aut{border:1px solid #cfe3d4;background:rgba(46,125,50,.05);border-radius:6px;padding:10px;margin:8px 0;display:grid;gap:6px}.btn.rojo{background:#e05545;border-color:#e05545;color:#fff}.tk-acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}.tk-acc .btn{padding:10px;font-size:14px}.tk-op{border-top:1px solid #e3e8ef;padding-top:10px}.tk-det summary{cursor:pointer;font-weight:600;font-size:13px;margin:10px 0}
@@ -190,7 +190,7 @@ function autor(r){if(!r.pendiente){if(r.pendientes&&r.pendientes.length){box.hid
  box.hidden=true;box.innerHTML='';return}const sv=r.servicio||{};box.hidden=false;
  box.innerHTML='<b><i class="fa-solid fa-satellite-dish"></i> Autorizar en InventaOLT</b>'+
  '<div class="tk-ay">OLT <b>'+esc(r.olt)+'</b> · puerto <b>'+esc(r.puerto)+'</b> · ID <b>'+esc(r.onu_id||'sin libre')+'</b>'+(r.detalle?' · '+esc(r.detalle):'')+'</div>'+
- (r.aviso?'<div class="tk-ay" style="color:#e05545"><b>'+esc(r.aviso)+'</b></div>':'')+(sv.pppoe?'<div class="tk-ay">PPPoE <b>'+esc(sv.pppoe)+'</b> · plan '+esc(sv.plan)+' ('+esc(sv.plan_mbps)+' Mbps)</div>':'<div class="tk-ay" style="color:#e05545">El servicio aún no tiene PPPoE: la oficina debe asignar los recursos.</div>')+
+ (r.aviso?'<div class="tk-ay" style="color:#c9372c"><b>'+esc(r.aviso)+'</b></div>':'')+(sv.pppoe?'<div class="tk-ay">PPPoE <b>'+esc(sv.pppoe)+'</b> · plan '+esc(sv.plan)+' ('+esc(sv.plan_mbps)+' Mbps)</div>':'<div class="tk-ay" style="color:#c9372c">El servicio aún no tiene PPPoE: la oficina debe asignar los recursos.</div>')+
  '<div class="tk-2"><label>Tipo de ONU<select class="f" id="auttipo">'+(r.tipos||[]).map(t=>'<option'+(t===r.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+(r.tipo&&!(r.tipos||[]).includes(r.tipo)?'<option selected>'+esc(r.tipo)+'</option>':'')+'</select></label>'+
  '<label>VLAN<input class="f" id="autvlan" value="'+esc(r.vlan)+'" inputmode="numeric"></label></div>'+
  '<button type="button" class="btn verde tk-grande" id="autbt" '+(sv.pppoe&&r.onu_id?'':'disabled')+'><i class="fa-solid fa-bolt"></i> Autorizar en InventaOLT</button>';

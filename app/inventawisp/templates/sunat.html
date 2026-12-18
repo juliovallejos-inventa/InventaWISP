@@ -3,7 +3,7 @@
 <div class="aviso" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
 <span><i class="fa-solid fa-receipt"></i> Emisión automática al registrar pago: <b>{{ 'PRODUCCIÓN (se envía a SUNAT)' if aj.sunat_envio == 'activo' else 'SIMULACIÓN (solo se arma, no se envía)' }}</b></span>
 <span>· Pagos sin comprobante desde el {{ desde_pend[8:10] }}/{{ desde_pend[5:7] }}/{{ desde_pend[:4] }}: <b>{{ pend_lista|length }}</b></span>
-{% if cola.get('error') %}<span style="color:#e05545">· Con error: <b>{{ cola.error }}</b></span>{% endif %}
+{% if cola.get('error') %}<span style="color:#c9372c">· Con error: <b>{{ cola.error }}</b></span>{% endif %}
 {% if cola.get('simulado') %}<span>· Armados en simulación: <b>{{ cola.simulado }}</b></span>{% endif %}
 <form method="post" action="/sunat/emitir-pendientes" style="margin:0 0 0 auto;display:flex;gap:6px;align-items:center"><input class="f" type="date" name="desde" value="{{ desde_pend }}">
 <button class="btn prim" onclick="return confirm('¿Emitir los comprobantes de los pagos sin comprobante desde esa fecha? Las que ya tienen comprobante se saltan.')"><i class="fa-solid fa-paper-plane"></i> Emitir pendientes</button></form></div>

@@ -26,9 +26,9 @@
 <div><span>Registrada</span>{{ v.creado.strftime('%d/%m/%Y %H:%M') if v.creado }}</div>
 {% if v.validado %}<div><span>Validada</span>{{ v.validado.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
 <div><span>Venta</span>{{ v.tipo_txt or '—' }}{% if v.nplan %} · {{ v.nplan }}{% endif %}</div>
-{% if v.pref_txt %}<div><span>Cliente pide</span><b style="color:#e6a23c">{{ v.pref_txt }}</b></div>{% endif %}
+{% if v.pref_txt %}<div><span>Cliente pide</span><b style="color:#a86b00">{{ v.pref_txt }}</b></div>{% endif %}
 {% if v.fecha_prog %}<div><span>Instalación</span><b>{{ v.prog_txt }}</b></div>{% endif %}
-<div><span>Recursos</span>{% if cliente %}<a href="/clientes/{{ cliente.id }}"><b>Cliente Nº {{ cliente.id }}</b></a>{% if ppp %} · PPPoE <b class="sg">{{ ppp }}</b>{% endif %}{% elif v.estado in ('prospecto','preventa','asignada','reprogramada','en_curso') %}<span style="color:#e6a23c;width:auto">Sin asignar</span>{% else %}—{% endif %}</div>
+<div><span>Recursos</span>{% if cliente %}<a href="/clientes/{{ cliente.id }}"><b>Cliente Nº {{ cliente.id }}</b></a>{% if ppp %} · PPPoE <b class="sg">{{ ppp }}</b>{% endif %}{% elif v.estado in ('prospecto','preventa','asignada','reprogramada','en_curso') %}<span style="color:#a86b00;width:auto">Sin asignar</span>{% else %}—{% endif %}</div>
 {% if v.ntecnico or v.ncuadrilla %}<div><span>Técnico</span>{{ v.ntecnico or '' }}{{ ' · ' if v.ntecnico and v.ncuadrilla }}{{ v.ncuadrilla }}</div>{% endif %}
 {% if v.motivo %}<div><span>Motivo</span>{{ v.motivo }}</div>{% endif %}
 {% if inst %}<div><span>Pre registro</span><a href="/instalaciones?tab={{ 'registro' if inst.estate == 'PENDIENTE' else 'instalaciones' }}">Nº {{ inst.id }}</a> · {{ inst.estate }}</div>{% endif %}
@@ -50,19 +50,19 @@
 <label>Cuadrilla<select class="f" name="cuadrilla_id"><option value="">—</option>{% for c in cuadrillas %}<option value="{{ c.id }}" {{ 'selected' if c.id == v.cuadrilla_id }}>{{ c.nombre }}{{ (' · ' ~ c.lider) if c.lider }}</option>{% endfor %}</select></label>
 <label>Fecha<input class="f" type="date" name="fecha" value="{{ v.fecha_prog.strftime('%Y-%m-%d') if v.fecha_prog else '' }}" min="{{ hoy }}" required></label>
 <label>Horario<span style="display:flex;gap:6px"><select class="f" name="franja" required style="flex:1" onchange="this.nextElementSibling.style.display=this.value==='hora'?'':'none'">{% set fr = v.prog_franja or v.pref_franja %}<option value="">Elegir…</option>{% for k, n in franjas.items() %}<option value="{{ k }}" {{ 'selected' if k == fr }}>{{ n }}</option>{% endfor %}</select>
-<input class="f" type="time" name="hora" value="{{ v.fecha_prog.strftime('%H:%M') if v.fecha_prog and v.prog_franja == 'hora' else (v.pref_hora or '') }}" style="width:110px;{{ '' if fr == 'hora' else 'display:none' }}"></span>{% if v.pref_txt %}<small style="font-weight:400;color:#e6a23c">El cliente pidió: {{ v.pref_txt }}</small>{% endif %}</label>
+<input class="f" type="time" name="hora" value="{{ v.fecha_prog.strftime('%H:%M') if v.fecha_prog and v.prog_franja == 'hora' else (v.pref_hora or '') }}" style="width:110px;{{ '' if fr == 'hora' else 'display:none' }}"></span>{% if v.pref_txt %}<small style="font-weight:400;color:#a86b00">El cliente pidió: {{ v.pref_txt }}</small>{% endif %}</label>
 <button class="btn prim"><i class="fa-solid fa-user-gear"></i> {{ 'Asignar' if v.estado == 'preventa' else 'Guardar cambio' }}</button>
 <small class="ec-ay">{{ 'Se avisa al grupo de Telegram.' if tg else 'Aviso por Telegram sin configurar (ERP › Ventas (jefatura)).' }}</small></form></div></div>{% endif %}
 
 {% if v.estado in agenda and p_asignar %}<div class="panel"><div class="panel-cab azul">Instalación</div><div class="panel-cuerpo">
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">{% if v.estado != 'en_curso' %}<form method="post" action="/erp/campo/{{ vid }}/iniciar"><button class="btn"><i class="fa-solid fa-person-walking-arrow-right"></i> Marcar en curso</button></form>{% endif %}
 <form method="post" action="/erp/campo/{{ vid }}/instalada"><button class="btn prim" {{ 'disabled title="Primero se asignan los recursos"' if not cliente and not (inst and inst.estate == 'INSTALADO') }}><i class="fa-regular fa-circle-check"></i> Confirmar instalada</button></form></div>
-{% if not cliente and not (inst and inst.estate == 'INSTALADO') %}<small class="ec-ay" style="color:#e6a23c">Para confirmarla primero el operador asigna los recursos.</small>
+{% if not cliente and not (inst and inst.estate == 'INSTALADO') %}<small class="ec-ay" style="color:#a86b00">Para confirmarla primero el operador asigna los recursos.</small>
 {% else %}<small class="ec-ay">La venta queda Instalada solo cuando el técnico la confirma. Usa este botón si confirmas por él.</small>{% endif %}
 <details class="ec-det"><summary><i class="fa-regular fa-calendar"></i> Reprogramar</summary><form method="post" action="/erp/campo/{{ vid }}/reprogramar" class="ec-f">
 <label>Fecha<input class="f" type="date" name="fecha" min="{{ hoy }}" required></label>
 <label>Horario<span style="display:flex;gap:6px"><select class="f" name="franja" required style="flex:1" onchange="this.nextElementSibling.style.display=this.value==='hora'?'':'none'">{% set fr = v.prog_franja or v.pref_franja %}<option value="">Elegir…</option>{% for k, n in franjas.items() %}<option value="{{ k }}" {{ 'selected' if k == fr }}>{{ n }}</option>{% endfor %}</select>
-<input class="f" type="time" name="hora" value="{{ v.fecha_prog.strftime('%H:%M') if v.fecha_prog and v.prog_franja == 'hora' else (v.pref_hora or '') }}" style="width:110px;{{ '' if fr == 'hora' else 'display:none' }}"></span>{% if v.pref_txt %}<small style="font-weight:400;color:#e6a23c">El cliente pidió: {{ v.pref_txt }}</small>{% endif %}</label>
+<input class="f" type="time" name="hora" value="{{ v.fecha_prog.strftime('%H:%M') if v.fecha_prog and v.prog_franja == 'hora' else (v.pref_hora or '') }}" style="width:110px;{{ '' if fr == 'hora' else 'display:none' }}"></span>{% if v.pref_txt %}<small style="font-weight:400;color:#a86b00">El cliente pidió: {{ v.pref_txt }}</small>{% endif %}</label>
 <label>Motivo<input class="f" name="motivo" required placeholder="Cliente no estaba, lluvia, falta de puerto en la caja…" maxlength="255"></label>
 <button class="btn prim">Reprogramar</button></form></details>
 </div></div>{% endif %}
@@ -85,7 +85,7 @@
 .ec-paso span{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#c5ccd3;color:#fff;align-items:center;justify-content:center;font-size:11px}
 .ec-paso.hecho{background:#e3f4f4;color:#00807f}.ec-paso.hecho span{background:#00acac}.ec-paso.actual{outline:2px solid #00acac}
 .ec-paso.anulada{background:#ffe9e8;color:#c0392b}.ec-paso.anulada span{background:#ff5b57}
-.ec-res>div{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #eef1f4;font-size:12.5px}.ec-res span{width:92px;flex:none;color:#8a96a3}
+.ec-res>div{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #eef1f4;font-size:12.5px}.ec-res span{width:92px;flex:none;color:#6b7785}
 .ec-ay{font-size:12px;color:#555;margin:0 0 10px;display:block}.ec-f{display:flex;flex-direction:column;gap:8px}.ec-f label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}
 .ec-f .f{width:100%}.ec-f .btn{align-self:flex-start}.ec-det summary{cursor:pointer;font-weight:600;font-size:12.5px;margin-bottom:8px}
 .ec-log{list-style:none;margin:0;padding:0}.ec-log li{position:relative;padding:0 0 12px 20px;font-size:12.5px;border-left:2px solid #eef1f4;margin-left:5px}

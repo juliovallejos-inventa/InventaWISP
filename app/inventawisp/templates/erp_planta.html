@@ -13,7 +13,7 @@
 <div class="panel-cuerpo">
 <p class="pl-ay">Escala: <b>Administrador ERP</b> → <b>Jefes de planta</b> → <b>Técnicos</b>. Cada técnico puede tener varias funciones: <b>instalador</b> (instalaciones domésticas), <b>planta externa</b> y <b>planta interna</b>. {% if es_raiz %}Tú pones la meta del mes a cada jefe de planta (total de su equipo) y él la reparte entre sus técnicos.{% else %}Reparte tu meta entre tus técnicos.{% endif %} Todo se cuenta solo: instalaciones y migraciones de las ventas que el técnico confirma, y averías, mantenimientos y trabajos de planta de las <a href="/erp/ordenes">órdenes de trabajo</a> que cierra (mantenimientos y trabajos de planta suman en "Otras"). Los jefes de planta y técnicos se nombran en <a href="/erp/organizacion">ERP › Administración ERP</a>.</p>
 <div style="overflow-x:auto"><table class="t no-dt pl-t"><tr><th>Nombre</th><th>Funciones</th>{% for k, n in actividades.items() %}<th class="c">{{ n }}</th>{% endfor %}<th class="c">Rendimiento</th></tr>
-{% for x in filas %}<tr class="{{ 'pl-jefe' if x.es_jefe }}"><td><b>{{ x.nombre }}</b><br><small style="color:#8a96a3">{{ x.rol_txt }}{% if x.sin_usuario %} · sin usuario{% endif %}</small>{% if x.es_jefe and es_raiz %}<br><a class="btn chico" href="?mes={{ mes }}&de={{ x.id }}"><i class="fa-solid fa-sitemap"></i> Ver su equipo</a>{% endif %}</td>
+{% for x in filas %}<tr class="{{ 'pl-jefe' if x.es_jefe }}"><td><b>{{ x.nombre }}</b><br><small style="color:#6b7785">{{ x.rol_txt }}{% if x.sin_usuario %} · sin usuario{% endif %}</small>{% if x.es_jefe and es_raiz %}<br><a class="btn chico" href="?mes={{ mes }}&de={{ x.id }}"><i class="fa-solid fa-sitemap"></i> Ver su equipo</a>{% endif %}</td>
 <td>{{ funcs(x, edita) }}</td>{% for a in x.acts %}{{ celda(x, a, edita) }}{% endfor %}
 <td class="c">{% if x.rendimiento is not none %}<b style="font-size:16px">{{ x.rendimiento }}%</b>{% else %}—{% endif %}</td></tr>
 {% for t in x.sub %}<tr class="pl-sub"><td>↳ {{ t.nombre }}</td><td>{{ funcs(t, edita) }}</td>{% for a in t.acts %}{{ celda(t, a, false) }}{% endfor %}<td class="c">{{ (t.rendimiento ~ '%') if t.rendimiento is not none else '—' }}</td></tr>{% endfor %}
@@ -21,7 +21,7 @@
 </table></div>
 {% if filas and edita %}<div style="margin-top:12px;text-align:right"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar metas y funciones</button></div>{% endif %}
 </div></div></form>
-<style>.pl-ay{color:#707478;font-size:12px;margin:0 0 10px}.pl-in{width:60px;height:26px;text-align:center}.pl-l{font-size:11px;color:#8a96a3;margin-top:2px}
+<style>.pl-ay{color:#707478;font-size:12px;margin:0 0 10px}.pl-in{width:60px;height:26px;text-align:center}.pl-l{font-size:11px;color:#6b7785;margin-top:2px}
 .pl-p{display:inline-block;color:#fff;font-size:10.5px;font-weight:600;border-radius:8px;padding:0 6px;margin-top:2px}.pl-fn{display:block;font-size:12px;white-space:nowrap}
 .pl-chip{display:inline-block;background:#e9edf2;border-radius:10px;padding:1px 8px;font-size:11px;margin:1px}.pl-jefe td{background:#f6f8fb}.pl-sub td{font-size:12.5px}
 .pl-cab{background:#fff8ec;border:1px solid #f5d9a8;border-radius:4px;padding:10px 14px;margin:0 0 12px;font-size:13px}

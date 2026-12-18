@@ -15,7 +15,7 @@
 <div class="ap-pie"><a class="btn" href="/almacen/almacenes">Cancelar</a><button class="btn prim"><i class="fa-solid fa-check"></i> Guardar</button></div>
 </form>
 {% if aid %}<form method="post" action="/almacen/almacenes/{{ aid }}/eliminar" onsubmit="return confirm('¿Eliminar este almacén?')" style="margin-top:14px;text-align:right">
-<button class="btn" style="color:#e05545"><i class="fa-regular fa-trash-can"></i> Eliminar almacén</button></form>{% endif %}
+<button class="btn" style="color:#c9372c"><i class="fa-regular fa-trash-can"></i> Eliminar almacén</button></form>{% endif %}
 </div></div>
 <style>.ap-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-bottom:16px}.ap-c{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5a6b85;margin:0}.ap-c.ancho{grid-column:1/-1}
 .ap-sw{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:13px;margin:0}.ap-pie{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--borde,#e2e7eb);padding-top:14px}

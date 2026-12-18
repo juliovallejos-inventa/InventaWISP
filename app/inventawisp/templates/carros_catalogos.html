@@ -7,7 +7,7 @@
 <table class="t"><tr><th>Nombre</th>{% if tipo == 'categorias' %}<th class="num">Gastos</th>{% endif %}<th class="c">Estado</th><th></th></tr>
 {% for x in lista %}<tr><td>{{ x.nombre }}</td>{% if tipo == 'categorias' %}<td class="num">{{ x.usos }}</td>{% endif %}<td class="c"><span class="lbl" style="background:{{ '#00acac' if x.estado == 'Activo' else '#8a96a3' }}">{{ x.estado }}</span></td>
 <td class="acc"><form method="post" action="/carros/catalogos/{{ tipo }}/{{ x.id }}/estado" style="display:inline"><button class="btn" style="height:22px;font-size:11px">{{ 'Desactivar' if x.estado == 'Activo' else 'Activar' }}</button></form></td></tr>{% endfor %}</table>
-<small style="color:#8a96a3">Desactivar no borra nada: conserva sus registros y solo deja de aparecer al registrar.</small></div></div>
+<small style="color:#6b7785">Desactivar no borra nada: conserva sus registros y solo deja de aparecer al registrar.</small></div></div>
 {% endfor %}</div>
 {% if puede('settings.manage') %}<div class="panel"><div class="panel-cab azul">Ajustes del módulo</div><div class="panel-cuerpo">
 <form method="post" action="/carros/ajustes" class="form-h" style="grid-template-columns:260px 1fr;max-width:700px">

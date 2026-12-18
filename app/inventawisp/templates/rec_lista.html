@@ -20,7 +20,7 @@
 {% if o.cliente_id %}<a class="btn-s" href="/clientes/{{ o.cliente_id }}">Cliente</a>{% endif %}</div></div>
 {% if ver == 'validar' and validar %}<form method="post" action="/erp/recojos/{{ o.id }}/validar">{% endif %}
 <table class="rl-t no-dt">{% for x in o['items'] %}<tr><td><b>{{ x.descripcion }}</b>{% if x.serie %} <code>{{ x.serie }}</code>{% endif %}{% if x.nota %}<small>{{ x.nota }}</small>{% endif %}</td>
-<td><span class="lbl" style="background:{{ est[x.estado][1] }}">{{ est[x.estado][0] }}</span>{% if x.validado %} <small style="color:#00acac">✓ validado{{ ' · ' ~ x.producto if x.mov_id and x.producto }}</small>{% endif %}</td>
+<td><span class="lbl" style="background:{{ est[x.estado][1] }}">{{ est[x.estado][0] }}</span>{% if x.validado %} <small style="color:#008a8a">✓ validado{{ ' · ' ~ x.producto if x.mov_id and x.producto }}</small>{% endif %}</td>
 {% if ver == 'validar' and validar %}<td>{% if x.estado in ('recogido','danado') and not x.validado %}<select class="f" name="prod_{{ x.id }}"><option value="0">Sin entrar al stock</option>
 {% for p in prods %}{% if p.control != 'metros' %}<option value="{{ p.id }}" {{ 'selected' if p.id == x.producto_id or (not x.producto_id and x.serie and p.id == onu) }}>{{ p.producto }}{{ ' (serie)' if p.control == 'serie' }}</option>{% endif %}{% endfor %}</select>{% endif %}</td>{% endif %}</tr>{% endfor %}</table>
 {% if ver == 'validar' and validar %}<div class="rl-f"><select class="f" name="almacen">{% for a in alms %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% else %}<option value="0">Primero crea un almacén</option>{% endfor %}</select>
@@ -30,9 +30,9 @@
 <style>.rl{max-width:950px}.rl-ay{font-size:13px;color:#5a6b85;background:#f4f7fb;border-radius:10px;padding:10px 12px}
 .cat-tabs{display:flex;gap:4px;border-bottom:1px solid var(--borde,#e2e7eb);margin:0 0 14px;overflow-x:auto;white-space:nowrap}.cat-tabs a{padding:9px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none;flex:none}
 .cat-tabs a.on{background:var(--fondo-panel,#fff);border-color:var(--borde,#e2e7eb);color:#2f6fd6;font-weight:600}
-.rl-o{border:1px solid var(--borde,#e2e7eb);border-radius:12px;padding:12px;margin-bottom:10px}.rl-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.rl-h small{display:block;color:#7a8699}
+.rl-o{border:1px solid var(--borde,#e2e7eb);border-radius:12px;padding:12px;margin-bottom:10px}.rl-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.rl-h small{display:block;color:#667386}
 .btn-s{padding:5px 10px;border-radius:8px;border:1px solid #2f6fd6;color:#2f6fd6;font-size:12.5px;text-decoration:none;white-space:nowrap}
-table.rl-t{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}.rl-t td{padding:6px 4px;border-top:1px solid var(--borde,#e2e7eb);vertical-align:middle}.rl-t small{display:block;color:#7a8699}.rl-t select{max-width:230px}
-.rl-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.rl-f .f{flex:1;min-width:150px}.rl-new{border:1px dashed #9bb7e6;border-radius:12px;padding:10px 12px;margin-bottom:12px}.rl-new summary{cursor:pointer;color:#2f6fd6;font-weight:600}.rl-v{color:#7a8699}
+table.rl-t{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}.rl-t td{padding:6px 4px;border-top:1px solid var(--borde,#e2e7eb);vertical-align:middle}.rl-t small{display:block;color:#667386}.rl-t select{max-width:230px}
+.rl-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.rl-f .f{flex:1;min-width:150px}.rl-new{border:1px dashed #9bb7e6;border-radius:12px;padding:10px 12px;margin-bottom:12px}.rl-new summary{cursor:pointer;color:#2f6fd6;font-weight:600}.rl-v{color:#667386}
 @media(max-width:640px){.rl-t tr{display:grid;gap:4px;padding:6px 0;border-top:1px solid var(--borde,#e2e7eb)}.rl-t td{border:0;padding:0}.rl-t select{max-width:none;width:100%}}</style>
 {% endblock %}

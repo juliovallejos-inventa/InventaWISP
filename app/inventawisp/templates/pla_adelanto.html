@@ -33,6 +33,6 @@ t.querySelectorAll('tr.c').forEach(r=>r.remove());if(!ch.length){adSuma();return
 const cent=Math.round(m*100),base=Math.floor(cent/ch.length);let resto=cent-base*ch.length;
 ch.forEach((c,i)=>{const v=(base+(i<resto?1:0))/100;const r=t.insertRow();r.className='c';r.innerHTML='<td>'+c.dataset.t+'<input type="hidden" name="cuota_periodo" value="'+c.value+'"></td><td class="num"><input class="f" name="cuota_monto" value="'+v.toFixed(2)+'" style="width:110px;text-align:right" oninput="adSuma()"></td>'});adSuma()}
 function adSuma(){const m=adADescontar(),s=[...document.querySelectorAll('input[name=cuota_monto]')].reduce((a,i)=>a+(parseFloat(i.value)||0),0),p=document.getElementById('ad_suma');
-p.innerHTML=(!s&&m<0.005&&adSaldoFav()>0)?'<span style="color:#2e7d32">✓ Se cubre completo con su saldo a favor: no hace falta cuota</span>':s?('Cuotas: <b>S/ '+s.toFixed(2)+'</b> de S/ '+m.toFixed(2)+' por descontar'+(Math.abs(s-m)<0.005?' <span style="color:#2e7d32">✓ cuadra</span>':' <span style="color:#e05545">✗ deben sumar lo que hay que descontar</span>')):''}
+p.innerHTML=(!s&&m<0.005&&adSaldoFav()>0)?'<span style="color:#2e7d32">✓ Se cubre completo con su saldo a favor: no hace falta cuota</span>':s?('Cuotas: <b>S/ '+s.toFixed(2)+'</b> de S/ '+m.toFixed(2)+' por descontar'+(Math.abs(s-m)<0.005?' <span style="color:#2e7d32">✓ cuadra</span>':' <span style="color:#c9372c">✗ deben sumar lo que hay que descontar</span>')):''}
 document.getElementById('ad_monto').addEventListener('input',adRepartir);adSaldo();
 </script>{% endblock %}

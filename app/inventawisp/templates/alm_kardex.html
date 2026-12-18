@@ -16,7 +16,7 @@
 {% if lista %}<div class="kx-val">Valor del stock{% if alm %} en este almacén{% endif %}: <b>S/ {{ '{:,.2f}'.format(valor_total) }}</b> <small>(cantidad × costo promedio)</small></div>{% endif %}
 <div class="kx-lista">{% for p in lista %}<a class="kx-p{{ ' bajo' if p.bajo }}" href="/almacen/kardex/producto/{{ p.id }}{% if alm %}?alm={{ alm }}{% endif %}" data-q="{{ p.producto|lower }}">
  <span class="kx-pi">{% if p.foto %}<img loading="lazy" src="/almacen/catalogo/foto/{{ p.foto }}?t=1" alt="">{% else %}<i class="fa-solid fa-box"></i>{% endif %}</span>
- <span class="kx-pt"><b>{{ p.producto }}</b><small>{{ p.categoria or 'Sin categoría' }}{% if p.bajo %} · <span style="color:#e05545">bajo el mínimo ({{ p.stock_min|float|round(2)|string|replace('.0','') }})</span>{% endif %}</small>
+ <span class="kx-pt"><b>{{ p.producto }}</b><small>{{ p.categoria or 'Sin categoría' }}{% if p.bajo %} · <span style="color:#c9372c">bajo el mínimo ({{ p.stock_min|float|round(2)|string|replace('.0','') }})</span>{% endif %}</small>
   {% if p.reparto|length > 1 or (p.reparto and not alm) %}<span class="kx-rep">{% for r in p.reparto %}<span class="{{ 'mv' if r.movil }}">{{ r.nombre|replace('Móvil – ','🚚 ') }}: <b>{{ r.n|round(2)|string|replace('.0','') }}</b></span>{% endfor %}</span>{% endif %}</span>
  <span class="kx-pn"><b>{{ p.total|round(2)|string|replace('.0','') }}</b><small>{{ p.unidad }}</small>{% if p.valor %}<small>S/ {{ '{:,.2f}'.format(p.valor) }}</small>{% endif %}</span></a>
 {% else %}<p class="kx-vacio">Todavía no hay stock{% if alm %} en este almacén{% endif %}. Se carga con un <a href="/almacen/kardex/nuevo?tipo=ingreso">Ingreso</a> o al aplicar un <a href="/almacen/conteos">conteo cerrado</a> como saldo inicial.</p>{% endfor %}</div>
@@ -38,11 +38,11 @@
 .cat-tabs{display:flex;gap:4px;border-bottom:1px solid var(--borde,#e2e7eb);margin:0 0 14px}.cat-tabs a{padding:9px 16px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none}
 .cat-tabs a.on{background:var(--fondo-panel,#fff);border-color:var(--borde,#e2e7eb);color:#2f6fd6;font-weight:600}
 .kx-fil{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.kx-fil .f{flex:1;min-width:150px}
-.kx-val{font-size:13px;color:#5a6b85;margin-bottom:10px}.kx-val small{color:#8a97a5}
+.kx-val{font-size:13px;color:#5a6b85;margin-bottom:10px}.kx-val small{color:#6b7785}
 .kx-lista{display:flex;flex-direction:column;gap:6px}.kx-vacio{color:#707478;text-align:center;padding:24px 0}
 .kx-p,.kx-m{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--borde,#e2e7eb);border-radius:10px;text-decoration:none;color:inherit;background:var(--fondo-panel,#fff)}
 .kx-p.bajo{border-left:4px solid #e05545}.kx-m{border-left:4px solid var(--c)}.kx-m.anul{opacity:.55}.kx-m.anul b{text-decoration:line-through}
-.kx-pi,.kx-mi{width:44px;height:44px;flex:0 0 44px;border-radius:8px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.kx-pi img{width:100%;height:100%;object-fit:cover}.kx-mi{color:var(--c);font-size:18px}
+.kx-pi,.kx-mi{width:44px;height:44px;flex:0 0 44px;border-radius:8px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#7b8794;overflow:hidden}.kx-pi img{width:100%;height:100%;object-fit:cover}.kx-mi{color:var(--c);font-size:18px}
 .kx-pt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.kx-pt small{color:#707478;font-size:12px}
 .kx-rep{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.kx-rep span{font-size:11px;background:#f1f4f7;border-radius:6px;padding:2px 6px;color:#5a6b85}.kx-rep span.mv{background:#eef4ff}
 .kx-pn{display:flex;flex-direction:column;align-items:flex-end;text-align:right}.kx-pn b{font-size:18px}.kx-pn small{color:#707478;font-size:11px}

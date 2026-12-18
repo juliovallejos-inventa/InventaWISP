@@ -234,6 +234,8 @@ def _estado_cliente(d, op, nuevo, texto):
     from . import provision
     mk = provision.seguro(provision.estado_cliente, cid, nuevo == "SUSPENDIDO")
     crud.log(cid, op, f"{texto} vía API" + (f" | {mk}" if mk else " (sin cambios en el MikroTik)"))
+    from .recojo import barrido_fondo  # como en la ficha: el recojo se crea o se anula al momento, sin esperar la vuelta de 10 min
+    barrido_fondo()
     return _ok(mensaje=f"Cliente {'Activado' if nuevo == 'ACTIVO' else 'Suspendido'} correctamente.")
 
 

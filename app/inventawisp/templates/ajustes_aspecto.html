@@ -1,0 +1,68 @@
+{% extends "base.html" %}{% block titulo %}Aspecto de usuarios{% endblock %}{% block cuerpo %}
+<h1 class="pagina">Aspecto de usuarios <small>pon el mismo aspecto a todos o solo a algunos</small></h1>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}
+{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<style>
+.as-sec{font-weight:600;margin:4px 0 8px}.as-sec small{font-weight:400;color:var(--gris)}
+.as-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.as-op{position:relative;border:2px solid var(--borde);border-radius:10px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:3px;background:var(--sup,#fff)}
+.as-op input{position:absolute;opacity:0;pointer-events:none}.as-op:has(input:checked){border-color:var(--azul);box-shadow:0 0 0 3px color-mix(in srgb,var(--azul) 18%,transparent)}
+.as-op small{color:var(--gris);font-size:11.5px;line-height:1.35}.as-op .vacio{height:60px;border-radius:8px;border:1px dashed var(--borde);display:flex;align-items:center;justify-content:center;color:var(--gris);font-size:20px;margin-bottom:6px}
+.mc-tm-m{height:60px;border-radius:8px;display:flex;overflow:hidden;border:1px solid #e3e9f2;margin-bottom:6px}.mc-tm-m b{width:28%}.mc-tm-m span{flex:1;padding:7px;display:flex;flex-direction:column;gap:5px}.mc-tm-m span i{display:block;height:14px;background:#fff}
+.mc-tm-m.clasico b{background:#0f1b2e}.mc-tm-m.clasico span{background:#eef2f7}.mc-tm-m.moderno b{background:#0f1b2e;border-radius:0 10px 10px 0}.mc-tm-m.moderno span{background:#f3f6fb}.mc-tm-m.moderno span i{border-radius:8px;box-shadow:0 2px 5px rgba(0,0,0,.08)}
+.mc-tm-m.inventa b{background:#1b4797;border-radius:0 10px 10px 0}.mc-tm-m.inventa span{background:#e3efff;border-top:4px solid #ffd602}.mc-tm-m.inventa span i{border-radius:8px}.mc-tm-m.inventa span i:first-child{background:#1a79fe}
+.as-seg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.as-seg label{border:1px solid var(--borde);border-radius:8px;padding:7px 14px;cursor:pointer;background:var(--sup,#fff);display:flex;align-items:center;gap:7px}
+.as-seg input{position:absolute;opacity:0;pointer-events:none}.as-seg label:has(input:checked){border-color:var(--azul);color:var(--azul);box-shadow:0 0 0 2px color-mix(in srgb,var(--azul) 18%,transparent);font-weight:600}
+.as-col{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px}.as-col label{cursor:pointer;position:relative}.as-col input{position:absolute;opacity:0;pointer-events:none}
+.as-col .pt{display:block;width:30px;height:30px;border-radius:50%;border:3px solid var(--sup,#fff);box-shadow:0 0 0 1px var(--borde)}.as-col label:has(input:checked) .pt{box-shadow:0 0 0 2px var(--texto)}
+.as-col .nc{border:1px solid var(--borde);border-radius:8px;padding:5px 12px;display:inline-block}.as-col label:has(input:checked) .nc{border-color:var(--azul);color:var(--azul);font-weight:600}
+.as-quien{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:10px}.as-quien label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.as-rol{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;color:var(--gris);font-size:12.5px}
+.as-tab td .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.as-tab td small{color:var(--gris)}.as-tab tr.apagado td{opacity:.55}
+.as-pie{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:14px}.as-pie span{color:var(--gris);font-size:12.5px}
+</style>
+<form method="post" action="/ajustes/aspecto-usuarios" id="as-f" onsubmit="return asConfirmar()">
+<div class="panel"><div class="panel-cab">1. Qué cambiar</div><div class="panel-cuerpo">
+<div class="as-sec">Aspecto</div>
+<div class="as-g">
+<label class="as-op"><input type="radio" name="estilo" value="" checked><div class="vacio"><i class="fa-solid fa-minus"></i></div><strong>No cambiar</strong><small>Cada uno sigue con el aspecto que tiene</small></label>
+<label class="as-op"><input type="radio" name="estilo" value="defecto"><div class="vacio"><i class="fa-solid fa-rotate-left"></i></div><strong>Por defecto</strong><small>El del sistema: {{ defecto }} (Ajustes › General)</small></label>
+{% for k, n in aspectos %}<label class="as-op"><input type="radio" name="estilo" value="{{ k }}"><div class="mc-tm-m {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong></label>{% endfor %}
+</div>
+<div class="as-sec">Modo</div>
+<div class="as-seg"><label><input type="radio" name="modo" value="" checked> No cambiar</label>
+{% for k, n in modos %}<label><input type="radio" name="modo" value="{{ k }}"><i class="fa-solid {{ {'claro': 'fa-sun', 'oscuro': 'fa-moon', 'auto': 'fa-circle-half-stroke'}[k] }}"></i> {{ n }}</label>{% endfor %}</div>
+<div class="as-sec">Color principal <small>(barra superior, botones y enlaces)</small></div>
+<div class="as-col"><label><input type="radio" name="color" value="" checked><span class="nc">No cambiar</span></label>
+{% for n, c in colores %}<label title="{{ n }}"><input type="radio" name="color" value="{{ c }}"><span class="pt" style="background:{{ c }}"></span></label>{% endfor %}</div>
+</div></div>
+
+<div class="panel"><div class="panel-cab">2. A quién</div><div class="panel-cuerpo">
+<div class="as-quien"><label><input type="radio" name="a_quien" value="todos" checked onchange="asContar()"> <b>Todos los usuarios activos</b> ({{ usuarios|length }})</label>
+<label><input type="radio" name="a_quien" value="marcados" onchange="asContar()"> <b>Solo los que marque abajo</b></label></div>
+<div class="as-rol">Marcar: <button type="button" class="btn" onclick="asMarcar('*')">Todos</button><button type="button" class="btn" onclick="asMarcar('')">Ninguno</button>
+{% for k, n in roles.items() %}<button type="button" class="btn" onclick="asMarcar('{{ k }}')">{{ n }}</button>{% endfor %}</div>
+<table class="t no-dt as-tab"><thead><tr><th style="width:34px"><input type="checkbox" id="as-todos" onchange="asMarcar(this.checked?'*':'')" title="Marcar todos"></th><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Aspecto actual</th><th>Modo</th><th>Color</th></tr></thead><tbody>
+{% for u in usuarios %}<tr><td><input type="checkbox" name="ids" value="{{ u.id }}" data-rol="{{ u.rol_k }}" onchange="asElegir()"></td><td>{{ u.nombre }}</td><td>{{ u.username }}</td><td>{{ u.rol }}</td>
+<td>{{ dict(aspectos).get(u.estilo, u.estilo) }}{% if not u.propio %} <small>(por defecto)</small>{% endif %}</td><td>{{ dict(modos).get(u.modo, u.modo).split(' (')[0] }}</td>
+<td><span class="dot" style="background:{{ u.color }}"></span><small>{% for n, c in colores if c|lower == u.color|lower %}{{ n }}{% else %}{{ u.color }}{% endfor %}</small></td></tr>{% endfor %}
+</tbody></table>
+<div class="as-pie"><span id="as-n"></span><button class="btn prim"><i class="fa-solid fa-wand-magic-sparkles"></i> Aplicar</button></div>
+<p style="color:var(--gris);font-size:12.5px;margin:10px 0 0">Se guarda en la preferencia de cada usuario: lo ven al cargar la siguiente página y luego cada uno puede volver a cambiarlo desde su menú (arriba a la derecha › Aspecto).</p>
+</div></div>
+</form>
+<script>
+function asCajas(){return [...document.querySelectorAll('#as-f input[name=ids]')]}
+function asContar(){const todos=document.querySelector('#as-f input[name=a_quien][value=todos]').checked,n=todos?asCajas().length:asCajas().filter(c=>c.checked).length;
+ document.querySelectorAll('.as-tab tbody tr').forEach(tr=>tr.classList.toggle('apagado',!todos&&!tr.querySelector('input').checked));
+ document.getElementById('as-n').textContent='Se aplicará a '+n+' usuario'+(n===1?'':'s');return n}
+function asElegir(){document.querySelector('#as-f input[name=a_quien][value=marcados]').checked=true;const c=asCajas();document.getElementById('as-todos').checked=c.length&&c.every(x=>x.checked);asContar()}
+function asMarcar(r){asCajas().forEach(c=>c.checked=r==='*'||(r!==''&&c.dataset.rol===r));asElegir()}
+function asConfirmar(){const f=document.getElementById('as-f'),v=k=>(f.querySelector('input[name='+k+']:checked')||{}).value||'';
+ if(!v('estilo')&&!v('modo')&&!v('color')){alert('Elige qué cambiar: aspecto, modo o color.');return false}
+ const n=asContar();if(!n){alert('Marca al menos un usuario.');return false}
+ return confirm('¿Aplicar este aspecto a '+n+' usuario'+(n===1?'':'s')+'?')}
+asContar();
+</script>
+{% endblock %}

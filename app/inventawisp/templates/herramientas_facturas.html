@@ -10,7 +10,7 @@
 <div class="herr-b"><button class="btn" type="submit"><i class="fa-solid fa-download"></i><span>Descargar</span></button>
 <button class="btn" type="submit" formaction="/facturas/herramientas/email{{ '?modal=1' if request.query_params.get('modal') == '1' }}" formtarget="_self" onclick="return confirm('¿Dejar en la cola el correo de cada factura filtrada? (el envío real está desactivado)')"><i class="fa-regular fa-envelope"></i><span>Email</span></button></div>
 </form>{% endif %}</div></div>
-<style>.herr-f label{display:block;margin:10px 0 6px}.herr-f .f{width:100%}.herr-n{color:#e05545;font-size:11px;text-align:center;margin:14px 6px}
+<style>.herr-f label{display:block;margin:10px 0 6px}.herr-f .f{width:100%}.herr-n{color:#c9372c;font-size:11px;text-align:center;margin:14px 6px}
 .herr-b{display:flex;gap:10px;justify-content:center;margin-top:6px}.herr-b .btn{flex-direction:column;height:auto;padding:8px 18px;gap:3px;min-width:84px}
 body.en-modal .panel-cuerpo>.modal-pie{margin:22px -29px 0;padding:12px 20px}</style>
 {% endblock %}

@@ -19,7 +19,7 @@
 <div class="pl-acc"><a class="btn prim" href="javascript:;" onclick="abrirEditor('{{ c.editor or '/ajustes/plantillas-formatos/%s'|format(c.id) }}')"><i class="fa-regular fa-pen-to-square"></i> Editar plantilla</a>
 {% if t.k != 'sms' %}<a class="btn prim" href="{{ c.vista or '/ajustes/plantillas-formatos/%s/vista'|format(c.id) }}" target="_blank"><i class="fa-regular fa-eye"></i> Vista previa</a>{% endif %}
 {% if c.borrable and c.tipo == 'email' %}<form method="post" action="/ajustes/plantillas-formatos/{{ c.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta plantilla?')"><button class="btn" style="background:#e05545;color:#fff;border:0"><i class="fa-regular fa-trash-can"></i> Eliminar</button></form>{% endif %}</div></div>
-<div class="pl-tit">{{ c.titulo|safe }}</div></div>{% endif %}{% else %}<p style="color:#888">No hay plantillas en esta sección.</p>{% endfor %}
+<div class="pl-tit">{{ c.titulo|safe }}</div></div>{% endif %}{% else %}<p style="color:#6e6e6e">No hay plantillas en esta sección.</p>{% endfor %}
 </div>{% endfor %}</div>
 <div id="m-ed" class="mod" style="padding-top:2vh"><div class="mod-c" style="width:96vw;max-width:none"><div class="mod-h">Editar Plantilla <a href="javascript:;" onclick="cerrarEditor()"><i class="fa-solid fa-xmark"></i></a></div>
 <iframe id="ed-fr" style="width:100%;height:82vh;border:0;display:block"></iframe></div></div>

@@ -64,13 +64,13 @@
 .cn-cap{border:2px solid #2f6fd6;border-radius:12px;padding:12px}
 .cn-prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:300px;overflow:auto;margin-top:8px}
 .cn-p{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--borde,#e2e7eb);background:var(--fondo-panel,#fff);border-radius:8px;padding:6px;cursor:pointer;font:inherit;color:inherit;font-size:13px}
-.cn-p small{display:block;color:#707478;font-size:10px}.cn-pi{width:38px;height:38px;flex:0 0 38px;border-radius:6px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#a8b3bd;overflow:hidden}.cn-pi img{width:100%;height:100%;object-fit:cover}
+.cn-p small{display:block;color:#707478;font-size:10px}.cn-pi{width:38px;height:38px;flex:0 0 38px;border-radius:6px;background:#f1f4f7;display:flex;align-items:center;justify-content:center;color:#7b8794;overflow:hidden}.cn-pi img{width:100%;height:100%;object-fit:cover}
 .kx-sel{margin-bottom:10px}.kx-sel a{font-size:12px;margin-left:6px}.kx-sel small{display:block;color:#00807f;font-size:12px;margin-top:2px}
 .cn-esc{width:100%;justify-content:center;height:52px;font-size:16px;margin-bottom:8px}.cn-fila{display:flex;gap:8px;align-items:center}.cn-fila .f{flex:1;min-width:0}.k-wrap{flex-wrap:wrap}.k-wrap .f{min-width:160px}
 .cn-msg{margin-top:8px;font-size:14px;font-weight:600;min-height:20px}.k-sub{font-size:12px;color:#707478;margin:10px 0 6px}
 .k-chks{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}.k-chk{display:flex;align-items:center;gap:4px;font-size:12px;border:1px solid var(--borde,#e2e7eb);border-radius:6px;padding:5px 8px;cursor:pointer;font-family:monospace}
 .kx-l{border:1px solid var(--borde,#e2e7eb);border-radius:10px;padding:10px;margin-bottom:8px;display:flex;gap:10px;align-items:flex-start}.kx-l>div{flex:1;min-width:0}.kx-l b{display:block}
-.kx-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.kx-chips span{font-size:12px;background:#f1f4f7;border-radius:6px;padding:3px 4px 3px 8px;font-family:monospace}.kx-chips button,.kx-lx{border:0;background:none;color:#e05545;cursor:pointer;padding:2px 6px}
+.kx-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.kx-chips span{font-size:12px;background:#f1f4f7;border-radius:6px;padding:3px 4px 3px 8px;font-family:monospace}.kx-chips button,.kx-lx{border:0;background:none;color:#c9372c;cursor:pointer;padding:2px 6px}
 .kx-vacio{color:#707478;text-align:center;padding:14px 0}.kx-ok{width:100%;justify-content:center;height:52px;font-size:16px;margin-top:10px;background:var(--c)!important;border-color:var(--c)!important}
 @media(max-width:600px){.cn-prods{grid-template-columns:1fr}.cn-fila{flex-wrap:wrap}.cn-fila .btn{width:100%;justify-content:center;height:46px}#k-s{flex:1}#k-add-s{width:auto}}</style>
 <script>(()=>{const T='{{ tipo }}',SALE={{ 'true' if sale else 'false' }},PASA={{ 'true' if pasa else 'false' }},$=i=>document.getElementById(i);
@@ -97,11 +97,11 @@ function pintar(){if(!P||!D)return;const l=L.get(P.id);
  else if(P.ctl==='serie'){$('k-disp').textContent=D.series.length+' en ese almacén'+(l&&l.series.length?' · '+l.series.length+' en el vale':'');const box=$('k-sdisp');if(!box)return;box.innerHTML='';
   D.series.forEach(s=>{const lb=document.createElement('label');lb.className='k-chk';const c=document.createElement('input');c.type='checkbox';c.checked=!!(l&&l.series.includes(s));
    c.onchange=()=>{c.checked?serie(s):quitar(P.id,'series',s)};lb.append(c,' '+s);box.append(lb)});
-  if(!D.series.length)box.innerHTML='<small style="color:#e05545">No hay series de este producto en ese almacén.</small>'}
+  if(!D.series.length)box.innerHTML='<small style="color:#c9372c">No hay series de este producto en ese almacén.</small>'}
  else{$('k-disp').textContent=D.carretes.length+' carrete(s) en ese almacén';
   if(PASA){const box=$('k-cars');box.innerHTML='';D.carretes.forEach(k=>{const lb=document.createElement('label');lb.className='k-chk';const c=document.createElement('input');c.type='checkbox';
    c.checked=!!(l&&l.car_ids.includes(k.id));c.onchange=()=>{if(c.checked){lin().car_ids.push(k.id)}else quitar(P.id,'car_ids',k.id);render()};lb.append(c,' '+k.etiqueta+' · '+k.metros+' m');box.append(lb)});
-   if(!D.carretes.length)box.innerHTML='<small style="color:#e05545">No hay carretes de este producto en ese almacén.</small>'}
+   if(!D.carretes.length)box.innerHTML='<small style="color:#c9372c">No hay carretes de este producto en ese almacén.</small>'}
   else if($('k-carsel')){const s=$('k-carsel');s.innerHTML='<option value="">Elige el carrete…</option>';D.carretes.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.etiqueta+' · '+k.metros+' m'+(k.retazo?' (retazo)':'');s.append(o)})}}}
 function serie(raw){const s=String(raw||'').toUpperCase().replace(/[^A-Z0-9:\-]/g,'').slice(0,60);if(s.length<4)return err('Serie muy corta');
  const l=lin();if(l.series.includes(s))return err(s+' ya está en el vale');

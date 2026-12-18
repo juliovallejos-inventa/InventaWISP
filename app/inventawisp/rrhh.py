@@ -436,8 +436,8 @@ def equipos(request: Request):
         apo = apoyos.get(int(x["id"]), [])
         x["n"] = len(gente) + len(apo)
         x["integrantes"] = (", ".join([html.escape(p["nombre"].title()) for p in gente]
-                                      + [f'{html.escape(n.title())} <small style="color:#f59c1a">(apoyo)</small>' for n in apo])
-                            or '<span style="color:#8a96a3">Sin integrantes (se asignan en la ficha de Personal)</span>')
+                                      + [f'{html.escape(n.title())} <small style="color:#b86e00">(apoyo)</small>' for n in apo])
+                            or '<span style="color:#6b7785">Sin integrantes (se asignan en la ficha de Personal)</span>')
         x["estado"], x["estado_color"] = ("Activo", "#00acac") if x["activo"] else ("Inactivo", "#8a96a3")
     puede = _puede(request, "equipos/editar") and _alcance(request) != "sin_grupo"
     cond, p = ["p.interno=0", "p.activo=1", "p.grupo_id IS NULL"], {}
@@ -445,8 +445,8 @@ def equipos(request: Request):
     sueltos = filas(f"SELECT p.nombre, p.rol FROM iw_crm_personal p WHERE {' AND '.join(cond)} ORDER BY p.nombre", **p)
     arriba = ('<div class="panel" style="margin-bottom:12px"><div class="panel-cab" style="background:#f5f7fa;color:#333">'
               f'Sin equipo ni cuadrilla ({len(sueltos)})</div><div class="panel-cuerpo" style="font-size:12.5px">'
-              + (", ".join(f'{html.escape(x["nombre"].title())} <small style="color:#8a96a3">({html.escape(ROLES.get(x["rol"] or "", "sin rol"))})</small>'
-                           for x in sueltos) or '<span style="color:#8a96a3">Todos tienen equipo o cuadrilla.</span>') + '</div></div>')
+              + (", ".join(f'{html.escape(x["nombre"].title())} <small style="color:#6b7785">({html.escape(ROLES.get(x["rol"] or "", "sin rol"))})</small>'
+                           for x in sueltos) or '<span style="color:#6b7785">Todos tienen equipo o cuadrilla.</span>') + '</div></div>')
     return _pagina(request, "lista.html", titulo="Equipos y cuadrillas", arriba=arriba, encabezado="Equipos, rutas y asistencia", miga="ERP / Equipos y cuadrillas", pestanas=_pestanas(),
                    pestana="equipos", filas=fs, pk="id", modal_tam="md",
                    columnas=[("nombre", "Nombre", "link"), ("tipo_txt", "Tipo", "lbl"), ("lider", "Supervisor o líder", ""), ("placa", "Vehículo", ""),

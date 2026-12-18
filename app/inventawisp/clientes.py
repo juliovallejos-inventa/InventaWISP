@@ -828,7 +828,7 @@ def contratos(request: Request, tab: str = "resumen", estado: str = "", zona: in
                  "".join(f'<option value="{k}" {"selected" if str(k) == estado else ""}>{v[1]}</option>' for k, v in _est.items()) +
                  '</select></label><label class="sel-et"><small>Zona</small><select class="f" name="zona"><option value="0">Cualquiera</option>' +
                  "".join(f'<option value="{z["id"]}" {"selected" if z["id"] == zona else ""}>{z["zona"]}</option>' for z in filas("SELECT id, zona FROM zonas ORDER BY zona")) +
-                 '</select></label></form><style>.sel-et{position:relative}.sel-et small{position:absolute;top:-1px;left:10px;font-size:9px;color:#f59c1a;'
+                 '</select></label></form><style>.sel-et{position:relative}.sel-et small{position:absolute;top:-1px;left:10px;font-size:9px;color:#b86e00;'
                  'text-transform:uppercase}.sel-et .f{padding-top:10px;height:34px}</style>')
         return _pagina(request, "lista.html", titulo="Contratos", pk="id", filas=lista, pestanas=pest, pestana="contratos", barra=barra,
                        columnas=[("id", "Nº", ""), ("numero_externo", "Nº Externo", ""), ("cliente", "Cliente", ""), ("titulo", "Título", ""),

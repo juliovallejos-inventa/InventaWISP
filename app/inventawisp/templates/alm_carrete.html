@@ -54,7 +54,7 @@
 <div style="overflow-x:auto"><table class="t no-dt cr-h" data-dt="0"><tr><th>Fecha</th><th>Movimiento</th><th class="c">Metros</th><th class="c">Saldo</th><th>Quién</th></tr>
 {% for m in movs %}<tr><td>{{ m.creado.strftime('%d/%m/%Y %H:%M') }}</td><td><b>{{ m.tipo|capitalize }}</b><br><small>{{ m.detalle }}</small></td><td class="c">{{ ('+' if m.metros > 0 else '') ~ (m.metros|float|round(2)|string|replace('.0','')) if m.metros else '' }}</td><td class="c">{{ m.saldo|float|round(2)|string|replace('.0','') }}</td><td>{{ m.quien or '' }}</td></tr>{% endfor %}</table></div>{% endif %}
 {% if cid %}<form method="post" action="/almacen/catalogo/carretes/{{ cid }}/eliminar" onsubmit="return confirm('¿Eliminar este registro?{{ ' Los metros vuelven al carrete de origen.' if v.origen_id }}')" style="margin-top:14px;text-align:right">
-<button class="btn" style="color:#e05545"><i class="fa-regular fa-trash-can"></i> Eliminar (solo si fue un error)</button></form>{% endif %}
+<button class="btn" style="color:#c9372c"><i class="fa-regular fa-trash-can"></i> Eliminar (solo si fue un error)</button></form>{% endif %}
 </div></div>
 {% include "_erp_fotos_js.html" %}
 <style>

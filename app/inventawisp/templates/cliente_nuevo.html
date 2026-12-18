@@ -15,7 +15,7 @@
  <label>Nº Identificación</label><div><div style="display:flex;gap:4px;max-width:260px"><input class="f" name="cedula" id="ced" value="{{ v.cedula or '' }}" placeholder="223456634" style="flex:1">
   <button type="button" class="btn" id="b-doc" title="Validar DNI(reniec) o RUC (Sunat)"><i class="fa-solid fa-magnifying-glass"></i></button></div>
   <small class="ay">CEDULA,DNI,RUC,CUIT,NIT,SAT,RUT,RTN,ETC.</small><div id="doc-ya"></div></div>
- <label>Nombre Completo <span style="color:#e05545">*</span></label><div><input class="f" name="nombre" id="nom" value="{{ v.nombre or '' }}" placeholder="Carlos Miguel Santana castro" required></div>
+ <label>Nombre Completo <span style="color:#c9372c">*</span></label><div><input class="f" name="nombre" id="nom" value="{{ v.nombre or '' }}" placeholder="Carlos Miguel Santana castro" required></div>
  <label>Dirección principal</label><div><input class="f" name="direccion_principal" id="dirp" value="{{ v.direccion_principal or '' }}" placeholder="Av. unios 4453"></div>
  <label>Ubicación</label><div><select class="f" name="zona" data-buscar><option value="">Seleccionar Ubicación</option>{% for z in zonas %}<option value="{{ z.id }}" {{ 'selected' if z.id|string == v.zona|string }}>{{ z.zona }}</option>{% endfor %}</select></div>
  <label>Teléfono fijo</label><div><input class="f" name="telefono" value="{{ v.telefono or '' }}" placeholder="564567"></div>
@@ -90,7 +90,7 @@
 .wz-pasos a.act{background:#2f6fd6;color:#fff}.wz-pasos a.act small{color:#d8e6fb}.wz-pasos a.act .n{background:#1f4f9e;color:#fff}
 .wz-pasos a.ok .n{background:#2d353c;color:#fff;font-size:0}.wz-pasos a.ok .n:before{content:"\f00c";font-family:"Font Awesome 6 Free";font-weight:900;font-size:13px}
 .wz-cuerpo{padding:22px 24px}.fh{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px 18px;align-items:start;max-width:1100px}
-.fh>label{text-align:right;padding-top:7px}.fh .f{width:100%}.ay{display:block;color:#e69a28;font-size:11px;margin-top:3px}.ay2{display:block;color:#555;font-size:11px;margin-top:3px}
+.fh>label{text-align:right;padding-top:7px}.fh .f{width:100%}.ay{display:block;color:#b86e00;font-size:11px;margin-top:3px}.ay2{display:block;color:#555;font-size:11px;margin-top:3px}
 .dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.caja{border:1px solid var(--borde)}.caja-h{background:#f2f3f5;padding:12px 16px;font-weight:600}.caja .fh{padding:16px;grid-template-columns:150px minmax(0,1fr)}
 .sub{grid-column:1/-1;text-align:center;font-weight:700;font-size:16px;margin-top:8px}.sub small{display:block;font-weight:400;font-size:11px}.sub2{grid-column:1/-1;font-size:18px;margin-top:10px}
 .wz-pie{background:#f2f3f5;padding:14px;text-align:center}#wz-msg{margin-bottom:8px}

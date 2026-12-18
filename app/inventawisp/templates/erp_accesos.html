@@ -15,12 +15,12 @@
 <td style="font-size:11.5px;color:#555">{{ (perfiles.get(x.rol) or [])|join(', ') or ('Ninguno aún: la pantalla del técnico llega en la siguiente entrega' if x.rol in ('tecnico','lider_cuadrilla') else 'Ninguno aún (asigna el rol en Personal)') }}</td></tr>{% endfor %}</table></div>
 <label style="display:block;margin:12px 0;font-size:12.5px"><input type="checkbox" name="sumar" checked> A los operadores existentes que vincule, sumarles los permisos del ERP de su rol (no se les quita nada)</label>
 <button class="btn prim" onclick="return confirm('¿Aplicar los vínculos y crear los usuarios elegidos?')"><i class="fa-solid fa-user-check"></i> Aplicar</button></form>
-{% else %}<p style="color:#8a96a3">Todo el personal activo ya tiene usuario.</p>{% endif %}
+{% else %}<p style="color:#6b7785">Todo el personal activo ya tiene usuario.</p>{% endif %}
 </div></div>
 <div class="panel"><div class="panel-cab azul">Personal con usuario ({{ con|length }})</div><div class="panel-cuerpo">
 <table class="t no-dt"><tr><th>Persona</th><th>Rol</th><th>Usuario</th><th>Tipo</th><th>Estado</th></tr>
 {% for x in con %}<tr><td><a href="/erp/personal/{{ x.id }}"><b>{{ x.nombre }}</b></a></td><td>{{ roles.get(x.rol, '—') if x.rol else '—' }}</td><td class="sg">{{ x.username }}</td>
-<td>{% if x.solo_erp %}<span class="lbl" style="background:#727cb6">Solo ERP</span>{% else %}<span class="lbl" style="background:#348fe2">Operador</span>{% endif %}{% if x.cambiar_clave %} <small style="color:#e6a23c">debe cambiar su contraseña</small>{% endif %}</td>
+<td>{% if x.solo_erp %}<span class="lbl" style="background:#727cb6">Solo ERP</span>{% else %}<span class="lbl" style="background:#348fe2">Operador</span>{% endif %}{% if x.cambiar_clave %} <small style="color:#a86b00">debe cambiar su contraseña</small>{% endif %}</td>
 <td><span class="lbl" style="background:{{ '#00acac' if x.estado else '#b6c2c9' }}">{{ 'Habilitado' if x.estado else 'Deshabilitado' }}</span>{% if op and op.id == 1 and x.estado %} <a class="btn chico" href="/erp/personal/{{ x.id }}/ver-como" title="Navegar como esta persona para probar"><i class="fa-regular fa-eye"></i> Ver como</a>{% endif %}</td></tr>
-{% else %}<tr><td colspan="5" style="color:#8a96a3">Nadie aún.</td></tr>{% endfor %}</table>
+{% else %}<tr><td colspan="5" style="color:#6b7785">Nadie aún.</td></tr>{% endfor %}</table>
 </div></div>{% endblock %}

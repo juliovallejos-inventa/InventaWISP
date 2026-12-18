@@ -738,7 +738,7 @@ def personal_form(request: Request, pid: int = 0):
             tipo = "solo ERP" if ai["solo_erp"] else "operador del sistema"
             entre += (f'<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-key"></i> <b>Acceso al sistema:</b> usuario '
                       f'<b>{_h.escape(ai["username"])}</b> ({tipo}, {"habilitado" if ai["estado"] else "deshabilitado"})'
-                      + (' · <span style="color:#e6a23c">aún no cambia su contraseña inicial</span>' if ai["cambiar_clave"] else "")
+                      + (' · <span style="color:#a86b00">aún no cambia su contraseña inicial</span>' if ai["cambiar_clave"] else "")
                       + (f' <button class="btn" style="height:22px;margin-left:6px" formaction="{BASE}/personal/{pid}/acceso" formmethod="post" '
                          f'formnovalidate name="accion" value="restablecer" onclick="return confirm(\'¿Restablecer la contraseña a su DNI?\')">'
                          f'Restablecer contraseña</button>' if ai["solo_erp"] is not None else "") + '</div>')

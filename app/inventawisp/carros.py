@@ -611,10 +611,10 @@ def _lista_mov(request, tabla, titulo, url, desde, hasta, extra_cond="", extra_p
     anul = sum(1 for x in lista if x["estado"] != "Activo")
     for x in lista:
         x["estado_h"] = _lbl(x["estado"], COLOR_ESTADO.get(x["estado"], "#8a96a3")) + (
-            f' <small title="{x.get("motivo_anulado") or ""}" style="color:#8a96a3">{(x.get("motivo_anulado") or "")[:30]}</small>' if x["estado"] != "Activo" else "")
+            f' <small title="{x.get("motivo_anulado") or ""}" style="color:#6b7785">{(x.get("motivo_anulado") or "")[:30]}</small>' if x["estado"] != "Activo" else "")
         x["archivo_h"] = _link_archivo(x.get("archivo") or "")
         if tabla == "iw_car_gastos":
-            x["placa_h"] = f'<a href="{BASE}/vehiculos/{x["vehiculo_id"]}">{x["placa"]}</a>' if x["vehiculo_id"] else '<small style="color:#8a96a3">General</small>'
+            x["placa_h"] = f'<a href="{BASE}/vehiculos/{x["vehiculo_id"]}">{x["placa"]}</a>' if x["vehiculo_id"] else '<small style="color:#6b7785">General</small>'
     return lista, activo, anul, d_, h_
 
 

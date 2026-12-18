@@ -54,7 +54,7 @@ document.getElementById('fp').onsubmit=()=>confirm(document.getElementById('tipo
 {% else %}<div class="aviso err c">El cliente no tiene ninguna factura pendiente de pago</div>{% endif %}{% endif %}
 <script>let modo='cliente',tq;const pq=document.getElementById('pq'),sg=document.getElementById('pq-sug');
 pq.addEventListener('input',()=>{clearTimeout(tq);if(modo!='cliente')return;tq=setTimeout(async()=>{const v=pq.value.trim();if(v.length<2){sg.innerHTML='';return}
- const r=await (await fetch('/clientes/buscar.json?q='+encodeURIComponent(v))).json();sg.innerHTML=r.map(x=>'<a href="/pagos/nuevo?cliente='+x.id+'"><span class="av">'+x.nombre.split(' ').slice(0,2).map(w=>w[0]).join('')+'</span><span><b>'+x.nombre+'</b> <small>ID '+String(x.id).padStart(6,'0')+'</small><br><small>'+(x.router||'')+'</small></span></a>').join('')||'<div style="padding:10px;color:#888">Sin resultados</div>'},300)});
+ const r=await (await fetch('/clientes/buscar.json?q='+encodeURIComponent(v))).json();sg.innerHTML=r.map(x=>'<a href="/pagos/nuevo?cliente='+x.id+'"><span class="av">'+x.nombre.split(' ').slice(0,2).map(w=>w[0]).join('')+'</span><span><b>'+x.nombre+'</b> <small>ID '+String(x.id).padStart(6,'0')+'</small><br><small>'+(x.router||'')+'</small></span></a>').join('')||'<div style="padding:10px;color:#6e6e6e">Sin resultados</div>'},300)});
 pq.addEventListener('keydown',e=>{if(e.key=='Enter'&&modo=='factura'){e.preventDefault();location='/pagos/nuevo?comprobante='+encodeURIComponent(pq.value.trim())}});</script>
 {% endif %}
 </div></div>

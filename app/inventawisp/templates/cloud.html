@@ -4,7 +4,7 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <style>.cl{max-width:1100px}.cl .panel-cab{justify-content:center;text-align:center;background:#f5f7fa;color:#2f6fd6;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;height:54px}
 .cl .panel-cab img{height:26px}.cl .det{color:#2f6fd6;text-align:center;font-size:12.5px;margin:0 0 10px}.cl label.t{display:block;margin:10px 0 4px}
-.cl small.n{color:#f59c1a;font-size:10.5px}.cl .sws{display:grid;grid-template-columns:auto 40px;gap:12px 14px;justify-content:center;align-items:center;margin:16px 0}
+.cl small.n{color:#b86e00;font-size:10.5px}.cl .sws{display:grid;grid-template-columns:auto 40px;gap:12px 14px;justify-content:center;align-items:center;margin:16px 0}
 .sw{position:relative;display:inline-block;width:38px;height:20px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:20px;transition:.2s;cursor:pointer}
 .sw span:before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(18px)}</style>
 <style>.tg,.cl{max-width:1100px}.tg .fila{display:grid;grid-template-columns:200px 1fr;gap:6px 18px;align-items:start;margin-bottom:14px}.tg .fila>label.e{text-align:right;font-weight:600;color:#2f6fd6;padding-top:7px}
@@ -21,7 +21,7 @@
 <input class="f" type="password" name="token" style="width:100%;max-width:640px" autocomplete="new-password" placeholder="{{ '•••••••••••••••••••••••••• (guardado; escribe otro para cambiarlo)' if tg.token else 'Pega aquí el token que te dio @BotFather' }}">
 {% if tg_bot.usuario %}<div class="ok-bot"><i class="fa-solid fa-circle-check" style="color:#43a047"></i> Bot <a href="https://t.me/{{ tg_bot.usuario }}" target="_blank" rel="noopener">@{{ tg_bot.usuario }}</a> · {{ tg_grupos|length }} grupo{{ '' if tg_grupos|length == 1 else 's' }}</div>
 <button class="btn" name="desconectar" value="1" style="margin-top:8px" onclick="return confirm('¿Desconectar el bot? Se dejan de enviar respaldos y alertas.')">Desconectar bot</button>
-{% elif tg_bot.error %}<div class="ok-bot" style="color:#e05545"><i class="fa-solid fa-triangle-exclamation"></i> {{ tg_bot.error }}</div>{% endif %}
+{% elif tg_bot.error %}<div class="ok-bot" style="color:#c9372c"><i class="fa-solid fa-triangle-exclamation"></i> {{ tg_bot.error }}</div>{% endif %}
 <div class="ay">¿Aún no tienes bot? Abre <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> en Telegram, envía <code>/newbot</code> y pega aquí el token que te da.</div></div></div>
 <div class="fila"><label class="e">Respaldo diario a las</label><div><input class="f" name="hora" value="{{ tg.clienteid or '12:15' }}" style="width:110px" placeholder="12:15">
 <div class="ay">Después de la copia de la base de las 11:55. Formato 24 h.</div></div></div>

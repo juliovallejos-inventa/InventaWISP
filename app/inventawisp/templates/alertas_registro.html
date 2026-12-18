@@ -6,5 +6,5 @@
 <div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:13px"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Alerta</th><th>IP</th></tr></thead><tbody>
 {% for g in filas %}<tr><td style="white-space:nowrap">{{ g.fecha.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ g.nombre or g.login_id }}</td><td>{{ acciones.get(g.accion, g.accion) }}</td>
 <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{{ {'rojo':'#e05545','ambar':'#f0a020','azul':'#348fe2','verde':'#00acac'}.get(g.nivel,'#aaa') }}"></span> {{ g.titulo }}</td><td>{{ g.ip }}</td></tr>
-{% else %}<tr><td colspan="5" style="color:#7a8699">Sin registros en ese rango.</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<tr><td colspan="5" style="color:#667386">Sin registros en ese rango.</td></tr>{% endfor %}</tbody></table></div>
 </div></div>{% endblock %}
