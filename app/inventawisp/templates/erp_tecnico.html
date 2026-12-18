@@ -23,7 +23,7 @@
 {% if o.tipo not in ('cambio_equipo', 'recojo') and o.cliente_id and not o.de_planta and not o.onu_nueva %}
 {% if o.cambio_estado == 'solicitado' %}<div class="tk-rem"><div class="tk-l2" style="color:#b26a00"><i class="fa-solid fa-hourglass-half"></i> <b>Cambio de equipo pedido</b>{% if o.cambio_pedido %} a las {{ o.cambio_pedido.strftime('%I:%M %p').lower() }}{% endif %}: esperando la aprobación del coordinador. Mientras tanto puedes seguir revisando.</div></div>
 {% elif o.cambio_estado != 'aprobado' and o.estado == 'en_curso' %}{% if o.cambio_estado == 'rechazado' %}<div class="tk-l2" style="color:#c9372c"><i class="fa-solid fa-xmark"></i> Coordinación rechazó el cambio de equipo: {{ o.cambio_rechazo }}</div>{% endif %}
-<details class="tk-fot"><summary><i class="fa-solid fa-right-left"></i> ¿Hay que cambiar el equipo? Pedir cambio</summary>
+<details class="tk-cbq"><summary class="btn naranja"><i class="fa-solid fa-right-left"></i> Pedir cambio de equipo</summary>
 <form method="post" action="/erp/ordenes/{{ o.id }}/cambio/pedir" class="tk-rem" style="display:flex;flex-direction:column;gap:6px">
 <select class="f" name="motivo" required><option value="">Motivo del cambio…</option>{% for k, n in motivos.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select>
 <input class="f" name="nota" required placeholder="Qué revisaste y por qué hay que cambiarlo (obligatorio)">
@@ -96,6 +96,7 @@
 .tk-card{display:block;background:#fff;border:1px solid #e2e7eb;border-left:5px solid;border-radius:4px;padding:10px 12px;color:#333;text-decoration:none}
 .tk-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}.tk-l1{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;font-size:14px}
 .tk-mat{margin-top:8px;font-size:12.5px;height:34px}.tk-fot{margin-top:8px;font-size:12.5px}.tk-fot summary{cursor:pointer;color:#348fe2;font-weight:600}
+.tk-cbq{margin-top:8px}.tk-cbq>summary{list-style:none;display:flex;justify-content:center;width:100%;cursor:pointer}.tk-cbq>summary::-webkit-details-marker{display:none}.tk-cbq[open]>summary{opacity:.75}
 .tk-rem{margin-top:8px;padding:8px;background:#f8f9fb;border-radius:4px}.tk-rem .f{width:100%;margin:3px 0}.btn.rojo{background:#e05545;color:#fff;border-color:#e05545}.btn.naranja{background:#f59c1a;color:#fff;border-color:#f59c1a}
 .tk-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tk-gps-f{display:inline}
 .tk-l2{font-size:12.5px;color:#555;margin:2px 0}.tk-l2 i{width:14px;color:#6b7785}.tk-l3{font-size:12px;color:#6b7785;margin-top:4px}
