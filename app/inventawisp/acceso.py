@@ -329,7 +329,7 @@ _R = [
     (A, r"/ajustes/zonas(/.*)?", ["ajustes/ubicaciones"]),
     (A, r"/ajustes/sms(/.*)?", ["ajustes/sms"]),
     (A, r"/ajustes/google", ["ajustes/google"]),
-    (A, r"/ajustes/alertas-ventas", ["ajustes/general"]),
+    (A, r"/ajustes/alertas-ventas(/detectar)?", ["ajustes/general"]),
     (P, r"/erp/jefatura/telegram", ["ajustes/general"]),
     (A, r"/ajustes/cloud(/.*)?", ["ajustes/cloud"]),
     (A, r"/ajustes/base-datos(/descargar)?", ["ajustes/base-datos"]),

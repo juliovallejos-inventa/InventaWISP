@@ -1034,9 +1034,19 @@ def eliminar_onu(request: Request, vid: int):
 
 
 # ================================================================ TELEGRAM
+def _bot_cloud() -> str:
+    """Token del bot ya conectado en Ajustes › Cloud (@inventaISP_bot): se reutiliza si no se pone otro."""
+    try:
+        from . import respaldo
+        return respaldo.conf()["token"]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _tg_conf():
     c = crud.ajustes_leer(["iw_erp_tg_token", "iw_erp_tg_chat"])
-    return {"token": c["iw_erp_tg_token"], "chat": c["iw_erp_tg_chat"], "activo": bool(c["iw_erp_tg_token"] and c["iw_erp_tg_chat"])}
+    token = c["iw_erp_tg_token"] or _bot_cloud()
+    return {"token": token, "propio": bool(c["iw_erp_tg_token"]), "chat": c["iw_erp_tg_chat"], "activo": bool(token and c["iw_erp_tg_chat"])}
 
 
 def _tg_enviar(token: str, chat: str, texto: str) -> str:
@@ -1098,7 +1108,7 @@ _EMOJI = {"prospecto": "🆕", "preventa": "✅", "asignada": "👷", "reprogram
 
 def tgv_conf():
     c = crud.ajustes_leer(["iw_erp_tgv_token", "iw_erp_tgv_chat", "iw_erp_tgv_eventos", "iw_erp_tg_token"])
-    token = c["iw_erp_tgv_token"] or c["iw_erp_tg_token"]
+    token = c["iw_erp_tgv_token"] or c["iw_erp_tg_token"] or _bot_cloud()
     ev = c["iw_erp_tgv_eventos"]
     eventos = [e for e in ev.split(",") if e in EVENTOS_VENTA] if ev else list(EVENTOS_VENTA)
     return {"token": token, "propio": bool(c["iw_erp_tgv_token"]), "chat": c["iw_erp_tgv_chat"], "eventos": eventos,
@@ -1165,10 +1175,42 @@ async def alertas_ventas_guardar(request: Request):
     return _ir(volver, ok="Alertas de ventas guardadas")
 
 
+@r.post("/ajustes/alertas-ventas/detectar")
+def alertas_ventas_detectar(request: Request):
+    """Grupos donde está el bot (lee sus últimos mensajes). No los agrega a Cloud: así no reciben respaldos."""
+    from . import respaldo
+    token = tgv_conf()["token"]
+    if not token:
+        return _ir("/ajustes/alertas-ventas", error="No hay bot conectado")
+    r_ = respaldo._tg(token, "getUpdates", b"", "application/x-www-form-urlencoded", 15)
+    vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
+    antes = len(vistos)
+    for u in r_.get("result") or []:
+        for k in ("message", "my_chat_member", "channel_post", "edited_message"):
+            ch = (u.get(k) or {}).get("chat") or {}
+            if ch.get("type") in ("group", "supergroup"):
+                vistos[str(ch["id"])] = (ch.get("title") or "")[:80]
+    crud.ajustes_guardar({"iw_erp_tg_vistos": json.dumps(vistos, ensure_ascii=False)})
+    if len(vistos) == antes:
+        return _ir("/ajustes/alertas-ventas", error="No encontré grupos nuevos: agrega el bot al grupo, escribe un mensaje ahí (por ejemplo /start) y vuelve a pulsar «Detectar grupos»")
+    return _ir("/ajustes/alertas-ventas", ok=f"Grupos detectados: {len(vistos) - antes}. Elígelo en la lista «Grupo»")
+
+
 @r.get("/ajustes/alertas-ventas")
 def alertas_ventas(request: Request):
     from .main import pagina
-    return pagina(request, "ajustes_alertas_ventas.html", titulo="Alertas ventas", conf=tgv_conf(), telegram=_tg_conf(), eventos=EVENTOS_VENTA)
+    from . import ajustes, respaldo
+    cloud = _bot_cloud()
+    bot = ajustes._tg_bot(cloud) if cloud else {}
+    return pagina(request, "ajustes_alertas_ventas.html", titulo="Alertas ventas", conf=tgv_conf(), telegram=_tg_conf(), eventos=EVENTOS_VENTA,
+                  bot=bot, hay_cloud=bool(cloud), grupos=_grupos_bot(respaldo))
+
+
+def _grupos_bot(respaldo) -> list[dict]:
+    vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
+    out = {str(g["chat_id"]): g["nombre"] for g in respaldo.grupos()}
+    out.update({k: v for k, v in vistos.items() if v or k not in out})
+    return [{"chat_id": k, "nombre": v or "Grupo"} for k, v in out.items()]
 
 
 @r.post("/erp/jefatura/telegram")
