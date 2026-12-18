@@ -1234,10 +1234,12 @@ async def factura_enviar(request: Request, fid: int):
     from .plantillas import datos_factura, render
     form = await request.form()
     tipo = form.get("tipo") or "recibo"
-    f = fila("SELECT id, idcliente FROM facturas WHERE id=:i", i=fid)
+    f = fila("SELECT id, idcliente, total FROM facturas WHERE id=:i", i=fid)
     if not f:
         return JSONResponse({"estado": "error", "salida": "Factura no encontrada"})
     cid = int(f["idcliente"])
+    if tipo == "sunat" and float(f["total"] or 0) <= 0:  # las de S/ 0.00 (autopagadas) nunca van a SUNAT, como en MikroWISP
+        return JSONResponse({"estado": "ok", "salida": "Esta factura es de S/ 0.00 (autopagada): no lleva comprobante SUNAT."})
     if tipo == "sunat":
         from . import sunat
         if sunat.ajustes()["sunat_envio"] == "activo" and sunat.ya_emitido(fid):
