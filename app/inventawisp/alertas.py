@@ -459,7 +459,8 @@ def _marcar(items: list, lid: int) -> list:
         x["clave"] = _clave(x)
         c = vs.get((x["clave"], "cerrada"))
         q = vs.get((x["clave"], "quitada"))
-        x["popup"] = x["nivel"] in ("rojo", "ambar") and not (c and c["fecha"] == hoy) and not (q and q["nivel"] == x["nivel"])
+        # en cada ingreso salen todas las alertas que no quitó (cerrarlas solo vale para esa sesión)
+        x["popup"] = not (q and q["nivel"] == x["nivel"])
         x["quitada"] = bool(q and q["nivel"] == x["nivel"])
     return items
 
@@ -499,7 +500,7 @@ def conteo(op) -> int | None:
 @r.get("/erp/alertas.json")
 def json_(request: Request):
     op = getattr(request.state, "op", None)
-    items = [dict(x, popup=(x["nivel"] in ("rojo", "ambar"))) for x in de(op) if not x["quitada"]]
+    items = [dict(x, popup=True) for x in de(op) if not x["quitada"]]
     items.sort(key=lambda x: ORDEN.get(x["nivel"], 9))
     import hashlib
     ses = hashlib.sha1((request.cookies.get("iw_sesion") or "").encode()).hexdigest()[:12]
