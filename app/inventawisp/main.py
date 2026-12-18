@@ -75,6 +75,16 @@ def _cpe_de(fid) -> dict | None:
 plantillas.env.globals["cpe_de"] = _cpe_de
 from .fotos import puede_editar as _foto_editar  # noqa: E402
 plantillas.env.globals["foto_editar"] = _foto_editar
+
+
+def _puede_ver(request, ruta: str) -> bool:
+    """Para mostrar un enlace solo si quien mira puede abrirlo."""
+    from . import acceso as _a
+    op = getattr(getattr(request, "state", None), "op", None)
+    return bool(op) and _a.puede(op, "GET", ruta)
+
+
+plantillas.env.globals["puede_ver"] = _puede_ver
 plantillas.env.filters["fecha"] = fecha
 plantillas.env.filters["fromjson"] = lambda v: json.loads(v) if v else {}
 

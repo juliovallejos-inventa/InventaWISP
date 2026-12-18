@@ -13,8 +13,9 @@
 {% if v.referencia %}<div><span>Referencia</span>{{ v.referencia }}</div>{% endif %}
 <div><span>Celular</span>{% for t in [v.celular, v.celular2] if t %}<a class="btn chico" href="tel:{{ t }}"><i class="fa-solid fa-phone"></i> {{ t }}</a> <a class="btn chico verde" href="https://wa.me/51{{ t|replace(' ','')|replace('+51','') }}" target="_blank"><i class="fa-brands fa-whatsapp"></i></a> {% endfor %}</div>
 {% set dest = (s.coordenadas if s and s.coordenadas and ',' in s.coordenadas else v.coordenadas) %}
-{% if dest %}<div><span>Mapa</span><a class="btn chico" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination={{ dest|replace(' ','') }}"><i class="fa-solid fa-route"></i> Cómo llegar</a></div>{% endif %}
-<div><span>DNI</span>{{ v.dni }}</div>
+{% if dest %}<div><span>Mapa</span><a class="btn chico" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination={{ dest|replace(' ','') }}"><i class="fa-solid fa-route"></i> Cómo llegar</a>
+<span style="width:auto"><code>{{ dest|replace(' ','') }}</code> <small style="color:#6b7785">{{ ('del servicio Nº ' ~ s.id) if s and s.coordenadas and ',' in s.coordenadas else 'del vendedor' }}</small></span></div>{% endif %}
+<div><span>DNI</span>{% if v.cliente_id and puede_ver(request, '/clientes/' ~ v.cliente_id) %}<a href="/clientes/{{ v.cliente_id }}" title="Abrir la ficha del cliente">{{ v.dni }} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px"></i></a>{% else %}{{ v.dni }}{% endif %}</div>
 <div><span>Venta</span>{{ v.tipo_txt or '—' }}{% if v.nplan %} · {{ v.nplan }}{% endif %}</div>
 {% if s %}<div><span>Servicio</span>Nº {{ s.id }} · {{ s.plan or s.descripcion }}{% if s.nrouter %} · Router {{ s.nrouter }}{% endif %}</div>
 <div><span>PPPoE</span><b>{{ s.pppuser or '—' }}</b></div>{% endif %}
@@ -153,6 +154,8 @@ async function cargar(){cargado=true;let r;try{r=await (await fetch('/erp/tecnic
 .tk-log{list-style:none;margin:0;padding:0}.tk-log li{font-size:12.5px;padding:0 0 10px 10px;border-left:2px solid #eef1f4}
 .btn.chico{padding:3px 8px;font-size:12px}
 .tk-pasos .on{background:#dbe8fb;color:#1f3b66}.tk-pasos .on span{background:#2f6fd6}
+.tk-pasos div{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tk-pasos span{flex:none}
+@media(max-width:560px){.tk-pasos div:not(.on){flex:0 0 auto;font-size:0;gap:0}.tk-pasos div:not(.on) span{font-size:11px}}
 .tk-st{border:1px solid var(--borde,#e3e8ef);border-radius:10px;margin:0 0 10px;padding:10px 12px}.tk-sh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .tk-sh i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#c5ccd3;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
 .tk-sh b{font-size:14px}.tk-sr{margin-left:auto;font-size:12.5px;color:#00807f;font-weight:600}.tk-ed{display:none;border:0;background:none;color:#2f6fd6;font-size:12.5px;padding:4px;cursor:pointer}
