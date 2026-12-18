@@ -758,7 +758,13 @@ async def correo_enviar(request: Request):
                            "VALUES (:u, :a, :b, '', NOW(), 'pendiente', :r, :d, 'En cola', '', 0)"),
                       {"u": u["id"], "a": a_[:250], "b": b, "r": remitente, "d": u["correo"].split(",")[0].strip()})
             hechos += 1
-    return _ir("/correos", ok=f"{hechos} correos quedaron en la cola como PENDIENTE (el envío real está desactivado)")
+    return _ir("/correos", ok=f"{hechos} correos en cola" + (": salen en unos minutos" if _envio_on()
+                                                    else " como PENDIENTE (el envío de correos está apagado en Ajustes)"))
+
+
+def _envio_on() -> bool:
+    from .envio_correo import activo
+    return activo()
 
 
 @r.post("/correos/reenviar")

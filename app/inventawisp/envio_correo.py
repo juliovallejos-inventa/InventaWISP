@@ -69,6 +69,8 @@ def _mensaje(c, m) -> EmailMessage:
     msg["To"] = m["maildestino"]
     msg.set_content("Para ver este mensaje abre el correo en un programa que muestre HTML.")
     msg.add_alternative(cuerpo, subtype="html")
+    for nombre, datos in _adjuntos(m):
+        msg.add_attachment(datos, maintype="application", subtype="pdf", filename=nombre)
     return msg
 
 
@@ -77,6 +79,41 @@ def _marcar_viejos(tope: int):
     with engine.begin() as cx:
         cx.execute(text("UPDATE mail SET estado='no enviado', log='Quedó en la cola antes de activar el envío real: para mandarlo pulsa Reenviar' "
                         "WHERE estado='pendiente' AND id <= :t"), {"t": tope})
+
+
+class _Req:  # lo mínimo que piden los generadores de PDF (sin sesión ni navegador)
+    query_params: dict = {}
+    headers: dict = {}
+    cookies: dict = {}
+    base_url = "http://127.0.0.1:8000/"
+
+
+def _adjuntos(m) -> list[tuple[str, bytes]]:
+    """PDF del recibo o de la factura, como los genera la app (igual que al abrirlos en Facturas)."""
+    import re
+    from . import plantillas
+    pedidos = []
+    fid = int(m.get("facturaid") or 0)
+    for a in [x.strip() for x in (m.get("adjunto") or "").split(",") if x.strip()]:
+        nom = a.rsplit("/", 1)[-1].lower()
+        num = re.search(r"(\d+)", nom)
+        if nom == "recibo" and fid:
+            pedidos.append(("recibo", fid))
+        elif nom == "factura" and fid:
+            pedidos.append(("factura", fid))
+        elif num and nom.startswith("recibo"):  # ruta de MikroWISP: Recibo-<operación>.pdf
+            f2 = valor("SELECT nfactura FROM operaciones WHERE id=:i", i=int(num.group(1)))
+            if f2:
+                pedidos.append(("recibo", int(f2)))
+        elif num and nom.startswith(("factura", "comprobante")):
+            pedidos.append(("factura", int(num.group(1))))
+    out = []
+    for cual, f in pedidos:
+        r = (plantillas.recibo_pdf if cual == "recibo" else plantillas.factura_pdf)(_Req(), f)
+        if getattr(r, "media_type", "") != "application/pdf":
+            raise RuntimeError(f"no se pudo generar el PDF del {cual} {f}")
+        out.append((f"{'Recibo' if cual == 'recibo' else 'Factura'}-{f:08d}.pdf", r.body))
+    return out
 
 
 def enviar_cola():
