@@ -470,7 +470,10 @@ def _mia(request, oid):
 def iniciar(request: Request, oid: int):
     tablas()
     try:
-        _mia(request, oid)
+        o = _mia(request, oid)
+        abierta = trabajo_en_curso(pid=int(o["tecnico_id"] or 0), salvo_orden=oid)
+        if abierta:
+            raise ValueError(f"Primero termina {abierta}: no puedes iniciar otra actividad mientras tengas una en curso")
         with engine.begin() as c:
             n = c.execute(text("UPDATE iw_erp_ordenes SET estado='en_curso', iniciado=NOW() WHERE id=:i AND estado='asignada'"), {"i": oid}).rowcount
         if not n:
@@ -697,6 +700,27 @@ def _al_ticket(oid: int, op: int, txt: str, cerrar: bool = False):
                   {"t": int(tid), "c": _h.escape(f"[Orden ERP Nº {oid}] {txt}").replace("\n", "<br>"), "o": int(op or 0)})
         c.execute(text("UPDATE soporte SET " + ("estado='cerrado', fecha_cerrado=NOW(), " if cerrar else "estado='respondido', ")
                        + "lastdate=NOW() WHERE id=:i AND estado<>'cerrado'"), {"i": int(tid)})
+
+
+def trabajo_en_curso(lid: int = 0, pid: int = 0, salvo_venta: int = 0, salvo_orden: int = 0) -> str:
+    """Julio 18/12: un técnico no inicia otra actividad mientras tenga una en curso. Devuelve qué tiene abierto ('' si nada).
+    lid = usuario (login) del técnico, pid = su ficha de Personal; con uno se busca el otro."""
+    if lid and not pid:
+        pid = personal_de_login(lid)
+    if pid and not lid:
+        lid = int(valor("SELECT operador_id FROM iw_crm_personal WHERE id=:p", p=int(pid)) or 0)
+    if pid:
+        o = fila("SELECT id, tipo FROM iw_erp_ordenes WHERE estado='en_curso' AND tecnico_id=:p AND id<>:x ORDER BY iniciado LIMIT 1", p=int(pid), x=int(salvo_orden))
+        if o:
+            return f"la orden Nº {o['id']} ({(o['tipo'] or '').replace('_', ' ')})"
+    if lid:
+        from .tecnico import _cuadrillas_de
+        cs = [int(x) for x in _cuadrillas_de(int(lid))] or [0]
+        v = fila("SELECT id, nombre FROM iw_erp_ventas WHERE estado='en_curso' AND id<>:x AND (tecnico_id=:l OR cuadrilla_id IN :cs) ORDER BY id LIMIT 1"
+                 .replace(":cs", "(" + ",".join(str(c) for c in cs) + ")"), l=int(lid), x=int(salvo_venta))
+        if v:
+            return f"la instalación Nº {v['id']}" + (f" de {v['nombre']}" if v.get("nombre") else "")
+    return ""
 
 
 def personal_de_login(lid: int) -> int:

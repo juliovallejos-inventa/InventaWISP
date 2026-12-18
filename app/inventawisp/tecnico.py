@@ -243,6 +243,10 @@ def iniciar(request: Request, vid: int):
     v = vc._venta(vid)
     if not v or not _es_mia(request, v):
         return vc._ir(BASE, error="Ese trabajo no está asignado a ti")
+    from .ordenes import trabajo_en_curso
+    abierta = trabajo_en_curso(lid=int(v.get("tecnico_id") or 0) or vc._op(request), salvo_venta=vid)
+    if abierta:
+        return vc._ir(f"{BASE}/{vid}", error=f"Primero termina {abierta}: no puedes iniciar otra actividad mientras tengas una en curso")
     try:
         vc._paso(vid, ("asignada", "reprogramada"), vc._op(request), "en_curso", "Instalación iniciada por el técnico",
                  {"iniciado": datetime.now()})
