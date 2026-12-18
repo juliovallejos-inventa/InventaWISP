@@ -42,6 +42,7 @@ SECCIONES = [
     ("zonas", "fa-solid fa-location-dot", "Ubicaciones", "/ajustes/zonas"),
     ("personalizados", "fa-solid fa-list-check", "Campos personalizados", "/ajustes/campos"),
     ("sms", "fa-regular fa-comments", "Mensajeria", "/ajustes/sms"),
+    ("alertasventas", "fa-brands fa-telegram", "Alertas ventas", "/ajustes/alertas-ventas"),
     ("cloud", "fa-solid fa-cloud", "Cloud", "/ajustes/cloud"),
     ("google", "fa-brands fa-google", "Google", "/ajustes/google"),
     ("database", "fa-solid fa-database", "Base de datos", "/ajustes/base-datos"),

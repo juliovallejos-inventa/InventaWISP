@@ -122,6 +122,9 @@ def _latin(s: str, n: int = 0) -> str:
 def _log(c, vid: int, op: int, estado: str, texto: str):
     c.execute(text("INSERT INTO iw_erp_ventas_log (venta_id, operador, estado, texto) VALUES (:v, :o, :e, :t)"),
               {"v": vid, "o": op, "e": estado, "t": seguridad.marca(texto or "")[:500]})
+    if estado and not (texto or "").startswith("Traída"):
+        # Alertas ventas (Ajustes): cada cambio de estado va al grupo general de Telegram, después de guardar
+        threading.Timer(2.0, alerta_venta, args=(vid, estado, texto or "", op)).start()
 
 
 def _fecha(s: str, defecto: date) -> date:
@@ -1087,6 +1090,87 @@ def avisar_telegram(request, v, titulo: str) -> str:
     return "Aviso enviado al grupo de Telegram"
 
 
+# ---------------------------------------------------------------- Alertas ventas (grupo general)  — Julio 18/12
+EVENTOS_VENTA = {"prospecto": "Preventa registrada", "preventa": "Validada (pasa a la bandeja del operador)", "asignada": "Técnico asignado",
+                 "reprogramada": "Reprogramada", "en_curso": "Instalación en curso", "instalada": "Instalada", "anulada": "Anulada"}
+_EMOJI = {"prospecto": "🆕", "preventa": "✅", "asignada": "👷", "reprogramada": "📅", "en_curso": "🔧", "instalada": "🎉", "anulada": "❌"}
+
+
+def tgv_conf():
+    c = crud.ajustes_leer(["iw_erp_tgv_token", "iw_erp_tgv_chat", "iw_erp_tgv_eventos", "iw_erp_tg_token"])
+    token = c["iw_erp_tgv_token"] or c["iw_erp_tg_token"]
+    ev = c["iw_erp_tgv_eventos"]
+    eventos = [e for e in ev.split(",") if e in EVENTOS_VENTA] if ev else list(EVENTOS_VENTA)
+    return {"token": token, "propio": bool(c["iw_erp_tgv_token"]), "chat": c["iw_erp_tgv_chat"], "eventos": eventos,
+            "activo": bool(token and c["iw_erp_tgv_chat"])}
+
+
+def alerta_venta(vid: int, estado: str, texto: str, op: int):
+    try:
+        conf = tgv_conf()
+        if not conf["activo"] or estado not in conf["eventos"]:
+            return
+        v = _venta(vid)
+        if not v:
+            return
+        e = html.escape
+        quien = (valor("SELECT nombre FROM login WHERE id=:i", i=op) or "") if op else "Sistema"
+        lin = [f"<b>{_EMOJI.get(estado, '•')} Venta Nº {vid} · {e(EVENTOS_VENTA[estado])}</b>",
+               f"<b>Cliente:</b> {e(v['nombre'] or '')} (DNI {e(v['dni'] or '')})", f"<b>Celular:</b> {e(v['celular'] or '')}"]
+        dire = " · ".join(x for x in (v.get("direccion") or "", v.get("nzona") or "") if x)
+        if dire:
+            lin.append(f"<b>Dirección:</b> {e(dire)}")
+        venta = " · ".join(x for x in (v.get("tipo_txt") or "", v.get("nplan") or "") if x)
+        if venta:
+            lin.append(f"<b>Plan:</b> {e(venta)}")
+        if v.get("nvendedor"):
+            lin.append(f"<b>Vendedor:</b> {e(v['nvendedor'])}" + (f" ({e(v['nequipo'])})" if v.get("nequipo") else ""))
+        if estado in ("asignada", "reprogramada", "en_curso", "instalada"):
+            tec = ", ".join(x for x in (v.get("ntecnico") or "", _cuad(v["ncuadrilla"]) if v.get("ncuadrilla") else "") if x)
+            if tec:
+                lin.append(f"<b>Técnico:</b> {e(tec)}")
+            if v.get("fecha_prog") and estado != "instalada":
+                lin.append(f"<b>Fecha:</b> {e(_cuando(v['fecha_prog'], v.get('prog_franja')))}")
+        if texto:
+            lin.append(f"<i>{e(texto[:300])}</i>")
+        lin.append(f"Por: {e(quien)}")
+        err = _tg_enviar(conf["token"], conf["chat"], "\n".join(lin))
+        if err:
+            with engine.begin() as c:
+                c.execute(text("INSERT INTO iw_erp_ventas_log (venta_id, operador, estado, texto) VALUES (:v, 0, '', :t)"),
+                          {"v": vid, "t": f"No se pudo enviar la alerta de ventas por Telegram: {err}"[:500]})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@r.post("/ajustes/alertas-ventas")
+async def alertas_ventas_guardar(request: Request):
+    form = await request.form()
+    volver = "/ajustes/alertas-ventas"
+    if form.get("quitar"):
+        crud.ajustes_guardar({"iw_erp_tgv_token": "", "iw_erp_tgv_chat": ""})
+        return _ir(volver, ok="Alertas de ventas desactivadas")
+    token, chat = (form.get("token") or "").strip(), (form.get("chat") or "").strip()
+    ev = [x for x in form.getlist("eventos") if x in EVENTOS_VENTA]
+    datos = {"iw_erp_tgv_chat": chat, "iw_erp_tgv_eventos": ",".join(ev) or "ninguno"}
+    if token:
+        datos["iw_erp_tgv_token"] = token
+    crud.ajustes_guardar(datos)
+    if form.get("probar"):
+        conf = tgv_conf()
+        if not conf["activo"]:
+            return _ir(volver, error="Falta el token del bot o el ID del grupo")
+        err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: alertas de ventas conectadas a este grupo")
+        return _ir(volver, error=f"Telegram respondió: {err}") if err else _ir(volver, ok="Mensaje de prueba enviado al grupo de ventas")
+    return _ir(volver, ok="Alertas de ventas guardadas")
+
+
+@r.get("/ajustes/alertas-ventas")
+def alertas_ventas(request: Request):
+    from .main import pagina
+    return pagina(request, "ajustes_alertas_ventas.html", titulo="Alertas ventas", conf=tgv_conf(), telegram=_tg_conf(), eventos=EVENTOS_VENTA)
+
+
 @r.post("/erp/jefatura/telegram")
 async def telegram_guardar(request: Request):
     form = await request.form()
@@ -1100,10 +1184,10 @@ async def telegram_guardar(request: Request):
     if form.get("probar") and not form.get("quitar"):
         conf = _tg_conf()
         if not conf["activo"]:
-            return _ir("/erp/jefatura", error="Falta el token del bot o el chat del grupo")
+            return _ir("/ajustes/alertas-ventas", error="Falta el token del bot o el chat del grupo")
         err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: aviso de instalaciones conectado a este grupo")
-        return _ir("/erp/jefatura", error=f"Telegram respondió: {err}") if err else _ir("/erp/jefatura", ok="Mensaje de prueba enviado al grupo")
-    return _ir("/erp/jefatura", ok="Aviso por Telegram guardado")
+        return _ir("/ajustes/alertas-ventas", error=f"Telegram respondió: {err}") if err else _ir("/ajustes/alertas-ventas", ok="Mensaje de prueba enviado al grupo de técnicos")
+    return _ir("/ajustes/alertas-ventas", ok="Aviso de instalaciones guardado")
 
 
 def de_instalacion(iid: int):

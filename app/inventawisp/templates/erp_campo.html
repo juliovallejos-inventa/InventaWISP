@@ -42,17 +42,7 @@
 {% for x in resumen %}<tr><td>{% if x.id %}<a href="?{{ qs(vendedor=x.id, tab='todas') }}"><b>{{ x.nombre }}</b></a>{% else %}{{ x.nombre }}{% endif %}</td><td>{{ x.equipo or '' }}</td>
 <td class="num">{{ x.prospectos|int }}</td><td class="num">{{ x.preventa|int }}</td><td class="num">{{ x.agenda|int }}</td><td class="num"><b>{{ x.instaladas|int }}</b></td><td class="num">{{ '%.2f'|format((x.monto or 0)|float) }}</td><td class="num">{{ x.anuladas|int }}</td><td class="num">{{ x.total }}</td></tr>{% endfor %}
 </table></div></div>{% endif %}
-{% if puede_telegram %}<div class="panel"><div class="panel-cab azul">Aviso de instalaciones por Telegram</div><div class="panel-cuerpo">
-<p style="font-size:12px;color:#555;margin-top:0">Cuando la oficina asigna o reprograma una instalación, se manda un mensaje al grupo de técnicos con cliente, dirección, ubicación en el mapa, fecha y técnico.
-Crea un bot con <b>@BotFather</b>, agrégalo al grupo y escribe aquí su token y el ID del grupo (empieza con -100…).</p>
-<form method="post" action="/erp/jefatura/telegram" class="herr" style="align-items:flex-end;flex-wrap:wrap;gap:8px">
-<label>Token del bot<br><input class="f" type="password" name="token" placeholder="{{ '•••••• (guardado)' if telegram.token else '123456:ABC…' }}" autocomplete="new-password" style="width:260px"></label>
-<label>ID del grupo<br><input class="f" name="chat" value="{{ telegram.chat }}" placeholder="-1001234567890" style="width:180px"></label>
-<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button>
-<button class="btn" name="probar" value="1"><i class="fa-brands fa-telegram"></i> Guardar y probar</button>
-{% if telegram.activo %}<button class="btn" name="quitar" value="1" onclick="return confirm('¿Quitar el aviso por Telegram?')"><i class="fa-regular fa-trash-can"></i> Quitar</button>{% endif %}
-<span style="font-size:12px;color:{{ '#00acac' if telegram.activo else '#8a96a3' }}"><i class="fa-solid fa-circle" style="font-size:8px"></i> {{ 'Activo' if telegram.activo else 'Sin configurar' }}</span></form>
-</div></div>{% endif %}
+
 <style>.ec-meta{display:flex;flex-wrap:wrap;gap:18px;align-items:center;background:#fff;border:1px solid var(--borde);border-left:4px solid #00acac;border-radius:4px;padding:10px 14px;margin:0 0 14px;font-size:13px}.ec-meta small{color:#8a96a3}.ec-mb{flex:1 1 260px}.ec-bar{position:relative;height:16px;background:#e9edf1;border-radius:8px;overflow:hidden;margin-top:4px}.ec-bar div{height:100%}.ec-bar em{position:absolute;inset:0;text-align:center;font:600 11px/16px inherit;font-style:normal;color:#2d353c}body.tm-oscuro .ec-meta{background:var(--sup)}body.tm-oscuro .ec-bar{background:var(--sup2)}
 .ec-t td{vertical-align:top}.ec-t tr:hover td{background:#f6f8fb}.ec-act{font-size:11px;opacity:.85;margin-left:8px}.ec-w .widget{min-height:96px}
 .pestanas .badge{font-size:10px;padding:1px 6px;margin-left:3px}
