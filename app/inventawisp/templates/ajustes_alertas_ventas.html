@@ -2,14 +2,17 @@
 <div class="panel"><div class="panel-cab azul">Alertas ventas · grupo general de Telegram</div><div class="panel-cuerpo">
 <p style="font-size:13px;color:#555;margin-top:0">Cada venta y cada cambio de estado se avisa en el grupo que configures aquí (grupo general de ventas): preventa registrada, validada, técnico asignado, reprogramada, en curso, instalada y anulada.
 Cada mensaje lleva el cliente, su celular, dirección, plan, vendedor y equipo, técnico y fecha cuando corresponde, y quién hizo el cambio.
-Deja el token en blanco para usar el bot que ya está conectado; solo pon otro si quieres un bot distinto.</p>
+Puedes usar el mismo bot ya configurado o uno distinto. Cada sección va a su propio grupo: el sistema no deja usar el grupo de respaldos ni el mismo grupo en ventas y técnicos, así los envíos no se cruzan.</p>
 {% if bot.usuario %}<div class="aviso ok" style="margin:0 0 12px"><i class="fa-brands fa-telegram"></i> Se usa el mismo bot <b>@{{ bot.usuario }}</b> de Ajustes › Cloud: no necesitas otro token.
 <a href="https://t.me/{{ bot.usuario }}?startgroup=inventa" target="_blank" rel="noopener"><b>Agregar el bot a un grupo</b></a>, escribe /start en ese grupo, pulsa <b>Detectar grupos</b> y elígelo en la lista «Grupo».
 <form method="post" action="/ajustes/alertas-ventas/detectar" style="display:inline;margin-left:8px"><button class="btn" style="height:26px"><i class="fa-solid fa-magnifying-glass"></i> Detectar grupos</button></form></div>{% endif %}
 <form method="post" action="/ajustes/alertas-ventas">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-<label>Token del bot<br><input class="f" type="password" name="token" placeholder="{{ '•••••• (guardado)' if conf.propio else ('se usa @' ~ bot.usuario if bot.usuario else ('mismo bot de instalaciones' if telegram.token else '123456:ABC…')) }}" autocomplete="new-password" style="width:260px"></label>
-{% if grupos %}<label>Grupo<br><select class="f" style="width:220px" onchange="if(this.value)this.form.chat.value=this.value"><option value="">— Elegir de los grupos del bot —</option>{% for g in grupos %}<option value="{{ g.chat_id }}">{{ g.nombre }} ({{ g.chat_id }})</option>{% endfor %}</select></label>{% endif %}
+<div style="flex-basis:100%;display:flex;gap:18px;flex-wrap:wrap;font-size:13px">
+<label style="font-weight:400;display:inline-flex;gap:6px;align-items:center"><input type="radio" name="bot" value="cloud" {{ 'checked' if not conf.propio }} onchange="this.form.querySelector('.tok').hidden=true"> Mismo bot ya configurado{% if bot.usuario %} (<b>@{{ bot.usuario }}</b>){% endif %}</label>
+<label style="font-weight:400;display:inline-flex;gap:6px;align-items:center"><input type="radio" name="bot" value="propio" {{ 'checked' if conf.propio }} onchange="this.form.querySelector('.tok').hidden=false"> Otro bot</label></div>
+<label class="tok" {{ 'hidden' if not conf.propio }}>Token del otro bot<br><input class="f" type="password" name="token" placeholder="{{ '•••••• (guardado; escribe otro para cambiarlo)' if conf.hay_token else '123456:ABC…' }}" autocomplete="new-password" style="width:300px"></label>
+{% if grupos %}<label>Grupo<br><select class="f" style="width:220px" onchange="if(this.value)this.form.chat.value=this.value"><option value="">— Elegir grupo detectado —</option>{% for g in grupos %}<option value="{{ g.chat_id }}">{{ g.nombre }} ({{ g.chat_id }})</option>{% endfor %}</select></label>{% endif %}
 <label>ID del grupo de ventas<br><input class="f" name="chat" value="{{ conf.chat }}" placeholder="-1001234567890" style="width:200px"></label>
 <span style="font-size:12px;color:{{ '#00acac' if conf.activo else '#8a96a3' }}"><i class="fa-solid fa-circle" style="font-size:8px"></i> {{ 'Activo' if conf.activo else 'Sin configurar' }}</span></div>
 <div style="margin:12px 0 6px;font-weight:700;font-size:13px">Avisar cuando:</div>
@@ -21,10 +24,13 @@ Deja el token en blanco para usar el bot que ya está conectado; solo pon otro s
 
 <div class="panel"><div class="panel-cab azul">Aviso de instalaciones · grupo de técnicos</div><div class="panel-cuerpo">
 <p style="font-size:13px;color:#555;margin-top:0">Cuando la oficina asigna o reprograma una instalación, se manda un mensaje al grupo de técnicos con cliente, dirección, ubicación en el mapa, fecha y técnico.
-Crea un bot con <b>@BotFather</b>, agrégalo al grupo y escribe aquí su token y el ID del grupo.</p>
+Usa el mismo bot o uno creado con <b>@BotFather</b>, agrégalo al grupo de técnicos y elígelo en la lista.</p>
 <form method="post" action="/erp/jefatura/telegram" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-<label>Token del bot<br><input class="f" type="password" name="token" placeholder="{{ '•••••• (guardado)' if telegram.propio else ('se usa @' ~ bot.usuario if bot.usuario else '123456:ABC…') }}" autocomplete="new-password" style="width:260px"></label>
-{% if grupos %}<label>Grupo<br><select class="f" style="width:220px" onchange="if(this.value)this.form.chat.value=this.value"><option value="">— Elegir de los grupos del bot —</option>{% for g in grupos %}<option value="{{ g.chat_id }}">{{ g.nombre }} ({{ g.chat_id }})</option>{% endfor %}</select></label>{% endif %}
+<div style="flex-basis:100%;display:flex;gap:18px;flex-wrap:wrap;font-size:13px">
+<label style="font-weight:400;display:inline-flex;gap:6px;align-items:center"><input type="radio" name="bot" value="cloud" {{ 'checked' if not telegram.propio }} onchange="this.form.querySelector('.tok').hidden=true"> Mismo bot ya configurado{% if bot.usuario %} (<b>@{{ bot.usuario }}</b>){% endif %}</label>
+<label style="font-weight:400;display:inline-flex;gap:6px;align-items:center"><input type="radio" name="bot" value="propio" {{ 'checked' if telegram.propio }} onchange="this.form.querySelector('.tok').hidden=false"> Otro bot</label></div>
+<label class="tok" {{ 'hidden' if not telegram.propio }}>Token del otro bot<br><input class="f" type="password" name="token" placeholder="{{ '•••••• (guardado; escribe otro para cambiarlo)' if telegram.hay_token else '123456:ABC…' }}" autocomplete="new-password" style="width:300px"></label>
+{% if grupos %}<label>Grupo<br><select class="f" style="width:220px" onchange="if(this.value)this.form.chat.value=this.value"><option value="">— Elegir grupo detectado —</option>{% for g in grupos %}<option value="{{ g.chat_id }}">{{ g.nombre }} ({{ g.chat_id }})</option>{% endfor %}</select></label>{% endif %}
 <label>ID del grupo de técnicos<br><input class="f" name="chat" value="{{ telegram.chat }}" placeholder="-1001234567890" style="width:200px"></label>
 <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button>
 <button class="btn" name="probar" value="1"><i class="fa-brands fa-telegram"></i> Guardar y probar</button>

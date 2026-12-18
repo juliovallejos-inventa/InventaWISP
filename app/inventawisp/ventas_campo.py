@@ -1044,9 +1044,10 @@ def _bot_cloud() -> str:
 
 
 def _tg_conf():
-    c = crud.ajustes_leer(["iw_erp_tg_token", "iw_erp_tg_chat"])
-    token = c["iw_erp_tg_token"] or _bot_cloud()
-    return {"token": token, "propio": bool(c["iw_erp_tg_token"]), "chat": c["iw_erp_tg_chat"], "activo": bool(token and c["iw_erp_tg_chat"])}
+    c = crud.ajustes_leer(["iw_erp_tg_token", "iw_erp_tg_chat", "iw_erp_tg_bot"])
+    propio = (c["iw_erp_tg_bot"] or ("propio" if c["iw_erp_tg_token"] else "cloud")) == "propio"
+    token = c["iw_erp_tg_token"] if propio else _bot_cloud()
+    return {"token": token, "propio": propio, "hay_token": bool(c["iw_erp_tg_token"]), "chat": c["iw_erp_tg_chat"], "activo": bool(token and c["iw_erp_tg_chat"])}
 
 
 def _tg_enviar(token: str, chat: str, texto: str) -> str:
@@ -1107,12 +1108,25 @@ _EMOJI = {"prospecto": "🆕", "preventa": "✅", "asignada": "👷", "reprogram
 
 
 def tgv_conf():
-    c = crud.ajustes_leer(["iw_erp_tgv_token", "iw_erp_tgv_chat", "iw_erp_tgv_eventos", "iw_erp_tg_token"])
-    token = c["iw_erp_tgv_token"] or c["iw_erp_tg_token"] or _bot_cloud()
+    c = crud.ajustes_leer(["iw_erp_tgv_token", "iw_erp_tgv_chat", "iw_erp_tgv_eventos", "iw_erp_tgv_bot"])
+    propio = (c["iw_erp_tgv_bot"] or ("propio" if c["iw_erp_tgv_token"] else "cloud")) == "propio"
+    token = c["iw_erp_tgv_token"] if propio else _bot_cloud()
     ev = c["iw_erp_tgv_eventos"]
     eventos = [e for e in ev.split(",") if e in EVENTOS_VENTA] if ev else list(EVENTOS_VENTA)
-    return {"token": token, "propio": bool(c["iw_erp_tgv_token"]), "chat": c["iw_erp_tgv_chat"], "eventos": eventos,
+    return {"token": token, "propio": propio, "hay_token": bool(c["iw_erp_tgv_token"]), "chat": c["iw_erp_tgv_chat"], "eventos": eventos,
             "activo": bool(token and c["iw_erp_tgv_chat"])}
+
+
+def _chat_cruzado(chat: str, otro: str) -> str:
+    """Cada grupo recibe solo lo suyo: no se puede usar el grupo de respaldos (Cloud) ni el de la otra sección."""
+    if not chat:
+        return ""
+    from . import respaldo
+    if any(str(g["chat_id"]) == chat for g in respaldo.grupos()):
+        return "Ese grupo ya recibe los respaldos de Cloud: elige otro grupo para no mezclar los envíos"
+    if chat == otro:
+        return "Ese grupo ya se usa en la otra sección: ventas y técnicos deben ir a grupos distintos"
+    return ""
 
 
 def alerta_venta(vid: int, estado: str, texto: str, op: int):
@@ -1158,11 +1172,17 @@ async def alertas_ventas_guardar(request: Request):
     form = await request.form()
     volver = "/ajustes/alertas-ventas"
     if form.get("quitar"):
-        crud.ajustes_guardar({"iw_erp_tgv_token": "", "iw_erp_tgv_chat": ""})
+        crud.ajustes_guardar({"iw_erp_tgv_chat": ""})
         return _ir(volver, ok="Alertas de ventas desactivadas")
     token, chat = (form.get("token") or "").strip(), (form.get("chat") or "").strip()
+    err = _chat_cruzado(chat, _tg_conf()["chat"])
+    if err:
+        return _ir(volver, error=err)
     ev = [x for x in form.getlist("eventos") if x in EVENTOS_VENTA]
-    datos = {"iw_erp_tgv_chat": chat, "iw_erp_tgv_eventos": ",".join(ev) or "ninguno"}
+    modo = "propio" if form.get("bot") == "propio" else "cloud"
+    if modo == "propio" and not token and not tgv_conf()["hay_token"]:
+        return _ir(volver, error="Escribe el token del otro bot")
+    datos = {"iw_erp_tgv_chat": chat, "iw_erp_tgv_eventos": ",".join(ev) or "ninguno", "iw_erp_tgv_bot": modo}
     if token:
         datos["iw_erp_tgv_token"] = token
     crud.ajustes_guardar(datos)
@@ -1179,13 +1199,13 @@ async def alertas_ventas_guardar(request: Request):
 def alertas_ventas_detectar(request: Request):
     """Grupos donde está el bot (lee sus últimos mensajes). No los agrega a Cloud: así no reciben respaldos."""
     from . import respaldo
-    token = tgv_conf()["token"]
+    tokens = {t for t in (tgv_conf()["token"], _tg_conf()["token"], _bot_cloud()) if t}
+    token = next(iter(tokens), "")
     if not token:
         return _ir("/ajustes/alertas-ventas", error="No hay bot conectado")
-    r_ = respaldo._tg(token, "getUpdates", b"", "application/x-www-form-urlencoded", 15)
     vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
     antes = len(vistos)
-    for u in r_.get("result") or []:
+    for u in [u for t in tokens for u in (respaldo._tg(t, "getUpdates", b"", "application/x-www-form-urlencoded", 15).get("result") or [])]:
         for k in ("message", "my_chat_member", "channel_post", "edited_message"):
             ch = (u.get(k) or {}).get("chat") or {}
             if ch.get("type") in ("group", "supergroup"):
@@ -1208,8 +1228,8 @@ def alertas_ventas(request: Request):
 
 def _grupos_bot(respaldo) -> list[dict]:
     vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
-    out = {str(g["chat_id"]): g["nombre"] for g in respaldo.grupos()}
-    out.update({k: v for k, v in vistos.items() if v or k not in out})
+    cloud = {str(g["chat_id"]) for g in respaldo.grupos()}
+    out = {k: v for k, v in vistos.items() if k not in cloud}  # el grupo de respaldos no se ofrece
     return [{"chat_id": k, "nombre": v or "Grupo"} for k, v in out.items()]
 
 
@@ -1217,11 +1237,17 @@ def _grupos_bot(respaldo) -> list[dict]:
 async def telegram_guardar(request: Request):
     form = await request.form()
     token, chat = (form.get("token") or "").strip(), (form.get("chat") or "").strip()
-    datos = {"iw_erp_tg_chat": chat}
+    err = "" if form.get("quitar") else _chat_cruzado(chat, tgv_conf()["chat"])
+    if err:
+        return _ir("/ajustes/alertas-ventas", error=err)
+    modo = "propio" if form.get("bot") == "propio" else "cloud"
+    if modo == "propio" and not token and not _tg_conf()["hay_token"] and not form.get("quitar"):
+        return _ir("/ajustes/alertas-ventas", error="Escribe el token del otro bot")
+    datos = {"iw_erp_tg_chat": chat, "iw_erp_tg_bot": modo}
     if token:
         datos["iw_erp_tg_token"] = token
     if form.get("quitar"):
-        datos = {"iw_erp_tg_token": "", "iw_erp_tg_chat": ""}
+        datos = {"iw_erp_tg_chat": ""}
     crud.ajustes_guardar(datos)
     if form.get("probar") and not form.get("quitar"):
         conf = _tg_conf()
