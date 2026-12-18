@@ -215,7 +215,7 @@ def _sin_permiso(request: Request):
     return pagina(request, "sin_permiso.html", mensaje=msg, status_code=403)
 
 
-ESTILOS = ("clasico", "moderno", "inventa")  # clásico (el de siempre), moderno y los colores de Inventa (brandboard)
+ESTILOS = ("clasico", "moderno", "inventa", "tabler")  # clásico (el de siempre), moderno y los colores de Inventa (brandboard)
 TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0,
             "estilo": "clasico", "modo": "claro", "idioma": "es"}  # estilo: aspecto · modo: claro/oscuro/auto · idioma: es/en
 
