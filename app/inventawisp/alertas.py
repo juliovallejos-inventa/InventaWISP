@@ -332,7 +332,7 @@ def _carros(op):
 
 # ---------------------------------------------------------------- técnico
 def _tecnico(op, me):
-    if not _p(op, "crm/campo/tecnico") or _libre(op):
+    if not _p(op, "crm/campo/tecnico") or _libre(op) or _p(op, "crm/campo/admin"):
         return []
     G, out, lid = "Mi trabajo", [], int(op["id"])
     from . import kardex
@@ -554,3 +554,62 @@ def pantalla(request: Request, usuario: int = 0):
     return pagina(request, "alertas.html", titulo="Alertas de " + viendo["nombre"] if viendo else "Mis alertas", grupos=grupos, usuarios=usuarios,
                   viendo=viendo, usuario=usuario, roles=ROLES_TXT, n_rojo=sum(1 for x in items if x["nivel"] == "rojo"),
                   n_ambar=sum(1 for x in items if x["nivel"] == "ambar"), total=len(items))
+
+
+# Catálogo de alertas: qué alerta recibe cada rol y por qué permiso (Julio 18/12). Mantener en sincronía con los generadores de arriba.
+# (grupo, alerta, colores posibles, regla) · regla = ("rol", [roles]) o ("perm", [permisos: basta uno])
+CATALOGO = [
+    ("Cobranza", "Por cobrar recuperable (activos con deuda y suspendidos de menos de 3 meses)", "ámbar", ("perm", ["crm/reportes/menu"])),
+    ("Cobranza", "Clientes del corte de este mes que siguen sin pagar", "rojo si >50 suspendidos, ámbar", ("perm", ["crm/reportes/menu"])),
+    ("Pagos de la empresa", "Pagos vencidos (préstamos, proveedores, pagos fijos)", "rojo", ("perm", ["crm/tesoreria/menu"])),
+    ("Pagos de la empresa", "Pagos que vencen en los próximos 7 días", "ámbar", ("perm", ["crm/tesoreria/menu"])),
+    ("Ventas del mes", "Meta general vs ritmo del mes, o «No hay meta»", "verde · ámbar · rojo", ("perm", ["crm/campo/admin"])),
+    ("Ventas del mes", "Instaladas vs el mes pasado a la misma fecha (empresa)", "verde · ámbar · rojo", ("perm", ["crm/campo/admin"])),
+    ("Ventas del mes", "Preventas que esperan validación más de un día", "ámbar", ("perm", ["crm/campo/admin"])),
+    ("Mi meta", "Su meta de instalaciones: avance, faltan, cuántas por día", "verde · ámbar · rojo", ("rol", ["jefe_ventas", "supervisor", "vendedor"])),
+    ("Mi meta", "Su meta en soles", "verde · ámbar · rojo", ("rol", ["jefe_ventas", "supervisor", "vendedor"])),
+    ("Mi meta", "Instaladas vs el mes pasado a la misma fecha (suyas o de su equipo)", "verde · ámbar", ("rol", ["jefe_ventas", "supervisor", "vendedor"])),
+    ("Mi meta", "Vendedores de su equipo sin instalaciones (desde el día 7)", "ámbar", ("rol", ["jefe_ventas", "supervisor"])),
+    ("Mi meta", "Sus ventas en agenda de instalación y en bandeja", "azul", ("rol", ["vendedor"])),
+    ("Zonas y rutas", "Zonas sin visitar hace más de 14 días", "ámbar", ("rol", ["jefe_ventas", "supervisor"])),
+    ("Zonas y rutas", "Equipos sin ruta para el siguiente día hábil", "ámbar", ("rol", ["jefe_ventas", "supervisor"])),
+    ("Mi bandeja", "Preventas por validar", "ámbar", ("perm", ["crm/campo/validar"])),
+    ("Mi bandeja", "Instalaciones por asignar técnico / con fecha pasada", "ámbar · rojo", ("perm", ["crm/campo/asignar"])),
+    ("Mi bandeja", "Órdenes de trabajo por asignar (rojo si hay urgentes)", "ámbar · rojo", ("perm", ["crm/campo/ordenes"])),
+    ("Mi bandeja", "Recojos de equipos por asignar", "ámbar", ("perm", ["crm/campo/ordenes"])),
+    ("Mi bandeja", "Solicitudes de técnicos sin responder", "ámbar", ("perm", ["crm/campo/ordenes"])),
+    ("Mi bandeja", "Promesas de pago que vencen hoy / vencidas", "ámbar · rojo", ("perm", ["crm/campo/validar", "crm/campo/asignar", "crm/campo/ordenes"])),
+    ("Planta", "Trabajos de planta en su bandeja sin asignar", "ámbar", ("perm", ["crm/campo/planta"])),
+    ("Almacén", "Productos agotados", "rojo", ("perm", ["almacen/productos/menu"])),
+    ("Almacén", "Productos en el mínimo o por debajo", "ámbar", ("perm", ["almacen/productos/menu"])),
+    ("Almacén", "Entregas a técnicos sin «Recibí» hace más de un día", "ámbar", ("perm", ["almacen/productos/menu"])),
+    ("Almacén", "Recojos de equipos por validar", "ámbar", ("perm", ["almacen/productos/menu"])),
+    ("Carros", "Documentos (SOAT, revisión) vencidos o por vencer en 30 días", "rojo · ámbar", ("perm", ["modulos/carros/dashboard_view"])),
+    ("Carros", "Mantenimientos atrasados o de esta semana", "rojo · ámbar", ("perm", ["modulos/carros/dashboard_view"])),
+    ("Mi trabajo (técnico)", "Órdenes de trabajo abiertas (rojo si hay urgentes)", "azul · rojo", ("perm", ["crm/campo/tecnico"])),
+    ("Mi trabajo (técnico)", "Instalaciones asignadas", "azul", ("perm", ["crm/campo/tecnico"])),
+    ("Mi trabajo (técnico)", "Material entregado por confirmar («Recibí»)", "ámbar", ("perm", ["crm/campo/tecnico"])),
+    ("Mi trabajo (técnico)", "Productos en su móvil", "azul", ("perm", ["crm/campo/tecnico"])),
+]
+
+
+@r.get("/erp/alertas/roles")
+def por_rol(request: Request):
+    from . import accesos
+    roles = [(k, t) for k, t in accesos.TIPOS_ERP]
+    filas_ = []
+    for g, nom, col, (tipo, vals) in CATALOGO:
+        celdas = {}
+        for k, _ in roles:
+            perf = accesos.PERFILES.get(k, [])
+            celdas[k] = (k in vals) if tipo == "rol" else any(v in perf for v in vals)
+            if g.startswith("Mi trabajo") and "crm/campo/admin" in perf:
+                celdas[k] = False
+        quien = ("Rol: " + ", ".join(dict(accesos.TIPOS_ERP).get(v, v).replace(" ERP", "") for v in vals)) if tipo == "rol" else \
+            "Permiso: " + " o ".join(accesos.ETIQUETAS.get(v, {"crm/reportes/menu": "Reportes", "crm/tesoreria/menu": "Finanzas internas"}.get(v, v)) for v in vals)
+        filas_.append({"grupo": g, "nombre": nom, "colores": col, "quien": quien, "celdas": celdas})
+    gente = {}
+    for u in filas("SELECT l.id, l.nombre, p.rol FROM login l JOIN iw_crm_personal p ON p.operador_id=l.id AND p.interno=0 AND p.activo=1 ORDER BY l.nombre"):
+        gente.setdefault(u["rol"], []).append(u)
+    from .main import pagina
+    return pagina(request, "alertas_roles.html", titulo="Alertas por rol", roles=roles, filas=filas_, gente=gente)

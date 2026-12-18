@@ -59,7 +59,7 @@ _R = [
     (A, r"/erp/pagos/pago/.*", ["crm/planilla/pagos"]),
     (A, r"/erp/pagos/adelantos/.+", ["crm/planilla/adelantos"]),
     (G, r"/erp/pagos.*", ["crm/planilla/menu"]),
-    (G, r"/erp/alertas/registro", ["crm/reportes/menu"]),
+    (G, r"/erp/alertas/(registro|roles)", ["crm/reportes/menu"]),
     (G, r"/erp/reportes/.*\.csv", ["crm/reportes/exportar"]),
     (G, r"/erp/reportes(/.*)?", ["crm/reportes/menu"]),
     (P, r"/erp/finanzas/(pagar|despagar)", ["crm/tesoreria/pagar"]),
