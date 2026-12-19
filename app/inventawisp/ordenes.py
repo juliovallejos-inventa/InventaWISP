@@ -770,7 +770,20 @@ def avisar_orden(request, oid: int, evento: str, extra: str = ""):
         quien = (valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or "") if request is not None else "Inventa ISP"
         lin.append(f"Por: {e(quien)}")
         texto = "\n".join(lin)
-        threading.Thread(target=lambda: vc._tg_enviar(conf["token"], conf["chat"], texto), daemon=True).start()
+        corto = [f"<b>{_EMO_O.get(evento, '•')} {e(EVENTOS_ORDEN[evento])}</b>"]
+        if o["ntecnico"] and evento in ("asignada", "en_curso"):
+            corto.append(f"<b>Técnico:</b> {e(o['ntecnico'])}")
+        if o["fecha_prog"] and evento == "asignada":
+            corto.append(f"<b>Fecha:</b> {o['fecha_prog']:%d/%m/%Y %H:%M}")
+        if evento in ("cerrada", "anulada") and o["nota_cierre"]:
+            corto.append(f"<b>{'Qué se hizo' if evento == 'cerrada' else 'Motivo'}:</b> {e(o['nota_cierre'][:400])}")
+        if evento.startswith("cambio_") and o.get("cambio_motivo"):
+            corto.append(f"<b>Motivo:</b> {e(MOTIVOS_CAMBIO.get(o['cambio_motivo'], o['cambio_motivo']))}")
+        if extra:
+            corto.append(f"<i>{e(extra[:300])}</i>")
+        corto.append(f"Por: {e(quien)}")
+        corto = "\n".join(corto)
+        threading.Thread(target=lambda: vc.tg_hilo(conf["token"], conf["chat"], f"orden:{oid}", texto, corto), daemon=True).start()
     except Exception:  # noqa: BLE001
         pass
 

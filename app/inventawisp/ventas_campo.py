@@ -37,7 +37,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
 from . import crud, seguridad
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
 BASE = "/erp/campo"
@@ -1069,14 +1069,44 @@ def _tg_conf():
     return {"token": token, "propio": propio, "hay_token": bool(c["iw_erp_tg_token"]), "chat": c["iw_erp_tg_chat"], "activo": bool(token and c["iw_erp_tg_chat"])}
 
 
-def _tg_enviar(token: str, chat: str, texto: str) -> str:
+def _tg_mandar(token: str, chat: str, texto: str, responder: int = 0) -> tuple[str, int]:
+    """(error, message_id). responder: id del mensaje al que se responde."""
     try:
-        datos = urllib.parse.urlencode({"chat_id": chat, "text": texto, "parse_mode": "HTML", "disable_web_page_preview": "true"}).encode()
-        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=datos, timeout=8) as resp:
+        d = {"chat_id": chat, "text": texto, "parse_mode": "HTML", "disable_web_page_preview": "true"}
+        if responder:
+            d.update(reply_to_message_id=str(responder), allow_sending_without_reply="true")
+        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=urllib.parse.urlencode(d).encode(), timeout=8) as resp:
             r_ = json.loads(resp.read().decode() or "{}")
-        return "" if r_.get("ok") else (r_.get("description") or "Telegram no aceptó el mensaje")
+        if r_.get("ok"):
+            return "", int((r_.get("result") or {}).get("message_id") or 0)
+        return (r_.get("description") or "Telegram no aceptó el mensaje"), 0
     except Exception as e:  # noqa: BLE001
-        return str(e)[:200]
+        return str(e)[:200], 0
+
+
+def _tg_enviar(token: str, chat: str, texto: str) -> str:
+    return _tg_mandar(token, chat, texto)[0]
+
+
+@una_vez
+def _tabla_hilos():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_tg_hilos (chat VARCHAR(40) NOT NULL, ref VARCHAR(40) NOT NULL, msg_id BIGINT NOT NULL, "
+                       "creado DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (chat, ref))"))
+
+
+def tg_hilo(token: str, chat: str, ref: str, completo: str, corto: str) -> str:
+    """Un hilo por caso en cada grupo (Julio 18/12): el primer aviso va completo; los avances siguientes, cortos y como
+    respuesta a ese primer mensaje. Si el mensaje inicial ya no existe, Telegram lo manda suelto."""
+    _tabla_hilos()
+    mid = valor("SELECT msg_id FROM iw_tg_hilos WHERE chat=:c AND ref=:r", c=str(chat), r=ref)
+    if mid:
+        return _tg_mandar(token, chat, corto, int(mid))[0]
+    err, nuevo = _tg_mandar(token, chat, completo)
+    if nuevo:
+        with engine.begin() as c:
+            c.execute(text("INSERT IGNORE INTO iw_tg_hilos (chat, ref, msg_id) VALUES (:c, :r, :m)"), {"c": str(chat), "r": ref, "m": nuevo})
+    return err
 
 
 def avisar_telegram(request, v, titulo: str) -> str:
@@ -1111,9 +1141,17 @@ def avisar_telegram(request, v, titulo: str) -> str:
         lineas.append(f"<b>Motivo:</b> {e(v['motivo'])}")
     lineas.append(f"Venta Nº {v['id']} · {str(request.base_url).rstrip('/')}{BASE}/{v['id']}")
     vid, op, texto = int(v["id"]), _op(request), "\n".join(lineas)
+    corto = [f"<b>🛠 {e(titulo)}</b>"]
+    if quien:
+        corto.append(f"<b>Técnico:</b> {e(quien)}")
+    if v.get("fecha_prog"):
+        corto.append(f"<b>Fecha:</b> {e(_cuando(v['fecha_prog'], v.get('prog_franja')))}")
+    if v.get("motivo") and v["estado"] == "reprogramada":
+        corto.append(f"<b>Motivo:</b> {e(v['motivo'])}")
+    corto = "\n".join(corto)
 
     def _enviar():
-        err = _tg_enviar(conf["token"], conf["chat"], texto)
+        err = tg_hilo(conf["token"], conf["chat"], f"inst:{vid}", texto, corto)
         with engine.begin() as c:
             _log(c, vid, op, "", "Aviso enviado al grupo de Telegram" if not err else f"No se pudo avisar por Telegram: {err}")
     threading.Thread(target=_enviar, daemon=True).start()
@@ -1199,14 +1237,15 @@ def alerta_venta(vid: int, estado: str, texto: str, op: int):
         if estado == "prospecto" and v["estado"] != "prospecto":
             return  # se validó sola al registrarse: va un solo mensaje (el de validada)
         quien = (valor("SELECT nombre FROM login WHERE id=:i", i=op) or "") if op else "Sistema"
+        e = html.escape
         if estado in ("prospecto", "preventa"):
-            err = _tg_enviar(conf["token"], conf["chat"], texto_registro(v, estado, quien))
+            err = tg_hilo(conf["token"], conf["chat"], f"venta:{vid}", texto_registro(v, estado, quien),
+                          f"<b>{_EMOJI.get(estado, '•')} {e(EVENTOS_VENTA[estado])}</b>\nPor: {e(quien)}")
             if err:
                 with engine.begin() as c:
                     c.execute(text("INSERT INTO iw_erp_ventas_log (venta_id, operador, estado, texto) VALUES (:v, 0, '', :t)"),
                               {"v": vid, "t": f"No se pudo enviar la alerta de ventas por Telegram: {err}"[:500]})
             return
-        e = html.escape
         lin = [f"<b>{_EMOJI.get(estado, '•')} Venta Nº {vid} · {e(EVENTOS_VENTA[estado])}</b>",
                f"<b>Cliente:</b> {e(v['nombre'] or '')} (DNI {e(v['dni'] or '')})", f"<b>Celular:</b> {e(v['celular'] or '')}"]
         dire = " · ".join(x for x in (v.get("direccion") or "", v.get("nzona") or "") if x)
@@ -1226,7 +1265,17 @@ def alerta_venta(vid: int, estado: str, texto: str, op: int):
         if texto:
             lin.append(f"<i>{e(texto[:300])}</i>")
         lin.append(f"Por: {e(quien)}")
-        err = _tg_enviar(conf["token"], conf["chat"], "\n".join(lin))
+        corto = [f"<b>{_EMOJI.get(estado, '•')} {e(EVENTOS_VENTA[estado])}</b>"]
+        if estado in ("asignada", "reprogramada", "en_curso", "instalada"):
+            tec = ", ".join(x for x in (v.get("ntecnico") or "", _cuad(v["ncuadrilla"]) if v.get("ncuadrilla") else "") if x)
+            if tec:
+                corto.append(f"<b>Técnico:</b> {e(tec)}")
+            if v.get("fecha_prog") and estado != "instalada":
+                corto.append(f"<b>Fecha:</b> {e(_cuando(v['fecha_prog'], v.get('prog_franja')))}")
+        if texto:
+            corto.append(f"<i>{e(texto[:300])}</i>")
+        corto.append(f"Por: {e(quien)}")
+        err = tg_hilo(conf["token"], conf["chat"], f"venta:{vid}", "\n".join(lin), "\n".join(corto))
         if err:
             with engine.begin() as c:
                 c.execute(text("INSERT INTO iw_erp_ventas_log (venta_id, operador, estado, texto) VALUES (:v, 0, '', :t)"),
