@@ -672,6 +672,14 @@ async def cerrar(request: Request, oid: int):
         nota = (form.get("nota") or "").strip()[:3000]
         if not nota:
             raise ValueError("Escribe qué se hizo para cerrar la orden")
+        if o["tipo"] in DE_PLANTA:  # Julio 18/12: las labores de planta liquidan materiales al cerrar
+            from . import kardex
+            if kardex.materiales_de("orden", oid):
+                nota += " · Materiales liquidados"
+            elif str(form.get("sin_materiales") or "") == "1":
+                nota += " · Sin materiales"
+            else:
+                raise ValueError("Registra los materiales usados (se descuentan de tu stock) o marca «No usé materiales» para cerrar")
         wifi = _wifi_form(form) if o["tipo"] != "recojo" else {}
         if o["tipo"] == "recojo":
             from . import recojo
