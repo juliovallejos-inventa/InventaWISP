@@ -16,6 +16,19 @@ ESTADOS = [("0", "PENDIENTE"), ("1", "CERRADO"), ("2", "EN CURSO")]
 COLORES = {"0": "#e69a28", "1": "#43a047", "2": "#2f6fd6"}
 
 
+def _sinc_ordenes():
+    """Julio 19/12: lo de planta creado o cambiado en Tareas pasa al momento a Órdenes y avisa al grupo de planta."""
+    import threading
+    from . import ordenes
+
+    def _f():
+        try:
+            ordenes.sincronizar_tareas(True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[tareas] sincronizar: {e}", flush=True)
+    threading.Thread(target=_f, daemon=True).start()
+
+
 def _pagina(request, nombre, **ctx):
     from .main import pagina
     return pagina(request, nombre, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""), **ctx)
@@ -286,6 +299,7 @@ async def guardar(request: Request, tid: int = 0):
         crud.guardar("tareas", "id", tid, d)
     except Exception as e:  # noqa: BLE001
         return RedirectResponse(f"/tareas/{tid or 'nueva'}?error=" + quote(str(e)), status_code=303)
+    _sinc_ordenes()
     return RedirectResponse("/tareas?ok=" + quote("Tarea guardada"), status_code=303)
 
 
@@ -294,4 +308,5 @@ def eliminar(request: Request, tid: int):
     if not _en_alcance(_alcance(request), fila("SELECT operador, departamento FROM tareas WHERE id=:i", i=tid)):
         return RedirectResponse("/tareas?error=" + quote("Esa tarea no es de tu equipo"), status_code=303)
     crud.eliminar("tareas", "id", tid)
+    _sinc_ordenes()
     return RedirectResponse("/tareas?ok=" + quote("Tarea eliminada"), status_code=303)
