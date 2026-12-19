@@ -8,13 +8,19 @@ window.iwAchicar=function(file){return new Promise(res=>{
   const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);
   cv.toBlob(b=>res(b&&b.size<file.size?new File([b],(file.name||'foto').replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):file),'image/jpeg',0.82)};
  img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})};
+window.iwGps=function(){if(window.iwGpsOn||!navigator.geolocation)return;window.iwGpsOn=1;
+ const ok=p=>{if(!window.iwPos||p.coords.accuracy<=window.iwPos.coords.accuracy||Date.now()-window.iwPos.timestamp>60000)window.iwPos=p};
+ navigator.geolocation.getCurrentPosition(ok,()=>{},{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
+ navigator.geolocation.watchPosition(ok,()=>{},{enableHighAccuracy:true,maximumAge:60000,timeout:60000})};
+if(document.querySelector('form.ft-f'))iwGps();
+document.addEventListener('click',e=>{if(e.target.closest('.ft-tomar'))iwGps()},true);
 window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp.files.length){alert('Toma o elige al menos una foto');return false}
  if(!window.fetch||!window.FormData)return true;
  const bt=f.querySelector('button.prim');bt.disabled=true;bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Optimizando…';
  window.tkOcupado=true;
  (async()=>{try{const fd=new FormData();for(const [k,v] of new FormData(f))if(k!=='fotos')fd.append(k,v);
-  bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Ubicación…';
-  const pos=await new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok(p),()=>ok(null),{enableHighAccuracy:true,timeout:8000,maximumAge:60000})});
+  // la ubicación se toma en segundo plano desde que abre la pantalla; aquí solo se espera 1,5 s como máximo (Julio 18/12)
+  let pos=window.iwPos;if(!pos){iwGps();for(let k=0;k<6&&!window.iwPos;k++)await new Promise(ok=>setTimeout(ok,250));pos=window.iwPos}
   if(pos){fd.append('gps',pos.coords.latitude.toFixed(6)+','+pos.coords.longitude.toFixed(6));fd.append('prec',String(Math.round(pos.coords.accuracy||0)))}
   let i=0;for(const x of inp.files){fd.append('fotos',await iwAchicar(x));bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+(++i)+'/'+inp.files.length}
   bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Subiendo…';
