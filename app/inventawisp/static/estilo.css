@@ -397,3 +397,5 @@ body:not(.tm-tabler) #cont :is(button,a,span)[style*="background:#00acac"],body:
 #lat ul ul li.mn-grp.mn-pl{cursor:pointer;display:flex;align-items:center;padding-top:9px;padding-bottom:7px}#lat ul ul li.mn-grp.mn-pl:hover{background:rgba(127,140,160,.16)}#lat ul ul li.mn-grp.mn-ab{background:rgba(127,140,160,.10)}#lat ul ul li.mn-grp .flecha{margin-left:auto;margin-right:18px;font-size:9px;transition:transform .15s}#lat ul ul li.mn-grp.mn-ab .flecha{transform:rotate(90deg)}#lat ul ul li.mn-oc{display:none!important}
 /* Julio 19/12: los mapas (Leaflet) quedan debajo de menús, desplegables y ventanas: sus capas internas no salen de su caja */
 div.leaflet-container{z-index:0;isolation:isolate}
+/* Julio 19/12: en celular el buscador se oculta; los botones de la barra van a la derecha y sus menús no salen de la pantalla */
+@media(max-width:480px){#cab .cab-ic{margin-left:auto}#cab .dd{max-width:calc(100vw - 16px)}#cab .noti{width:calc(100vw - 16px)}}
