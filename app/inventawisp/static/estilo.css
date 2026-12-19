@@ -202,7 +202,7 @@ button.ig-ad{cursor:pointer}button.ig-ad:hover{background:#dde1e6}
  .panel{margin-bottom:12px}.panel-cuerpo{padding:10px}
  .herr{gap:6px}.herr .f,.herr select{max-width:100%}.herr input[name=q]{width:100%!important;margin-left:0!important}
  table.t{font-size:12px}div[style*="overflow-x"],.panel-cuerpo{overflow-x:auto;-webkit-overflow-scrolling:touch}
- .pestanas{overflow-x:auto;white-space:nowrap;display:flex}.pestanas a{flex:none}
+ .pestanas,.pestanas.inv{overflow-x:auto;white-space:nowrap;display:flex;flex-wrap:nowrap!important;scrollbar-width:none;-webkit-overflow-scrolling:touch}.pestanas::-webkit-scrollbar{display:none}.pestanas a{flex:none}
  .dt-bar{flex-wrap:wrap}.dt-bar .dt-q{width:100%;margin-left:0}
  #cab .buscar input{width:120px}#cab .cab-ic>.ci:first-child{display:none}#cab .usuario{padding:0 10px}#cab .usuario{font-size:0}#cab .usuario .av{font-size:12px}
  .mod-c,#iw-modal .mod-c{width:96vw!important;max-width:96vw!important}
