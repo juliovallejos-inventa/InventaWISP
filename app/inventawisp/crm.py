@@ -492,6 +492,17 @@ def _grupos_personal(titulo="Datos de identidad", con_pago=False, con_rem=False,
     return g[:3] + ([_grupo_pago()] if con_pago else []) + ([_grupo_rem()] if con_rem else []) + g[3:]
 
 
+def _empresas_ruc():
+    """Julio 18/12: el RUC de la ficha se elige de las empresas registradas en ERP › Empresas (RUC)."""
+    from . import rrhh_docs
+    try:
+        rrhh_docs.tablas()
+        return [("", "Sin empresa")] + [(e["ruc"], f"{e['ruc']} · {(e['nombre_corto'] or e['razon_social'] or '').strip()}".rstrip(" ·"))
+                                        for e in filas("SELECT ruc, razon_social, nombre_corto FROM iw_rrhh_empresas ORDER BY activa DESC, nombre_corto, razon_social")]
+    except Exception:  # noqa: BLE001
+        return [("", "Sin empresa")]
+
+
 def _grupos_base():
     return [("Datos de identidad", [Campo("dni", "DNI", requerido=True), Campo("nombre", "Nombre completo", requerido=True),
                                     Campo("fecha_nacimiento", "Fecha de nacimiento", "fecha")]),
@@ -500,8 +511,8 @@ def _grupos_base():
                                  Campo("modalidad", "Modalidad", "select", [("", "Sin modalidad")] + [(m, m) for m in MODALIDADES]),
                                  Campo("fecha_ingreso", "Fecha ingreso", "fecha"), Campo("fecha_salida", "Fecha salida", "fecha"),
                                  Campo("activo", "Estado", "select", [("1", "Activo"), ("0", "Inactivo")]),
-                                 Campo("ruc_empresa", "RUC de empresa", placeholder="20XXXXXXXXX",
-                                       tip="RUC de la empresa con la que está contratado (11 dígitos)")]),
+                                 Campo("ruc_empresa", "RUC de empresa", "select", _empresas_ruc(),
+                                       tip="Empresa con la que está contratado. Se registran en ERP › Empresas (RUC); si cambia de empresa, en Boletas se anotan los tramos con fechas")]),
             _grupo_rrhh(),
             ("Indumentaria", [Campo("talla_polo", "Talla polo"), Campo("talla_camisa", "Talla camisa"), Campo("talla_pantalon", "Talla pantalón"),
                               Campo("talla_zapatos", "Talla zapatos")]),

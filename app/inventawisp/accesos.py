@@ -46,7 +46,8 @@ PERFILES = {
     # Julio 18/12: Recursos humanos — todo el personal (fichas, cuenta de pago, brevetes), asistencia y ausencias, rendimiento
     "rrhh": ["crm/rrhh/menu", "crm/rrhh/ausencias", "crm/personal/menu", "crm/personal/nuevo", "crm/personal/editar", "crm/personal/brevete",
              "crm/personal/exportar", "crm/personal/tipos", "crm/personal/pago", "crm/equipos/menu", "crm/asistencia/menu", "crm/asistencia/marcar",
-             "crm/rendimiento/menu", "crm/rendimiento/exportar"],
+             "crm/rendimiento/menu", "crm/rendimiento/exportar",
+             "crm/rrhh_docs/ver", "crm/rrhh_docs/subir", "crm/rrhh_docs/ajustes", "crm/boletas/ver", "crm/boletas/subir"],
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
     # jefe de planta: registra y edita a sus técnicos; en Personal solo ve a los que tiene a cargo y los que él registró
     # (Julio 12/12) también arma cuadrillas y ve/marca asistencia de su personal; rutas no

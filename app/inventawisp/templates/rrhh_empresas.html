@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Empresas del grupo (RUC)</div><div class="panel-cuerpo">
+{% include "_rrhh_docs_css.html" %}
+<p class="rd-ay">Cada empresa con su RUC. El régimen laboral se registra por fechas: si una empresa pasó de micro a pequeña, se agrega el cambio con la fecha y desde ahí cambian vacaciones, CTS y gratificaciones de sus trabajadores. En la ficha de Personal, «RUC de empresa» elige una de estas.</p>
+{% if sin_ruc %}<p class="rd-ay" style="color:#9a6200"><i class="fa-solid fa-triangle-exclamation"></i> {{ sin_ruc }} trabajadores activos no tienen RUC de empresa en su ficha.</p>{% endif %}
+<div class="rd-w"><table class="rd-t"><tr><th>RUC</th><th>Razón social</th><th>Nombre corto</th><th>Régimen hoy</th><th>Cambios de régimen</th><th class="n">Personal</th><th>Estado</th>{% if editar %}<th></th>{% endif %}</tr>
+{% for e in emp %}<tr>
+<td><b>{{ e.ruc }}</b></td><td>{{ e.razon_social or '—' }}{% if not e.razon_social %} <span class="rd-tag a">completa los datos</span>{% endif %}</td><td>{{ e.nombre_corto }}</td>
+<td><span class="rd-tag {{ 'v' if e.reg_hoy == 'general' else ('a' if e.reg_hoy == 'pequena' else 'g') }}">{{ regimenes[e.reg_hoy] }}</span></td>
+<td style="font-size:12px">{% for g in e.regs %}<div>{{ 'Desde el inicio' if g.desde.year <= 2000 else 'Desde ' ~ g.desde.strftime('%d/%m/%Y') }}: {{ regimenes[g.regimen] }}{% if editar and e.regs|length > 1 %} <form class="inl" method="post" action="/erp/rrhh/empresas/regimen/{{ g.id }}/quitar" onsubmit="return confirm('¿Quitar este cambio de régimen?')"><button class="ib" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</div>{% else %}<span class="rd-fu">Régimen general (sin registrar)</span>{% endfor %}
+{% if editar %}<details><summary style="cursor:pointer;color:#2d5be3">+ Cambio de régimen</summary><form method="post" action="/erp/rrhh/empresas/{{ e.id }}/regimen" class="rd-f" style="margin-top:6px">
+<label>Desde<input class="f" type="date" name="desde" required></label><label>Régimen<select class="f" name="regimen">{% for k, v in regimenes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label><button class="btn prim">Agregar</button></form></details>{% endif %}</td>
+<td class="n">{{ e.n_personal }}</td><td>{{ 'Activa' if e.activa else 'Inactiva' }}</td>
+{% if editar %}<td><details><summary style="cursor:pointer;color:#2d5be3">Editar</summary><form method="post" action="/erp/rrhh/empresas" class="rd-f" style="margin-top:6px;min-width:260px">
+<input type="hidden" name="id" value="{{ e.id }}"><label>RUC<input class="f" name="ruc" value="{{ e.ruc }}" maxlength="11" required></label>
+<label>Razón social<input class="f" name="razon_social" value="{{ e.razon_social }}" required></label><label>Nombre corto<input class="f" name="nombre_corto" value="{{ e.nombre_corto }}"></label>
+<label>Estado<select class="f" name="activa"><option value="1">Activa</option><option value="0" {{ 'selected' if not e.activa }}>Inactiva</option></select></label><button class="btn prim">Guardar</button></form></details></td>{% endif %}
+</tr>{% else %}<tr><td colspan="8" class="rd-vacio">Aún no hay empresas.</td></tr>{% endfor %}</table></div>
+{% if editar %}<div class="rd-c" style="margin-top:14px"><h3><i class="fa-solid fa-building-circle-check"></i> Registrar empresa</h3>
+<form method="post" action="/erp/rrhh/empresas" class="rd-f"><label>RUC<input class="f" name="ruc" maxlength="11" placeholder="20XXXXXXXXX" required></label>
+<label>Razón social<input class="f" name="razon_social" required></label><label>Nombre corto<input class="f" name="nombre_corto" placeholder="Para listas y filtros"></label>
+<label>Régimen actual<select class="f" name="regimen">{% for k, v in regimenes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<button class="btn prim"><i class="fa-solid fa-plus"></i> Registrar</button></form></div>{% endif %}
+</div></div>{% endblock %}

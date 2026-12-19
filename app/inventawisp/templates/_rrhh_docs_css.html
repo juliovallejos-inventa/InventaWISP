@@ -1,0 +1,23 @@
+<style>
+.rd-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}.rd-tabs a{padding:7px 12px;border-radius:8px;font-size:13px;text-decoration:none;color:#3b4a5e;background:#eef2f8}
+.rd-tabs a.on{background:#2d5be3;color:#fff;font-weight:600}
+.rd-t{width:100%;border-collapse:collapse;font-size:13px}.rd-t td,.rd-t th{padding:6px 7px;border-bottom:1px solid #eef1f5;text-align:left;vertical-align:middle}
+.rd-t th{font-size:11px;text-transform:uppercase;color:#6b778a;background:#f7f9fc}.rd-t td.n,.rd-t th.n{text-align:right}.rd-t td.c,.rd-t th.c{text-align:center}
+.rd-w{overflow-x:auto}.rd-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:14px;margin-top:14px}
+.rd-c{border:1px solid #e3e8ef;border-radius:12px;padding:12px 14px;background:#fff;min-width:0}
+.rd-c h3{margin:0 0 10px;font-size:15px;color:#1f3b66;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rd-c h3 small{margin-left:auto;font-weight:400;color:#667386}
+.rd-tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;background:#e7eefc;color:#1e4fd1}
+.rd-tag.v{background:#e3f6ee;color:#0a7a50}.rd-tag.a{background:#fff2d9;color:#9a6200}.rd-tag.r{background:#fde3e0;color:#c9372c}.rd-tag.g{background:#eef0f3;color:#6b7785}
+.rd-ok{color:#0a8a5a;font-weight:700}.rd-pe{color:#b97400;font-weight:700}.rd-ve{color:#d23b3b;font-weight:700}.rd-fu{color:#b8c0cc}
+.rd-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}.rd-f label{font-size:12px;color:#6b778a;display:block}
+.rd-f .f{width:100%}.rd-ay{font-size:12.5px;color:#667386;margin:4px 0 10px}
+.rd-cel a{color:inherit;text-decoration:none}.rd-vacio{color:#6b7785;font-size:13px;padding:6px 0}
+.rd-k{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}.rd-k div{border:1px solid #e3e8ef;border-radius:10px;padding:8px 14px;background:#fff;min-width:130px}
+.rd-k small{display:block;color:#6b778a;font-size:11.5px}.rd-k b{font-size:20px}
+form.inl{display:inline}button.ib{background:none;border:0;cursor:pointer;color:#c9372c;padding:2px 4px}
+</style>
+<div class="rd-tabs">{% set t = request.url.path %}
+<a href="/erp/rrhh/documentos" class="{{ 'on' if 'documentos' in t }}"><i class="fa-solid fa-folder-open"></i> Documentos de empresa</a>
+<a href="/erp/rrhh/boletas" class="{{ 'on' if 'boletas' in t or 'trabajador' in t }}"><i class="fa-solid fa-file-invoice-dollar"></i> Boletas</a>
+<a href="/erp/rrhh/empresas" class="{{ 'on' if 'empresas' in t }}"><i class="fa-solid fa-building"></i> Empresas (RUC)</a>
+<a href="/erp/rrhh"><i class="fa-solid fa-gauge"></i> Panel de RRHH</a></div>

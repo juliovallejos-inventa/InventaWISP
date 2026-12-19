@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ p.nombre }} · DNI {{ p.dni }}<span class="der"><a class="btn" style="height:24px" href="/erp/personal/{{ p.id }}"><i class="fa-solid fa-id-card"></i> Ficha</a></span></div><div class="panel-cuerpo">
+{% include "_rrhh_docs_css.html" %}
+<div class="rd-k">
+<div><small>Vacaciones pendientes</small><b class="{{ 'rd-pe' if vac.saldo > 0 else 'rd-ok' }}">{{ vac.saldo }} días</b><small>{{ vac.ganados }} ganados · {{ vac.usados }} tomados</small></div>
+{% set nov = ben|selectattr('vencida')|list %}<div><small>CTS / gratificaciones sin boleta</small><b class="{{ 'rd-ve' if nov else 'rd-ok' }}">{{ nov|length }}</b><small>de las que corresponden</small></div>
+<div><small>Boletas mensuales faltantes</small><b class="{{ 'rd-pe' if faltan else 'rd-ok' }}">{{ faltan|length }}</b><small>meses en planilla</small></div>
+{% if ade %}<div><small>Adelantos por descontar</small><b class="{{ 'rd-pe' if ade.pendiente else 'rd-ok' }}">S/ {{ '%.2f'|format(ade.pendiente) }}</b><small>saldo de cuenta S/ {{ '%.2f'|format(ade.saldo) }}{{ ' a favor' if ade.saldo > 0 else (' en contra' if ade.saldo < 0 else '') }}</small></div>{% endif %}
+</div>
+<div class="rd-g">
+<div class="rd-c"><h3><i class="fa-solid fa-building"></i> Empresa por periodo</h3>
+{% if trs and trs[0].implicito %}<p class="rd-ay">Sale de su ficha (RUC {{ trs[0].ruc }} desde su ingreso). Si estuvo en otra empresa antes, registra los tramos.</p>{% endif %}
+<table class="rd-t"><tr><th>Empresa</th><th>Desde</th><th>Hasta</th><th>Modalidad</th><th></th></tr>
+{% for t in trs %}<tr><td>{{ t.nombre_corto or t.razon_social or '' }} <small>{{ t.ruc }}</small></td><td>{{ t.desde.strftime('%d/%m/%Y') }}</td>
+<td>{% if t.hasta %}{{ t.hasta.strftime('%d/%m/%Y') }}{% else %}<span class="rd-tag">Actual</span>{% if subir and not t.implicito %}<details style="display:inline-block"><summary style="cursor:pointer;color:#2d5be3;font-size:12px">cerrar</summary><form method="post" action="/erp/rrhh/trabajador/{{ p.id }}/tramo/{{ t.id }}/cerrar" style="display:flex;gap:4px"><input class="f" type="date" name="hasta" required style="height:26px"><button class="btn prim" style="height:26px">OK</button></form></details>{% endif %}{% endif %}</td>
+<td>{{ t.modalidad }}</td><td>{% if subir and not t.implicito %}<form class="inl" method="post" action="/erp/rrhh/trabajador/{{ p.id }}/tramo/{{ t.id }}/quitar" onsubmit="return confirm('¿Quitar este tramo?')"><button class="ib"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="rd-vacio">Sin empresa: registra el tramo o pon el RUC y la fecha de ingreso en su ficha.</td></tr>{% endfor %}</table>
+{% if subir %}<details style="margin-top:8px"><summary style="cursor:pointer;color:#2d5be3">+ Agregar tramo de empresa</summary><form method="post" action="/erp/rrhh/trabajador/{{ p.id }}/tramo" class="rd-f" style="margin-top:6px">
+<label>Empresa<select class="f" name="empresa_id">{% for e in empresas %}<option value="{{ e.id }}">{{ e.nombre_corto or e.razon_social or e.ruc }} · {{ e.ruc }}</option>{% endfor %}</select></label>
+<label>Desde<input class="f" type="date" name="desde" required></label><label>Hasta (vacío = actual)<input class="f" type="date" name="hasta"></label>
+<label>Modalidad<select class="f" name="modalidad"><option>Planilla</option><option>Contrato</option><option>Externo</option></select></label><button class="btn prim">Guardar</button></form>
+<p class="rd-ay">El primer tramo que registres reemplaza al que salía de la ficha, así que registra todos sus tramos.</p></details>{% endif %}</div>
+
+<div class="rd-c"><h3><i class="fa-solid fa-umbrella-beach"></i> Vacaciones <small>{{ vac.ganados }} ganados · {{ vac.usados }} tomados · {{ vac.saldo }} pendientes</small></h3>
+<table class="rd-t"><tr><th>Año cumplido</th><th>Empresa</th><th>Régimen</th><th class="n">Días</th></tr>
+{% for x in vac.anios %}<tr><td>{{ x.aniv.strftime('%d/%m/%Y') }}</td><td>{{ x.empresa }}</td><td>{{ x.regimen }}</td><td class="n">{{ x.dias }}</td></tr>{% else %}<tr><td colspan="4" class="rd-vacio">Aún no cumple un año de servicio.</td></tr>{% endfor %}</table>
+<b style="font-size:12px;display:block;margin-top:8px">Tomadas (Panel de RRHH › Vacaciones)</b>
+<table class="rd-t">{% for x in vac.tomadas %}<tr><td>{{ x.desde.strftime('%d/%m/%Y') }} al {{ x.hasta.strftime('%d/%m/%Y') }}</td><td>{{ x.nota }}</td><td class="n">{{ x.dias }} días</td></tr>{% else %}<tr><td class="rd-vacio">Ninguna registrada.</td></tr>{% endfor %}</table></div>
+
+<div class="rd-c"><h3><i class="fa-solid fa-gift"></i> CTS y gratificaciones</h3>
+<p class="rd-ay">Según el régimen de la empresa en cada periodo: general completa, pequeña empresa la mitad, microempresa no corresponde. «Pagada» = tiene boleta de CTS o gratificación de ese mes.</p>
+<div class="rd-w"><table class="rd-t"><tr><th>Concepto</th><th>Empresa</th><th>¿Corresponde?</th><th>Estado</th></tr>
+{% for b in ben|reverse %}<tr><td>{{ b.nombre }}</td><td>{{ b.empresa }}<br><small style="color:#6b778a">{{ b.regimen }}</small></td><td>{{ b.detalle }}</td>
+<td>{% if not b.corresponde %}<span class="rd-tag g">No aplica</span>{% elif b.pagada %}<span class="rd-tag v">Pagada</span>{% elif b.vencida %}<span class="rd-tag r">Sin boleta</span>{% else %}<span class="rd-tag a">Por pagar</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="rd-vacio">Sin periodos en planilla.</td></tr>{% endfor %}</table></div></div>
+
+{% if ade %}<div class="rd-c"><h3><i class="fa-solid fa-hand-holding-dollar"></i> Adelantos <small><a href="/erp/pagos/cuenta/{{ p.id }}">Ver cuenta</a></small></h3>
+<table class="rd-t"><tr><th>Fecha</th><th class="n">Monto</th><th>Cuotas</th><th class="n">Por descontar</th></tr>
+{% for a in ade.lista %}<tr><td>{{ a.fecha.strftime('%d/%m/%Y') }}<br><small style="color:#6b778a">{{ a.nota }}</small></td><td class="n">S/ {{ '%.2f'|format(a.monto) }}</td><td>{{ a.cuotas - a.cuotas_pend }} de {{ a.cuotas }}</td><td class="n">{{ 'S/ %.2f'|format(a.pendiente) if a.pendiente else '—' }}</td></tr>
+{% else %}<tr><td colspan="4" class="rd-vacio">Sin adelantos activos.</td></tr>{% endfor %}</table></div>{% endif %}
+</div>
+
+<div class="rd-c" style="margin-top:14px"><h3><i class="fa-solid fa-file-invoice-dollar"></i> Boletas <small>{% if faltan %}faltan: {{ faltan[-12:]|join(', ') }}{{ ' y más' if faltan|length > 12 }}{% endif %}</small></h3>
+<div class="rd-w"><table class="rd-t"><tr><th>Periodo</th><th>Tipo</th><th>Empresa</th><th class="n">Neto</th><th>Archivo</th><th>Subió</th><th></th></tr>
+{% for b in bols %}<tr><td>{{ mes3[b.mes] }} {{ b.anio }}</td><td>{{ tipos_boleta.get(b.tipo, b.tipo) }}</td><td>{{ emp.get(b.empresa_id, '?') }}</td><td class="n">{{ 'S/ %.2f'|format(b.neto) if b.neto is not none else '' }}</td>
+<td>{% if b.archivo %}<a href="/erp/rrhh/boletas/{{ b.id }}/archivo" target="_blank"><i class="fa-regular fa-file-pdf"></i> Ver</a>{% else %}<span class="rd-tag g" title="{{ b.nota }}">Sin archivo</span>{% endif %}</td>
+<td style="font-size:12px">{{ b.quien or '' }} {{ b.subido.strftime('%d/%m/%Y') if b.subido }}</td>
+<td>{% if borrar %}<form class="inl" method="post" action="/erp/rrhh/boletas/{{ b.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta boleta?')"><input type="hidden" name="volver" value="{{ volver }}"><button class="ib"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="rd-vacio">Aún no tiene boletas.</td></tr>{% endfor %}</table></div>
+{% if subir %}<details style="margin-top:8px" open><summary style="cursor:pointer;color:#2d5be3">+ Subir boleta firmada</summary><form method="post" action="/erp/rrhh/boletas" enctype="multipart/form-data" class="rd-f" style="margin-top:6px">
+<input type="hidden" name="personal_id" value="{{ p.id }}"><input type="hidden" name="volver" value="{{ volver }}">
+<label>Periodo<input class="f" type="month" name="periodo" value="{{ hoy.strftime('%Y-%m') }}" required></label>
+<label>Tipo<select class="f" name="tipo">{% for k, v in tipos_boleta.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label>Empresa<select class="f" name="empresa_id"><option value="0">La de ese periodo</option>{% for e in empresas %}<option value="{{ e.id }}">{{ e.nombre_corto or e.razon_social or e.ruc }}</option>{% endfor %}</select></label>
+<label>Neto S/ (opcional)<input class="f" type="number" step="0.01" name="neto"></label>
+<label style="grid-column:span 2">PDF firmado<input class="f" type="file" name="archivo" accept=".pdf,image/*"></label>
+<label><input type="checkbox" name="sin_archivo" value="1"> Sin archivo (pagada, sin boleta escaneada)</label><label>Nota<input class="f" name="nota"></label>
+<button class="btn prim"><i class="fa-solid fa-upload"></i> Guardar</button></form></details>{% endif %}</div>
+</div></div>{% endblock %}

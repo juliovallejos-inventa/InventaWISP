@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Documentos de empresa · {{ anio }}</div><div class="panel-cuerpo">
+{% include "_rrhh_docs_css.html" %}
+<form method="get" class="rd-f" style="grid-template-columns:auto auto 1fr;margin-bottom:6px"><label>Año<select class="f" name="anio" onchange="this.form.submit()">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></label>
+<label>Empresa<select class="f" name="empresa" onchange="this.form.submit()"><option value="0">Todas</option>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if e.id == empresa }}>{{ e.nombre_corto or e.razon_social or e.ruc }} · {{ e.ruc }}</option>{% endfor %}</select></label></form>
+<div class="rd-k"><div><small>Vencidos</small><b class="{{ 'rd-ve' if venc else 'rd-ok' }}">{{ venc }}</b></div><div><small>Pendientes del mes</small><b class="{{ 'rd-pe' if pend else 'rd-ok' }}">{{ pend }}</b></div></div>
+<div class="rd-w"><table class="rd-t"><tr><th>Empresa / documento</th>{% for m in range(1, 13) %}<th class="c">{{ mes3[m] }}</th>{% endfor %}</tr>
+{% for b in filas_ %}<tr><td colspan="13" style="background:#f3f6fb;font-weight:700">{{ b.nombre }} · {{ b.e.ruc }}</td></tr>
+{% for x in b.tipos %}<tr><td>{{ x.t.nombre }}{% if x.t.meses > 1 %} <span class="rd-tag g">cada {{ x.t.meses }} meses</span>{% endif %}</td>
+{% for c in x.celdas %}<td class="c rd-cel">{% if c.estado == 'ok' %}{% for d in c.docs %}<a href="/erp/rrhh/documentos/{{ d.id }}/archivo" target="_blank" class="rd-ok" title="{{ d.nombre }}{{ ' · S/ ' ~ d.monto if d.monto is not none }}{{ ' · ' ~ d.constancia if d.constancia }} · subió {{ d.quien or '' }}">✓</a>{% endfor %}{% elif c.estado == 'venc' %}<span class="rd-ve" title="Vencido">✗</span>{% elif c.estado == 'pend' %}<span class="rd-pe" title="Pendiente">●</span>{% else %}<span class="rd-fu">·</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+{% else %}<tr><td colspan="13" class="rd-vacio">Registra primero las empresas en «Empresas (RUC)».</td></tr>{% endfor %}</table></div>
+<p class="rd-ay">✓ subido (clic para abrir) · ● pendiente este mes · ✗ vencido sin documento (se controla desde el primer documento que subas de cada tipo). Un documento que dura varios meses marca todos los meses que cubre.</p>
+<div class="rd-g">
+{% if subir %}<div class="rd-c"><h3><i class="fa-solid fa-upload"></i> Subir documento</h3>
+<form method="post" action="/erp/rrhh/documentos" enctype="multipart/form-data" class="rd-f"><input type="hidden" name="anio" value="{{ anio }}">
+<label style="grid-column:1/-1">Empresa<select class="f" name="empresa_id" required>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if e.id == empresa }}>{{ e.nombre_corto or e.razon_social or e.ruc }} · {{ e.ruc }}</option>{% endfor %}</select></label>
+<label>Tipo<select class="f" name="tipo_id" id="rd-tipo" required>{% for t in tipos %}<option value="{{ t.id }}" data-m="{{ t.meses }}" data-p="{{ t.pide_monto }}">{{ t.nombre }}</option>{% endfor %}</select></label>
+<label>Periodo (mes)<input class="f" type="month" name="periodo" value="{{ hoy.strftime('%Y-%m') }}" required></label>
+<label>Dura (meses)<input class="f" type="number" name="meses" id="rd-meses" min="1" max="36" value="1"></label>
+<label>Nº constancia / póliza<input class="f" name="constancia"></label><label id="rd-monto">Monto S/<input class="f" name="monto" type="number" step="0.01"></label>
+<label style="grid-column:1/-1">Nota<input class="f" name="nota"></label>
+<label style="grid-column:1/-1">Archivo (PDF o imagen; puedes elegir varios)<input class="f" type="file" name="archivo" accept=".pdf,image/*" multiple required></label>
+<button class="btn prim"><i class="fa-solid fa-upload"></i> Guardar</button></form>
+<script>{const t=document.getElementById('rd-tipo'),m=document.getElementById('rd-meses'),mo=document.getElementById('rd-monto');const f=()=>{const o=t.selectedOptions[0];if(!o)return;m.value=o.dataset.m||1;mo.style.display=o.dataset.p==='1'?'':'none'};t.addEventListener('change',f);f()}</script></div>{% endif %}
+<div class="rd-c"><h3><i class="fa-solid fa-clock-rotate-left"></i> Últimos subidos</h3><div class="rd-w"><table class="rd-t"><tr><th>Empresa</th><th>Documento</th><th>Periodo</th><th>Subió</th><th></th></tr>
+{% for d in recientes %}<tr><td>{{ nombres.get(d.empresa_id, '?') }}</td><td><a href="/erp/rrhh/documentos/{{ d.id }}/archivo" target="_blank">{{ tnombres.get(d.tipo_id, '?') }}</a>{% if d.monto is not none %} · S/ {{ d.monto }}{% endif %}</td>
+<td>{{ mes3[d.mes] }} {{ d.anio }}{% if d.meses > 1 %} (+{{ d.meses - 1 }}){% endif %}</td><td style="font-size:12px">{{ d.quien or '' }}<br>{{ d.subido.strftime('%d/%m %H:%M') if d.subido }}</td>
+<td>{% if borrar %}<form class="inl" method="post" action="/erp/rrhh/documentos/{{ d.id }}/eliminar" onsubmit="return confirm('¿Eliminar este documento y su archivo?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="rd-vacio">Aún no se subió nada.</td></tr>{% endfor %}</table></div></div>
+{% if ajustes %}<div class="rd-c"><h3><i class="fa-solid fa-list-check"></i> Tipos de documento</h3>
+<p class="rd-ay">Mensuales por defecto. Si uno dura más (por ejemplo una póliza trimestral), pon cuántos meses cubre. Sin empresas marcadas aplica a todas.</p>
+{% for t in tipos %}<details style="margin-bottom:6px"><summary style="cursor:pointer"><b>{{ t.nombre }}</b> · {{ 'mensual' if t.meses == 1 else 'cada ' ~ t.meses ~ ' meses' }}{{ ' · pide monto' if t.pide_monto }}</summary>
+<form method="post" action="/erp/rrhh/documentos/tipos" class="rd-f" style="margin:6px 0"><input type="hidden" name="id" value="{{ t.id }}"><label>Nombre<input class="f" name="nombre" value="{{ t.nombre }}"></label>
+<label>Dura (meses)<input class="f" type="number" name="meses" min="1" max="36" value="{{ t.meses }}"></label><label><input type="checkbox" name="pide_monto" {{ 'checked' if t.pide_monto }}> Pide monto</label>
+<label>Estado<select class="f" name="activo"><option value="1">Activo</option><option value="0">Inactivo</option></select></label>
+<label style="grid-column:1/-1">Empresas {% set sel = (t.empresas or '').split(',') %}{% for e in empresas %}<span style="white-space:nowrap;margin-right:8px"><input type="checkbox" name="empresas" value="{{ e.id }}" {{ 'checked' if e.id|string in sel }}> {{ e.nombre_corto or e.ruc }}</span>{% endfor %}</label><button class="btn prim">Guardar</button></form></details>{% endfor %}
+<details><summary style="cursor:pointer;color:#2d5be3">+ Nuevo tipo</summary><form method="post" action="/erp/rrhh/documentos/tipos" class="rd-f" style="margin-top:6px"><label>Nombre<input class="f" name="nombre" required></label>
+<label>Dura (meses)<input class="f" type="number" name="meses" min="1" max="36" value="1"></label><label><input type="checkbox" name="pide_monto"> Pide monto</label><button class="btn prim">Agregar</button></form></details></div>{% endif %}
+</div></div></div>{% endblock %}
