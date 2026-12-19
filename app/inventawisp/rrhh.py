@@ -532,11 +532,21 @@ def rutas(request: Request, semana: str = ""):
     zonas = filas("SELECT id, nombre FROM iw_rrhh_zonas WHERE activo=1 ORDER BY nombre")
     visitas = ultimas_visitas()
     hoy = date.today()
+    # Julio 19/12: si la zona ya tiene una visita programada (hoy en adelante), «se visitará en N días» en azul
+    prox = {}
+    for x in filas("SELECT r.fecha, r.zonas, g.nombre equipo FROM iw_rrhh_rutas r LEFT JOIN iw_rrhh_grupos g ON g.id=r.grupo_id "
+                   "WHERE r.fecha>=:h AND r.zonas<>'' ORDER BY r.fecha", h=hoy):
+        for zid in [int(z) for z in (x["zonas"] or "").split(",") if z.isdigit()]:
+            prox.setdefault(zid, x)
     for z in zonas:
         u = visitas.get(int(z["id"]))
         z["dias_vis"] = (hoy - u["fecha"]).days if u else None
         z["semaforo"], z["emoji"] = semaforo(z["dias_vis"])
         z["ultima"] = f"Última visita: {u['fecha']:%d/%m} ({u['equipo']})" if u else "Nunca visitada"
+        p = prox.get(int(z["id"]))
+        z["dias_prox"] = (p["fecha"] - hoy).days if p else None
+        if p:
+            z["ultima"] += f" · Programada: {p['fecha']:%d/%m} ({p['equipo'] or 'equipo'})"
     apoyos = _apoyos()
     for g in grupos:
         g["gente"] = gente.get(int(g["id"]), []) + [n.title() + " (apoyo)" for n in apoyos.get(int(g["id"]), [])]
