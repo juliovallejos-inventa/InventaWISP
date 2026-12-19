@@ -394,6 +394,6 @@ body:not(.tm-tabler) #cont :is(button,a,span)[style*="background:#00acac"],body:
 /* Revisión 18/12/2026 (móvil): la cabecera de los paneles pasa los botones redondos abajo si no caben, en vez de ensanchar la pantalla */
 @media(max-width:640px){.panel-cab{flex-wrap:wrap;row-gap:6px}.panel-cab .der{flex-wrap:wrap}.panel-cab>*{min-width:0}}
 
-#lat ul ul li.mn-grp.mn-pl{cursor:pointer;display:flex;align-items:center;padding-top:9px;padding-bottom:7px}#lat ul ul li.mn-grp.mn-pl:hover{color:#fff}#lat ul ul li.mn-grp .flecha{margin-left:auto;margin-right:18px;font-size:9px;transition:transform .15s}#lat ul ul li.mn-grp.mn-ab .flecha{transform:rotate(90deg)}#lat ul ul li.mn-oc{display:none!important}
+#lat ul ul li.mn-grp.mn-pl{cursor:pointer;display:flex;align-items:center;padding-top:9px;padding-bottom:7px}#lat ul ul li.mn-grp.mn-pl:hover,#lat ul ul li.mn-grp.mn-ab{color:var(--azul)}body.tm-tabler #lat ul ul li.mn-grp.mn-pl:hover,body.tm-tabler #lat ul ul li.mn-grp.mn-ab,body.tm-menu-degradado #lat ul ul li.mn-grp.mn-pl:hover,body.tm-oscuro #lat ul ul li.mn-grp.mn-pl:hover{color:#fff}#lat ul ul li.mn-grp .flecha{margin-left:auto;margin-right:18px;font-size:9px;transition:transform .15s}#lat ul ul li.mn-grp.mn-ab .flecha{transform:rotate(90deg)}#lat ul ul li.mn-oc{display:none!important}
 /* Julio 19/12: los mapas (Leaflet) quedan debajo de menús, desplegables y ventanas: sus capas internas no salen de su caja */
 div.leaflet-container{z-index:0;isolation:isolate}
