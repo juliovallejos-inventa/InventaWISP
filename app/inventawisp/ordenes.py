@@ -316,6 +316,7 @@ def lista(request: Request, solo_planta: bool = False):
     for o in ordenes:
         o["fotos"] = fts.get(int(o["id"]), [])
         o["puede_eliminar"] = puede_eliminar(request, o, jefe)
+        o["puede_reabrir"] = puede_reabrir_plazo(o) and (coord or (bool(jefe) and o["tipo"] in DE_PLANTA))
         if o.get("ubic_estado") == "pendiente" and o.get("ubic_nueva"):
             o["ubic_ntec"] = valor("SELECT nombre FROM login WHERE id=:i", i=int(o["ubic_por"] or 0)) or ""
             o["ubic_motivo_txt"] = MOTIVOS_UBIC.get(o["ubic_motivo"] or "", "")
@@ -473,6 +474,8 @@ async def reabrir(request: Request, oid: int):
         return vc._ir(volver, error="Solo se reabre una orden cerrada")
     if not (coord or (jefe and o["tipo"] in DE_PLANTA)):
         return vc._ir(volver, error="No puedes reabrir esta orden")
+    if not puede_reabrir_plazo(o):
+        return vc._ir(volver, error="Solo se reabre hasta 72 horas después de cerrada")
     motivo = " ".join(str(form.get("motivo") or "").split())[:300]
     if not motivo:
         return vc._ir(volver, error="Escribe por qué se reabre")
@@ -487,6 +490,11 @@ async def reabrir(request: Request, oid: int):
     crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid} reabierta: {motivo}"[:500])
     avisar_orden(request, oid, "asignada" if o["tecnico_id"] else "creada", f"Reabierta: {motivo}")
     return vc._ir(volver, ok=f"Orden Nº {oid} reabierta" + (f" y reprogramada para el {fp:%d/%m %H:%M}" if fp and fp != o["fecha_prog"] else ""))
+
+
+def puede_reabrir_plazo(o: dict) -> bool:
+    """Reabrir: hasta 72 h después del cierre (Julio 18/12; eliminar es 48 h desde que se crea)."""
+    return bool(o and o.get("estado") == "cerrada" and o.get("cerrado") and datetime.now() - o["cerrado"] <= timedelta(hours=72))
 
 
 def puede_eliminar(request, o: dict, jefe=None) -> bool:
