@@ -13,6 +13,9 @@ window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp
  const bt=f.querySelector('button.prim');bt.disabled=true;bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Optimizando…';
  window.tkOcupado=true;
  (async()=>{try{const fd=new FormData();for(const [k,v] of new FormData(f))if(k!=='fotos')fd.append(k,v);
+  bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Ubicación…';
+  const pos=await new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok(p),()=>ok(null),{enableHighAccuracy:true,timeout:8000,maximumAge:60000})});
+  if(pos){fd.append('gps',pos.coords.latitude.toFixed(6)+','+pos.coords.longitude.toFixed(6));fd.append('prec',String(Math.round(pos.coords.accuracy||0)))}
   let i=0;for(const x of inp.files){fd.append('fotos',await iwAchicar(x));bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+(++i)+'/'+inp.files.length}
   bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Subiendo…';
   const r=await fetch(f.action,{method:'POST',body:fd,credentials:'same-origin'});location.href=r.url}

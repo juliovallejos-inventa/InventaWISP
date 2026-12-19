@@ -41,8 +41,71 @@ def tablas():
             "creado DATETIME DEFAULT CURRENT_TIMESTAMP, KEY k_ref (tipo, ref_id)) DEFAULT CHARSET=utf8mb4"))
 
 
-def optimizar(datos: bytes) -> tuple[bytes, int, int]:
-    """JPEG liviano y sin metadatos. ValueError si no es una imagen."""
+def _estampar(im, lineas: list[str]):
+    """Leyenda abajo de la foto (Julio 18/12): fecha y hora, GPS, cliente, técnico y trabajo, sobre una franja oscura."""
+    from PIL import Image, ImageDraw, ImageFont
+    lineas = [x for x in lineas if x]
+    if not lineas:
+        return im
+    t = max(14, round(min(im.width, im.height) * 0.024))
+    try:
+        fb = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", t)
+        fn = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", t)
+    except Exception:  # noqa: BLE001
+        fb = fn = ImageFont.load_default()
+    pad, alto_l = round(t * 0.6), round(t * 1.32)
+    # cortar las líneas largas para que entren en el ancho
+    d0 = ImageDraw.Draw(im)
+    out = []
+    for i, x in enumerate(lineas):
+        f = fb if i == 0 else fn
+        while d0.textlength(x, font=f) > im.width - 2 * pad and len(x) > 8:
+            x = x[:-2]
+            if not x.endswith("…"):
+                x = x[:-1] + "…"
+        out.append((x, f))
+    h = pad * 2 + alto_l * len(out)
+    capa = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(capa)
+    d.rectangle([0, im.height - h, im.width, im.height], fill=(0, 0, 0, 150))
+    y = im.height - h + pad
+    for x, f in out:
+        d.text((pad + 1, y + 1), x, font=f, fill=(0, 0, 0, 200))
+        d.text((pad, y), x, font=f, fill=(255, 255, 255, 255))
+        y += alto_l
+    return Image.alpha_composite(im.convert("RGBA"), capa).convert("RGB")
+
+
+def leyenda(request, tipo: str, ref: int, gps: str = "", prec: str = "") -> list[str]:
+    """Texto de la leyenda de una foto de campo."""
+    from . import ordenes
+    ahora = datetime.now()
+    cli, tec, trabajo, gps_ref = "", "", "", ""
+    if tipo == "orden":
+        o = fila(ordenes.SELECT + "WHERE o.id=:i", i=ref) or {}
+        cli = (o.get("nombre") or "") + (f" (Nº {o['cliente_id']})" if o.get("cliente_id") else "")
+        tec = o.get("ntecnico") or ""
+        trabajo = f"Orden Nº {ref} · {ordenes.TIPOS.get(o.get('tipo'), o.get('tipo') or '')}"
+        gps_ref = o.get("coordenadas") or ""
+    else:
+        v = vc._venta(ref) or {}
+        cli = (v.get("nombre") or "") + (f" (Nº {v['cliente_id']})" if v.get("cliente_id") else "")
+        tec = v.get("ntecnico") or ""
+        trabajo = f"Instalación Nº {ref}"
+        gps_ref = v.get("coordenadas") or ""
+    quien = (request.state.op or {}).get("nombre") or ""
+    if gps:
+        g = f"GPS: {gps}" + (f" (±{prec} m)" if prec else "")
+    elif gps_ref:
+        g = f"GPS del trabajo: {gps_ref} (el celular no dio ubicación)"
+    else:
+        g = "GPS: sin ubicación"
+    return [f"{ahora:%d/%m/%Y %H:%M:%S} · {trabajo}", g, f"Cliente: {cli}" if cli else "",
+            f"Técnico: {tec or quien}" + (f" · subió: {quien}" if tec and quien and quien != tec else "")]
+
+
+def optimizar(datos: bytes, lineas: list[str] | None = None) -> tuple[bytes, int, int]:
+    """JPEG liviano y sin metadatos (con leyenda si se pasa). ValueError si no es una imagen."""
     from PIL import Image, ImageOps
     try:
         im = Image.open(io.BytesIO(datos))
@@ -58,6 +121,8 @@ def optimizar(datos: bytes) -> tuple[bytes, int, int]:
     elif im.mode != "RGB":
         im = im.convert("RGB")
     im.thumbnail((LADO, LADO), Image.LANCZOS)
+    if lineas:
+        im = _estampar(im, lineas)
     out = io.BytesIO()
     im.save(out, "JPEG", quality=CALIDAD, optimize=True, progressive=True)
     return out.getvalue(), im.width, im.height
@@ -139,12 +204,17 @@ async def subir(request: Request, tipo: str, ref: int):
     carpeta = os.path.join(CARPETA, tipo, str(ref))
     os.makedirs(carpeta, exist_ok=True)
     n, antes, despues = 0, 0, 0
+    import re as _re
+    gps = str(form.get("gps") or "").strip()
+    gps = gps if _re.fullmatch(r"-?\d{1,2}\.\d{3,8},-?\d{1,3}\.\d{3,8}", gps) else ""
+    prec = str(form.get("prec") or "")
+    lineas = leyenda(request, tipo, ref, gps, prec if prec.isdigit() else "")
     try:
         for up in archivos:
             datos = await up.read()
             if len(datos) > MAX_BYTES:
                 raise ValueError("Una foto supera 20 MB")
-            jpg, w, h = optimizar(datos)
+            jpg, w, h = optimizar(datos, lineas)
             nombre = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}.jpg"
             with open(os.path.join(carpeta, nombre), "wb") as fh:
                 fh.write(jpg)

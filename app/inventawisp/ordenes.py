@@ -14,7 +14,7 @@ crm/campo/tecnico (el técnico: iniciar y cerrar las suyas), crm/campo/admin (to
 """
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Request
 from sqlalchemy import text
@@ -315,6 +315,7 @@ def lista(request: Request, solo_planta: bool = False):
     fts = fotos.de("orden", [o["id"] for o in ordenes])
     for o in ordenes:
         o["fotos"] = fts.get(int(o["id"]), [])
+        o["puede_eliminar"] = puede_eliminar(request, o, jefe)
         if o.get("ubic_estado") == "pendiente" and o.get("ubic_nueva"):
             o["ubic_ntec"] = valor("SELECT nombre FROM login WHERE id=:i", i=int(o["ubic_por"] or 0)) or ""
             o["ubic_motivo_txt"] = MOTIVOS_UBIC.get(o["ubic_motivo"] or "", "")
@@ -486,6 +487,44 @@ async def reabrir(request: Request, oid: int):
     crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid} reabierta: {motivo}"[:500])
     avisar_orden(request, oid, "asignada" if o["tecnico_id"] else "creada", f"Reabierta: {motivo}")
     return vc._ir(volver, ok=f"Orden Nº {oid} reabierta" + (f" y reprogramada para el {fp:%d/%m %H:%M}" if fp and fp != o["fecha_prog"] else ""))
+
+
+def puede_eliminar(request, o: dict, jefe=None) -> bool:
+    """Eliminar una orden (Julio 18/12): solo el jefe de planta (y el administrador), en sus órdenes de planta y hasta 48 h de creada."""
+    from . import acceso
+    if not o or o.get("tipo") not in DE_PLANTA or not o.get("creado") or datetime.now() - o["creado"] > timedelta(hours=48):
+        return False
+    if acceso.es_libre(request.state.op):
+        return True
+    return bool(jefe) and o.get("jefe_planta_id") in (None, int(jefe["id"]))
+
+
+@r.post(BASE + "/{oid:int}/eliminar")
+async def eliminar(request: Request, oid: int):
+    import os
+    from . import crud, fotos, kardex
+    tablas()
+    _c, jefe, _me = _quien(request)
+    form = await request.form()
+    volver = str(form.get("volver") or "") or BANDEJA
+    volver = volver if volver.startswith("/erp/") else BANDEJA
+    o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    if not puede_eliminar(request, o, jefe):
+        return vc._ir(volver, error="Solo el jefe de planta elimina órdenes de planta, y hasta 48 horas después de creadas")
+    if kardex.materiales_de("orden", oid):
+        return vc._ir(volver, error="Esta orden tiene materiales liquidados: quítalos primero en «Materiales usados» para devolverlos al stock")
+    for f in filas("SELECT archivo FROM iw_erp_fotos WHERE tipo='orden' AND ref_id=:i", i=oid):
+        try:
+            os.remove(os.path.join(fotos.CARPETA, f["archivo"]))
+        except OSError:
+            pass
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_erp_fotos WHERE tipo='orden' AND ref_id=:i"), {"i": oid})
+        if o.get("tarea_id"):
+            c.execute(text("DELETE FROM tareas WHERE id=:t"), {"t": o["tarea_id"]})
+        c.execute(text("DELETE FROM iw_erp_ordenes WHERE id=:i"), {"i": oid})
+    crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden de trabajo Nº {oid} ({TIPOS.get(o['tipo'], o['tipo'])}) eliminada")
+    return vc._ir(volver, ok=f"Orden Nº {oid} eliminada")
 
 
 # ---------------------------------------------------------------- lado del técnico
