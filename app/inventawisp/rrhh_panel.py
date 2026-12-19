@@ -112,8 +112,11 @@ def panel(request: Request, anio: int = 0, mes: int = 0):
     salidas = [p for p in gente if p["fecha_salida"] and ini <= p["fecha_salida"] <= fin]
     prueba = [p for p in act if p["fecha_ingreso"] and (hoy - p["fecha_ingreso"]).days < 90]
     por_tipo: dict[str, int] = {}
+    ext_tipo: dict[str, int] = {}  # Julio 18/12: los externos se desglosan dentro de cada tipo
     for p in act:
         por_tipo[p["tipo"] or "Sin tipo"] = por_tipo.get(p["tipo"] or "Sin tipo", 0) + 1
+        if (p.get("modalidad") or "") == "Externo":
+            ext_tipo[p["tipo"] or "Sin tipo"] = ext_tipo.get(p["tipo"] or "Sin tipo", 0) + 1
     # asistencia del mes
     cnt = {k: 0 for k in rrhh.MARCAS}
     per: dict[int, dict] = {}
@@ -150,7 +153,8 @@ def panel(request: Request, anio: int = 0, mes: int = 0):
     for p in gente:
         p["antig"] = _antig(p["fecha_ingreso"])
     return pagina(request, "rrhh_panel.html", titulo="Recursos humanos", anio=anio, mes=mes, meses=MESES, hoy=hoy,
-                  act=act, ingresos=ingresos, salidas=salidas, prueba=prueba, por_tipo=sorted(por_tipo.items(), key=lambda x: -x[1]),
+                  act=act, ingresos=ingresos, salidas=salidas, prueba=prueba, por_tipo=sorted(((t, n, ext_tipo.get(t, 0)) for t, n in por_tipo.items()), key=lambda x: -x[1]),
+                  n_ext=sum(ext_tipo.values()),
                   cnt=cnt, pct_as=pct_as, ranking=ranking, aus=aus, hoy_aus=hoy_aus, incompletas=incompletas, cumple=cumple, lic=lic,
                   rot=rot, tipos_aus=TIPOS_AUS, marcas=rrhh.MARCAS, campos_ficha=[t for _, t in _FICHA],
                   aus_edit=_puede(request, "crm/rrhh/ausencias"), editar=_puede(request, "crm/personal/editar"),

@@ -677,9 +677,11 @@ def personal(request: Request):
     from . import rrhh
     rrhh.tablas()
     lista = _filtro_personal(request)
-    por_tipo, por_mod = defaultdict(int), defaultdict(int)
+    por_tipo, por_mod, ext_tipo = defaultdict(int), defaultdict(int), defaultdict(int)
     for x in lista:
         por_tipo[x["tipo"] or "Sin tipo"] += 1
+        if (x.get("modalidad") or "") == "Externo":
+            ext_tipo[x["tipo"] or "Sin tipo"] += 1
         por_mod[x["modalidad"] or "Sin modalidad"] += 1
     ventas = {x["v"]: int(x["n"]) for x in filas("SELECT TRIM(Vendedor) v, COUNT(*) n FROM usuarios WHERE TRIM(COALESCE(Vendedor,''))<>'' GROUP BY TRIM(Vendedor)")}
     for x in lista:
@@ -702,7 +704,7 @@ def personal(request: Request):
     return _pagina(request, "crm_personal.html", choferes=sum(1 for x in lista if x["chofer"]), lista=lista,
                    activos=sum(1 for x in todos if x["activo"]), inactivos=sum(1 for x in todos if not x["activo"]),
                    acotado=al is not None,
-                   por_tipo=sorted(por_tipo.items(), key=lambda t: -t[1]), por_mod=sorted(por_mod.items(), key=lambda t: -t[1]), tipos=_tipos(False),
+                   por_tipo=sorted(((t, n, ext_tipo.get(t, 0)) for t, n in por_tipo.items()), key=lambda t: -t[1]), por_mod=sorted(por_mod.items(), key=lambda t: -t[1]), tipos=_tipos(False),
                    modalidades=MODALIDADES, q=q, base=BASE, puede=lambda p: _puede(request, p), roles=rrhh.ROLES,
                    grupos=filas("SELECT id, tipo, nombre FROM iw_rrhh_grupos ORDER BY tipo DESC, nombre"),
                    puede_importar=_puede(request, "personal/importar"), puede_accesos=_puede(request, "personal/accesos"),

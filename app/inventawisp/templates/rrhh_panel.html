@@ -24,7 +24,7 @@
 <a class="btn" href="/erp/equipos/asistencia?anio={{ anio }}&mes={{ mes }}"><i class="fa-solid fa-calendar-check"></i> Asistencia</a></span></form>
 
 <div class="rp-kpi">
-<div class="rp-k"><small>Personal activo</small><b>{{ act|length }}</b><small>{% for t, n in por_tipo[:4] %}{{ t }} {{ n }}{{ ' · ' if not loop.last }}{% endfor %}</small></div>
+<div class="rp-k"><small>Personal activo</small><b>{{ act|length }}</b><small>{% for t, n, e in por_tipo[:4] %}{{ t }} {{ n }}{% if e %} ({{ n - e }} internos, {{ e }} externos){% endif %}{{ ' · ' if not loop.last }}{% endfor %}</small></div>
 <div class="rp-k v"><small>Ingresos del mes</small><b>{{ ingresos|length }}</b><small>{{ prueba|length }} en periodo de prueba (menos de 3 meses)</small></div>
 <div class="rp-k r"><small>Salidas del mes</small><b>{{ salidas|length }}</b><small>rotación {{ rot }}%</small></div>
 <div class="rp-k {{ 'v' if pct_as and pct_as >= 95 else ('a' if pct_as and pct_as >= 85 else 'r') }}"><small>Asistencia del mes</small><b>{{ pct_as if pct_as is not none else '—' }}{{ '%' if pct_as is not none }}</b><small>{{ cnt.get('F', 0) }} faltas · {{ cnt.get('T', 0) }} tardanzas</small></div>
