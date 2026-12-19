@@ -401,7 +401,7 @@ div.leaflet-container{z-index:0;isolation:isolate}
 @media(max-width:480px){#cab .cab-ic{margin-left:auto}#cab .dd{max-width:calc(100vw - 16px)}#cab .noti{width:calc(100vw - 16px)}}
 /* Julio 19/12: buscador de clientes en el celular: lupa en la barra que despliega el buscador a todo el ancho */
 #cab .bq-lupa{display:none}
-@media(max-width:480px){#cab .bq-lupa{display:flex}
+@media(max-width:480px){#cab .bq-lupa{display:flex}#cab .cab-ic>a[href="/pagos/nuevo"]{display:none!important}
  body.bq-movil #cab .buscar{display:block!important;position:fixed;left:0;right:0;top:50px;margin:0;padding:8px 10px;background:inherit;z-index:65;box-shadow:0 6px 16px rgba(0,0,0,.25)}
  body.bq-movil #cab .buscar input{width:100%!important;height:40px;font-size:16px;border-radius:20px;background:#fff!important;color:#222!important;padding-left:16px;box-sizing:border-box}
  body.bq-movil #cab .buscar>i{top:20px;right:24px;color:#555}
