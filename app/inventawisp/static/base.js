@@ -320,3 +320,13 @@ document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=
    document.querySelectorAll(sel).forEach(a=>{if(a.textContent.trim()===v.trim())a.remove()});u.searchParams.delete(k);cambio=true});
   if(cambio)history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)});
 })();
+
+/* Visor de fotos en la misma pantalla (Julio 19/12): enlaces a[data-visor] dentro de un [data-galeria]; mismo estilo que el del instalador */
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-visor]');if(!a||e.ctrlKey||e.metaKey)return;e.preventDefault();
+ if(!document.getElementById('iw-visor-css')){const s=document.createElement('style');s.id='iw-visor-css';s.textContent='.iw-vis{position:fixed;inset:0;z-index:3500;background:rgba(10,15,25,.88);display:flex;flex-direction:column}.iw-vis .vb{display:flex;gap:8px;align-items:center;padding:10px 12px;color:#fff}.iw-vis .vt{flex:1;font-size:13px}.iw-vis .vb .btn{height:38px}.iw-vis .vi{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;padding:0 8px 12px}.iw-vis .vi img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff}.iw-vis .va{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff;font-size:34px;cursor:pointer}.iw-vis .va[data-d="-1"]{left:10px}.iw-vis .va[data-d="1"]{right:10px}';document.head.append(s)}
+ const g=a.closest('[data-galeria]')||document,todas=[...g.querySelectorAll('a[data-visor]')];let i=todas.indexOf(a);
+ const v=document.createElement('div');v.className='iw-vis';v.innerHTML='<div class="vb"><span class="vt"></span><a class="btn verde vd" download><i class="fa-solid fa-download"></i> Descargar</a><button class="btn vc" title="Cerrar"><i class="fa-solid fa-xmark"></i></button></div><div class="vi"><button class="va" data-d="-1">‹</button><img alt=""><button class="va" data-d="1">›</button></div>';
+ const ir=d=>{i=(i+d+todas.length)%todas.length;const x=todas[i];v.querySelector('img').src=x.href;v.querySelector('.vd').href=x.href;v.querySelector('.vt').textContent=(i+1)+'/'+todas.length+(x.dataset.visor&&x.dataset.visor!=='1'?' · '+x.dataset.visor:'');v.querySelectorAll('.va').forEach(b=>b.hidden=todas.length<2)};
+ const cerrar=()=>{v.remove();document.removeEventListener('keydown',k)},k=e=>{if(e.key==='Escape')cerrar();if(e.key==='ArrowLeft')ir(-1);if(e.key==='ArrowRight')ir(1)};
+ v.addEventListener('click',e=>{const b=e.target.closest('.va');if(b)ir(+b.dataset.d);else if(e.target.closest('.vc')||e.target===v||e.target.classList.contains('vi'))cerrar()});
+ document.addEventListener('keydown',k);document.body.append(v);ir(0)});

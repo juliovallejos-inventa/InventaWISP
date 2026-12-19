@@ -3,8 +3,8 @@
 {% include "_alm_pasos.html" %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div class="ap-sec"><b><i class="fa-solid fa-camera"></i> Fotos</b> <small>hasta {{ max_fotos }}; la primera es la principal</small></div>
-<div class="ap-fotos" id="ap-fotos">
-{% for f in fotos %}<div class="ap-ft{{ ' pri' if f.principal }}"><a href="/almacen/catalogo/foto/{{ f.id }}" target="_blank"><img src="/almacen/catalogo/foto/{{ f.id }}?t=1" alt=""></a>
+<div class="ap-fotos" data-galeria id="ap-fotos">
+{% for f in fotos %}<div class="ap-ft{{ ' pri' if f.principal }}"><a href="/almacen/catalogo/foto/{{ f.id }}" data-visor="1"><img src="/almacen/catalogo/foto/{{ f.id }}?t=1" alt=""></a>
  {% if f.principal %}<span class="ap-pri" title="Foto principal"><i class="fa-solid fa-star"></i></span>{% else %}<form method="post" action="/almacen/catalogo/{{ pid }}/foto/{{ f.id }}/principal"><button class="ap-pri" title="Usar como principal"><i class="fa-regular fa-star"></i></button></form>{% endif %}
  <form method="post" action="/almacen/catalogo/{{ pid }}/foto/{{ f.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta foto?')"><button class="ap-x" title="Eliminar"><i class="fa-solid fa-xmark"></i></button></form></div>{% endfor %}
 <span id="ap-nuevas" style="display:contents"></span>

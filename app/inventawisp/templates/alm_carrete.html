@@ -18,8 +18,8 @@
 <div class="ap-pie" style="border:0;padding:0"><a class="btn" href="javascript:;" onclick="this.closest('form').hidden=true;document.querySelector('.cr-acc').hidden=false">Cancelar</a><button class="btn prim"><i class="fa-solid fa-check"></i> Descargar</button></div>
 </form>{% endif %}
 <div class="ap-sec"><b><i class="fa-solid fa-camera"></i> Fotos</b> <small>de la etiqueta y de la marca de metraje</small></div>
-<div class="ap-fotos">
-{% for f in fotos %}<div class="ap-ft{{ ' pri' if f.principal }}"><a href="/almacen/catalogo/carretes/foto/{{ f.id }}" target="_blank"><img src="/almacen/catalogo/carretes/foto/{{ f.id }}?t=1" alt=""></a>
+<div class="ap-fotos" data-galeria>
+{% for f in fotos %}<div class="ap-ft{{ ' pri' if f.principal }}"><a href="/almacen/catalogo/carretes/foto/{{ f.id }}" data-visor="1"><img src="/almacen/catalogo/carretes/foto/{{ f.id }}?t=1" alt=""></a>
  <form method="post" action="/almacen/catalogo/carretes/{{ cid }}/foto/{{ f.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta foto?')"><button class="ap-x" title="Eliminar"><i class="fa-solid fa-xmark"></i></button></form></div>{% endfor %}
 <span id="ap-nuevas" style="display:contents"></span>
 <label class="ap-add cam"><input type="file" accept="image/*" capture="environment" hidden data-ft><i class="fa-solid fa-camera"></i><span>Tomar foto</span></label>
