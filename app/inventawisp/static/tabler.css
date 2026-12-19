@@ -58,7 +58,7 @@ body.tm-tabler.tm-menu-grid #lat>ul,body.tm-tabler.tm-menu-grid #lat>ul>li{borde
 body.tm-tabler.tm-menu-grid #lat ul ul:before,body.tm-tabler.tm-menu-grid #lat ul ul a:after{display:none}body.tm-tabler.tm-menu-grid #lat ul ul a{padding-left:38px}
 body.tm-tabler.tm-menu-degradado #lat{background:linear-gradient(180deg,#1f2e42 0%,#182433 50%,#111a26 100%)}
 body.tm-tabler #lat-min{background:rgba(255,255,255,.08);border-radius:var(--r) 0 0 var(--r)}
-@media(min-width:901px){body.tm-tabler.menu-min #lat>ul>li{margin:1px 6px}body.tm-tabler.menu-min #lat li>a,body.tm-tabler.menu-min #lat li>span{padding:10px 0 10px 15px}
+@media(min-width:901px){body.tm-tabler.menu-min #lat>ul>li{margin:1px 6px}body.tm-tabler.menu-min #lat li>a,body.tm-tabler.menu-min #lat li>span{padding:10px 0 10px 15px!important}
  body.tm-tabler.menu-min #lat .perfil{display:block;padding:12px 13px}body.tm-tabler.menu-min #lat>ul>li>ul{left:54px;border-radius:var(--r);padding:6px}}
 
 /* ---------- títulos ---------- */
