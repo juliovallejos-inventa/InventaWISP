@@ -240,6 +240,7 @@ def sincronizar(forzar: bool = False):
     if not forzar and time.time() - _ULTIMA_SINC < 15:
         return
     _ULTIMA_SINC = time.time()
+    avisos_inst = []  # (venta, título): asignaciones hechas en Instalaciones también van al grupo de técnicos (Julio 19/12)
     with engine.begin() as c:
         # 1. el operador aceptó el pre registro en Instalaciones: el cliente quedó creado con su PPPoE (recursos asignados).
         #    La venta sigue su curso; queda Instalada cuando el técnico u oficina lo confirma.
@@ -265,11 +266,13 @@ def sincronizar(forzar: bool = False):
                                "prog_franja=IF(:f IS NULL, prog_franja, 'hora'), actualizado=NOW() WHERE id=:i"), {"t": tec, "f": fi, "i": x["id"]})
                 _log(c, x["id"], 0, "asignada", f"Asignada en Clientes › Instalaciones a {x['ntec'] or 'técnico Nº ' + str(tec)}"
                      + (f" para el {fi:%d/%m/%Y %H:%M}" if fi else ""))
+                avisos_inst.append((int(x["id"]), "Instalación asignada"))
             elif x["estado"] != "preventa" and tec and (tec != int(x["tecnico_id"] or 0) or (fi and fi != x["fecha_prog"])):
                 c.execute(text("UPDATE iw_erp_ventas SET tecnico_id=:t, fecha_prog=COALESCE(:f, fecha_prog), "
                                "prog_franja=IF(:f IS NULL OR :f=fecha_prog, prog_franja, 'hora'), actualizado=NOW() WHERE id=:i"),
                           {"t": tec, "f": fi, "i": x["id"]})
                 _log(c, x["id"], 0, "", f"Cambiado en Clientes › Instalaciones: técnico {x['ntec'] or tec}" + (f", {fi:%d/%m/%Y %H:%M}" if fi else ""))
+                avisos_inst.append((int(x["id"]), "Instalación reasignada" if tec != int(x["tecnico_id"] or 0) else "Instalación reprogramada"))
         # 2. marcada NO INSTALADO allí, o el pre registro fue eliminado → anulada
         for x in c.execute(text("SELECT v.id, i.id iid FROM iw_erp_ventas v LEFT JOIN instalaciones i ON i.id=v.instalacion_id "
                                 "WHERE v.instalacion_id IS NOT NULL AND v.estado IN ('preventa','asignada','en_curso','reprogramada') "
@@ -342,6 +345,11 @@ def sincronizar(forzar: bool = False):
         #    y las que no tienen plan toman el de su servicio
         c.execute(text("UPDATE iw_erp_ventas v SET v.perfil_id=COALESCE((SELECT s.idperfil FROM tblservicios s WHERE s.idcliente=v.cliente_id "
                        "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0"))
+    for vid_, tit in avisos_inst:
+        try:
+            avisar_telegram(None, _venta(vid_), tit)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 _ULTIMA_PPP = 0.0
@@ -1140,8 +1148,9 @@ def avisar_telegram(request, v, titulo: str) -> str:
         lineas.append(f"<b>Vendedor:</b> {e(v['nvendedor'])}")
     if v.get("motivo") and v["estado"] == "reprogramada":
         lineas.append(f"<b>Motivo:</b> {e(v['motivo'])}")
-    lineas.append(f"Venta Nº {v['id']} · {str(request.base_url).rstrip('/')}{BASE}/{v['id']}")
-    vid, op, texto = int(v["id"]), _op(request), "\n".join(lineas)
+    url = str(request.base_url).rstrip("/") if request is not None else "https://sistema.inventa.red"
+    lineas.append(f"Venta Nº {v['id']} · {url}{BASE}/{v['id']}")
+    vid, op, texto = int(v["id"]), (_op(request) if request is not None else 0), "\n".join(lineas)
     corto = [f"<b>🛠 {e(titulo)}</b>"]
     if quien:
         corto.append(f"<b>Técnico:</b> {e(quien)}")
