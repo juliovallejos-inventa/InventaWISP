@@ -68,7 +68,7 @@ _R = [
     (P, r"/erp/finanzas/(pagar|despagar)", ["crm/tesoreria/pagar"]),
     (P, r"/erp/finanzas/.*", ["crm/tesoreria/editar"]),
     (G, r"/erp/finanzas(/.*)?", ["crm/tesoreria/menu"]),
-    (G, r"/erp/rendimiento/yo", ["crm/campo/vendedor", "crm/rendimiento/menu"]),
+    (G, r"/erp/rendimiento/yo", ["crm/campo/vendedor"]),  # Julio 18/12: solo quien vende (RRHH y coordinación no)
     (G, r"/erp/rendimiento\.csv", ["crm/rendimiento/exportar"]),
     (G, r"/erp/rendimiento(/\d+)?", ["crm/rendimiento/menu"]),
     (G, r"/erp/kpi\.csv", ["crm/kpi/exportar"]),
