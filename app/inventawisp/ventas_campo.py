@@ -1298,7 +1298,7 @@ def alertas_ventas(request: Request):
     bot = ajustes._tg_bot(cloud) if cloud else {}
     from . import ordenes as _ord
     return pagina(request, "ajustes_alertas_ventas.html", titulo="Alertas ventas", conf=tgv_conf(), telegram=_tg_conf(), eventos=EVENTOS_VENTA,
-                  ev_ordenes=_ord.EVENTOS_ORDEN, ev_ordenes_on=_ord.eventos_orden(),
+                  ev_ordenes=_ord.EVENTOS_ORDEN, ev_ordenes_on=_ord.eventos_orden(), planta=_ord.conf_planta(),
                   bot=bot, hay_cloud=bool(cloud), grupos=_grupos_bot(respaldo))
 
 
@@ -1334,6 +1334,28 @@ async def telegram_guardar(request: Request):
         err = _tg_enviar(conf["token"], conf["chat"], "✅ Inventa ISP: aviso de instalaciones y órdenes de trabajo (averías, mantenimientos…) conectado a este grupo")
         return _ir("/ajustes/alertas-ventas", error=f"Telegram respondió: {err}") if err else _ir("/ajustes/alertas-ventas", ok="Mensaje de prueba enviado al grupo de técnicos")
     return _ir("/ajustes/alertas-ventas", ok="Aviso de instalaciones guardado")
+
+
+@r.post("/erp/jefatura/telegram-planta")
+async def telegram_planta_guardar(request: Request):
+    """Grupo de planta (PEXT/PINT): órdenes y tareas de planta externa e interna (Julio 18/12)."""
+    from . import ordenes as _ord
+    form = await request.form()
+    chat = "" if form.get("quitar") else (form.get("chat") or "").strip()
+    if chat:
+        if not chat.lstrip("-").isdigit():
+            return _ir("/ajustes/alertas-ventas", error="El ID del grupo es un número, por ejemplo -1001234567890")
+        err = _chat_cruzado(chat, tgv_conf()["chat"]) or ("Ese grupo ya es el de técnicos: elige el grupo de PEXT/PINT" if chat == _tg_conf()["chat"] else "")
+        if err:
+            return _ir("/ajustes/alertas-ventas", error=err)
+    crud.ajustes_guardar({"iw_erp_tgp_chat": chat})
+    if form.get("probar") and chat:
+        cp = _ord.conf_planta()
+        if not cp["activo"]:
+            return _ir("/ajustes/alertas-ventas", error="Falta el bot: configura primero el grupo de técnicos o el bot de Cloud")
+        err = _tg_enviar(cp["token"], cp["chat"], "✅ Inventa ISP: aviso de labores de planta externa e interna (PEXT/PINT) conectado a este grupo")
+        return _ir("/ajustes/alertas-ventas", error=f"Telegram respondió: {err}") if err else _ir("/ajustes/alertas-ventas", ok="Mensaje de prueba enviado al grupo de planta")
+    return _ir("/ajustes/alertas-ventas", ok="Grupo de planta quitado" if not chat else "Grupo de planta guardado")
 
 
 def de_instalacion(iid: int):

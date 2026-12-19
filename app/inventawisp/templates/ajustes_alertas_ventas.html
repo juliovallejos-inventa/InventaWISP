@@ -38,4 +38,15 @@ Usa el mismo bot o uno creado con <b>@BotFather</b>, agrégalo al grupo de técn
 <button class="btn" name="probar" value="1"><i class="fa-brands fa-telegram"></i> Guardar y probar</button>
 {% if telegram.activo %}<button class="btn" name="quitar" value="1" onclick="return confirm('¿Quitar el aviso por Telegram?')"><i class="fa-regular fa-trash-can"></i> Quitar</button>{% endif %}
 <span style="font-size:12px;color:{{ '#00acac' if telegram.activo else '#8a96a3' }}"><i class="fa-solid fa-circle" style="font-size:8px"></i> {{ 'Activo' if telegram.activo else 'Sin configurar' }}</span></form>
+</div></div>
+<div class="panel"><div class="panel-cab azul">Labores de planta externa e interna (PEXT/PINT) · grupo de planta</div><div class="panel-cuerpo">
+<p style="font-size:13px;color:#555;margin-top:0">Las órdenes y tareas de <b>planta externa</b> y <b>planta interna</b> se avisan en este grupo, no en el de técnicos: creada, técnico asignado, inició, cerrada (con lo que se hizo y si liquidó materiales) y anulada, según lo marcado arriba.
+También llegan las que se crean o cambian desde Tareas › Planta externa / interna. Usa el mismo bot del grupo de técnicos: agrégalo al grupo de PEXT/PINT, escribe /start, pulsa Detectar grupos y elígelo. Si lo dejas vacío, siguen yendo al grupo de técnicos.</p>
+<form method="post" action="/erp/jefatura/telegram-planta" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+{% if grupos %}<label>Grupo<br><select class="f" style="width:220px" onchange="if(this.value)this.form.chat.value=this.value"><option value="">— Elegir grupo detectado —</option>{% for g in grupos %}<option value="{{ g.chat_id }}" {{ 'selected' if g.chat_id == planta.chat }}>{{ g.nombre }} ({{ g.chat_id }})</option>{% endfor %}</select></label>{% endif %}
+<label>ID del grupo de planta<br><input class="f" name="chat" value="{{ planta.chat }}" placeholder="-1001234567890" style="width:200px"></label>
+<button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button>
+<button class="btn" name="probar" value="1"><i class="fa-brands fa-telegram"></i> Guardar y probar</button>
+{% if planta.chat %}<button class="btn" name="quitar" value="1" onclick="return confirm('¿Quitar el grupo de planta? Las labores de planta volverán al grupo de técnicos.')"><i class="fa-regular fa-trash-can"></i> Quitar</button>{% endif %}
+<span style="font-size:12px;color:{{ '#00acac' if planta.activo else '#8a96a3' }}"><i class="fa-solid fa-circle" style="font-size:8px"></i> {{ 'Activo' if planta.activo else 'Sin configurar' }}</span></form>
 </div></div>{% endblock %}

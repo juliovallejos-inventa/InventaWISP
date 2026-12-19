@@ -350,7 +350,7 @@ _R = [
     (A, r"/ajustes/sms(/.*)?", ["ajustes/sms"]),
     (A, r"/ajustes/google", ["ajustes/google"]),
     (A, r"/ajustes/alertas-ventas(/detectar)?", ["ajustes/general"]),
-    (P, r"/erp/jefatura/telegram", ["ajustes/general"]),
+    (P, r"/erp/jefatura/telegram(-planta)?", ["ajustes/general"]),
     (A, r"/ajustes/cloud(/.*)?", ["ajustes/cloud"]),
     (A, r"/ajustes/base-datos(/descargar)?", ["ajustes/base-datos"]),
     (A, r"/ajustes/masivos(/contar)?", ["ajustes/cambiomasivo"]),

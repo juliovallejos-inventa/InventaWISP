@@ -181,13 +181,14 @@ def sincronizar_tareas(forzar: bool = False):
     jefe_de = {int(x["id"]): x["jefe_id"] for x in gente}
     jefes = [int(x["id"]) for x in filas("SELECT id FROM iw_crm_personal WHERE rol='jefe_planta' AND activo=1 AND interno=0")]
     lista_dep = ",".join(str(k) for k in deps)
+    avisos = []  # (orden, evento): se avisan al grupo después de guardar (Julio 18/12)
     with engine.begin() as c:
         # 1. tareas de planta creadas directo en Tareas → orden
         for t in c.execute(text(f"SELECT t.*, u.nombre ncli FROM tareas t LEFT JOIN usuarios u ON u.id=t.cliente WHERE t.departamento IN ({lista_dep}) "
                                 "AND t.id NOT IN (SELECT tarea_id FROM iw_erp_ordenes WHERE tarea_id IS NOT NULL)")).mappings().all():
             tec = por_login.get(int(t["operador"] or 0))
             est = {1: "cerrada", 2: "en_curso"}.get(int(t["estado"] or 0)) or ("asignada" if tec else "pendiente")
-            c.execute(text("INSERT INTO iw_erp_ordenes (tipo, cliente_id, nombre, direccion, detalle, jefe_planta_id, tecnico_id, estado, fecha_prog, "
+            nueva = c.execute(text("INSERT INTO iw_erp_ordenes (tipo, cliente_id, nombre, direccion, detalle, jefe_planta_id, tecnico_id, estado, fecha_prog, "
                            "creado, asignado, iniciado, cerrado, nota_cierre, tarea_id, coordenadas) VALUES (:tipo, :cli, :nom, :dir, :det, :jefe, :tec, :est, :fp, "
                            "NOW(), :asig, :ini, :cer, :nota, :tid, :gps)"),
                       {"tipo": deps[int(t["departamento"])], "cli": int(t["cliente"] or 0), "nom": (t["ncli"] or t["titulo"] or "")[:180],
@@ -198,6 +199,8 @@ def sincronizar_tareas(forzar: bool = False):
                        "cer": (t["fecha_fin"] or datetime.now()) if est == "cerrada" else None,
                        "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"]),
                        "gps": _gps_ok(t["gps"]) or _gps_cliente(int(t["cliente"] or 0))})
+            if est in ("asignada", "pendiente") and nueva.lastrowid:
+                avisos.append((int(nueva.lastrowid), "asignada" if est == "asignada" else "creada"))
         # 2. órdenes abiertas con tarea: operador, en curso, cerrado o tarea eliminada
         for o in c.execute(text("SELECT o.id, o.estado, o.tecnico_id, o.coordenadas, t.id tid, t.estado test, t.operador, t.fecha_fin, t.gps "
                                 "FROM iw_erp_ordenes o "
@@ -221,6 +224,10 @@ def sincronizar_tareas(forzar: bool = False):
                 sets.update(estado="en_curso", iniciado=datetime.now())
             if sets:
                 c.execute(text("UPDATE iw_erp_ordenes SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:i"), {**sets, "i": o["id"]})
+                if sets.get("estado") or "tecnico_id" in sets:
+                    avisos.append((int(o["id"]), sets.get("estado") or "asignada"))
+    for oid_, ev in avisos:
+        avisar_orden(None, oid_, ev, "Desde Tareas")
 
 
 def _quien(request):
@@ -558,22 +565,39 @@ def eventos_orden() -> list[str]:
     return [e for e in ev.split(",") if e in EVENTOS_ORDEN] if ev else list(EVENTOS_ORDEN)
 
 
+def conf_planta() -> dict:
+    """Grupo de Telegram de planta (PEXT/PINT, Julio 18/12): las órdenes de planta externa e interna van ahí y no al de técnicos.
+    Usa el mismo bot del grupo de técnicos (o el de Cloud)."""
+    from . import crud
+    chat = (crud.ajustes_leer(["iw_erp_tgp_chat"])["iw_erp_tgp_chat"] or "").strip()
+    t = vc._tg_conf()
+    token = t["token"] or vc._bot_cloud()
+    return {"chat": chat, "token": token, "activo": bool(chat and token)}
+
+
 def avisar_orden(request, oid: int, evento: str, extra: str = ""):
-    """Avisa al mismo grupo de técnicos de las instalaciones, en segundo plano. Nunca frena la operación."""
+    """Avisa al mismo grupo de técnicos de las instalaciones, en segundo plano. Nunca frena la operación.
+    Las de planta externa / interna van al grupo de planta (PEXT/PINT) si está configurado."""
     import html
     import threading
     try:
-        conf = vc._tg_conf()
-        if not conf["activo"] or evento not in eventos_orden():
+        if evento not in eventos_orden():
             return
         o = fila(SELECT + "WHERE o.id=:i", i=oid)
         if not o:
+            return
+        conf = vc._tg_conf()
+        if o["tipo"] in DE_PLANTA:
+            cp = conf_planta()
+            if cp["activo"]:
+                conf = cp
+        if not conf["activo"]:
             return
         e = html.escape
         lin = [f"<b>{_EMO_O.get(evento, '•')} {e(TIPOS.get(o['tipo'], o['tipo']))} · Orden Nº {oid} · {e(EVENTOS_ORDEN[evento])}</b>"]
         if o["prioridad"] != "normal":
             lin.append(f"<b>Prioridad:</b> {e(o['prioridad'].upper())}")
-        lin.append(f"<b>Cliente:</b> {e(o['nombre'] or '')}" + (f" (Nº {o['cliente_id']})" if o["cliente_id"] else ""))
+        lin.append(f"<b>{'Cliente' if o['cliente_id'] else 'Para / lugar'}:</b> {e(o['nombre'] or '')}" + (f" (Nº {o['cliente_id']})" if o["cliente_id"] else ""))
         if o["telefono"]:
             lin.append(f"<b>Teléfono:</b> {e(o['telefono'])}")
         if o["direccion"]:
