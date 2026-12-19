@@ -10,8 +10,9 @@ window.iwAchicar=function(file){return new Promise(res=>{
  img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})};
 window.iwGps=function(){if(window.iwGpsOn||!navigator.geolocation)return;window.iwGpsOn=1;
  const ok=p=>{if(!window.iwPos||p.coords.accuracy<=window.iwPos.coords.accuracy||Date.now()-window.iwPos.timestamp>60000)window.iwPos=p};
- navigator.geolocation.getCurrentPosition(ok,()=>{},{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
- navigator.geolocation.watchPosition(ok,()=>{},{enableHighAccuracy:true,maximumAge:60000,timeout:60000})};
+ const no=e=>{if(e&&e.code===1)window.iwGpsNeg=1};
+ navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
+ navigator.geolocation.watchPosition(ok,no,{enableHighAccuracy:true,maximumAge:60000,timeout:60000})};
 if(document.querySelector('form.ft-f'))iwGps();
 document.addEventListener('click',e=>{if(e.target.closest('.ft-tomar'))iwGps()},true);
 window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp.files.length){alert('Toma o elige al menos una foto');return false}
@@ -21,6 +22,7 @@ window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp
  (async()=>{try{const fd=new FormData();for(const [k,v] of new FormData(f))if(k!=='fotos')fd.append(k,v);
   // la ubicación se toma en segundo plano desde que abre la pantalla; aquí solo se espera 1,5 s como máximo (Julio 18/12)
   let pos=window.iwPos;if(!pos){iwGps();for(let k=0;k<6&&!window.iwPos;k++)await new Promise(ok=>setTimeout(ok,250));pos=window.iwPos}
+  if(!pos&&window.iwGpsNeg&&!window.iwGpsAviso){window.iwGpsAviso=1;alert('La ubicación está bloqueada para esta página. La foto se sube con el GPS del trabajo.\n\nPara que salga tu ubicación real: toca el candado junto a la dirección (arriba) › Permisos › Ubicación › Permitir, y activa la ubicación del celular.')}
   if(pos){fd.append('gps',pos.coords.latitude.toFixed(6)+','+pos.coords.longitude.toFixed(6));fd.append('prec',String(Math.round(pos.coords.accuracy||0)))}
   let i=0;for(const x of inp.files){fd.append('fotos',await iwAchicar(x));bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+(++i)+'/'+inp.files.length}
   bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Subiendo…';

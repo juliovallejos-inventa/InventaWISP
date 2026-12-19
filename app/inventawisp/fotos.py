@@ -97,7 +97,7 @@ def leyenda(request, tipo: str, ref: int, gps: str = "", prec: str = "") -> list
     if gps:
         g = f"GPS: {gps}" + (f" (±{prec} m)" if prec else "")
     elif gps_ref:
-        g = f"GPS del trabajo: {gps_ref} (el celular no dio ubicación)"
+        g = f"GPS del trabajo: {gps_ref} (sin ubicación del celular)"
     else:
         g = "GPS: sin ubicación"
     return [f"{ahora:%d/%m/%Y %H:%M:%S} · {trabajo}", g, f"Cliente: {cli}" if cli else "",
