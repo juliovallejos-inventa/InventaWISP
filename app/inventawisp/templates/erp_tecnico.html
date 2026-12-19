@@ -11,7 +11,7 @@
 {% macro revertir(o) %}{% if o.onu_nueva and o.reemplazado and o.reemplazado.date() == hoy_d %}<details class="tk-fot"><summary style="color:#c9372c"><i class="fa-solid fa-rotate-left"></i> Volver al equipo anterior ({{ o.onu_vieja }})</summary>
 <form method="post" action="/erp/ordenes/{{ o.id }}/revertir" onsubmit="if(!confirm('¿Volver a poner la ONU {{ o.onu_vieja }} en lugar de {{ o.onu_nueva }}? Mantiene el mismo PPPoE.'))return false;this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='Volviendo… espera la respuesta de la OLT';window.tkOcupado=true" style="display:flex;gap:6px;margin-top:4px">
 <input class="f" name="motivo" placeholder="Por qué vuelves (obligatorio)" required style="flex:1"><button class="btn rojo"><i class="fa-solid fa-rotate-left"></i> Volver</button></form></details>{% endif %}{% endmacro %}
-{% macro orden(o) %}<div class="tk-card" style="border-left-color:{{ o.estado_color }}">
+{% macro orden(o) %}<div class="tk-card" id="o{{ o.id }}" style="border-left-color:{{ o.estado_color }}">
 <div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
 {% if o.prioridad != 'normal' %}<div class="tk-l2" style="color:#ff5b57;font-weight:600"><i class="fa-solid fa-triangle-exclamation"></i> Prioridad {{ o.prioridad }}</div>{% endif %}
 <div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre or '—' }}{% if o.cliente_id %} · Nº {{ o.cliente_id }}{% endif %}{% if o.telefono %} · <a href="tel:{{ o.telefono }}">{{ o.telefono }}</a>{% endif %}</div>
@@ -57,6 +57,19 @@
 {% if o.tipo in ('planta_externa', 'planta_interna') and not o.n_mat %}<label style="display:flex;gap:6px;align-items:flex-start;font-size:12.5px;margin-top:6px;background:#fff7e6;border:1px solid #f5c26b;border-radius:8px;padding:7px 9px"><input type="checkbox" name="sin_materiales" value="1" required style="margin-top:2px"><span>No usé materiales. Si usaste, regístralos antes en <b>«Materiales usados»</b>: se descuentan de tu stock.</span></label>{% endif %}
 <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px"><input class="f" name="nota" placeholder="Qué se hizo (obligatorio)" required style="width:100%;min-width:0"><button class="btn prim" style="width:100%;justify-content:center"><i class="fa-solid fa-check"></i> Cerrar{{ ' y cerrar ticket' if o.ticket_id }}</button></div></form>
 </div>{% endmacro %}
+{% if consulta and consulta.abierta %}<script>addEventListener('load',()=>{const c=document.getElementById('o{{ consulta.id }}');if(c){c.scrollIntoView({block:'center'});c.style.boxShadow='0 0 0 3px #348fe2'}})</script>
+{% elif consulta %}{% set o = consulta %}<h3 class="tk-h" style="border-color:#348fe2">Orden consultada <span>Nº {{ o.id }}</span></h3>
+<div class="tk-lista"><div class="tk-card" style="border-left-color:{{ o.estado_color }};box-shadow:0 0 0 2px #9dc0f2">
+<div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}{% if o.cerrado %} {{ o.cerrado.strftime('%d/%m %H:%M') }}{% endif %}</span></div>
+<div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre }}{% if o.cliente_id %} · Nº {{ o.cliente_id }}{% endif %}</div>
+{% if o.direccion %}<div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ o.direccion }}{% if o.coordenadas %} · <a target="_blank" href="https://maps.google.com/?q={{ o.coordenadas }}">mapa</a>{% endif %}</div>{% endif %}
+{% if o.detalle %}<div class="tk-l2" style="white-space:pre-line">{{ o.detalle }}</div>{% endif %}
+{% if o.iniciado %}<div class="tk-l2"><small>Inició {{ o.iniciado.strftime('%d/%m %H:%M') }}{% if o.cerrado %} · cerró {{ o.cerrado.strftime('%d/%m %H:%M') }}{% endif %}</small></div>{% endif %}
+{% if o.nota_cierre %}<div class="tk-l2" style="color:#00807f"><b>Cierre:</b> {{ o.nota_cierre }}</div>{% endif %}
+<div class="tk-l2"><b>Materiales:</b> {% for m in o.mats %}{{ m.producto }} {{ m.n|round(2)|string|replace('.0','') }} {{ m.unidad }}{% if m.serie %} ({{ m.serie }}){% endif %}{{ ', ' if not loop.last }}{% else %}ninguno{% endfor %}</div>
+<details class="tk-fot" open><summary><i class="fa-solid fa-camera"></i> Fotos y actas{% if o.fotos %} ({{ o.fotos|length }}){% endif %}</summary>
+{% set fs, f_tipo, f_ref, f_subir, f_volver = o.fotos, 'orden', o.id, True, '/erp/tecnico?tec=' ~ tec ~ '&o=' ~ o.id %}{% include "_erp_fotos.html" %}</details>
+</div></div>{% endif %}
 {% if ruta %}<div class="panel"><div class="panel-cuerpo" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
 <span><i class="fa-solid fa-map-location-dot" style="color:#348fe2"></i> <b>Ruta del día:</b> {{ nparadas }} {{ 'parada' if nparadas == 1 else 'paradas' }} con coordenadas (en curso, atrasadas y de hoy), desde donde estás.</span>
 <a class="btn prim" target="_blank" href="{{ ruta }}"><i class="fa-solid fa-route"></i> Abrir ruta en Google Maps</a></div></div>{% endif %}

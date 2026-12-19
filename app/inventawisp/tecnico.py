@@ -164,6 +164,18 @@ def agenda(request: Request, tec: int = 0):
     fh = fotos.de("orden", [o["id"] for o in ords_hoy])
     for o in ords_hoy:
         o["fotos"] = fh.get(int(o["id"]), [])
+    # Julio 18/12: desde la bandeja, clic en el técnico abre su vista con esa orden (aunque ya esté cerrada)
+    consulta = None
+    q_o = int(request.query_params.get("o") or 0) if str(request.query_params.get("o") or "").isdigit() else 0
+    if q_o and ver_otros:
+        if any(int(x["id"]) == q_o for x in ords):
+            consulta = {"id": q_o, "abierta": True}
+        else:
+            x = fila(ordenes.SELECT + "WHERE o.id=:i", i=q_o)
+            if x:
+                consulta = ordenes._decorar(x)
+                consulta["fotos"] = fotos.de("orden", [q_o]).get(q_o, [])
+                consulta["mats"] = _kx.materiales_de("orden", q_o)
     ords_planta = [o for o in ords if o["de_planta"]]
     ords_otras = [o for o in ords if not o["de_planta"]]
     # ruta del día: lo que está en curso, atrasado o es de hoy y tiene coordenadas (Google Maps admite 9 paradas intermedias)
@@ -179,7 +191,7 @@ def agenda(request: Request, tec: int = 0):
     alm_pend = kardex.pendientes_login(lid)
     return vc._pagina(request, "erp_tecnico.html", titulo="Técnico", alm_pend=alm_pend, grupos=grupos, hechas=hechas, tecnicos=tecnicos, mi_meta=mi_meta,
                       ords=ords, ords_planta=ords_planta, ords_otras=ords_otras, funciones=funciones, ruta=ruta, nparadas=len(paradas),
-                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS, motivos=ordenes.MOTIVOS_CAMBIO, motivos_ubic=ordenes.MOTIVOS_UBIC, ords_hoy=ords_hoy, hoy_d=hoy)
+                      tec=lid if ver_otros else 0, ntec=nombre, total=len(rows), f_cats=fotos.CATEGORIAS, motivos=ordenes.MOTIVOS_CAMBIO, motivos_ubic=ordenes.MOTIVOS_UBIC, ords_hoy=ords_hoy, hoy_d=hoy, consulta=consulta)
 
 
 # ---------------------------------------------------------------- trabajo

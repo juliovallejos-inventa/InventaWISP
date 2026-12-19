@@ -261,7 +261,7 @@ def _decorar(o):
     return o
 
 
-SELECT = ("SELECT o.*, t.nombre ntecnico, j.nombre njefe, l.username ncreador FROM iw_erp_ordenes o "
+SELECT = ("SELECT o.*, t.nombre ntecnico, t.operador_id tec_login, j.nombre njefe, l.username ncreador FROM iw_erp_ordenes o "
           "LEFT JOIN iw_crm_personal t ON t.id=o.tecnico_id LEFT JOIN iw_crm_personal j ON j.id=o.jefe_planta_id "
           "LEFT JOIN login l ON l.id=o.creado_por ")
 
