@@ -528,7 +528,7 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
         _lid = int(request.state.op.get("id") or 0)
         solo_busca = _lid != 1 and (valor("SELECT COALESCE(NULLIF(a.perfil, ''), p.rol) FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
                                           "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id WHERE l.id=:i LIMIT 1", i=_lid) or "") \
-            in ("supervisor", "jefe_ventas", "vendedor")
+            in ("supervisor", "jefe_ventas", "vendedor", "jefe_planta")
     except Exception:  # noqa: BLE001
         pass
     if not qp and not solo_busca:

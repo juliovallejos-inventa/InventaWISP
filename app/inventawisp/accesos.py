@@ -51,7 +51,8 @@ PERFILES = {
     "tecnico": ["crm/campo/tecnico"], "lider_cuadrilla": ["crm/campo/tecnico"], "otro": [],
     # jefe de planta: registra y edita a sus técnicos; en Personal solo ve a los que tiene a cargo y los que él registró
     # (Julio 12/12) también arma cuadrillas y ve/marca asistencia de su personal; rutas no
-    "jefe_planta": ["crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
+    "jefe_planta": ["clientes/usuarios/menu", "clientes/usuarios/buscador", "clientes/usuarios/editar",  # Julio 18/12: busca y ve la ficha, sin la lista
+                    "crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
                     "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete", "crm/zonas/menu", "crm/zonas/editar"],
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
     "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")]
