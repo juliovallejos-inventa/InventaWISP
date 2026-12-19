@@ -457,6 +457,37 @@ async def anular(request: Request, oid: int):
     return vc._ir(BASE, ok=f"Orden Nº {oid} anulada") if n else vc._ir(BASE, error="La orden ya estaba cerrada")
 
 
+@r.post(BASE + "/{oid:int}/reabrir")
+async def reabrir(request: Request, oid: int):
+    """Orden cerrada por error (Julio 18/12): vuelve a «Asignada» al mismo técnico, con nueva fecha si se indica.
+    Coordinación reabre cualquiera; el jefe de planta, las de planta. Lo hecho (fotos, materiales) se queda en la orden."""
+    from . import crud
+    tablas()
+    coord, jefe, _me = _quien(request)
+    form = await request.form()
+    volver = str(form.get("volver") or "") or BASE
+    volver = volver if volver.startswith("/erp/") else BASE
+    o = fila("SELECT * FROM iw_erp_ordenes WHERE id=:i", i=oid)
+    if not o or o["estado"] != "cerrada":
+        return vc._ir(volver, error="Solo se reabre una orden cerrada")
+    if not (coord or (jefe and o["tipo"] in DE_PLANTA)):
+        return vc._ir(volver, error="No puedes reabrir esta orden")
+    motivo = " ".join(str(form.get("motivo") or "").split())[:300]
+    if not motivo:
+        return vc._ir(volver, error="Escribe por qué se reabre")
+    fp = _fecha(form.get("fecha_prog")) or o["fecha_prog"]
+    quien = valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or ""
+    nota = f"[{datetime.now():%d/%m %H:%M}] Reabierta por {quien}: {motivo}. Cierre anterior: {o['nota_cierre'] or '-'}"
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_erp_ordenes SET estado=:e, cerrado=NULL, cerrado_por=NULL, iniciado=NULL, nota_cierre=NULL, fecha_prog=:fp, "
+                       "detalle=CONCAT(COALESCE(detalle,''), :n) WHERE id=:i"),
+                  {"e": "asignada" if o["tecnico_id"] else "pendiente", "fp": fp, "n": "\n\n" + nota, "i": oid})
+    _a_tarea(oid)
+    crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid} reabierta: {motivo}"[:500])
+    avisar_orden(request, oid, "asignada" if o["tecnico_id"] else "creada", f"Reabierta: {motivo}")
+    return vc._ir(volver, ok=f"Orden Nº {oid} reabierta" + (f" y reprogramada para el {fp:%d/%m %H:%M}" if fp and fp != o["fecha_prog"] else ""))
+
+
 # ---------------------------------------------------------------- lado del técnico
 def del_tecnico(lid: int) -> list[dict]:
     """Órdenes abiertas del técnico (por su usuario) para su agenda."""

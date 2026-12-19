@@ -176,6 +176,7 @@ def agenda(request: Request, tec: int = 0):
                 consulta = ordenes._decorar(x)
                 consulta["fotos"] = fotos.de("orden", [q_o]).get(q_o, [])
                 consulta["mats"] = _kx.materiales_de("orden", q_o)
+                ords_hoy = [x for x in ords_hoy if int(x["id"]) != q_o]  # no se muestra dos veces
     ords_planta = [o for o in ords if o["de_planta"]]
     ords_otras = [o for o in ords if not o["de_planta"]]
     # ruta del día: lo que está en curso, atrasado o es de hoy y tiene coordenadas (Google Maps admite 9 paradas intermedias)
