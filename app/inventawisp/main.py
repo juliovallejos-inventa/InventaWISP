@@ -350,6 +350,9 @@ async def _filtros_vacios(request: Request, exc: _RVE):
     return await _rve_def(request, exc)
 
 
+# Julio 19/12: una foto de celular sin nombre de archivo llega como campo de texto y Starlette la cortaba en 1 MB (error 400)
+from starlette.formparsers import MultiPartParser as _MPP
+_MPP.max_part_size = 25 * 1024 * 1024
 from starlette.exceptions import HTTPException as _SHE
 from fastapi.exception_handlers import http_exception_handler as _he_def
 

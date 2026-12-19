@@ -2,7 +2,7 @@
 <script>
 if(!window.iwFotos){
 window.iwAchicar=function(file){return new Promise(res=>{
- if(!file.type.startsWith('image/')||file.size<350*1024){res(file);return}
+ if((file.type&&!file.type.startsWith('image/'))||file.size<350*1024){res(file);return}
  const img=new Image(),u=URL.createObjectURL(file);
  img.onload=()=>{const M=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
   const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(u);
@@ -15,7 +15,9 @@ window.iwGps=function(){if(window.iwGpsOn||!navigator.geolocation)return;window.
  navigator.geolocation.watchPosition(ok,no,{enableHighAccuracy:true,maximumAge:60000,timeout:60000})};
 if(document.querySelector('form.ft-f'))iwGps();
 document.addEventListener('click',e=>{if(e.target.closest('.ft-tomar'))iwGps()},true);
-window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp.files.length){alert('Toma o elige al menos una foto');return false}
+window.iwFotoElegida=function(inp){const f=inp.closest('form');f.querySelectorAll('input[type=file]').forEach(x=>{if(x!==inp)x.value=''});
+ f.querySelector('.ft-n').textContent=inp.files.length?inp.files.length+' elegida(s)':'';if(inp.files.length&&f.requestSubmit)f.requestSubmit()};
+window.iwFotos=function(f){const ins=[...f.querySelectorAll('input[type=file]')],arch=ins.flatMap(x=>[...x.files]);const inp={files:arch};if(!arch.length){alert('Toma o elige al menos una foto');return false}
  if(!window.fetch||!window.FormData)return true;
  const bt=f.querySelector('button.prim');bt.disabled=true;bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Optimizando…';
  window.tkOcupado=true;
@@ -24,9 +26,12 @@ window.iwFotos=function(f){const inp=f.querySelector('input[type=file]');if(!inp
   let pos=window.iwPos;if(!pos){iwGps();for(let k=0;k<6&&!window.iwPos;k++)await new Promise(ok=>setTimeout(ok,250));pos=window.iwPos}
   if(!pos&&window.iwGpsNeg&&!window.iwGpsAviso){window.iwGpsAviso=1;alert('La ubicación está bloqueada para esta página. La foto se sube con el GPS del trabajo.\n\nPara que salga tu ubicación real: toca el candado junto a la dirección (arriba) › Permisos › Ubicación › Permitir, y activa la ubicación del celular.')}
   if(pos){fd.append('gps',pos.coords.latitude.toFixed(6)+','+pos.coords.longitude.toFixed(6));fd.append('prec',String(Math.round(pos.coords.accuracy||0)))}
-  let i=0;for(const x of inp.files){fd.append('fotos',await iwAchicar(x));bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+(++i)+'/'+inp.files.length}
+  let i=0;for(const x of inp.files){const a=await iwAchicar(x);fd.append('fotos',a,(a.name||x.name||'').trim()||('foto'+i+'.jpg'));bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> '+(++i)+'/'+inp.files.length}
   bt.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Subiendo…';
-  const r=await fetch(f.action,{method:'POST',body:fd,credentials:'same-origin'});location.href=r.url}
+  const r=await fetch(f.action,{method:'POST',body:fd,credentials:'same-origin'});
+  // Julio 19/12: si el servidor no responde con la vuelta a la pantalla, se avisa aquí (antes abría la dirección del envío: «Method Not Allowed»)
+  if(!r.ok||r.url.split('?')[0]===new URL(f.action,location.href).href){let t='';try{t=(await r.text()).slice(0,160)}catch(_){}throw new Error('el servidor respondió '+r.status+(t?' ('+t.replace(/<[^>]+>/g,' ').trim()+')':''))}
+  location.href=r.url}
  catch(e){alert('No se pudo subir: '+e.message);bt.disabled=false;bt.innerHTML='<i class="fa-solid fa-upload"></i> Subir';window.tkOcupado=false}})();
  return false};
 }
