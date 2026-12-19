@@ -73,7 +73,43 @@ def _estampar(im, lineas: list[str]):
         d.text((pad + 1, y + 1), x, font=f, fill=(0, 0, 0, 200))
         d.text((pad, y), x, font=f, fill=(255, 255, 255, 255))
         y += alto_l
-    return Image.alpha_composite(im.convert("RGBA"), capa).convert("RGB")
+    im = Image.alpha_composite(im.convert("RGBA"), capa)
+    # logo pequeño arriba a la izquierda, sobre una placa blanca (Julio 18/12)
+    lg = _logo()
+    if lg is not None:
+        ancho = max(80, round(im.width * 0.18))
+        lg = lg.copy()
+        lg.thumbnail((ancho, ancho), Image.LANCZOS)
+        m = round(t * 0.6)
+        placa = Image.new("RGBA", (lg.width + 2 * m, lg.height + 2 * m), (0, 0, 0, 0))
+        ImageDraw.Draw(placa).rounded_rectangle([0, 0, placa.width - 1, placa.height - 1], radius=m, fill=(255, 255, 255, 215))
+        placa.alpha_composite(lg, (m, m))
+        im.alpha_composite(placa, (m, m))
+    return im.convert("RGB")
+
+
+_LOGO = {}
+
+
+def _logo():
+    """Logo de la empresa (Ajustes › General), en caché 10 min."""
+    import time
+    from PIL import Image
+    if _LOGO and time.time() - _LOGO["t"] < 600:
+        return _LOGO["im"]
+    im = None
+    for ruta in ("/archivos/logos/factura.png", "/archivos/logos/principal.png",
+                 os.path.join(os.path.dirname(__file__), "static", "images", "logofactura.png")):
+        if os.path.isfile(ruta):
+            try:
+                im = Image.open(ruta).convert("RGBA")
+                bb = im.getbbox()
+                im = im.crop(bb) if bb else im
+                break
+            except Exception:  # noqa: BLE001
+                im = None
+    _LOGO.update(t=time.time(), im=im)
+    return im
 
 
 def leyenda(request, tipo: str, ref: int, gps: str = "", prec: str = "") -> list[str]:
