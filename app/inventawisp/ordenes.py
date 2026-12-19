@@ -67,8 +67,37 @@ def tablas():
                     "cambio_estado VARCHAR(12) NOT NULL DEFAULT ''", "cambio_motivo VARCHAR(20) NOT NULL DEFAULT ''",
                     "cambio_nota VARCHAR(500) NOT NULL DEFAULT ''", "cambio_pedido DATETIME NULL", "cambio_por INT NULL",
                     "cambio_resuelto DATETIME NULL", "cambio_resolvio INT NULL", "cambio_rechazo VARCHAR(300) NOT NULL DEFAULT ''",
-                    "cambio_recordado DATETIME NULL"):
+                    "cambio_recordado DATETIME NULL",
+                    # código de planta PEXT/PINT-AAAAMMDD-NNN y título que se escribió en Tareas (Julio, 18/12)
+                    "codigo VARCHAR(30) NOT NULL DEFAULT ''", "titulo VARCHAR(250) NOT NULL DEFAULT ''"):
             c.execute(text(f"ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS {col}"))
+
+
+PREFIJO = {"planta_externa": "PEXT", "planta_interna": "PINT"}
+
+
+def codificar() -> list[int]:
+    """Da su código a las órdenes de planta que no lo tienen: PEXT o PINT-AAAAMMDD-NNN (Nº del trabajo del día, por tipo).
+    Devuelve las órdenes codificadas (para poner el código en el título de su tarea)."""
+    hechas = []
+    with engine.begin() as c:
+        for o in c.execute(text("SELECT id, tipo, creado FROM iw_erp_ordenes WHERE tipo IN ('planta_externa','planta_interna') AND codigo='' "
+                                "ORDER BY creado, id")).mappings().all():
+            base = f"{PREFIJO[o['tipo']]}-{(o['creado'] or datetime.now()):%Y%m%d}-"
+            n = c.execute(text("SELECT COUNT(*) FROM iw_erp_ordenes WHERE codigo LIKE :b"), {"b": base + "%"}).scalar() or 0
+            c.execute(text("UPDATE iw_erp_ordenes SET codigo=:c WHERE id=:i"), {"c": f"{base}{n + 1:03d}", "i": o["id"]})
+            hechas.append(int(o["id"]))
+    return hechas
+
+
+def titulo_de(o: dict) -> str:
+    """Título del trabajo: el código de planta y lo que se escribió (o el tipo y el lugar)."""
+    t = (o.get("titulo") or "").strip() or f"{TIPOS.get(o.get('tipo'), o.get('tipo') or '')}: {o.get('nombre') or o.get('direccion') or ''}".strip(": ")
+    return f"{o['codigo']} · {t}" if o.get("codigo") else t
+
+
+def _sin_codigo(t: str) -> str:
+    return re.sub(r"^\s*P(EXT|INT)-\d{8}-\d{3}\s*[·:-]?\s*", "", t or "").strip()
 
 
 def gps_txt(s) -> str:
@@ -142,7 +171,7 @@ def _a_tarea(oid: int):
     if not o or o["tipo"] not in DE_PLANTA:
         return
     desc = (o["detalle"] or "") + (f"\n\nCierre: {o['nota_cierre']}" if o.get("nota_cierre") else "")
-    d = {"titulo": f"{TIPOS[o['tipo']]}: {o['nombre'] or o['direccion'] or ''}"[:250] + f" (orden ERP Nº {oid})", "estado": T_ESTADO.get(o["estado"], 0),
+    d = {"titulo": titulo_de(o)[:250], "estado": T_ESTADO.get(o["estado"], 0),
          "fecha_inicio": o["fecha_prog"] or o["creado"] or datetime.now(), "cliente": int(o["cliente_id"] or 0),
          "operador": int(o["operador_id"] or 0), "direccion": o["direccion"] or "", "descripcion": desc,
          "departamento": _depto(o["tipo"]), "fecha_fin": o["cerrado"] if o["estado"] in ("cerrada", "anulada") else None}
@@ -189,20 +218,20 @@ def sincronizar_tareas(forzar: bool = False):
             tec = por_login.get(int(t["operador"] or 0))
             est = {1: "cerrada", 2: "en_curso"}.get(int(t["estado"] or 0)) or ("asignada" if tec else "pendiente")
             nueva = c.execute(text("INSERT INTO iw_erp_ordenes (tipo, cliente_id, nombre, direccion, detalle, jefe_planta_id, tecnico_id, estado, fecha_prog, "
-                           "creado, asignado, iniciado, cerrado, nota_cierre, tarea_id, coordenadas) VALUES (:tipo, :cli, :nom, :dir, :det, :jefe, :tec, :est, :fp, "
-                           "NOW(), :asig, :ini, :cer, :nota, :tid, :gps)"),
+                           "creado, asignado, iniciado, cerrado, nota_cierre, tarea_id, coordenadas, titulo) VALUES (:tipo, :cli, :nom, :dir, :det, :jefe, :tec, :est, :fp, "
+                           "NOW(), :asig, :ini, :cer, :nota, :tid, :gps, :titulo)"),
                       {"tipo": deps[int(t["departamento"])], "cli": int(t["cliente"] or 0), "nom": (t["ncli"] or t["titulo"] or "")[:180],
                        "dir": (t["direccion"] or "")[:250], "det": ((t["titulo"] or "") + "\n" + (t["descripcion"] or "")).strip()[:3000],
                        "jefe": (jefe_de.get(tec) if jefe_de.get(tec) in jefes else None) or (jefes[0] if len(jefes) == 1 else None),
                        "tec": tec, "est": est, "fp": t["fecha_inicio"],
                        "asig": datetime.now() if tec else None, "ini": datetime.now() if est in ("en_curso", "cerrada") else None,
                        "cer": (t["fecha_fin"] or datetime.now()) if est == "cerrada" else None,
-                       "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"]),
+                       "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"]), "titulo": _sin_codigo(t["titulo"])[:250],
                        "gps": _gps_ok(t["gps"]) or _gps_cliente(int(t["cliente"] or 0))})
             if est in ("asignada", "pendiente") and nueva.lastrowid:
                 avisos.append((int(nueva.lastrowid), "asignada" if est == "asignada" else "creada"))
         # 2. órdenes abiertas con tarea: operador, en curso, cerrado o tarea eliminada
-        for o in c.execute(text("SELECT o.id, o.estado, o.tecnico_id, o.coordenadas, t.id tid, t.estado test, t.operador, t.fecha_fin, t.gps "
+        for o in c.execute(text("SELECT o.id, o.estado, o.tecnico_id, o.coordenadas, o.titulo, o.codigo, t.titulo ttit, t.id tid, t.estado test, t.operador, t.fecha_fin, t.gps "
                                 "FROM iw_erp_ordenes o "
                                 "LEFT JOIN tareas t ON t.id=o.tarea_id WHERE o.tarea_id IS NOT NULL "
                                 "AND o.estado IN ('pendiente','asignada','en_curso')")).mappings().all():
@@ -210,6 +239,9 @@ def sincronizar_tareas(forzar: bool = False):
                 c.execute(text("UPDATE iw_erp_ordenes SET estado='anulada', cerrado=NOW(), nota_cierre='Tarea eliminada en Tareas' WHERE id=:i"), {"i": o["id"]})
                 continue
             sets = {}
+            tt = _sin_codigo(o["ttit"])
+            if o["codigo"] and tt and tt != (o["titulo"] or "") and "(orden ERP Nº" not in tt:  # el título que se cambie en Tareas
+                sets["titulo"] = tt[:250]
             g = _gps_ok(o["gps"])
             if g and g != o["coordenadas"]:
                 sets["coordenadas"] = g
@@ -226,6 +258,9 @@ def sincronizar_tareas(forzar: bool = False):
                 c.execute(text("UPDATE iw_erp_ordenes SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:i"), {**sets, "i": o["id"]})
                 if sets.get("estado") or "tecnico_id" in sets:
                     avisos.append((int(o["id"]), sets.get("estado") or "asignada"))
+    nuevas = codificar()
+    for oid_ in nuevas:
+        _a_tarea(oid_)  # el código va al inicio del título de la tarea
     for oid_, ev in avisos:
         avisar_orden(None, oid_, ev, "Desde Tareas")
 
@@ -389,6 +424,7 @@ async def nueva(request: Request):
         with engine.begin() as c:
             oid = c.execute(text(f"INSERT INTO iw_erp_ordenes ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
         if tipo in DE_PLANTA:
+            codificar()
             _a_tarea(oid)
         from . import crud
         crud.log(d["cliente_id"], vc._op(request), f"Orden de trabajo Nº {oid} creada: {TIPOS[tipo]}"
@@ -685,6 +721,8 @@ def avisar_orden(request, oid: int, evento: str, extra: str = ""):
             return
         e = html.escape
         lin = [f"<b>{_EMO_O.get(evento, '•')} {e(TIPOS.get(o['tipo'], o['tipo']))} · Orden Nº {oid} · {e(EVENTOS_ORDEN[evento])}</b>"]
+        if o.get("codigo"):
+            lin.append(f"<b>{e(titulo_de(o))}</b>")
         if o["prioridad"] != "normal":
             lin.append(f"<b>Prioridad:</b> {e(o['prioridad'].upper())}")
         lin.append(f"<b>{'Cliente' if o['cliente_id'] else 'Para / lugar'}:</b> {e(o['nombre'] or '')}" + (f" (Nº {o['cliente_id']})" if o["cliente_id"] else ""))

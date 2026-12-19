@@ -12,7 +12,7 @@
 <form method="post" action="/erp/ordenes/{{ o.id }}/revertir" onsubmit="if(!confirm('¿Volver a poner la ONU {{ o.onu_vieja }} en lugar de {{ o.onu_nueva }}? Mantiene el mismo PPPoE.'))return false;this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='Volviendo… espera la respuesta de la OLT';window.tkOcupado=true" style="display:flex;gap:6px;margin-top:4px">
 <input class="f" name="motivo" placeholder="Por qué vuelves (obligatorio)" required style="flex:1"><button class="btn rojo"><i class="fa-solid fa-rotate-left"></i> Volver</button></form></details>{% endif %}{% endmacro %}
 {% macro orden(o) %}<div class="tk-card" id="o{{ o.id }}" style="border-left-color:{{ o.estado_color }}">
-<div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
+<div class="tk-l1"><b>{% if o.codigo %}{{ o.codigo }}{% if o.titulo %} · {{ o.titulo }}{% endif %}{% else %}Nº {{ o.id }} · {{ o.tipo_txt }}{% endif %}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
 {% if o.prioridad != 'normal' %}<div class="tk-l2" style="color:#ff5b57;font-weight:600"><i class="fa-solid fa-triangle-exclamation"></i> Prioridad {{ o.prioridad }}</div>{% endif %}
 <div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre or '—' }}{% if o.cliente_id %} · Nº {{ o.cliente_id }}{% endif %}{% if o.telefono %} · <a href="tel:{{ o.telefono }}">{{ o.telefono }}</a>{% endif %}</div>
 <div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ o.direccion or '—' }}</div>

@@ -121,7 +121,7 @@ def leyenda(request, tipo: str, ref: int, gps: str = "", prec: str = "") -> list
         o = fila(ordenes.SELECT + "WHERE o.id=:i", i=ref) or {}
         cli = (o.get("nombre") or "") + (f" (Nº {o['cliente_id']})" if o.get("cliente_id") else "")
         tec = o.get("ntecnico") or ""
-        trabajo = f"Orden Nº {ref} · {ordenes.TIPOS.get(o.get('tipo'), o.get('tipo') or '')}"
+        trabajo = (ordenes.titulo_de(o) if o.get("codigo") else f"Orden Nº {ref} · {ordenes.TIPOS.get(o.get('tipo'), o.get('tipo') or '')}")
         gps_ref = o.get("coordenadas") or ""
     else:
         v = vc._venta(ref) or {}
