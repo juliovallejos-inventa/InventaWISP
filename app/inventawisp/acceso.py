@@ -298,7 +298,7 @@ _R = [
     (A, r"/almacen/(catalogo|almacenes|catalogo/carretes|conteos)/nuevo", ["almacen/productos/nuevo", "almacen/categorias/nuevo"]),
     (P, rf"/almacen/catalogo/categorias(/{N}|/{N}/eliminar)?", ["almacen/productos/editar", "almacen/categorias/editar"]),
     (G, rf"/almacen/conteos/{N}(/excel)?", ["almacen/productos/menu", "almacen/categorias/menu"]),
-    (P, rf"/almacen/conteos/{N}/(item|item/{N}/eliminar|estado)", ["almacen/productos/nuevo", "almacen/productos/editar"]),
+    (P, rf"/almacen/conteos/{N}/(item|item/{N}/eliminar|estado|almacen)", ["almacen/productos/nuevo", "almacen/productos/editar"]),
     (P, rf"/almacen/(catalogo|almacenes|catalogo/carretes)/{N}/eliminar", ["almacen/productos/eliminar", "almacen/categorias/eliminar"]),
     (A, rf"/almacen/(catalogo|almacenes|catalogo/carretes)/{N}(/fotos|/descargar|/foto/{N}/(principal|eliminar))?", ["almacen/productos/editar", "almacen/categorias/editar"]),
     (G, r"/almacen/trabajos", ["almacen/trabajos/menu"]),

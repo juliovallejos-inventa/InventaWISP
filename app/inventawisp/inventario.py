@@ -815,7 +815,26 @@ def conteo_ver(request: Request, cid: int):
     ubic = [u["nombre"] for u in filas("SELECT nombre FROM iw_alm_ubicaciones WHERE almacen_id=:a ORDER BY orden, id", a=x["almacen_id"])]
     car = filas("SELECT c.etiqueta, c.metros, p.producto FROM iw_alm_carretes c JOIN productos p ON p.id=c.producto_id "
                 "WHERE c.almacen_id=:a AND c.estado IN ('disponible','en_uso') ORDER BY p.producto, c.etiqueta", a=x["almacen_id"])
-    return _pagina(request, "alm_conteo.html", paso="conteo", titulo=x["nombre"], c=x, items=items, res=_resumen(cid), prods=_prod_cat(), ubic=ubic, car=car)
+    alms = filas("SELECT id, nombre FROM iw_almacenes WHERE activo=1 ORDER BY nombre") if x["estado"] == "abierto" and not items else []
+    return _pagina(request, "alm_conteo.html", paso="conteo", titulo=x["nombre"], c=x, items=items, res=_resumen(cid), prods=_prod_cat(), ubic=ubic, car=car, alms=alms)
+
+
+@r.post("/almacen/conteos/{cid:int}/almacen")
+async def conteo_almacen(request: Request, cid: int):
+    """Cambia el almacén de un conteo abierto mientras no tenga nada contado (Julio 19/12)."""
+    f = await request.form()
+    aid = int(f.get("almacen_id") or 0)
+    tablas_conteo()
+    x = fila("SELECT estado FROM iw_alm_conteos WHERE id=:i", i=cid)
+    if not x or x["estado"] != "abierto":
+        return _ir(f"/almacen/conteos/{cid}", error="Solo se cambia el almacén de un conteo en curso")
+    if int(valor("SELECT COUNT(*) FROM iw_alm_conteo_items WHERE conteo_id=:i", i=cid) or 0):
+        return _ir(f"/almacen/conteos/{cid}", error="Ya hay productos contados: anula este conteo y crea otro en el almacén correcto")
+    if not valor("SELECT id FROM iw_almacenes WHERE id=:a AND activo=1", a=aid):
+        return _ir(f"/almacen/conteos/{cid}", error="Elige un almacén")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_alm_conteos SET almacen_id=:a WHERE id=:i"), {"a": aid, "i": cid})
+    return _ir(f"/almacen/conteos/{cid}", ok="Almacén cambiado")
 
 
 @r.post("/almacen/conteos/{cid:int}/item")
