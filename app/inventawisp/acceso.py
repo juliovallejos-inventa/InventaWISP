@@ -253,7 +253,7 @@ _R = [
     (P, r"/correos/reenviar", ["clientes/correo/reenviar-correo-masivo"]),
     (P, rf"/correos/{N}/reenviar", ["clientes/correo/reenviar-correo-masivo", "clientes/email/reenviar-correo"]),
     # ---------------- Tareas
-    (G, r"/tareas/cliente\.json", ["tareas/nuevo", "tareas/editar"]),
+    (G, r"/tareas/(cliente|codigo)\.json", ["tareas/nuevo", "tareas/editar"]),
     (A, r"/tareas/nueva", ["tareas/nuevo"]),
     (P, rf"/tareas/{N}/eliminar", ["tareas/eliminar"]),
     (A, rf"/tareas/{N}", ["tareas/editar"]),

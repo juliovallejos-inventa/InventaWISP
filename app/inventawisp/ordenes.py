@@ -76,6 +76,21 @@ def tablas():
 PREFIJO = {"planta_externa": "PEXT", "planta_interna": "PINT"}
 
 
+def proximo_codigo(tipo: str, dia=None) -> str:
+    """Siguiente código libre del día para ese tipo (sin reservarlo)."""
+    base = f"{PREFIJO[tipo]}-{(dia or datetime.now()):%Y%m%d}-"
+    usados = {x["codigo"] for x in filas("SELECT codigo FROM iw_erp_ordenes WHERE codigo LIKE :b", b=base + "%")}
+    n = 1
+    while f"{base}{n:03d}" in usados:
+        n += 1
+    return f"{base}{n:03d}"
+
+
+def codigo_en(t: str) -> str:
+    m = re.match(r"\s*(P(?:EXT|INT)-\d{8}-\d{3})", t or "")
+    return m.group(1) if m else ""
+
+
 def codificar() -> list[int]:
     """Da su código a las órdenes de planta que no lo tienen: PEXT o PINT-AAAAMMDD-NNN (Nº del trabajo del día, por tipo).
     Devuelve las órdenes codificadas (para poner el código en el título de su tarea)."""
@@ -84,8 +99,11 @@ def codificar() -> list[int]:
         for o in c.execute(text("SELECT id, tipo, creado FROM iw_erp_ordenes WHERE tipo IN ('planta_externa','planta_interna') AND codigo='' "
                                 "ORDER BY creado, id")).mappings().all():
             base = f"{PREFIJO[o['tipo']]}-{(o['creado'] or datetime.now()):%Y%m%d}-"
-            n = c.execute(text("SELECT COUNT(*) FROM iw_erp_ordenes WHERE codigo LIKE :b"), {"b": base + "%"}).scalar() or 0
-            c.execute(text("UPDATE iw_erp_ordenes SET codigo=:c WHERE id=:i"), {"c": f"{base}{n + 1:03d}", "i": o["id"]})
+            usados = {x[0] for x in c.execute(text("SELECT codigo FROM iw_erp_ordenes WHERE codigo LIKE :b"), {"b": base + "%"}).all()}
+            n = 1
+            while f"{base}{n:03d}" in usados:
+                n += 1
+            c.execute(text("UPDATE iw_erp_ordenes SET codigo=:c WHERE id=:i"), {"c": f"{base}{n:03d}", "i": o["id"]})
             hechas.append(int(o["id"]))
     return hechas
 
@@ -93,11 +111,11 @@ def codificar() -> list[int]:
 def titulo_de(o: dict) -> str:
     """Título del trabajo: el código de planta y lo que se escribió (o el tipo y el lugar)."""
     t = (o.get("titulo") or "").strip() or f"{TIPOS.get(o.get('tipo'), o.get('tipo') or '')}: {o.get('nombre') or o.get('direccion') or ''}".strip(": ")
-    return f"{o['codigo']} · {t}" if o.get("codigo") else t
+    return f"{o['codigo']} // {t}" if o.get("codigo") else t
 
 
 def _sin_codigo(t: str) -> str:
-    return re.sub(r"^\s*P(EXT|INT)-\d{8}-\d{3}\s*[·:-]?\s*", "", t or "").strip()
+    return re.sub(r"^\s*P(EXT|INT)-\d{8}-\d{3}\s*(//|[·:-])?\s*", "", t or "").strip()
 
 
 def gps_txt(s) -> str:
@@ -228,6 +246,10 @@ def sincronizar_tareas(forzar: bool = False):
                        "cer": (t["fecha_fin"] or datetime.now()) if est == "cerrada" else None,
                        "nota": "Cerrada en Tareas" if est == "cerrada" else None, "tid": int(t["id"]), "titulo": _sin_codigo(t["titulo"])[:250],
                        "gps": _gps_ok(t["gps"]) or _gps_cliente(int(t["cliente"] or 0))})
+            cod = codigo_en(t["titulo"])
+            if cod and cod.startswith(PREFIJO[deps[int(t["departamento"])]]) and nueva.lastrowid and \
+                    not c.execute(text("SELECT COUNT(*) FROM iw_erp_ordenes WHERE codigo=:c"), {"c": cod}).scalar():
+                c.execute(text("UPDATE iw_erp_ordenes SET codigo=:c WHERE id=:i"), {"c": cod, "i": nueva.lastrowid})
             if est in ("asignada", "pendiente") and nueva.lastrowid:
                 avisos.append((int(nueva.lastrowid), "asignada" if est == "asignada" else "creada"))
         # 2. órdenes abiertas con tarea: operador, en curso, cerrado o tarea eliminada
