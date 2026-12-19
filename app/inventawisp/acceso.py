@@ -123,6 +123,7 @@ _R = [
     (G, r"/erp/equipos", ["crm/equipos/menu", "crm/asistencia/menu", "crm/rutas/menu", "crm/zonas/menu"]),
     # Julio 18/12: documentos de empresa por RUC y boletas (solo RRHH y admin por defecto)
     (G, r"/erp/rrhh/empresas", ["crm/rrhh_docs/ver", "crm/rrhh_docs/ajustes", "crm/boletas/ver"]),
+    (G, r"/erp/rrhh/empresas/ruc\.json", ["crm/rrhh_docs/ajustes"]),
     (P, rf"/erp/rrhh/empresas(/{N}/regimen|/regimen/{N}/quitar)?", ["crm/rrhh_docs/ajustes"]),
     (G, rf"/erp/rrhh/documentos(/{N}/archivo)?", ["crm/rrhh_docs/ver"]),
     (P, r"/erp/rrhh/documentos", ["crm/rrhh_docs/subir"]),

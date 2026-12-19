@@ -17,8 +17,12 @@
 <label>Estado<select class="f" name="activa"><option value="1">Activa</option><option value="0" {{ 'selected' if not e.activa }}>Inactiva</option></select></label><button class="btn prim">Guardar</button></form></details></td>{% endif %}
 </tr>{% else %}<tr><td colspan="8" class="rd-vacio">Aún no hay empresas.</td></tr>{% endfor %}</table></div>
 {% if editar %}<div class="rd-c" style="margin-top:14px"><h3><i class="fa-solid fa-building-circle-check"></i> Registrar empresa</h3>
-<form method="post" action="/erp/rrhh/empresas" class="rd-f"><label>RUC<input class="f" name="ruc" maxlength="11" placeholder="20XXXXXXXXX" required></label>
-<label>Razón social<input class="f" name="razon_social" required></label><label>Nombre corto<input class="f" name="nombre_corto" placeholder="Para listas y filtros"></label>
+<form method="post" action="/erp/rrhh/empresas" class="rd-f" id="rd-nueva"><label>RUC <small id="rd-ruc-msg"></small><span style="display:flex;gap:4px"><input class="f" name="ruc" maxlength="11" placeholder="20XXXXXXXXX" required inputmode="numeric"><button type="button" class="btn" id="rd-buscar" title="Buscar en SUNAT"><i class="fa-solid fa-magnifying-glass"></i></button></span></label>
+<label>Razón social<input class="f" name="razon_social" placeholder="Se llena sola con el RUC"></label><label>Nombre corto<input class="f" name="nombre_corto" placeholder="Para listas y filtros"></label>
 <label>Régimen actual<select class="f" name="regimen">{% for k, v in regimenes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-<button class="btn prim"><i class="fa-solid fa-plus"></i> Registrar</button></form></div>{% endif %}
+<button class="btn prim"><i class="fa-solid fa-plus"></i> Registrar</button></form>
+<script>{const f=document.getElementById('rd-nueva'),ruc=f.ruc,rs=f.razon_social,nc=f.nombre_corto,msg=document.getElementById('rd-ruc-msg');let ult='';
+const buscar=async()=>{const v=ruc.value.replace(/\D/g,'');if(v.length!==11||v===ult)return;ult=v;msg.textContent='buscando…';msg.style.color='#667386';
+try{const d=await (await fetch('/erp/rrhh/empresas/ruc.json?ruc='+v)).json();if(d.estado==='ok'){rs.value=d.data.nombre;if(!nc.value)nc.value=d.data.nombre.replace(/\b(S\.?A\.?C\.?|E\.?I\.?R\.?L\.?|S\.?R\.?L\.?|S\.?A\.?)\s*$/i,'').trim().split(' ').slice(0,2).join(' ');msg.textContent=d.aviso||'✓ SUNAT';msg.style.color=d.aviso?'#c9372c':'#0a8a5a'}else{msg.textContent=d.salida||'no encontrado';msg.style.color='#c9372c'}}catch(e){msg.textContent='sin conexión';msg.style.color='#c9372c'}};
+ruc.addEventListener('input',()=>{if(ruc.value.replace(/\D/g,'').length===11)buscar()});document.getElementById('rd-buscar').addEventListener('click',()=>{ult='';buscar()})}</script></div>{% endif %}
 </div></div>{% endblock %}

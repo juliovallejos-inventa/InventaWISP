@@ -201,6 +201,20 @@ def empresas(request: Request):
                    editar=_puede(request, "rrhh_docs/ajustes"))
 
 
+@r.get(BASE + "/empresas/ruc.json")
+def empresa_ruc(request: Request, ruc: str = ""):
+    """Razón social desde SUNAT con el mismo proveedor de Clientes (Ajustes › General › Validación DNI/RUC)."""
+    from fastapi.responses import JSONResponse
+    from . import docid
+    ruc = "".join(ch for ch in ruc if ch.isdigit())
+    if len(ruc) != 11:
+        return JSONResponse({"estado": "error", "salida": "El RUC debe tener 11 dígitos"})
+    r_ = docid.consultar(ruc)
+    if r_.get("estado") == "ok" and valor("SELECT id FROM iw_rrhh_empresas WHERE ruc=:r", r=ruc):
+        r_["aviso"] = "Ese RUC ya está registrado"
+    return JSONResponse(r_)
+
+
 @r.post(BASE + "/empresas")
 async def empresa_guardar(request: Request):
     tablas()
@@ -214,8 +228,12 @@ async def empresa_guardar(request: Request):
             raise ValueError("Ese RUC ya está registrado")
         d = {"ruc": ruc, "razon_social": (f.get("razon_social") or "").strip()[:180], "nombre_corto": (f.get("nombre_corto") or "").strip()[:60],
              "activa": 1 if str(f.get("activa", "1")) == "1" else 0}
-        if not d["razon_social"]:
-            raise ValueError("Escribe la razón social")
+        if not d["razon_social"]:  # se busca en SUNAT
+            from . import docid
+            q = docid.consultar(ruc)
+            d["razon_social"] = ((q.get("data") or {}).get("nombre") or "")[:180]
+            if not d["razon_social"]:
+                raise ValueError(f"No se encontró la razón social del RUC {ruc} ({q.get('salida', '')}): escríbela a mano")
         with engine.begin() as c:
             if eid:
                 viejo = c.execute(text("SELECT ruc FROM iw_rrhh_empresas WHERE id=:i"), {"i": eid}).scalar()
