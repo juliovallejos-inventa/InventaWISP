@@ -86,6 +86,7 @@ SECCIONES = [
     ("Almacén", [
         ("Categorías", _g(("almacen", "categorias"), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E)])),
         ("Productos", _g(("almacen", "productos"), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E)])),
+        ("Trabajos realizados (solo lectura)", _g(("almacen", "trabajos"), [("menu", "Ver instalaciones y órdenes cerradas con materiales y fotos")])),
     ]),
     ("Ticket soporte", [("Ticket", _g(("soporte",), [("menu", M), ("nuevo", N), ("editar", D), ("eliminar", E), ("cerrar", "Cerrar")])
                          + [(("soporte", "remove", "respuestas"), "Eliminar Respuestas y Notas"),

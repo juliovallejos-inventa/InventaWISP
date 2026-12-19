@@ -1329,3 +1329,5 @@ from . import rrhh_panel as _rrhh_panel  # noqa: E402
 app.include_router(_rrhh_panel.r)
 from . import rrhh_docs as _rrhh_docs  # noqa: E402
 app.include_router(_rrhh_docs.r)
+from . import trabajos_alm as _trabajos_alm  # noqa: E402
+app.include_router(_trabajos_alm.r)

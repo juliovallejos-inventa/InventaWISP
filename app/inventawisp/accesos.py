@@ -55,7 +55,7 @@ PERFILES = {
                     "crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
                     "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete", "crm/zonas/menu", "crm/zonas/editar"],
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
-    "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")]
+    "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")] + ["almacen/trabajos/menu"]
                   + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its
                      if k not in ("settings.manage", "system.manage", "backups.manage", "system.update", "admin.access", "data.import")],
 }

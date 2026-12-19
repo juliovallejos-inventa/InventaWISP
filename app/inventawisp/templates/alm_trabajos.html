@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-clipboard-check"></i> Trabajos realizados · solo lectura</div><div class="panel-cuerpo">
+<p style="font-size:13px;color:#555;margin-top:0">Instalaciones y órdenes cerradas por los técnicos, con los materiales que liquidaron, sus fotos y la nota de cierre. Sirve para corroborar, por ejemplo, si en una avería solo se cambió el equipo.</p>
+<form method="get" class="tr-f">
+<label>Desde<input class="f" type="date" name="desde" value="{{ desde }}"></label>
+<label>Hasta<input class="f" type="date" name="hasta" value="{{ hasta }}"></label>
+<label>Tipo<select class="f" name="tipo"><option value="">Todos</option>{% for k, n in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == tipo }}>{{ n }}</option>{% endfor %}</select></label>
+<label>Técnico<select class="f" name="tec"><option value="">Todos</option>{% for t in tecnicos %}<option value="{{ t.id }}" {{ 'selected' if t.id == tec }}>{{ t.nombre }}</option>{% endfor %}</select></label>
+<label class="tr-chk"><input type="checkbox" name="sin" value="1" {{ 'checked' if solo_sin }}> Solo sin materiales</label>
+<button class="btn prim"><i class="fa-solid fa-filter"></i> Filtrar</button></form>
+<div class="tr-res"><b>{{ items|length }}</b> trabajo{{ '' if items|length == 1 else 's' }}{% if sin_mat %} · <span style="color:#c27100"><b>{{ sin_mat }}</b> sin materiales</span>{% endif %}
+{% if resumen %} · Materiales: {% for (p, u), n in resumen[:12] %}{{ p }} <b>{{ (n|round(2))|string|replace('.0', '') }}</b> {{ u }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</div>
+</div></div>
+
+<div class="tr-lista">{% for x in items %}<div class="panel tr-it"><div class="panel-cuerpo">
+<div class="tr-h"><b>{% if x.codigo %}{{ x.codigo }} · {% endif %}{{ x.tipo_txt }} Nº {{ x.id }}</b><span>{{ x.fecha.strftime('%d/%m/%Y %H:%M') if x.fecha }}</span></div>
+<div class="tr-g">
+<div><small>Técnico</small>{{ x.tecnico or '—' }}</div>
+<div><small>Cliente / lugar</small>{% if x.cliente_id %}<a href="/clientes/{{ x.cliente_id }}" target="_blank">{{ x.cliente }}</a> <small>Nº {{ x.cliente_id }}</small>{% else %}{{ x.cliente or '—' }}{% endif %}{% if x.direccion %}<br><small>{{ x.direccion }}</small>{% endif %}</div>
+<div><small>Materiales liquidados</small>{% for m in x.mats %}<span class="tr-m">{{ m.producto }} <b>{{ (m.n|round(2))|string|replace('.0', '') }}</b> {{ m.unidad }}{% if m.serie %} · {{ m.serie }}{% endif %}{% if m.etiqueta %} · {{ m.etiqueta }}{% endif %}</span>{% else %}<span style="color:#c27100;font-weight:600">Sin materiales</span>{% endfor %}
+{% if x.equipo %}<br><small style="color:#2e7d32">Equipo: {{ x.equipo }}</small>{% endif %}</div>
+</div>
+{% if x.detalle %}<div class="tr-d">{{ x.detalle }}</div>{% endif %}
+{% if x.cierre %}<div class="tr-d" style="color:#00807f"><b>Cierre:</b> {{ x.cierre }}</div>{% endif %}
+<details class="tr-fot" {{ 'open' if x.fotos }}><summary><i class="fa-solid fa-camera"></i> Fotos ({{ x.fotos|length }})</summary>
+{% set fs, f_tipo, f_ref, f_subir, f_volver = x.fotos, x.clase, x.id, False, '' %}{% include "_erp_fotos.html" %}</details>
+</div></div>{% else %}<div class="panel"><div class="panel-cuerpo" style="text-align:center;color:#707478">No hay trabajos cerrados con esos filtros.</div></div>{% endfor %}</div>
+{% include "_erp_fotos_js.html" %}
+<style>.tr-f{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.tr-f label{font-size:12.5px;display:flex;flex-direction:column;gap:3px}.tr-f .tr-chk{flex-direction:row;align-items:center;gap:6px;padding-bottom:8px}
+.tr-res{margin-top:10px;font-size:13px;color:#444}.tr-it{margin-bottom:10px}.tr-h{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}.tr-h span{color:#6b7785;font-size:12.5px}
+.tr-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 16px;font-size:13px}.tr-g small{display:block;color:#6b7785;font-size:11.5px}
+.tr-m{display:inline-block;background:rgba(52,143,226,.08);border:1px solid rgba(52,143,226,.25);border-radius:12px;padding:1px 8px;margin:2px 4px 2px 0;font-size:12px}
+.tr-d{font-size:12.5px;margin-top:6px;white-space:pre-line}.tr-fot{margin-top:6px}.tr-fot summary{cursor:pointer;color:#348fe2;font-size:12.5px}</style>
+{% endblock %}

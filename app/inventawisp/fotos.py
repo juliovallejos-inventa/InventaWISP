@@ -284,7 +284,8 @@ async def subir(request: Request, tipo: str, ref: int):
 def ver(request: Request, fid: int, descargar: int = 0):
     tablas()
     f = fila("SELECT * FROM iw_erp_fotos WHERE id=:i", i=fid)
-    if not f or not permitido(request, f["tipo"], int(f["ref_id"])):
+    from . import trabajos_alm
+    if not f or not (permitido(request, f["tipo"], int(f["ref_id"])) or trabajos_alm.puede(request)):
         return HTMLResponse("No encontrada", status_code=404)
     base = os.path.realpath(CARPETA)
     p = os.path.realpath(os.path.join(base, f["archivo"]))

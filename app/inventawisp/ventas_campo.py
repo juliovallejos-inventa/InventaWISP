@@ -1103,6 +1103,7 @@ def tg_hilo(token: str, chat: str, ref: str, completo: str, corto: str) -> str:
     if mid:
         return _tg_mandar(token, chat, corto, int(mid))[0]
     err, nuevo = _tg_mandar(token, chat, completo)
+    print(f"[tg_hilo] {ref} chat={chat} msg={nuevo} err={err[:80]}", flush=True)
     if nuevo:
         with engine.begin() as c:
             c.execute(text("INSERT IGNORE INTO iw_tg_hilos (chat, ref, msg_id) VALUES (:c, :r, :m)"), {"c": str(chat), "r": ref, "m": nuevo})
