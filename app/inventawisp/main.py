@@ -227,7 +227,22 @@ def _sin_permiso(request: Request):
     return pagina(request, "sin_permiso.html", mensaje=msg, status_code=403)
 
 
-ESTILOS = ("clasico", "moderno", "inventa", "tabler")  # clásico (el de siempre), moderno y los colores de Inventa (brandboard)
+ESTILOS = ("clasico", "moderno", "inventa", "tabler", "corporativo")  # clásico (el de siempre), moderno, colores de Inventa, Tabler y Corporativo
+NOMBRES_ESTILO = {"clasico": "Clásico", "moderno": "Moderno", "inventa": "Inventa", "tabler": "Tabler", "corporativo": "Corporativo"}
+
+
+def temas_permitidos() -> list:
+    """Aspectos que los usuarios pueden elegir (Ajustes › Aspecto de usuarios, iw_ajustes temas_permitidos). El tema por defecto siempre entra."""
+    import json
+    try:
+        v = json.loads(valor("SELECT valor FROM iw_ajustes WHERE clave='temas_permitidos'") or "null")
+        ok = [e for e in ESTILOS if e in v] if isinstance(v, list) else list(ESTILOS)
+        d = valor("SELECT valor FROM iw_ajustes WHERE clave='sistema_tema'")
+        if d in ESTILOS and d not in ok:
+            ok.insert(0, d)
+        return ok or ["clasico"]
+    except Exception:  # noqa: BLE001
+        return list(ESTILOS)
 TEMA_DEF = {"color": "#2f6fd6", "barra_fija": 1, "barra_oscura": 0, "menu_fijo": 1, "menu_grid": 1, "menu_degradado": 0,
             "estilo": "clasico", "modo": "claro", "idioma": "es"}  # estilo: aspecto · modo: claro/oscuro/auto · idioma: es/en
 
@@ -251,6 +266,9 @@ def tema_de(op) -> dict:
             # el usuario eligió su tema (los guardados antes del tema por defecto solo cuentan si no eran «clásico»)
             if guardado.get("estilo") in ESTILOS and (guardado.get("estilo_propio") or guardado.get("estilo") != "clasico"):
                 t["estilo"] = guardado["estilo"]
+        permitidos = temas_permitidos()  # un aspecto que el administrador ya no ofrece vuelve al tema por defecto
+        if t["estilo"] not in permitidos:
+            t["estilo"] = d if d in permitidos else permitidos[0]
     except Exception:  # noqa: BLE001
         pass
     return t
@@ -283,7 +301,7 @@ def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     status = ctx.pop("status_code", 200)
     from .accesos import menu_de
     return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": _contadores(filtrar(menu_de(op, marcar(request.url.path, request.url.query)), op), op),
-                                                         "tema": tema_de(op) if op else TEMA_DEF, "acceso_js": acceso.reglas_js(op),
+                                                         "tema": tema_de(op) if op else TEMA_DEF, "temas_ok": temas_permitidos(), "acceso_js": acceso.reglas_js(op),
                                                          "puede": lambda p: acceso.puede_permiso(op, p),
                                                          "ver_como": _ver_como(request), **ctx}, status_code=status)
 
@@ -301,7 +319,8 @@ async def tema_guardar(request: Request):
             if _re.fullmatch(r"#[0-9a-fA-F]{6}", str(d.get("color", ""))):
                 t["color"] = d["color"]
         elif k == "estilo":
-            t["estilo"] = d.get("estilo") if d.get("estilo") in ESTILOS else "clasico"
+            if d.get("estilo") in temas_permitidos():  # solo los aspectos que el administrador dejó elegir
+                t["estilo"] = d["estilo"]
         elif k == "modo":
             t["modo"] = d.get("modo") if d.get("modo") in ("claro", "oscuro", "auto") else "claro"
         elif k == "idioma":
@@ -396,7 +415,8 @@ def _textos_login() -> dict:
     return {"saludo": v.get("login_saludo") or "BIENVENIDO A", "titulo": v.get("login_titulo") or "INVENTA",
             "texto": v.get("login_texto") or "Inventa ISP · Gestión de clientes, red y facturación de Inventa Telecom. Fibra e internet inalámbrico en un solo lugar.",
             "etiquetas": [e.strip() for e in (v.get("login_etiquetas") or "Clientes,Red,Facturación").split(",") if e.strip()][:6],
-            "subtitulo": v.get("login_subtitulo") or "Ingresa con tu usuario del sistema para gestionar clientes, red y facturación."}
+            "subtitulo": v.get("login_subtitulo") or "Ingresa con tu usuario del sistema para gestionar clientes, red y facturación.",
+            "estilo": valor("SELECT valor FROM iw_ajustes WHERE clave='sistema_tema'") or "clasico"}  # el login toma el aspecto del tema por defecto
 
 
 @app.get("/admin")

@@ -342,7 +342,7 @@ _R = [
     (G, r"/ajustes", ["ajustes/menu"]),
     (A, r"/ajustes/(general|campos|mensajes-factura)(/.*)?", ["ajustes/general"]),
     (A, r"/ajustes/operadores(/.*)?", ["ajustes/gestion"]),
-    (A, r"/ajustes/aspecto-usuarios", ["ajustes/gestion"]),  # además solo rol Administrador (temas_usuarios._es_admin)
+    (A, r"/ajustes/aspecto-usuarios(/permitidos)?", ["ajustes/gestion"]),  # además solo rol Administrador (temas_usuarios._es_admin)
     (A, r"/ajustes/correo(/.*)?", ["ajustes/correo"]),
     (A, r"/ajustes/facturacion", ["ajustes/facturacion"]),
     (A, r"/ajustes/facturacion-electronica", ["ajustes/facturaelectronica"]),

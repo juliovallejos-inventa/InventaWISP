@@ -56,7 +56,7 @@ body{font-family:Poppins,system-ui,sans-serif;background:#eef2f7;color:#2d353c;d
 .rec-f{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;background:#f6f8fb}.rec-f button{height:40px;border-radius:22px;padding:0 20px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border:0}
 .rec-f .b1{background:linear-gradient(90deg,#348fe2,#1f5fc4);color:#fff}.rec-f .b2{background:#fff;border:1px solid #dfe5ec;color:#4a5866}.rec-f .b1:disabled{opacity:.7}
 @media(max-width:860px){.tarjeta{grid-template-columns:1fr;min-height:0}.der{display:none}.izq{padding:40px 26px}body{padding:16px}.b1{width:300px;height:300px}}
-</style></head><body>
+</style>{% if (tl or {}).estilo == 'corporativo' %}<link rel="stylesheet" href="/static/corporativo.css?v=1">{% endif %}</head><body{% if (tl or {}).estilo == 'corporativo' %} class="tm-corp-login"{% endif %}>
 <div class="bola b1"></div><div class="bola b2"></div><div class="bola b3"></div>
 <div class="tarjeta">
  {% block formulario %}

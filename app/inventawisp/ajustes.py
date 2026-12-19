@@ -116,7 +116,7 @@ PAGINAS = {
             Campo("url_portal", "URL Portal cliente", placeholder="https://portal.inventa.pe",
                   ayuda="La misma de Ajustes › Portal cliente: se usa en los correos, SMS y recibos que llevan al portal del cliente.")]),
         ("Tema del sistema", [Campo("sistema_tema", "Tema por defecto", "select",
-                                    [("clasico", "Clásico (el de siempre)"), ("moderno", "Moderno"), ("inventa", "Inventa (colores de la marca)"), ("tabler", "Tabler (limpio, tarjetas y tipografía Inter)")],
+                                    [("clasico", "Clásico (el de siempre)"), ("moderno", "Moderno"), ("inventa", "Inventa (colores de la marca)"), ("tabler", "Tabler (limpio, tarjetas y tipografía Inter)"), ("corporativo", "Corporativo (sobrio, estilo ERP; también cambia el login)")],
                                     ayuda="El que ven los usuarios que no eligieron uno propio. Cada usuario puede cambiarlo en Mi perfil › Tema")]),
         ("Pantalla de ingreso (login)", [
             Campo("login_saludo", "Saludo", placeholder="BIENVENIDO A"),

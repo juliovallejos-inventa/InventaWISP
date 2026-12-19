@@ -1,0 +1,99 @@
+/* Inventa ISP · Tema «Corporativo» (opcional, por usuario). Diseño propio al estilo de los ERP empresariales: barra superior azul marino,
+   menú lateral claro con barra azul en la opción activa, tablas densas con rejilla y filas alternas, esquinas casi rectas e IBM Plex Sans (OFL).
+   Se monta sobre el tema Tabler (body.tm-tabler.tm-corp) para heredar sus arreglos de contraste, ventanas y celular; todo va bajo body.tm-corp. */
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(/static/fuentes/IBMPlexSans-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;font-display:swap;src:url(/static/fuentes/IBMPlexSans-500.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(/static/fuentes/IBMPlexSans-600.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:700;font-display:swap;src:url(/static/fuentes/IBMPlexSans-700.woff2) format("woff2")}
+body.tm-tabler.tm-corp{--navy:#0f2a4a;--side:#f7f8fa;--fondo:#eef1f5;--borde:#cfd6df;--borde2:#dde3ea;--texto:#1d2733;--gris:#556273;
+ --sup:#fff;--sup2:#f3f5f8;--r:3px;--rg:4px;--sombra:none;font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;font-size:13px}
+/* barra superior */
+body.tm-corp #cab{background:var(--navy);border-bottom:0;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+body.tm-corp #cab .buscar input{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:#fff;border-radius:3px}
+body.tm-corp #cab .buscar input::placeholder{color:rgba(255,255,255,.65)}body.tm-corp #cab .buscar i{color:rgba(255,255,255,.7)}
+body.tm-corp .ci,body.tm-corp #cab .usuario,body.tm-corp #cab .usuario a,body.tm-corp #hamb{color:#e6ecf3}
+body.tm-corp .ci:hover{background:rgba(255,255,255,.1);color:#fff}
+body.tm-corp #cab .usuario .av{background:#fff;color:var(--navy);border-radius:50%}
+body.tm-corp #cab .logo img{filter:brightness(0) invert(1)}
+/* menú lateral claro con barra azul en el activo */
+body.tm-corp #lat{background:var(--side);border-right:1px solid var(--borde)}
+body.tm-corp #lat .perfil{border-bottom:1px solid var(--borde2)}body.tm-corp #lat .perfil b{color:var(--texto)}body.tm-corp #lat .perfil small{color:var(--gris)}
+body.tm-corp #lat .perfil .av{background:var(--navy);color:#fff;border-radius:50%}
+body.tm-corp #lat .tit{color:#7a8696}
+body.tm-corp #lat>ul>li{margin:0}
+body.tm-corp #lat li>a,body.tm-corp #lat li>span{color:#2f3b49;border-radius:0;padding:8px 16px;font-weight:500}
+body.tm-corp #lat li>a:hover,body.tm-corp #lat li>span:hover{background:#e9edf2;color:var(--texto)}
+body.tm-corp #lat li.activo>a,body.tm-corp #lat li.activo>span{background:#e3ebf6;color:var(--azul);box-shadow:inset 3px 0 0 var(--azul)}
+body.tm-corp #lat ul ul a{color:#465364;padding-left:44px}body.tm-corp #lat ul ul a:hover{color:var(--texto)}
+body.tm-corp #lat ul ul a.activo{color:var(--azul);font-weight:600;box-shadow:none;background:transparent}
+body.tm-corp #lat ul ul li.mn-grp{color:#7a8696}
+body.tm-corp #lat-min{background:#e3e8ee;color:var(--gris)}
+/* títulos y paneles */
+body.tm-corp h1.pagina{font-size:19px;font-weight:600}
+body.tm-corp .panel{border:1px solid var(--borde);border-radius:var(--rg);box-shadow:none}
+body.tm-corp .panel-cab,body.tm-corp .panel-cab.azul,body.tm-corp .panel-cab.gris{background:var(--sup2);color:var(--texto);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;padding:10px 14px;border-bottom:1px solid var(--borde)}
+/* tablas densas con rejilla y filas alternas */
+body.tm-corp table.t{font-size:12.5px}
+body.tm-corp table.t th{background:#e9edf2;color:#2f3b49;font-size:11px;font-weight:600;letter-spacing:.03em;padding:7px 9px;border:1px solid var(--borde2)!important;border-radius:0!important}
+body.tm-corp table.t td{padding:6px 9px;border:1px solid var(--borde2);border-top:0}
+body.tm-corp table.t tr:nth-child(even) td{background:#f8fafc}body.tm-corp table.t tr:hover td{background:#eaf1fb}
+/* botones y campos rectos */
+body.tm-corp :where(.btn){height:30px;border-radius:3px;font-weight:500;border-color:#bfc8d3}
+body.tm-corp .btn.prim{background:var(--azul);border-color:var(--azul)}
+body.tm-corp input.f,body.tm-corp select.f{height:30px;border-radius:3px;border-color:#bfc8d3}
+body.tm-corp :where(.badge,.lbl){border-radius:2px;text-transform:uppercase;font-size:9.5px;letter-spacing:.04em}
+body.tm-corp .pag .nums span.act{border-radius:3px}
+/* ventanas: cabecera azul marino, pie gris */
+body.tm-corp .mod-c,body.tm-corp .modal-caja{border-radius:4px;border:0;box-shadow:0 12px 40px rgba(15,42,74,.35)}
+body.tm-corp .mod-h,body.tm-corp .modal-cab{background:var(--navy)!important;color:#fff!important;border-bottom:0;font-size:14px;font-weight:600;padding:12px 18px}
+body.tm-corp .mod-h a{color:#cfd9e6}
+body.tm-corp .mod,body.tm-corp .modal-fondo{background:rgba(15,42,74,.45);backdrop-filter:none}
+body.tm-corp.en-modal .modal-pie .btn{height:30px;border-radius:3px}
+/* modo noche */
+body.tm-tabler.tm-oscuro.tm-corp{--fondo:#0e1622;--sup:#152131;--sup2:#1a283a;--borde:#2a3a4f;--borde2:#24344a;--texto:#dbe3ee;--gris:#93a3b8;--side:#111b28}
+body.tm-oscuro.tm-corp #cab{background:#0a1a2e}
+body.tm-oscuro.tm-corp #lat{background:var(--side);border-right-color:var(--borde)}
+body.tm-oscuro.tm-corp #lat .perfil b,body.tm-oscuro.tm-corp #lat li>a,body.tm-oscuro.tm-corp #lat li>span{color:#c9d4e2}
+body.tm-oscuro.tm-corp #lat ul ul a{color:#a9b7c9}body.tm-oscuro.tm-corp #lat .perfil .av{background:#2a4a75}
+body.tm-oscuro.tm-corp #lat li>a:hover,body.tm-oscuro.tm-corp #lat li>span:hover{background:#18263a;color:#fff}
+body.tm-oscuro.tm-corp #lat li.activo>a,body.tm-oscuro.tm-corp #lat li.activo>span{background:#1a2f4d;color:#7fb2ff;box-shadow:inset 3px 0 0 #4d94ff}
+body.tm-oscuro.tm-corp #lat ul ul a.activo{color:#7fb2ff}
+body.tm-oscuro.tm-corp table.t th{background:#1c2b3f;color:#c9d4e2;border-color:var(--borde)!important}
+body.tm-oscuro.tm-corp table.t td{border-color:var(--borde2)}
+body.tm-oscuro.tm-corp table.t tr:nth-child(even) td{background:#182637}body.tm-oscuro.tm-corp table.t tr:hover td{background:#1d3150}
+body.tm-oscuro.tm-corp .panel-cab{background:#1a283a;border-color:var(--borde)}
+body.tm-oscuro.tm-corp :where(.btn),body.tm-oscuro.tm-corp input.f,body.tm-oscuro.tm-corp select.f{border-color:#34465e}
+body.tm-oscuro.tm-corp .btn.prim{background:#1f6fd1;border-color:#1f6fd1}
+body.tm-oscuro.tm-corp a:not([class]){color:#7fb2ff}
+
+/* celular y tablet */
+@media(max-width:900px){body.tm-corp #lat{box-shadow:0 0 40px rgba(0,0,0,.3)}body.tm-corp table.t td{padding:6px 8px}}
+@media(max-width:640px){body.tm-corp #cab .buscar input{background:rgba(255,255,255,.1)}body.tm-corp .panel-cab{font-size:11.5px}}
+/* muestras del tema en «Diseño y Colores», Mi perfil y Aspecto de usuarios */
+.tm-estilo .mini.cp{border-radius:3px}.tm-estilo .mini.cp b{background:#f7f8fa;border-right:1px solid #cfd6df}.tm-estilo .mini.cp span{background:#eef1f5;border-top:5px solid #0f2a4a}
+.tm-estilo .mini.cp span:before{border:1px solid #cfd6df;border-radius:1px;box-sizing:border-box}
+.mc-tm-m.corporativo,.as-pv.corporativo{border-radius:4px}.mc-tm-m.corporativo b,.as-pv.corporativo b{background:#f7f8fa;border-right:1px solid #cfd6df}
+.mc-tm-m.corporativo span,.as-pv.corporativo span{background:#eef1f5;border-top:6px solid #0f2a4a}.mc-tm-m.corporativo span i,.as-pv.corporativo span i{border:1px solid #cfd6df;border-radius:1px}
+
+/* login de pantalla completa (cuando Corporativo es el tema por defecto del sistema) */
+body.tm-corp-login{font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;background:#fff;padding:0;display:block}
+body.tm-corp-login .bola{display:none}
+body.tm-corp-login .tarjeta{max-width:none;min-height:100vh;border-radius:0;box-shadow:none;grid-template-columns:1fr 440px}
+body.tm-corp-login .der{order:-1;align-items:flex-start;text-align:left;padding:56px 64px;justify-content:center;
+ background:linear-gradient(120deg,#0b1f38 0%,#0f2a4a 55%,#16406f 100%)}
+body.tm-corp-login .der:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:44px 44px}
+body.tm-corp-login .der svg.red,body.tm-corp-login .der .ico{display:none}
+body.tm-corp-login .der .cont{max-width:520px}body.tm-corp-login .der h2{font-size:34px;font-weight:600;letter-spacing:.5px}
+body.tm-corp-login .der p{color:#c6d3e3;font-size:15px;line-height:1.6}
+body.tm-corp-login .der .chips{justify-content:flex-start;gap:24px}body.tm-corp-login .der .chips span{border:0;background:none;padding:0;font-size:14px;color:#dbe5f1}
+body.tm-corp-login .der .chips i{color:#6fa8ff}
+body.tm-corp-login .izq{padding:64px 48px;box-shadow:-10px 0 40px rgba(0,0,0,.25);position:relative;z-index:1}
+body.tm-corp-login .caja{text-align:left;max-width:none}body.tm-corp-login .caja .logo{margin:10px 0 14px;height:44px}
+body.tm-corp-login .caja .hola{letter-spacing:.5px;font-weight:600;color:#556273}body.tm-corp-login .caja .sub{color:#556273;font-size:14px}
+body.tm-corp-login .campo input{border-radius:3px;height:42px;background:#fff;border:1px solid #bfc8d3}
+body.tm-corp-login .campo input:focus{border-color:#0a5bb5;box-shadow:inset 0 0 0 1px #0a5bb5}body.tm-corp-login .campo:focus-within>i{color:#0a5bb5}
+body.tm-corp-login .btn-in{border-radius:3px;height:42px;background:#0a5bb5;box-shadow:none;letter-spacing:.5px}
+body.tm-corp-login .btn-in:hover{transform:none;box-shadow:none;background:#084c97}
+body.tm-corp-login .lnk{color:#0a5bb5}body.tm-corp-login .sep{background:#e3e8ee}
+body.tm-corp-login .rec-c{border-radius:4px}body.tm-corp-login .rec-f button,body.tm-corp-login .rec-b .campo input{border-radius:3px}body.tm-corp-login .rec-f .b1{background:#0a5bb5}
+@media(max-width:860px){body.tm-corp-login .tarjeta{grid-template-columns:1fr}body.tm-corp-login .izq{padding:40px 24px;box-shadow:none;min-height:100vh;border-top:6px solid #0f2a4a}}

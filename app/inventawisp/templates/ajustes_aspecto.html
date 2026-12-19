@@ -21,15 +21,24 @@
 .as-rol{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;color:var(--gris);font-size:12.5px}
 .as-tab td .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .as-tab td small{color:var(--gris)}.as-tab tr.apagado td{opacity:.55}
+.as-perm:has(input[name=permitidos]:checked){border-color:var(--azul)}.as-perm:not(:has(input[name=permitidos]:checked)){opacity:.6}.as-def{font-size:12px;color:var(--gris);display:flex;gap:5px;align-items:center;margin-top:6px;cursor:pointer}
 .as-pie{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:14px}.as-pie span{color:var(--gris);font-size:12.5px}
 </style>
+<form method="post" action="/ajustes/aspecto-usuarios/permitidos" onsubmit="if(!this.querySelector('input[name=permitidos]:checked')){alert('Deja al menos un tema disponible.');return false}">
+<div class="panel"><div class="panel-cab">Temas disponibles</div><div class="panel-cuerpo">
+<p style="margin:0 0 12px;color:var(--gris)">Marca los temas que los usuarios pueden elegir en su menú (Aspecto) y en Mi perfil. Los que desmarques dejan de aparecer, y quien lo tenga puesto pasa al tema por defecto. El tema por defecto también define cómo se ve la pantalla de ingreso.</p>
+<div class="as-g">{% for k, n in aspectos %}<div class="as-op as-perm"><label style="display:contents;cursor:pointer"><input type="checkbox" name="permitidos" value="{{ k }}" {{ 'checked' if k in permitidos }} style="position:static;opacity:1;pointer-events:auto;margin:0 0 6px;width:16px;height:16px"><div class="as-pv {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong></label>
+<label class="as-def"><input type="radio" name="defecto" value="{{ k }}" {{ 'checked' if k == defecto_k }} style="position:static;opacity:1;pointer-events:auto"> Por defecto</label></div>{% endfor %}</div>
+<div class="as-pie" style="margin-top:0"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar temas disponibles</button></div>
+</div></div></form>
+
 <form method="post" action="/ajustes/aspecto-usuarios" id="as-f" onsubmit="return asConfirmar()">
-<div class="panel"><div class="panel-cab">1. Qué cambiar</div><div class="panel-cuerpo">
+<div class="panel"><div class="panel-cab">Aplicar a usuarios · 1. Qué cambiar</div><div class="panel-cuerpo">
 <div class="as-sec">Aspecto</div>
 <div class="as-g">
 <label class="as-op"><input type="radio" name="estilo" value="" checked><div class="vacio"><i class="fa-solid fa-minus"></i></div><strong>No cambiar</strong><small>Cada uno sigue con el aspecto que tiene</small></label>
 <label class="as-op"><input type="radio" name="estilo" value="defecto"><div class="vacio"><i class="fa-solid fa-rotate-left"></i></div><strong>Por defecto</strong><small>El del sistema: {{ defecto }} (Ajustes › General)</small></label>
-{% for k, n in aspectos %}<label class="as-op"><input type="radio" name="estilo" value="{{ k }}"><div class="as-pv {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong></label>{% endfor %}
+{% for k, n in aspectos if k in permitidos %}<label class="as-op"><input type="radio" name="estilo" value="{{ k }}"><div class="as-pv {{ k }}"><b></b><span><i></i><i></i></span></div><strong>{{ n }}</strong></label>{% endfor %}
 </div>
 <div class="as-sec">Modo</div>
 <div class="as-seg"><label><input type="radio" name="modo" value="" checked> No cambiar</label>

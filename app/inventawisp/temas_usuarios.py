@@ -16,7 +16,7 @@ from .db import engine, filas, valor
 
 r = APIRouter()
 
-ASPECTOS = [("clasico", "Clásico"), ("moderno", "Moderno"), ("inventa", "Inventa"), ("tabler", "Tabler")]
+ASPECTOS = [("clasico", "Clásico"), ("moderno", "Moderno"), ("inventa", "Inventa"), ("tabler", "Tabler"), ("corporativo", "Corporativo")]
 MODOS = [("claro", "Claro"), ("oscuro", "Oscuro"), ("auto", "Automático (según el equipo)")]
 COLORES = [("Rojo", "#ff5b57"), ("Rosa", "#fb5597"), ("Naranja", "#f59c1a"), ("Amarillo", "#e6c200"), ("Lima", "#90ca4b"),
            ("Verde", "#32a932"), ("Turquesa", "#00acac"), ("Celeste", "#49b6d6"), ("Azul", "#2f6fd6"), ("Índigo", "#727cb6"),
@@ -60,10 +60,11 @@ def _usuarios() -> list[dict]:
 def ver(request: Request):
     if not _es_admin(request):
         return _sin_permiso(request)
-    from .main import pagina
+    from .main import pagina, temas_permitidos
     defecto = valor("SELECT valor FROM iw_ajustes WHERE clave='sistema_tema'") or "clasico"
     return pagina(request, "ajustes_aspecto.html", titulo="Aspecto de usuarios", usuarios=_usuarios(), aspectos=ASPECTOS,
-                  modos=MODOS, colores=COLORES, roles=ROLES, defecto=dict(ASPECTOS).get(defecto, "Clásico"),
+                  modos=MODOS, colores=COLORES, roles=ROLES, defecto=dict(ASPECTOS).get(defecto, "Clásico"), defecto_k=defecto,
+                  permitidos=temas_permitidos(),
                   ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
 
 
@@ -73,7 +74,8 @@ async def aplicar(request: Request):
         return _sin_permiso(request)
     f = await request.form()
     estilo, modo, color = f.get("estilo", ""), f.get("modo", ""), f.get("color", "")
-    estilo = estilo if estilo in dict(ASPECTOS) or estilo == "defecto" else ""
+    from .main import temas_permitidos
+    estilo = estilo if estilo in temas_permitidos() or estilo == "defecto" else ""
     modo = modo if modo in dict(MODOS) else ""
     color = color if re.fullmatch(r"#[0-9a-fA-F]{6}", color or "") else ""
     if not (estilo or modo or color):
@@ -110,3 +112,23 @@ async def aplicar(request: Request):
     n = len(ids)
     return RedirectResponse("/ajustes/aspecto-usuarios?ok=" + quote(f"Aplicado a {n} usuario{'s' if n != 1 else ''}. "
                                                                      "Lo verán al cargar la siguiente página."), status_code=303)
+
+
+@r.post("/ajustes/aspecto-usuarios/permitidos")
+async def permitidos(request: Request):
+    """Qué aspectos aparecen para elegir en el menú de cada usuario y en Mi perfil, y cuál es el tema por defecto (también el del login)."""
+    if not _es_admin(request):
+        return _sin_permiso(request)
+    f = await request.form()
+    ok = [k for k, _ in ASPECTOS if k in f.getlist("permitidos")]
+    defecto = f.get("defecto", "")
+    if defecto not in dict(ASPECTOS):
+        defecto = ok[0] if ok else "clasico"
+    if defecto not in ok:
+        ok.insert(0, defecto)
+    with engine.begin() as c:
+        for clave, v in (("temas_permitidos", json.dumps(ok)), ("sistema_tema", defecto)):
+            c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:c, :v) ON DUPLICATE KEY UPDATE valor=:v"), {"c": clave, "v": v})
+    nombres = ", ".join(dict(ASPECTOS)[k] for k in ok)
+    return RedirectResponse("/ajustes/aspecto-usuarios?ok=" + quote(f"Los usuarios podrán elegir: {nombres}. Tema por defecto: {dict(ASPECTOS)[defecto]}."),
+                            status_code=303)
