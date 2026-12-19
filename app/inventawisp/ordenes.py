@@ -480,12 +480,24 @@ async def reabrir(request: Request, oid: int):
     if not motivo:
         return vc._ir(volver, error="Escribe por qué se reabre")
     fp = _fecha(form.get("fecha_prog")) or o["fecha_prog"]
+    # Julio 18/12: al reabrir se puede dejar al mismo técnico o pasarla a otro
+    tid = int(form.get("tecnico_id") or 0) if str(form.get("tecnico_id") or "").isdigit() else 0
+    tid = tid or int(o["tecnico_id"] or 0)
+    from . import acceso
+    if tid != int(o["tecnico_id"] or 0) and jefe and o["tipo"] in DE_PLANTA and not acceso.es_libre(request.state.op) \
+            and tid not in {int(x["id"]) for x in _tecnicos(int(jefe["id"]))}:
+        return vc._ir(volver, error="Ese técnico no es de tu equipo")
+    otro = tid != int(o["tecnico_id"] or 0)
+    o = {**o, "tecnico_id": tid or None}
     quien = valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or ""
     nota = f"[{datetime.now():%d/%m %H:%M}] Reabierta por {quien}: {motivo}. Cierre anterior: {o['nota_cierre'] or '-'}"
+    if otro:
+        nota += f". Pasa a {valor('SELECT nombre FROM iw_crm_personal WHERE id=:i', i=tid) or 'otro técnico'}"
     with engine.begin() as c:
         c.execute(text("UPDATE iw_erp_ordenes SET estado=:e, cerrado=NULL, cerrado_por=NULL, iniciado=NULL, nota_cierre=NULL, fecha_prog=:fp, "
-                       "detalle=CONCAT(COALESCE(detalle,''), :n) WHERE id=:i"),
-                  {"e": "asignada" if o["tecnico_id"] else "pendiente", "fp": fp, "n": "\n\n" + nota, "i": oid})
+                       "tecnico_id=:t, asignado=IF(:otro, NOW(), asignado), detalle=CONCAT(COALESCE(detalle,''), :n) WHERE id=:i"),
+                  {"e": "asignada" if o["tecnico_id"] else "pendiente", "fp": fp, "t": o["tecnico_id"], "otro": 1 if otro else 0,
+                   "n": "\n\n" + nota, "i": oid})
     _a_tarea(oid)
     crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid} reabierta: {motivo}"[:500])
     avisar_orden(request, oid, "asignada" if o["tecnico_id"] else "creada", f"Reabierta: {motivo}")
