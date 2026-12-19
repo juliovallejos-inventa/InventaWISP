@@ -166,7 +166,7 @@ q.addEventListener('blur',()=>setTimeout(()=>dd.hidden=true,150));
 q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!dd.hidden&&res.length)elegir(res[0])}});
 const st=document.createElement('style');st.textContent='.tc-dd{position:absolute;z-index:50;left:0;right:0;top:100%;background:var(--fondo-panel,#fff);border:1px solid var(--borde,#cfd6de);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:330px;overflow:auto}.tc-dd div{padding:8px 10px;border-bottom:1px solid var(--borde,#eef1f4);cursor:pointer}.tc-dd div:hover{background:rgba(47,111,214,.08)}.tc-dd small{display:block;color:#6b7785}.tc-dd .tc-dn{color:#2f6fd6;font-weight:600}.tc-sel{margin-top:4px;font-size:13px}.tc-sel a{margin-left:8px;color:#c9372c}';
 document.head.append(st);ver();pinta();
-// Julio 18/12: en Planta externa / interna el título empieza con el código PEXT/PINT-AAAAMMDD-NNN // y luego lo que escribas
+// Julio 18/12: en Planta externa / interna el título empieza con el código PEXT/PINT-DDMMAAAA-NNN // y luego lo que escribas
 const dp=document.querySelector('[name=departamento]'),ti=document.querySelector('[name=titulo]'),RX=/^\s*P(EXT|INT)-\d{8}-\d{3}\s*(\/\/)?\s*/;
 if(dp&&ti){const cod=async()=>{let c='';try{c=(await (await fetch('/tareas/codigo.json?dep='+encodeURIComponent(dp.value||0))).json()).codigo||''}catch(e){}
   const resto=ti.value.replace(RX,'');if(c){if(!RX.test(ti.value)||ti.value.slice(0,4)!==c.slice(0,4))ti.value=c+' // '+resto}else ti.value=resto};
@@ -207,7 +207,7 @@ def _grupos(alc=None, cliente_actual=0):
 
 @r.get("/tareas/codigo.json")
 def codigo_json(request: Request, dep: int = 0):
-    """Código PEXT/PINT-AAAAMMDD-NNN que tendrá la tarea si es de planta (Julio 18/12): va al inicio del título."""
+    """Código PEXT/PINT-DDMMAAAA-NNN que tendrá la tarea si es de planta (Julio 18/12): va al inicio del título."""
     from fastapi.responses import JSONResponse
     from . import ordenes
     ordenes.tablas()

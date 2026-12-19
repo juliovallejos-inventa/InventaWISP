@@ -68,7 +68,7 @@ def tablas():
                     "cambio_nota VARCHAR(500) NOT NULL DEFAULT ''", "cambio_pedido DATETIME NULL", "cambio_por INT NULL",
                     "cambio_resuelto DATETIME NULL", "cambio_resolvio INT NULL", "cambio_rechazo VARCHAR(300) NOT NULL DEFAULT ''",
                     "cambio_recordado DATETIME NULL",
-                    # código de planta PEXT/PINT-AAAAMMDD-NNN y título que se escribió en Tareas (Julio, 18/12)
+                    # código de planta PEXT/PINT-DDMMAAAA-NNN y título que se escribió en Tareas (Julio, 18/12)
                     "codigo VARCHAR(30) NOT NULL DEFAULT ''", "titulo VARCHAR(250) NOT NULL DEFAULT ''"):
             c.execute(text(f"ALTER TABLE iw_erp_ordenes ADD COLUMN IF NOT EXISTS {col}"))
 
@@ -78,7 +78,7 @@ PREFIJO = {"planta_externa": "PEXT", "planta_interna": "PINT"}
 
 def proximo_codigo(tipo: str, dia=None) -> str:
     """Siguiente código libre del día para ese tipo (sin reservarlo)."""
-    base = f"{PREFIJO[tipo]}-{(dia or datetime.now()):%Y%m%d}-"
+    base = f"{PREFIJO[tipo]}-{(dia or datetime.now()):%d%m%Y}-"
     usados = {x["codigo"] for x in filas("SELECT codigo FROM iw_erp_ordenes WHERE codigo LIKE :b", b=base + "%")}
     n = 1
     while f"{base}{n:03d}" in usados:
@@ -92,13 +92,13 @@ def codigo_en(t: str) -> str:
 
 
 def codificar() -> list[int]:
-    """Da su código a las órdenes de planta que no lo tienen: PEXT o PINT-AAAAMMDD-NNN (Nº del trabajo del día, por tipo).
+    """Da su código a las órdenes de planta que no lo tienen: PEXT o PINT-DDMMAAAA-NNN (Nº del trabajo del día, por tipo).
     Devuelve las órdenes codificadas (para poner el código en el título de su tarea)."""
     hechas = []
     with engine.begin() as c:
         for o in c.execute(text("SELECT id, tipo, creado FROM iw_erp_ordenes WHERE tipo IN ('planta_externa','planta_interna') AND codigo='' "
                                 "ORDER BY creado, id")).mappings().all():
-            base = f"{PREFIJO[o['tipo']]}-{(o['creado'] or datetime.now()):%Y%m%d}-"
+            base = f"{PREFIJO[o['tipo']]}-{(o['creado'] or datetime.now()):%d%m%Y}-"
             usados = {x[0] for x in c.execute(text("SELECT codigo FROM iw_erp_ordenes WHERE codigo LIKE :b"), {"b": base + "%"}).all()}
             n = 1
             while f"{base}{n:03d}" in usados:
@@ -846,6 +846,8 @@ async def cerrar(request: Request, oid: int):
         nota = (form.get("nota") or "").strip()[:3000]
         if not nota:
             raise ValueError("Escribe qué se hizo para cerrar la orden")
+        if o["tipo"] in DE_PLANTA and o["estado"] != "en_curso":  # Julio 18/12: primero Iniciar
+            raise ValueError("Pulsa Iniciar antes de cerrar el trabajo")
         if o["tipo"] in DE_PLANTA:  # Julio 18/12: las labores de planta liquidan materiales al cerrar
             from . import kardex
             if kardex.materiales_de("orden", oid):

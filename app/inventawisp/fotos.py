@@ -177,6 +177,8 @@ def _orden_ok(request, oid: int, subir: bool) -> bool:
         return True
     if not (bool(me) and int(o["tecnico_id"] or 0) == int(me["id"])):
         return False
+    if subir and o["tipo"] in ordenes.DE_PLANTA and o["estado"] in ("pendiente", "asignada"):  # Julio 18/12: primero Iniciar
+        return False
     if subir and o["estado"] in ("cerrada", "anulada"):  # el técnico sube fotos de lo cerrado solo el mismo día (Julio 07/12)
         from datetime import date as _d
         return bool(o["cerrado"]) and o["cerrado"].date() == _d.today()

@@ -812,7 +812,8 @@ def _trabajo(request, tipo: str, tid: int) -> dict:
             raise Error(str(e))
     return {"tipo": "orden", "id": tid, "titulo": f"Orden Nº {tid} · {str(o['tipo']).replace('_', ' ').capitalize()}", "cliente": int(o["cliente_id"] or 0),
             "nombre": o["nombre"] or "", "volver": "/erp/tecnico", "tecnico_login": int(o["operador_id"] or 0),
-            "onu": (o.get("onu_nueva") or "").strip().upper(), "abierto": True}
+            "onu": (o.get("onu_nueva") or "").strip().upper(),
+            "abierto": not (o["tipo"] in ("planta_externa", "planta_interna") and o["estado"] in ("pendiente", "asignada"))}  # planta: primero Iniciar
 
 
 def _movil_para(request, t: dict) -> int:
@@ -870,6 +871,8 @@ async def consumo_guardar(request: Request, tipo: str, tid: int):
     try:
         datos = await request.json()
         t = _trabajo(request, tipo, tid)
+        if not t.get("abierto", True):
+            raise Error("Pulsa Iniciar en el trabajo antes de registrar materiales")
         aid = _movil_para(request, t)
         if not aid:
             raise Error("No tienes almacén móvil: pide al almacén que te registre")
