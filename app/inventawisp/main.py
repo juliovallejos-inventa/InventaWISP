@@ -331,6 +331,32 @@ async def _filtros_vacios(request: Request, exc: _RVE):
     return await _rve_def(request, exc)
 
 
+from starlette.exceptions import HTTPException as _SHE
+from fastapi.exception_handlers import http_exception_handler as _he_def
+
+
+@app.exception_handler(_SHE)
+async def _metodo_no_permitido(request: Request, exc: _SHE):
+    """Julio 19/12: un técnico vio {"detail":"Method Not Allowed"}. Pasa cuando el celular recarga (GET) la dirección de un
+    envío (POST), p. ej. al volver de la cámara. Se anota la ruta en iw_errores y se lleva a una página útil en vez del JSON."""
+    if exc.status_code != 405 or request.method != "GET":
+        return await _he_def(request, exc)
+    try:
+        op = getattr(request.state, "op", None) or {}
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO iw_errores (metodo, ruta, operador, error, detalle) VALUES ('GET', :r, :o, '405 recarga de un envío', :d)"),
+                      {"r": str(request.url.path)[:500], "o": int(op.get("id") or 0), "d": (request.headers.get("referer") or "")[:500]})
+    except Exception:  # noqa: BLE001
+        pass
+    p = request.url.path
+    destino = "/erp/tecnico" if p.startswith(("/erp/fotos", "/erp/ordenes", "/erp/tecnico", "/almacen/consumo", "/erp/recojo")) else "/"
+    ref = request.headers.get("referer") or ""
+    if ref.startswith(str(request.base_url)) and ref.rstrip("/") != str(request.url).rstrip("/"):
+        destino = ref
+    sep = "&" if "?" in destino else "?"
+    return RedirectResponse(destino + sep + "error=" + quote("La página se recargó antes de terminar. Revisa si se guardó y, si no, vuelve a intentarlo."), status_code=303)
+
+
 @app.exception_handler(Exception)
 async def error_inesperado(request: Request, exc: Exception):
     """Cualquier error no previsto: se guarda (iw_errores) y el usuario ve una página clara en vez de «Internal Server Error»."""
