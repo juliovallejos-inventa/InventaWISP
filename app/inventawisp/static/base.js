@@ -47,7 +47,7 @@ document.querySelectorAll('select[data-buscar]').forEach(sel=>{
   cab.onclick=()=>{w.classList.toggle('abierto');if(w.classList.contains('abierto')){ubicar();q.value='';llenar();q.focus()}};
   addEventListener('scroll',()=>{if(w.classList.contains('abierto'))ubicar()},true);addEventListener('resize',()=>{if(w.classList.contains('abierto'))ubicar()});
   // data-remoto: las opciones vienen del servidor mientras se escribe (listas de miles, p. ej. clientes); quedan la primera y la elegida
-  let tq=null;const remoto=sel.dataset.remoto;
+  let tq=null;const remoto=sel.dataset.remoto;if(remoto)q.placeholder='Escribe nombre, DNI o Nº para buscar…';
   const buscarRemoto=()=>{clearTimeout(tq);const t=q.value.trim();if(t.length<2){llenar();return}
    tq=setTimeout(async()=>{let xs=[];try{xs=await (await fetch(remoto+(remoto.includes('?')?'&':'?')+'q='+encodeURIComponent(t))).json()}catch(e){}
     if(q.value.trim()!==t)return;const fijas=new Set([sel.options[0]?.value,sel.value]);[...sel.options].forEach(o=>{if(!fijas.has(o.value))o.remove()});

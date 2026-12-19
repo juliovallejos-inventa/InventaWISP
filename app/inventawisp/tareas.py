@@ -140,6 +140,17 @@ def _clientes_opc(actual=0):
     return out
 
 
+def _separar_para(desc: str) -> tuple[str, str]:
+    """La primera línea «Para: …» de la descripción (trabajos internos u otros) va a su propio campo al editar."""
+    s = desc or ""
+    for pre in ("Para: ", "<p>Para: "):
+        if s.startswith(pre):
+            linea, _, resto = s[len(pre):].partition("\n")
+            linea = linea.replace("</p>", "").strip()
+            return linea, resto
+    return "", s
+
+
 def _grupos(alc=None, cliente_actual=0):
     if alc is None:
         ops = [("0", "Ninguno")] + [(str(x["id"]), x["nombre"]) for x in filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")]
@@ -155,6 +166,8 @@ def _grupos(alc=None, cliente_actual=0):
         Campo("minutos", "Duración (minutos)", "select", [(str(i), str(i)) for i in range(0, 60, 5)]),
         Campo("operador", "Operador", "select", ops), Campo("cliente", "Cliente", "select", _clientes_opc(cliente_actual), remoto="/clientes/buscar.json?n=20",
                                                        ayuda="Escribe nombre, DNI o Nº para buscar. «Trabajos internos / otros» si no es de un cliente."),
+        Campo("para", "Para quién / dónde", placeholder="Ej.: Oficina central, Nodo Pimentel, Municipalidad, Juan Pérez",
+              ayuda="Solo para trabajos internos u otros: a quién o dónde es el trabajo."),
         Campo("direccion", "Dirección"), Campo("gps", "GPS", ayuda="Latitud,Longitud"), Campo("descripcion", "Descripción", "area"),
         Campo("subtareas", "Subtareas", "area", ayuda="Una por línea. Marca con [x] al inicio las terminadas.")])]
 
@@ -171,8 +184,11 @@ def form(request: Request, tid: int = 0):
         subs = phpser.loads(v.get("tareas") or "") or {}
         v["subtareas"] = "\n".join(("[x] " if str(s.get("estado")) == "1" else "") + str(s.get("tarea", "")) for s in subs.values())
         v["cliente"] = int(v.get("cliente") or 0)
+        v["para"], v["descripcion"] = _separar_para(v.get("descripcion") or "")
+    js = ("{const c=document.querySelector('[name=cliente]'),p=document.querySelector('[name=para]');if(c&&p){const d=p.closest('div'),l=d.previousElementSibling&&d.previousElementSibling.tagName==='LABEL'?d.previousElementSibling:null;"
+          "const ver=()=>{const otro=(c.value||'0')==='0';d.style.display=otro?'':'none';if(l)l.style.display=otro?'':'none';if(!otro)p.value=''};c.addEventListener('change',ver);ver()}}")
     return _pagina(request, "form.html", titulo="Editar Tarea" if tid else "Nueva Tarea", grupos=_grupos(alc, (v or {}).get("cliente") or 0), valores=v, volver="/tareas",
-                   entre_html=_aviso_sin(alc, f"/tareas/{tid or 'nueva'}"))
+                   entre_html=_aviso_sin(alc, f"/tareas/{tid or 'nueva'}"), extra_js=js)
 
 
 @r.post("/tareas/nueva")
@@ -188,6 +204,9 @@ async def guardar(request: Request, tid: int = 0):
                 raise ValueError("Solo puedes asignar a personas de tu equipo")
             if alc["deps"] and int(d.get("departamento") or 0) not in alc["deps"]:
                 raise ValueError("Elige el departamento Planta externa o Planta interna")
+        para = (d.pop("para", "") or "").strip()[:150]
+        if para and not int(d.get("cliente") or 0):  # Julio 18/12: trabajos internos u otros dicen a quién o dónde
+            d["descripcion"] = f"Para: {para}\n" + (d.get("descripcion") or "")
         subs = {}
         for i, linea in enumerate([x.strip() for x in (d.pop("subtareas", "") or "").splitlines() if x.strip()]):
             hecho = linea.lower().startswith("[x]")
