@@ -269,6 +269,22 @@ async def regimen_agregar(request: Request, eid: int):
     return _ir(BASE + "/empresas", ok=f"Desde el {desde:%d/%m/%Y}: {REGIMENES[f.get('regimen')]}")
 
 
+@r.post(BASE + "/empresas/regimen/{rid:int}/editar")
+async def regimen_editar(request: Request, rid: int):
+    tablas()
+    f = await request.form()
+    try:
+        desde = date.fromisoformat(f.get("desde") or "")
+    except ValueError:
+        return _ir(BASE + "/empresas", error="Fecha no válida")
+    if f.get("regimen") not in REGIMENES:
+        return _ir(BASE + "/empresas", error="Elige el régimen")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_rrhh_empresa_regimen SET desde=:d, regimen=:r WHERE id=:i"), {"d": desde, "r": f.get("regimen"), "i": rid})
+    _log(f"RRHH: régimen {rid} editado ({REGIMENES[f.get('regimen')]} desde {desde:%d/%m/%Y})", _op(request))
+    return _ir(BASE + "/empresas", ok=f"Desde el {desde:%d/%m/%Y}: {REGIMENES[f.get('regimen')]}")
+
+
 @r.post(BASE + "/empresas/regimen/{rid:int}/quitar")
 def regimen_quitar(request: Request, rid: int):
     tablas()
@@ -373,6 +389,33 @@ def documento_archivo(request: Request, did: int):
     tablas()
     d = fila("SELECT archivo, nombre FROM iw_rrhh_docs WHERE id=:i", i=did)
     return _servir((d or {}).get("archivo"), (d or {}).get("nombre"))
+
+
+@r.post(BASE + "/documentos/{did:int}/editar")
+async def documento_editar(request: Request, did: int):
+    """Corrige los datos del documento; si se adjunta otro archivo reemplaza al anterior."""
+    tablas()
+    f = await request.form()
+    d = fila("SELECT * FROM iw_rrhh_docs WHERE id=:i", i=did)
+    if not d:
+        return _ir(BASE + "/documentos", error="Documento no encontrado")
+    try:
+        a, m = (int(x) for x in (f.get("periodo") or "").split("-")[:2])
+        upd = {"i": did, "e": int(f.get("empresa_id") or d["empresa_id"]), "t": int(f.get("tipo_id") or d["tipo_id"]), "a": a, "m": m,
+               "n": max(1, min(int(f.get("meses") or 1), 36)), "co": (f.get("constancia") or "")[:60], "nt": (f.get("nota") or "")[:255],
+               "mo": Decimal(str(f.get("monto"))) if f.get("monto") not in (None, "") else None, "ar": d["archivo"], "no": d["nombre"]}
+        up = f.get("archivo")
+        if getattr(up, "filename", ""):
+            upd["ar"], upd["no"] = _guardar_archivo(up, f"empresas/{upd['e']}/{a}", f"{upd['t']}-{a}{m:02d}")
+    except (ValueError, TypeError) as e:
+        return _ir(f"{BASE}/documentos?anio={d['anio']}", error=str(e) or "Revisa el periodo")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_rrhh_docs SET empresa_id=:e, tipo_id=:t, anio=:a, mes=:m, meses=:n, constancia=:co, nota=:nt, monto=:mo, "
+                       "archivo=:ar, nombre=:no WHERE id=:i"), upd)
+    if upd["ar"] != d["archivo"]:
+        _borrar_archivo(d["archivo"])
+    _log(f"RRHH: documento {did} editado", _op(request))
+    return _ir(f"{BASE}/documentos?anio={a}", ok="Documento actualizado")
 
 
 @r.post(BASE + "/documentos/{did:int}/eliminar")
@@ -524,6 +567,33 @@ def boleta_archivo(request: Request, bid: int):
     tablas()
     b = fila("SELECT archivo, nombre FROM iw_rrhh_boletas WHERE id=:i", i=bid)
     return _servir((b or {}).get("archivo"), (b or {}).get("nombre"))
+
+
+@r.post(BASE + "/boletas/{bid:int}/editar")
+async def boleta_editar(request: Request, bid: int):
+    """Corrige periodo, tipo, empresa, neto o nota; si se adjunta otro PDF reemplaza al anterior."""
+    tablas()
+    f = await request.form()
+    volver = f.get("volver") or f"{BASE}/boletas"
+    b = fila("SELECT * FROM iw_rrhh_boletas WHERE id=:i", i=bid)
+    if not b:
+        return _ir(volver, error="Boleta no encontrada")
+    try:
+        a, m = (int(x) for x in (f.get("periodo") or "").split("-")[:2])
+        upd = {"i": bid, "e": int(f.get("empresa_id") or b["empresa_id"]), "a": a, "m": m,
+               "t": f.get("tipo") if f.get("tipo") in TIPOS_BOLETA else b["tipo"], "nt": (f.get("nota") or "")[:255],
+               "ne": Decimal(str(f.get("neto"))) if f.get("neto") not in (None, "") else None, "ar": b["archivo"], "no": b["nombre"]}
+        up = f.get("archivo")
+        if getattr(up, "filename", ""):
+            upd["ar"], upd["no"] = _guardar_archivo(up, f"personal/{b['personal_id']}", f"{upd['t']}-{a}{m:02d}")
+    except (ValueError, TypeError) as e:
+        return _ir(volver, error=str(e) or "Revisa el periodo")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_rrhh_boletas SET empresa_id=:e, anio=:a, mes=:m, tipo=:t, nota=:nt, neto=:ne, archivo=:ar, nombre=:no WHERE id=:i"), upd)
+    if upd["ar"] != b["archivo"]:
+        _borrar_archivo(b["archivo"])
+    _log(f"RRHH: boleta {bid} editada (personal {b['personal_id']})", _op(request))
+    return _ir(volver, ok="Boleta actualizada")
 
 
 @r.post(BASE + "/boletas/{bid:int}/eliminar")

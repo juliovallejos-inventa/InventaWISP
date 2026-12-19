@@ -124,7 +124,9 @@ _R = [
     # Julio 18/12: documentos de empresa por RUC y boletas (solo RRHH y admin por defecto)
     (G, r"/erp/rrhh/empresas", ["crm/rrhh_docs/ver", "crm/rrhh_docs/ajustes", "crm/boletas/ver"]),
     (G, r"/erp/rrhh/empresas/ruc\.json", ["crm/rrhh_docs/ajustes"]),
-    (P, rf"/erp/rrhh/empresas(/{N}/regimen|/regimen/{N}/quitar)?", ["crm/rrhh_docs/ajustes"]),
+    (P, rf"/erp/rrhh/empresas(/{N}/regimen|/regimen/{N}/(quitar|editar))?", ["crm/rrhh_docs/ajustes"]),
+    (P, rf"/erp/rrhh/documentos/{N}/editar", ["crm/rrhh_docs/subir"]),
+    (P, rf"/erp/rrhh/boletas/{N}/editar", ["crm/boletas/subir"]),
     (G, rf"/erp/rrhh/documentos(/{N}/archivo)?", ["crm/rrhh_docs/ver"]),
     (P, r"/erp/rrhh/documentos", ["crm/rrhh_docs/subir"]),
     (P, rf"/erp/rrhh/documentos/{N}/eliminar", ["crm/rrhh_docs/eliminar"]),
