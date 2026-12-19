@@ -5,7 +5,7 @@
 {% if f_subir %}<form method="post" action="/erp/fotos/{{ f_tipo }}/{{ f_ref }}/subir" enctype="multipart/form-data" class="ft-f" onsubmit="return iwFotos(this)">
 <input type="hidden" name="volver" value="{{ f_volver }}">
 <select class="f" name="categoria">{% for k, n in f_cats.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select>
-<label class="btn ft-tomar"><i class="fa-solid fa-camera"></i> Foto / galería<input type="file" name="fotos" accept="image/*" multiple hidden onchange="this.closest('form').querySelector('.ft-n').textContent=this.files.length?this.files.length+' elegida(s)':''"></label>
+<label class="btn ft-tomar"><i class="fa-solid fa-camera"></i> Foto / galería<input type="file" name="fotos" accept="image/*" multiple hidden onchange="const f=this.closest('form');f.querySelector('.ft-n').textContent=this.files.length?this.files.length+' elegida(s)':'';if(this.files.length&&f.requestSubmit)f.requestSubmit()"></label>
 <span class="ft-n"></span>
 <input class="f ft-nota" name="nota" maxlength="250" placeholder="Nota (opcional)">
 <button class="btn prim"><i class="fa-solid fa-upload"></i> Subir</button>
