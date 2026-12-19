@@ -649,6 +649,37 @@ def iniciar(request: Request, oid: int):
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} en curso")
 
 
+@r.post(BASE + "/{oid:int}/reprogramar")
+async def reprogramar(request: Request, oid: int):
+    """Julio 19/12: el técnico no pudo atender; nueva fecha con motivo. Sigue asignada a él."""
+    tablas()
+    f = await request.form()
+    try:
+        o = _mia(request, oid)
+        if o["estado"] not in ("asignada", "en_curso"):
+            raise ValueError("Solo se reprograma una orden asignada o en curso")
+        motivo = " ".join(str(f.get("motivo") or "").split())[:255]
+        if not motivo:
+            raise ValueError("Escribe el motivo")
+        try:
+            fp = datetime.strptime(str(f.get("fecha") or ""), "%Y-%m-%dT%H:%M")
+        except ValueError:
+            raise ValueError("Elige la nueva fecha y hora") from None
+        if fp < datetime.now() - timedelta(minutes=5):
+            raise ValueError("La nueva fecha debe ser futura")
+        nota = f"[{datetime.now():%d/%m %H:%M}] Reprogramada por el técnico: {motivo}. Nueva fecha {fp:%d/%m/%Y %H:%M}"
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_erp_ordenes SET estado='asignada', iniciado=NULL, fecha_prog=:f, "
+                           "detalle=CONCAT(COALESCE(detalle,''), IF(COALESCE(detalle,'')='', '', '\n'), :n) WHERE id=:i"),
+                      {"f": fp, "n": nota, "i": oid})
+        _a_tarea(oid)
+        _al_ticket(oid, vc._op(request), nota)
+    except ValueError as e:
+        return vc._ir("/erp/tecnico", error=str(e))
+    avisar_orden(request, oid, "reprogramada", f"Motivo: {motivo} · Nueva fecha {fp:%d/%m/%Y %H:%M}")
+    return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid} reprogramada para el {fp:%d/%m %H:%M}")
+
+
 def _gps_onu_orden(request, oid: int, olt_id, puerto, onu_id, servicio_id) -> None:
     """Julio 18/12: la ubicación que tomó el técnico en la orden va a la ficha de la ONU en InventaOLT (solo su BD, no la OLT)."""
     from . import crud, olt
@@ -702,9 +733,9 @@ async def ubicacion(request: Request, oid: int):
 # ---------------------------------------------------------------- aviso al grupo de técnicos (Julio, 18/12)
 EVENTOS_ORDEN = {"creada": "Orden creada sin técnico", "asignada": "Técnico asignado", "en_curso": "Técnico inició", "cerrada": "Cerrada", "anulada": "Anulada",
                  "cambio_pedido": "Cambio de equipo solicitado", "cambio_aprobado": "Cambio de equipo aprobado",
-                 "cambio_rechazado": "Cambio de equipo rechazado", "cambio_hecho": "Equipo reemplazado"}
+                 "cambio_rechazado": "Cambio de equipo rechazado", "cambio_hecho": "Equipo reemplazado", "reprogramada": "Reprogramada por el técnico"}
 _EMO_O = {"creada": "🆕", "asignada": "👷", "en_curso": "🔧", "cerrada": "✅", "anulada": "❌", "cambio_pedido": "🔁", "cambio_aprobado": "👍",
-          "cambio_rechazado": "✋", "cambio_hecho": "🔄"}
+          "cambio_rechazado": "✋", "cambio_hecho": "🔄", "reprogramada": "📅"}
 
 
 def eventos_orden() -> list[str]:
