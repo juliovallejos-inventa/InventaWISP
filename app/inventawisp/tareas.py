@@ -140,6 +140,34 @@ def _clientes_opc(actual=0):
     return out
 
 
+_JS_CLIENTE = r"""(()=>{const c=document.querySelector('select[name=cliente]'),p=document.querySelector('[name=para]');if(!c)return;
+c.removeAttribute('data-buscar');c.style.display='none';
+const E=t=>{const d=document.createElement('div');d.textContent=t==null?'':t;return d.innerHTML};
+const w=document.createElement('div');w.style.position='relative';c.after(w);
+const q=document.createElement('input');q.className='f';q.style.width='100%';q.placeholder='DNI, Nº o nombre del cliente (vacío = trabajo interno / otros)';q.autocomplete='off';
+const dd=document.createElement('div');dd.className='tc-dd';dd.hidden=true;const sel=document.createElement('div');sel.className='tc-sel';w.append(q,dd,sel);
+const pd=p?p.closest('div'):null,pl=pd&&pd.previousElementSibling&&pd.previousElementSibling.tagName==='LABEL'?pd.previousElementSibling:null;
+const pon=(n,v)=>{const f=document.querySelector('[name='+n+']');if(f&&v&&!f.value)f.value=v};
+const ver=()=>{const otro=(c.value||'0')==='0';if(pd){pd.style.display=otro?'':'none';if(pl)pl.style.display=otro?'':'none';if(!otro)p.value=''}};
+const fijar=(v,t)=>{if(![...c.options].some(o=>o.value===v))c.add(new Option(t,v));c.value=v;ver()};
+const pinta=()=>{const o=c.options[c.selectedIndex];if(c.value&&c.value!=='0'){sel.innerHTML='<b>'+E(o.text)+'</b> <a href="javascript:;">Quitar cliente</a>';sel.querySelector('a').onclick=quitar;q.value='';q.style.display='none'}else{sel.innerHTML='';q.style.display=''}};
+function quitar(){fijar('0','');pinta();q.focus()}
+let res=[],t=null;
+async function buscar(){const v=q.value.trim();if(v.length<3){dd.hidden=true;return}
+ try{res=await (await fetch('/tareas/cliente.json?q='+encodeURIComponent(v))).json()}catch(e){return}
+ if(q.value.trim()!==v)return;
+ dd.innerHTML=res.map((u,i)=>'<div data-i="'+i+'"><b>'+E(u.nombre)+'</b> · DNI '+E(u.dni)+' · Nº '+u.id+'<small>'+E(u.direccion)+(u.telefono?' · '+E(u.telefono):'')+' · '+u.n_serv+' servicio'+(u.n_serv===1?'':'s')+(u.gps?' · con ubicación GPS':'')+(u.estado&&u.estado!=='ACTIVO'?' · '+E(u.estado):'')+'</small></div>').join('')
+  +'<div data-n="1" class="tc-dn">+ No es cliente: trabajo interno u otros (indicar para quién)</div>';dd.hidden=false}
+function elegir(u){dd.hidden=true;fijar(String(u.id),u.nombre+' (Nº '+u.id+') · DNI '+u.dni);pon('direccion',u.direccion);pon('gps',u.gps);pinta()}
+function otro(){dd.hidden=true;const n=q.value.trim();q.value='';fijar('0','');pinta();if(p){if(n&&!/^\d+$/.test(n)&&!p.value)p.value=n;p.focus()}}
+q.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(buscar,300)});
+dd.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i],[data-n]');if(!d)return;e.preventDefault();d.dataset.n?otro():elegir(res[+d.dataset.i])});
+q.addEventListener('blur',()=>setTimeout(()=>dd.hidden=true,150));
+q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!dd.hidden&&res.length)elegir(res[0])}});
+const st=document.createElement('style');st.textContent='.tc-dd{position:absolute;z-index:50;left:0;right:0;top:100%;background:var(--fondo-panel,#fff);border:1px solid var(--borde,#cfd6de);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:330px;overflow:auto}.tc-dd div{padding:8px 10px;border-bottom:1px solid var(--borde,#eef1f4);cursor:pointer}.tc-dd div:hover{background:rgba(47,111,214,.08)}.tc-dd small{display:block;color:#6b7785}.tc-dd .tc-dn{color:#2f6fd6;font-weight:600}.tc-sel{margin-top:4px;font-size:13px}.tc-sel a{margin-left:8px;color:#c9372c}';
+document.head.append(st);ver();pinta()})()"""
+
+
 def _separar_para(desc: str) -> tuple[str, str]:
     """La primera línea «Para: …» de la descripción (trabajos internos u otros) va a su propio campo al editar."""
     s = desc or ""
@@ -172,6 +200,30 @@ def _grupos(alc=None, cliente_actual=0):
         Campo("subtareas", "Subtareas", "area", ayuda="Una por línea. Marca con [x] al inicio las terminadas.")])]
 
 
+@r.get("/tareas/cliente.json")
+def cliente_json(request: Request, q: str = ""):
+    """Buscador de clientes de la tarea, igual al de Órdenes de trabajo (Julio 18/12): DNI, Nº o nombre, con dirección y GPS."""
+    from fastapi.responses import JSONResponse
+    from . import ordenes
+    q = " ".join(q.split())[:60]
+    if len(q) < 3:
+        return JSONResponse([])
+    if q.isdigit():
+        rows = filas("SELECT id, nombre, cedula, direccion_principal, movil, telefono, estado FROM usuarios WHERE id=:i OR cedula LIKE :c "
+                     "ORDER BY id=:i DESC, cedula=:q DESC LIMIT 8", i=int(q), c=q + "%", q=q)
+    else:
+        rows = filas("SELECT id, nombre, cedula, direccion_principal, movil, telefono, estado FROM usuarios WHERE nombre LIKE :n "
+                     "ORDER BY estado='ACTIVO' DESC, nombre LIMIT 8", n="%" + q.replace("%", "") + "%")
+    out = []
+    for u in rows:
+        sv = ordenes._servicios_cli(int(u["id"]))
+        gps = next((x["coordenadas"] for x in sv if "," in (x["coordenadas"] or "")), "")
+        out.append({"id": int(u["id"]), "nombre": u["nombre"] or "", "dni": u["cedula"] or "", "estado": u["estado"] or "",
+                    "direccion": u["direccion_principal"] or "", "telefono": " / ".join(x for x in (u["movil"], u["telefono"]) if x),
+                    "n_serv": len(sv), "gps": gps})
+    return JSONResponse(out)
+
+
 @r.get("/tareas/nueva")
 @r.get("/tareas/{tid:int}")
 def form(request: Request, tid: int = 0):
@@ -185,8 +237,7 @@ def form(request: Request, tid: int = 0):
         v["subtareas"] = "\n".join(("[x] " if str(s.get("estado")) == "1" else "") + str(s.get("tarea", "")) for s in subs.values())
         v["cliente"] = int(v.get("cliente") or 0)
         v["para"], v["descripcion"] = _separar_para(v.get("descripcion") or "")
-    js = ("{const c=document.querySelector('[name=cliente]'),p=document.querySelector('[name=para]');if(c&&p){const d=p.closest('div'),l=d.previousElementSibling&&d.previousElementSibling.tagName==='LABEL'?d.previousElementSibling:null;"
-          "const ver=()=>{const otro=(c.value||'0')==='0';d.style.display=otro?'':'none';if(l)l.style.display=otro?'':'none';if(!otro)p.value=''};c.addEventListener('change',ver);ver()}}")
+    js = _JS_CLIENTE
     return _pagina(request, "form.html", titulo="Editar Tarea" if tid else "Nueva Tarea", grupos=_grupos(alc, (v or {}).get("cliente") or 0), valores=v, volver="/tareas",
                    entre_html=_aviso_sin(alc, f"/tareas/{tid or 'nueva'}"), extra_js=js)
 
