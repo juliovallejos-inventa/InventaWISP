@@ -22,11 +22,10 @@
 {% if puede %}<div style="text-align:center;margin-top:12px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar ruta de la semana</button></div>{% endif %}</form>{% endif %}
 </div>{% if zonas %}<aside class="rr-sem"><div class="rr-sem-t">Zonas por última visita</div>
 <div class="rr-ley"><span><i style="background:#00acac"></i> +7 días</span><span><i style="background:#f59c1a"></i> 4 a 7</span><span><i style="background:#ff5b57"></i> 3 o menos</span><span><i style="background:#348fe2"></i> programada</span></div>
-{% for z in zonas if z.dias_vis is none %}<div class="rr-z1" title="{{ z.ultima }}"><i style="background:{{ z.semaforo }}"></i>{{ z.nombre }}<small>nunca{% if z.dias_prox is not none %} <b class="rr-px">{{ 'hoy' if z.dias_prox == 0 else 'en ' ~ z.dias_prox ~ ' d' }}</b>{% endif %}</small></div>{% endfor %}
-{% for z in zonas|rejectattr('dias_vis', 'none')|sort(attribute='dias_vis', reverse=True) %}<div class="rr-z1" title="{{ z.ultima }}"><i style="background:{{ z.semaforo }}"></i>{{ z.nombre }}<small>{{ 'hoy' if z.dias_vis == 0 else 'hace ' ~ z.dias_vis ~ ' d' }}{% if z.dias_prox is not none %} <b class="rr-px">{{ 'hoy' if z.dias_prox == 0 else 'en ' ~ z.dias_prox ~ ' d' }}</b>{% endif %}</small></div>{% endfor %}
+{% for t, lst in zonas_orden %}{% if lst %}<div class="rr-zg">{{ t }}</div>{% for z in lst %}<div class="rr-z1" title="{{ z.ultima }}"><i style="background:{{ '#348fe2' if t == 'Próximas' else z.semaforo }}"></i>{{ z.nombre }}<small>{% if z.dias_vis is none %}nunca{% else %}{{ 'hoy' if z.dias_vis == 0 else 'hace ' ~ z.dias_vis ~ ' d' }}{% endif %}{% if z.dias_prox is not none %} <b class="rr-px">{{ 'hoy' if z.dias_prox == 0 else 'en ' ~ z.dias_prox ~ ' d' }}</b>{% endif %}</small></div>{% endfor %}{% endif %}{% endfor %}
 </aside>{% endif %}</div>
 </div></div>
-<style>.rr-px{color:#fff;background:#348fe2;border-radius:8px;padding:0 5px;font-size:10.5px;font-weight:600;margin-left:3px;white-space:nowrap}
+<style>.rr-zg{font-size:10.5px;font-weight:700;text-transform:uppercase;color:#6b7785;margin:8px 0 2px;letter-spacing:.3px}.rr-px{color:#fff;background:#348fe2;border-radius:8px;padding:0 5px;font-size:10.5px;font-weight:600;margin-left:3px;white-space:nowrap}
 .rr-tab td,.rr-tab th{vertical-align:top}.rr-z{width:100%;min-width:118px}.rr-n{width:100%;min-width:118px;margin-top:4px;height:24px;font-size:11px}
 .rr-z:not([value=""]){font-weight:600}.rr-hoy{background:rgba(52,143,226,.07)}
 .rr-lay{display:flex;gap:12px;align-items:flex-start}.rr-main{flex:1;min-width:0}.rr-sem{width:220px;flex:none;border:1px solid #e2e7eb;border-radius:4px;padding:8px;max-height:640px;overflow:auto;font-size:12px}

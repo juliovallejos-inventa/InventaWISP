@@ -547,12 +547,17 @@ def rutas(request: Request, semana: str = ""):
         z["dias_prox"] = (p["fecha"] - hoy).days if p else None
         if p:
             z["ultima"] += f" · Programada: {p['fecha']:%d/%m} ({p['equipo'] or 'equipo'})"
+    # orden de la tarjeta (Julio 19/12): nunca visitadas sin programar, próximas (programadas, la más cercana primero) y visitadas
+    nunca = [z for z in zonas if z["dias_vis"] is None and z["dias_prox"] is None]
+    proximas = sorted([z for z in zonas if z["dias_prox"] is not None], key=lambda z: (z["dias_prox"], z["nombre"]))
+    visitadas = sorted([z for z in zonas if z["dias_vis"] is not None and z["dias_prox"] is None], key=lambda z: -z["dias_vis"])
+    zonas_orden = [("Nunca visitadas", nunca), ("Próximas", proximas), ("Visitadas", visitadas)]
     apoyos = _apoyos()
     for g in grupos:
         g["gente"] = gente.get(int(g["id"]), []) + [n.title() + " (apoyo)" for n in apoyos.get(int(g["id"]), [])]
         g["dias"] = [hechas.get((int(g["id"]), d)) or {} for d in dias]
     return _pagina(request, "rrhh_rutas.html", pestanas=_pestanas(), pestana="rutas", ini=ini, dias=dias, nombres_dias=DIAS, grupos=grupos,
-                   zonas=zonas, ant=ini - timedelta(days=7), sig=ini + timedelta(days=7), base=BASE, puede=_puede(request, "rutas/editar"),
+                   zonas=zonas, zonas_orden=zonas_orden, ant=ini - timedelta(days=7), sig=ini + timedelta(days=7), base=BASE, puede=_puede(request, "rutas/editar"),
                    hoy=date.today())
 
 
