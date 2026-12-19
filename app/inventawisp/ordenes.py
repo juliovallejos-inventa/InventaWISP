@@ -373,6 +373,8 @@ def lista(request: Request, solo_planta: bool = False):
     for o in ordenes:
         o["fotos"] = fts.get(int(o["id"]), [])
         o["puede_eliminar"] = puede_eliminar(request, o, jefe)
+        if o["estado"] == "asignada" and "Reprogramada por el técnico:" in (o.get("detalle") or ""):
+            o["reprog"] = (o["detalle"] or "").rsplit("Reprogramada por el técnico:", 1)[1].strip()[:200]
         o["puede_reabrir"] = puede_reabrir_plazo(o) and (coord or (bool(jefe) and o["tipo"] in DE_PLANTA))
         if o.get("ubic_estado") == "pendiente" and o.get("ubic_nueva"):
             o["ubic_ntec"] = valor("SELECT nombre FROM login WHERE id=:i", i=int(o["ubic_por"] or 0)) or ""
