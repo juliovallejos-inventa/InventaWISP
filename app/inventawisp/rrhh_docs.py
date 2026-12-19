@@ -68,6 +68,11 @@ def tablas():
                        "nombre VARCHAR(255) NOT NULL DEFAULT '', neto DECIMAL(10,2) NULL, firmada TINYINT NOT NULL DEFAULT 1, "
                        "nota VARCHAR(255) NOT NULL DEFAULT '', subido_por INT NOT NULL DEFAULT 0, subido DATETIME DEFAULT CURRENT_TIMESTAMP, "
                        "KEY p (personal_id, anio, mes), KEY e (empresa_id, anio, mes))"))
+        # «Otros» (Julio 18/12): documentos sueltos con nombre propio; no entran al control mensual
+        c.execute(text("ALTER TABLE iw_rrhh_doc_tipos ADD COLUMN IF NOT EXISTS libre TINYINT NOT NULL DEFAULT 0"))
+        c.execute(text("ALTER TABLE iw_rrhh_docs ADD COLUMN IF NOT EXISTS titulo VARCHAR(120) NOT NULL DEFAULT ''"))
+        if not c.execute(text("SELECT COUNT(*) FROM iw_rrhh_doc_tipos WHERE libre=1")).scalar():
+            c.execute(text("INSERT INTO iw_rrhh_doc_tipos (nombre, meses, pide_monto, libre, orden) VALUES ('Otros', 1, 1, 1, 999)"))
         if not c.execute(text("SELECT COUNT(*) FROM iw_rrhh_doc_tipos")).scalar():
             for i, (n, m, pm) in enumerate(TIPOS_DOC_INICIALES):
                 c.execute(text("INSERT INTO iw_rrhh_doc_tipos (nombre, meses, pide_monto, orden) VALUES (:n,:m,:p,:o)"), {"n": n, "m": m, "p": pm, "o": i})
@@ -309,7 +314,8 @@ def documentos(request: Request, anio: int = 0, empresa: int = 0):
     hoy = date.today()
     anio = anio or hoy.year
     emp = [e for e in _empresas(True) if not empresa or int(e["id"]) == empresa]
-    tipos = _tipos_doc()
+    tipos_todos = _tipos_doc()
+    tipos = [t for t in tipos_todos if not t["libre"]]
     docs = [dict(x) for x in filas("SELECT d.*, l.nombre quien FROM iw_rrhh_docs d LEFT JOIN login l ON l.id=d.subido_por "
                                    "WHERE d.anio BETWEEN :a1 AND :a2 ORDER BY d.anio, d.mes, d.id", a1=anio - 3, a2=anio)]
     # celda (empresa, tipo, mes) cubierta por un documento: su periodo y los meses que dura
@@ -348,7 +354,10 @@ def documentos(request: Request, anio: int = 0, empresa: int = 0):
             bloque["tipos"].append({"t": t, "celdas": celdas})
         filas_.append(bloque)
     return _pagina(request, "rrhh_documentos.html", titulo="Documentos de empresa", anio=anio, empresa=empresa, filas_=filas_,
-                   empresas=_empresas(True), tipos=tipos, anios=range(hoy.year - 3, hoy.year + 2), hoy=hoy, pend=pend, venc=venc,
+                   empresas=_empresas(True), tipos=tipos, tipos_todos=tipos_todos, anios=range(hoy.year - 3, hoy.year + 2), hoy=hoy, pend=pend, venc=venc,
+                   otros=[d for d in sorted(docs, key=lambda x: (x["anio"], x["mes"]), reverse=True)
+                          if int(d["tipo_id"]) in {int(t["id"]) for t in tipos_todos if t["libre"]} and int(d["anio"]) == anio
+                          and (not empresa or int(d["empresa_id"]) == empresa)],
                    recientes=[d for d in sorted(docs, key=lambda x: x["subido"] or datetime.min, reverse=True)[:15]],
                    nombres={int(e["id"]): _nombre_emp(e) for e in _empresas()}, tnombres={int(t["id"]): t["nombre"] for t in _tipos_doc(False)},
                    subir=_puede(request, "rrhh_docs/subir"), borrar=_puede(request, "rrhh_docs/eliminar"), ajustes=_puede(request, "rrhh_docs/ajustes"))
@@ -366,6 +375,9 @@ async def documento_subir(request: Request):
             raise ValueError("Elige la empresa y el tipo de documento")
         a, m = (int(x) for x in (f.get("periodo") or "").split("-")[:2])
         meses = max(1, min(int(f.get("meses") or t["meses"] or 1), 36))
+        titulo = (f.get("titulo") or "").strip()[:120]
+        if t.get("libre") and not titulo:
+            raise ValueError("Escribe el nombre del documento")
         ups = [u for u in f.getlist("archivo") if getattr(u, "filename", "")]
         if not ups:
             raise ValueError("Adjunta el archivo")
@@ -373,15 +385,15 @@ async def documento_subir(request: Request):
         for up in ups:
             rel, nom = _guardar_archivo(up, f"empresas/{eid}/{a}", f"{tid}-{a}{m:02d}")
             with engine.begin() as c:
-                c.execute(text("INSERT INTO iw_rrhh_docs (empresa_id, tipo_id, anio, mes, meses, archivo, nombre, monto, constancia, nota, subido_por) "
-                               "VALUES (:e,:t,:a,:m,:n,:ar,:no,:mo,:co,:nt,:op)"),
-                          {"e": eid, "t": tid, "a": a, "m": m, "n": meses, "ar": rel, "no": nom,
+                c.execute(text("INSERT INTO iw_rrhh_docs (empresa_id, tipo_id, anio, mes, meses, archivo, nombre, monto, constancia, nota, subido_por, titulo) "
+                               "VALUES (:e,:t,:a,:m,:n,:ar,:no,:mo,:co,:nt,:op,:ti)"),
+                          {"ti": titulo, "e": eid, "t": tid, "a": a, "m": m, "n": meses, "ar": rel, "no": nom,
                            "mo": Decimal(str(monto)) if monto not in (None, "") else None, "co": (f.get("constancia") or "")[:60],
                            "nt": (f.get("nota") or "")[:255], "op": _op(request)})
         _log(f"RRHH: {t['nombre']} {MES3[m]} {a} subido (empresa {eid})", _op(request))
     except (ValueError, TypeError) as e:
         return _ir(volver, error=str(e) if str(e) else "Revisa el periodo")
-    return _ir(f"{BASE}/documentos?anio={a}", ok=f"{t['nombre']} de {MESES[m]} {a} guardado" + (f" (cubre {meses} meses)" if meses > 1 else ""))
+    return _ir(f"{BASE}/documentos?anio={a}", ok=f"{titulo or t['nombre']} de {MESES[m]} {a} guardado" + (f" (cubre {meses} meses)" if meses > 1 else ""))
 
 
 @r.get(BASE + "/documentos/{did:int}/archivo")
@@ -403,6 +415,7 @@ async def documento_editar(request: Request, did: int):
         a, m = (int(x) for x in (f.get("periodo") or "").split("-")[:2])
         upd = {"i": did, "e": int(f.get("empresa_id") or d["empresa_id"]), "t": int(f.get("tipo_id") or d["tipo_id"]), "a": a, "m": m,
                "n": max(1, min(int(f.get("meses") or 1), 36)), "co": (f.get("constancia") or "")[:60], "nt": (f.get("nota") or "")[:255],
+               "ti": (f.get("titulo") or "").strip()[:120],
                "mo": Decimal(str(f.get("monto"))) if f.get("monto") not in (None, "") else None, "ar": d["archivo"], "no": d["nombre"]}
         up = f.get("archivo")
         if getattr(up, "filename", ""):
@@ -410,7 +423,7 @@ async def documento_editar(request: Request, did: int):
     except (ValueError, TypeError) as e:
         return _ir(f"{BASE}/documentos?anio={d['anio']}", error=str(e) or "Revisa el periodo")
     with engine.begin() as c:
-        c.execute(text("UPDATE iw_rrhh_docs SET empresa_id=:e, tipo_id=:t, anio=:a, mes=:m, meses=:n, constancia=:co, nota=:nt, monto=:mo, "
+        c.execute(text("UPDATE iw_rrhh_docs SET empresa_id=:e, tipo_id=:t, anio=:a, mes=:m, meses=:n, constancia=:co, nota=:nt, monto=:mo, titulo=:ti, "
                        "archivo=:ar, nombre=:no WHERE id=:i"), upd)
     if upd["ar"] != d["archivo"]:
         _borrar_archivo(d["archivo"])
