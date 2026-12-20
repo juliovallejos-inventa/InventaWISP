@@ -1385,7 +1385,8 @@ async def telegram_guardar(request: Request):
         return _ir("/ajustes/alertas-ventas", error="Escribe el token del otro bot")
     from . import ordenes as _ord
     datos = {"iw_erp_tg_chat": chat, "iw_erp_tg_bot": modo,
-             "iw_erp_tg_ordenes": ",".join(x for x in form.getlist("ev_ordenes") if x in _ord.EVENTOS_ORDEN) or "ninguno"}
+             "iw_erp_tg_ordenes": ",".join([x for x in form.getlist("ev_ordenes") if x in _ord.EVENTOS_ORDEN]
+                                           + ["-" + x for x in _ord.EVENTOS_ORDEN if x not in form.getlist("ev_ordenes")]) or "ninguno"}
     if token:
         datos["iw_erp_tg_token"] = token
     if form.get("quitar"):

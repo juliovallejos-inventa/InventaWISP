@@ -740,10 +740,18 @@ _EMO_O = {"creada": "🆕", "asignada": "👷", "en_curso": "🔧", "cerrada": "
           "cambio_rechazado": "✋", "cambio_hecho": "🔄", "reprogramada": "📅"}
 
 
+_EVENTOS_NUEVOS = {"reprogramada"}
+
+
 def eventos_orden() -> list[str]:
     from . import crud
     ev = crud.ajustes_leer(["iw_erp_tg_ordenes"])["iw_erp_tg_ordenes"]
-    return [e for e in ev.split(",") if e in EVENTOS_ORDEN] if ev else list(EVENTOS_ORDEN)
+    if not ev:
+        return list(EVENTOS_ORDEN)
+    partes = ev.split(",")
+    # eventos agregados después de guardar la configuración (p. ej. «reprogramada», 19/12) quedan activos salvo que se desmarquen
+    nuevos = [e for e in EVENTOS_ORDEN if e not in partes and "-" + e not in partes and e in _EVENTOS_NUEVOS]
+    return [e for e in partes if e in EVENTOS_ORDEN] + nuevos
 
 
 def conf_planta() -> dict:
