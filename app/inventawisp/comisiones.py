@@ -51,6 +51,10 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_com_plan_log (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME DEFAULT CURRENT_TIMESTAMP, "
                        "op INT NOT NULL DEFAULT 0, perfil_id INT NOT NULL, modo VARCHAR(14) NOT NULL, antes VARCHAR(30) NOT NULL DEFAULT '', "
                        "despues VARCHAR(30) NOT NULL DEFAULT '')"))
+        c.execute(text("ALTER TABLE iw_com_plan_log MODIFY antes VARCHAR(60) NOT NULL DEFAULT '', MODIFY despues VARCHAR(60) NOT NULL DEFAULT ''"))
+        # Julio 19/12: escala mensual: desde la venta Nº desde_n del mes (por vendedor) se paga valor2
+        c.execute(text("ALTER TABLE iw_com_plan ADD COLUMN IF NOT EXISTS desde_n INT NULL"))
+        c.execute(text("ALTER TABLE iw_com_plan ADD COLUMN IF NOT EXISTS valor2 DECIMAL(10,2) NULL"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_comisiones (id INT AUTO_INCREMENT PRIMARY KEY, modo VARCHAR(14) NOT NULL, "
                        "login_id INT NOT NULL DEFAULT 0, cliente_id INT NOT NULL DEFAULT 0, servicio_id INT NOT NULL DEFAULT 0, "
                        "perfil_ant INT NOT NULL DEFAULT 0, perfil_id INT NOT NULL DEFAULT 0, monto DECIMAL(10,2) NOT NULL DEFAULT 0, "
@@ -75,7 +79,7 @@ def config() -> dict:
     return {(int(x["perfil_id"]), x["modo"]): x for x in filas("SELECT * FROM iw_com_plan")}
 
 
-def calcular(perfil_id: int, modo: str, perfil_ant: int = 0, conf: dict | None = None) -> Decimal:
+def calcular(perfil_id: int, modo: str, perfil_ant: int = 0, conf: dict | None = None, n_mes: int = 0) -> Decimal:
     """Monto en soles según la configuración vigente. 0 si no hay configuración o si el cambio de plan no sube de precio."""
     if not perfil_id or modo not in MODOS:
         return Decimal("0")
@@ -91,6 +95,8 @@ def calcular(perfil_id: int, modo: str, perfil_ant: int = 0, conf: dict | None =
     if not x:
         return Decimal("0")
     v = Decimal(str(x["valor"] or 0))
+    if n_mes and x.get("desde_n") and x.get("valor2") is not None and n_mes >= int(x["desde_n"]):
+        v = Decimal(str(x["valor2"]))
     return (base * v / 100).quantize(Decimal("0.01")) if x["tipo"] == "P" else v
 
 
@@ -169,16 +175,28 @@ async def guardar_config(request: Request):
                     return _ir(BASE + "/config", error=f"Valor no válido en {p['plan']} ({MODOS[m]})")
                 if v is not None and (v < 0 or (tipo == "P" and v > 100)):
                     return _ir(BASE + "/config", error=f"Valor fuera de rango en {p['plan']} ({MODOS[m]})")
+                rn = str(f.get(k + "_n") or "").strip()
+                r2 = str(f.get(k + "_v2") or "").replace(",", ".").strip()
+                try:
+                    dn = int(rn) if rn else None
+                    v2 = Decimal(r2) if r2 else None
+                except Exception:  # noqa: BLE001
+                    return _ir(BASE + "/config", error=f"Escala no válida en {p['plan']} ({MODOS[m]})")
+                if (dn is None) != (v2 is None) or (dn is not None and dn < 2) or (v2 is not None and (v2 < 0 or (tipo == "P" and v2 > 100))):
+                    return _ir(BASE + "/config", error=f"En {p['plan']} ({MODOS[m]}) la escala necesita «desde la venta Nº» (2 o más) y su monto")
+                if v is None:
+                    dn = v2 = None
                 ant = conf.get((int(p["id"]), m))
-                antes = f"{ant['tipo']}{ant['valor']}" if ant else ""
-                despues = f"{tipo}{v:.2f}" if v is not None else ""
+                antes = (f"{ant['tipo']}{ant['valor']}" + (f" desde{ant['desde_n']}:{Decimal(str(ant['valor2'])):.2f}" if ant.get("desde_n") else "")) if ant else ""
+                despues = (f"{tipo}{v:.2f}" + (f" desde{dn}:{v2:.2f}" if dn else "")) if v is not None else ""
                 if antes == despues:
                     continue
                 if v is None:
                     c.execute(text("DELETE FROM iw_com_plan WHERE perfil_id=:p AND modo=:m"), {"p": p["id"], "m": m})
                 else:
-                    c.execute(text("REPLACE INTO iw_com_plan (perfil_id, modo, tipo, valor, actualizado, op) VALUES (:p,:m,:t,:v,NOW(),:o)"),
-                              {"p": p["id"], "m": m, "t": tipo, "v": v, "o": _op(request)})
+                    c.execute(text("REPLACE INTO iw_com_plan (perfil_id, modo, tipo, valor, desde_n, valor2, actualizado, op) "
+                                   "VALUES (:p,:m,:t,:v,:dn,:v2,NOW(),:o)"),
+                              {"p": p["id"], "m": m, "t": tipo, "v": v, "dn": dn, "v2": v2, "o": _op(request)})
                 c.execute(text("INSERT INTO iw_com_plan_log (op, perfil_id, modo, antes, despues) VALUES (:o,:p,:m,:a,:d)"),
                           {"o": _op(request), "p": p["id"], "m": m, "a": antes, "d": despues})
                 n += 1
@@ -262,9 +280,25 @@ def _alcance(request):
     return ids, logins
 
 
+def _n_mes(vendedor_id, instalado, vid, cache) -> int:
+    """Número de la venta instalada dentro del mes calendario para ese vendedor (1 = la primera del mes)."""
+    if not vendedor_id or not instalado:
+        return 0
+    d = instalado.date() if isinstance(instalado, datetime) else instalado
+    k = (int(vendedor_id), d.year, d.month)
+    if k not in cache:
+        ini = date(d.year, d.month, 1)
+        fin = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+        orden = filas("SELECT id FROM iw_erp_ventas WHERE vendedor_id=:v AND estado='instalada' AND instalado>=:a AND instalado<:b "
+                      "ORDER BY instalado, id", v=k[0], a=ini, b=fin)
+        cache[k] = {int(x["id"]): i + 1 for i, x in enumerate(orden)}
+    return cache[k].get(int(vid), 0)
+
+
 def datos(request, desde: date, hasta: date, grupo: str = ""):
     tablas()
     conf = config()
+    cache_n = {}
     alc = _alcance(request)
     filas_ = []
     if grupo in ("", "ventas", "recuperacion"):
@@ -284,14 +318,17 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
                 continue
             # Julio 19/12: si corrigen el plan del servicio instalado, la comisión sigue al plan real del servicio
             pid_real = int(v["sv_perfil"] or 0) or int(v["perfil_id"] or 0)
-            if v["com_monto"] is not None and pid_real == int(v["perfil_id"] or 0) and (v["com_modo"] or "") == m:
+            n_mes = _n_mes(v["vendedor_id"], v["instalado"], v["id"], cache_n)
+            xc = conf.get((pid_real, m)) or {}
+            escala = bool(xc.get("desde_n") and n_mes >= int(xc["desde_n"]))
+            if v["com_monto"] is not None and pid_real == int(v["perfil_id"] or 0) and (v["com_modo"] or "") == m and not escala:
                 monto = v["com_monto"]
             else:
-                monto = calcular(pid_real, m, conf=conf)
+                monto = calcular(pid_real, m, conf=conf, n_mes=n_mes)
             filas_.append({"grupo": g, "modo": m, "quien": (v["vendedor"] or "Sin vendedor").title(), "rol": "Ventas", "fecha": v["instalado"].date()
                            if isinstance(v["instalado"], datetime) else v["instalado"], "ref": f"Venta Nº {v['id']}", "url": f"/erp/campo/{v['id']}",
                            "cliente": v["nombre"], "plan": v["plan"] or "", "plan_ant": "", "monto": Decimal(str(monto or 0)), "gid": 0,
-                           "pago": v["pago"]})
+                           "pago": v["pago"], "n_mes": n_mes, "escala": escala})
     if grupo in ("", "recuperacion", "cambio_plan"):
         for x in filas("SELECT g.*, l.nombre quien, u.nombre cliente, pf.plan, pa.plan plan_ant, sv.costo pago FROM iw_comisiones g LEFT JOIN login l ON l.id=g.login_id "
                        "LEFT JOIN tblservicios sv ON sv.id=g.servicio_id "
