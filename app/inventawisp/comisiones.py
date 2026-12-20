@@ -182,6 +182,8 @@ async def guardar_config(request: Request):
                     v2 = Decimal(r2) if r2 else None
                 except Exception:  # noqa: BLE001
                     return _ir(BASE + "/config", error=f"Escala no válida en {p['plan']} ({MODOS[m]})")
+                if not dn:
+                    dn = v2 = None  # 0 o vacío = sin escala
                 if (dn is None) != (v2 is None) or (dn is not None and dn < 2) or (v2 is not None and (v2 < 0 or (tipo == "P" and v2 > 100))):
                     return _ir(BASE + "/config", error=f"En {p['plan']} ({MODOS[m]}) la escala necesita «desde la venta Nº» (2 o más) y su monto")
                 if v is None:
