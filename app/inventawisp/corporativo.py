@@ -381,7 +381,7 @@ def desmarcar(request: Request, cid: int):
     with engine.begin() as c:
         c.execute(text("UPDATE iw_corp_clientes SET activo=0, actualizado=NOW() WHERE cliente_id=:c"), {"c": cid})
     _log(cid, _op(request), "Ya no es cliente corporativo (sus contactos y documentos se conservan)")
-    return _ir(_ficha(cid), ok="Quitado de corporativos. Sus contactos y documentos se conservan.")
+    return _ir(BASE, ok="Quitado de corporativos. Sus contactos y documentos se conservan.")
 
 
 @r.get(BASE + "/cliente/{cid:int}")
