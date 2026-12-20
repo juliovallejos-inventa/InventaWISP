@@ -626,6 +626,7 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
               " (SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda, "
               " (SELECT COUNT(*) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') n_deuda, "
               " GROUP_CONCAT(DISTINCT s.ipap SEPARATOR ', ') ipap, GROUP_CONCAT(DISTINCT p.plan SEPARATOR ', ') planes, "
+              " MAX(CASE WHEN p.id IS NOT NULL AND ROUND(COALESCE(s.costo,0),2)<>ROUND(COALESCE(p.costo,0),2) THEN 1 ELSE 0 END) precio_dif, "
               " GROUP_CONCAT(DISTINCT NULLIF(s.direccion,'') SEPARATOR ' / ') direcciones, GROUP_CONCAT(DISTINCT NULLIF(s.mac,'') SEPARATOR ', ') macs, "
               " GROUP_CONCAT(DISTINCT NULLIF(s.coordenadas,'') SEPARATOR ' / ') coords, u.direccion_principal, u.correo, u.telefono, u.codigo, "
               " u.pasarela, u.Telefonos telefonos, u.origen, a.diapago, a.tipo_estrato, a.fecha_retirado ")
@@ -736,7 +737,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
     cobro = fila("SELECT * FROM tblavisouser WHERE cliente=:i", i=cid)
     servicios = filas(
         "SELECT s.id, s.pppuser, s.ip, s.mac, s.instalado, s.costo, s.direccion, s.descripcion, s.status_user, s.onu_sn, s.coordenadas, "
-        "pf.plan, pf.velocidad, sv.nodo FROM tblservicios s LEFT JOIN perfiles pf ON pf.id=s.idperfil "
+        "pf.plan, pf.velocidad, pf.costo plan_costo, sv.nodo FROM tblservicios s LEFT JOIN perfiles pf ON pf.id=s.idperfil "
         "LEFT JOIN server sv ON sv.id=s.nodo WHERE s.idcliente=:i", i=cid)
     deuda = valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:i AND estado='No pagado'", i=cid)
     saldo = valor("SELECT COALESCE(SUM(monto),0) FROM saldos WHERE iduser=:i AND estado='no cobrado'", i=cid)
