@@ -739,6 +739,10 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
     c = fila("SELECT * FROM usuarios WHERE id=:i", i=cid)
     if not c or not acceso.cliente_permitido(request.state.op, cid):
         return pagina(request, "error.html", mensaje="Cliente no encontrado" if not c else "Ese cliente es de un router que no tienes permitido")
+    from . import corporativo as _corp
+    es_corp = _corp.es_corporativo(cid)  # la pestaña Corporativo solo aparece en clientes marcados desde Corporativo
+    if tab == "corporativo" and not es_corp:
+        return RedirectResponse(f"/clientes/{cid}", status_code=303)
     cobro = fila("SELECT * FROM tblavisouser WHERE cliente=:i", i=cid)
     servicios = filas(
         "SELECT s.id, s.pppuser, s.ip, s.mac, s.instalado, s.costo, s.direccion, s.descripcion, s.status_user, s.onu_sn, s.coordenadas, "
@@ -788,7 +792,6 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         d["notas"] = filas("SELECT n.id, n.asunto, n.mensaje, n.fecha, n.adjuntos, n.tipo, n.portal, l.username operador FROM notas n "
                            "LEFT JOIN login l ON l.id=n.idoperador WHERE n.idcliente=:i ORDER BY n.id DESC", i=cid)
     elif tab == "corporativo":
-        from . import corporativo as _corp
         d.update(_corp.datos_ficha(cid, request))
     elif tab == "estadisticas":
         users = [s["pppuser"] for s in servicios if s["pppuser"]]
@@ -846,7 +849,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
             if gestion:
                 gestion["gente"] = filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")
     return pagina(request, "cliente.html", c=c, gestion=gestion, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
-                  prox=prox, tab=tab, sub=sub, d=d, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
+                  prox=prox, tab=tab, sub=sub, d=d, es_corp=es_corp, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
                   opc=__import__("inventawisp.clientes", fromlist=["opciones_cobro"]).opciones_cobro() if sub == "configuracion" else {},
                   montos_cargos=__import__("inventawisp.cargos", fromlist=["montos"]).montos(cid) if sub == "configuracion" else {},
                   ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""))
