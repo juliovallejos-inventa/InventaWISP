@@ -95,7 +95,7 @@ def routers(request: Request):
                              {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
                               "icono": "fa-solid fa-screwdriver-wrench"}],
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
-                        "Versión y modelo: se leen del router cada hora. <b>Reparar</b> solo muestra lo que haría, no escribe en el router. "
+                        "Versión y modelo: se leen del router cada hora. <b>Reparar</b> primero muestra lo que haría y solo escribe al confirmar. "
                         "<b>Proteger</b> instala 3 reglas de bloqueo del web-proxy y DNS desde la WAN en los routers autorizados.",
                    pie=_tabla_respaldo() + _DIALOGO_ROUTER)
 
@@ -140,7 +140,10 @@ const TXT_RT={reparar:['<i class="fa-solid fa-circle-question"></i> REPARAR ROUT
 function accionRouter(acc,id){const d=document.getElementById('dlg-rt'),t=TXT_RT[acc],b=document.getElementById('dlg-ok');document.getElementById('dlg-t').innerHTML=t[0];document.getElementById('dlg-m').innerHTML=t[1];document.getElementById('dlg-r').innerHTML='';
  b.textContent=t[2];b.disabled=false;b.style.display='';d.hidden=false;b.onclick=async()=>{b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
  const r=await (await fetch('/red/routers/'+id+'/'+acc,{method:'POST'})).json();document.getElementById('dlg-m').innerHTML='<b></b>';document.querySelector('#dlg-m b').textContent=r.salida;
- const z=document.getElementById('dlg-r');(r.detalle||[]).forEach(x=>{const e=document.createElement('div');e.textContent=x;z.append(e)});b.style.display='none'}}
+ const z=document.getElementById('dlg-r');z.innerHTML='';(r.detalle||[]).forEach(x=>{const e=document.createElement('div');e.textContent=x;z.append(e)});
+ if(acc==='reparar'&&r.aplicar){b.disabled=false;b.textContent='Aplicar cambios en el router';b.onclick=async()=>{if(!confirm('¿Aplicar estos cambios en el MikroTik?'))return;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Aplicando...';
+  const q=await (await fetch('/red/routers/'+id+'/reparar?aplicar=1',{method:'POST'})).json();document.querySelector('#dlg-m b').textContent=q.salida;z.innerHTML='';(q.detalle||[]).forEach(x=>{const e=document.createElement('div');e.textContent=x;z.append(e)});b.style.display='none'}}
+ else b.style.display='none'}}
 </script>"""
 
 
@@ -167,12 +170,25 @@ def _plan_reparar(rid):
 
 
 @r.post("/red/routers/{rid:int}/reparar")
-def router_reparar(rid: int):
+def router_reparar(request: Request, rid: int, aplicar: int = 0):
+    """Julio 19/12: Reparar de verdad. Primero vista previa (lee el router); con aplicar=1 crea perfiles, secrets y morosos que falten."""
     from fastapi.responses import JSONResponse
+    from . import provision, crud
     if not fila("SELECT id FROM server WHERE id=:i", i=rid):
         return JSONResponse({"estado": "error", "salida": "Router no encontrado"})
-    return JSONResponse({"estado": "simulacion", "detalle": _plan_reparar(rid),
-                         "salida": "Modo prueba: esto es lo que se aplicaría en el MikroTik. No se envió nada al router."})
+    if not provision.habilitado(rid):
+        return JSONResponse({"estado": "simulacion", "detalle": _plan_reparar(rid),
+                             "salida": "Este router no tiene alta automática autorizada: solo se muestra lo que se haría."})
+    try:
+        res, det = provision.reparar_router(rid, bool(aplicar))
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"estado": "error", "salida": f"No se pudo leer el router: {e}"})
+    if aplicar:
+        crud.log(0, int((request.state.op or {}).get("id") or 0), f"Reparar router {rid}: {res}")
+        return JSONResponse({"estado": "ok", "salida": "Aplicado. " + res, "detalle": det[:300]})
+    hay = any(x for x in det if not x.startswith("Aviso"))
+    return JSONResponse({"estado": "previa", "salida": ("Vista previa (aún no se cambió nada). " if hay else "El router ya está en orden. ") + res,
+                         "detalle": det[:300], "aplicar": hay})
 
 
 @r.post("/red/routers/{rid:int}/proteger")
