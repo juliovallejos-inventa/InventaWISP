@@ -53,6 +53,7 @@ def tablas():
             "orden INT NOT NULL DEFAULT 0, clase VARCHAR(8) NOT NULL DEFAULT 'mensual', descripcion VARCHAR(200) NOT NULL DEFAULT '', "
             "detalle VARCHAR(300) NOT NULL DEFAULT '', cantidad DECIMAL(10,2) NOT NULL DEFAULT 1, precio DECIMAL(12,2) NOT NULL DEFAULT 0, "
             "KEY k_p (proforma_id)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text("ALTER TABLE iw_corp_proforma_items MODIFY detalle VARCHAR(1000) NOT NULL DEFAULT ''"))  # varias líneas
 
 
 # ---------------------------------------------------------------- utilidades
@@ -111,13 +112,19 @@ def terminos_defecto(plazo: int, permanencia: int, moneda: str, tipo: str) -> st
         f"Precios en {mon}."])
 
 
+def _lineas(v, n=1000) -> str:
+    """Texto con saltos de línea (sin espacios de más ni líneas vacías al final)."""
+    out = [" ".join(x.split()) for x in str(v or "").replace("\r", "").split("\n")]
+    return "\n".join(out).strip("\n")[:n]
+
+
 def _items_form(f) -> list[dict]:
     out = []
     for cl, de, dt, ca, pr in zip(f.getlist("it_clase"), f.getlist("it_desc"), f.getlist("it_det"), f.getlist("it_cant"), f.getlist("it_precio")):
         de = corp._txt(de, 200)
         if not de:
             continue
-        out.append({"clase": cl if cl in CLASES else "mensual", "descripcion": de, "detalle": corp._txt(dt, 300),
+        out.append({"clase": cl if cl in CLASES else "mensual", "descripcion": de, "detalle": _lineas(dt, 1000),
                     "cantidad": max(_d(ca), Decimal("0")), "precio": _r2(_d(pr))})
     return out
 
