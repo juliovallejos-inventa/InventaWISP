@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
 {% include "_corp_css.html" %}
-<style>.pf-it td{padding:4px}.pf-it .f{width:100%;box-sizing:border-box}.pf-tot{margin-left:auto;max-width:360px;font-size:13.5px}.pf-tot div{display:flex;justify-content:space-between;padding:3px 0}.pf-tot .g{font-weight:700;font-size:15px;border-top:1px solid #dde3ea;padding-top:6px}</style>
+<style>.pf-it td{padding:4px}.pf-it .f{width:100%;box-sizing:border-box}.pf-tot{margin-left:auto;max-width:360px;font-size:13.5px}.pf-tot div{display:flex;justify-content:space-between;padding:3px 0}.pf-seg button{border:1px solid #c9d3e1;background:#fff;padding:4px 10px;font-size:12.5px;cursor:pointer}.pf-seg button:first-of-type{border-radius:6px 0 0 6px;margin-left:6px}.pf-seg button:last-of-type{border-radius:0 6px 6px 0;border-left:0}.pf-seg button.on{background:#2d5be3;color:#fff;border-color:#2d5be3}.pf-tot .g{font-weight:700;font-size:15px;border-top:1px solid #dde3ea;padding-top:6px}</style>
 {% if err %}<div class="aviso err">{{ err }}</div>{% endif %}
-<form method="post" action="{{ '/erp/proformas/%d/editar' % p.id if p.id else '/erp/proformas/nueva' }}" id="pf">
+<form method="post" action="{{ '/erp/proformas/%d/editar' % p.id if p.id else '/erp/proformas/nueva' }}" id="pf"><input type="hidden" name="pid" value="{{ p.id or 0 }}">
 <div class="cp-c"><h3><i class="fa-solid fa-file-invoice-dollar"></i> Datos de la proforma</h3><div class="cp-f">
 <label>Tipo<select class="f" name="tipo" id="pf-tipo">{% for k, tx in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if p.tipo == k }}>{{ tx }}</option>{% endfor %}</select></label>
 <label>Empresa que emite<select class="f" name="empresa_id" required>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if p.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social }} · RUC {{ e.ruc }}</option>{% endfor %}</select></label>
@@ -32,26 +32,29 @@
 <label>Dirección / sede<input class="f" name="cli_direccion" value="{{ p.cli_direccion or '' }}"></label>
 </div></div>
 
-<div class="cp-c"><h3><i class="fa-solid fa-list"></i> Ítems <span class="cp-tag" id="pf-mon-tag"></span></h3>
+<div class="cp-c"><h3><i class="fa-solid fa-list"></i> Ítems <span class="cp-tag" id="pf-mon-tag"></span>
+<span class="der pf-seg">Moneda: <button type="button" data-m="PEN">Soles S/</button><button type="button" data-m="USD">Dólares US$</button></span></h3>
 <div class="cp-w"><table class="cp-t pf-it no-dt"><thead><tr><th style="width:120px">Clase</th><th>Descripción</th><th>Detalle (opcional)</th><th style="width:90px" class="n" id="pf-cant-th">Cant. / meses</th><th style="width:120px" class="n">Precio <span class="pf-sim"></span></th><th style="width:110px" class="n">Subtotal <span class="pf-sim"></span></th><th style="width:30px"></th></tr></thead>
 <tbody id="pf-items">{% for it in items %}<tr>
 <td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}" {{ 'selected' if it.clase == k }}>{{ tx }}</option>{% endfor %}</select></td>
 <td><input class="f" name="it_desc" value="{{ it.descripcion }}" maxlength="200" placeholder="Internet dedicado 250 Mbps"></td>
 <td><input class="f" name="it_det" value="{{ it.detalle }}" maxlength="300"></td>
-<td><input class="f" name="it_cant" type="number" step="0.01" min="0" value="{{ it.cantidad|float if it.cantidad != '' else 1 }}" style="text-align:right"></td>
+<td><input class="f" name="it_cant" type="number" step="0.01" min="0" value="{{ '{:g}'.format(it.cantidad|float) if it.cantidad != '' else 1 }}" style="text-align:right"></td>
 <td><input class="f" name="it_precio" type="number" step="0.01" value="{{ it.precio if it.precio != '' else '' }}" style="text-align:right"></td>
 <td class="n pf-sub"></td><td><button type="button" class="ib pf-del" title="Quitar"><i class="fa-solid fa-xmark"></i></button></td></tr>{% endfor %}</tbody></table></div>
 <button type="button" class="btn" id="pf-add" style="margin-top:6px"><i class="fa-solid fa-plus"></i> Agregar ítem</button>
+<button type="submit" class="btn" formaction="/erp/proformas/vista" formtarget="_blank" formnovalidate style="margin-top:6px"><i class="fa-regular fa-eye"></i> Vista previa</button>
 <p class="cp-ay">Mensual: la cantidad son los meses (por ejemplo 24) y el precio es por mes. Pago único: cantidad × precio. Un ítem con precio 0 sale como «Incluido».</p>
 <div class="pf-tot"><div><span>Pago mensual</span><b id="t-men"></b></div><div><span>Subtotal</span><span id="t-sub"></span></div><div><span>IGV 18 %</span><span id="t-igv"></span></div><div class="g"><span>Total</span><span id="t-tot"></span></div></div>
 </div>
 
 <div class="cp-c"><h3><i class="fa-solid fa-scale-balanced"></i> Términos y condiciones <span class="der"><button type="button" class="btn" id="pf-term">Volver a los términos por defecto</button></span></h3>
-<textarea class="f" name="terminos" id="pf-terminos" rows="7" style="width:100%;box-sizing:border-box">{{ p.terminos or '' }}</textarea>
+<textarea class="f" name="terminos" id="pf-terminos" rows="7" style="width:100%;box-sizing:border-box;min-height:150px;height:auto;resize:vertical">{{ p.terminos or '' }}</textarea>
 <p class="cp-ay">Una condición por línea. Las cuentas bancarias salen de la empresa elegida (Corporativo › Empresas del grupo).</p>
-<label style="font-size:12px;color:#6b778a">Notas internas (no salen en el PDF)<textarea class="f" name="notas" rows="2" style="width:100%;box-sizing:border-box">{{ p.notas or '' }}</textarea></label>
+<label style="font-size:12px;color:#6b778a">Notas internas (no salen en el PDF)<textarea class="f" name="notas" rows="2" style="width:100%;box-sizing:border-box;min-height:60px;height:auto;resize:vertical">{{ p.notas or '' }}</textarea></label>
 </div>
 <button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar proforma</button>
+<button type="submit" class="btn" formaction="/erp/proformas/vista" formtarget="_blank" formnovalidate><i class="fa-regular fa-eye"></i> Vista previa</button>
 <a class="btn" href="{{ '/erp/proformas/%d' % p.id if p.id else '/erp/proformas' }}">Cancelar</a>
 </form>
 <template id="pf-fila"><tr><td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}">{{ tx }}</option>{% endfor %}</select></td>
@@ -61,7 +64,7 @@
 <script>
 (()=>{const $=s=>document.querySelector(s),tb=$('#pf-items');
 const fmt=n=>($('#pf-mon').value==='USD'?'US$ ':'S/ ')+n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
-function calc(){const usd=$('#pf-mon').value==='USD';document.querySelectorAll('.pf-sim').forEach(x=>x.textContent=usd?'(US$)':'(S/)');$('#pf-mon-tag').textContent=usd?'Montos en DÓLARES (US$)':'Montos en SOLES (S/)';$('#pf-mon-tag').style.background=usd?'#e3f6ee':'#e7eefc';$('#pf-mon-tag').style.color=usd?'#0a7a50':'#1e4fd1';let base=0,men=0;tb.querySelectorAll('tr').forEach(tr=>{const c=+tr.querySelector('[name=it_cant]').value||0,p=+tr.querySelector('[name=it_precio]').value||0,s=c*p;base+=s;
+function calc(){const usd=$('#pf-mon').value==='USD';document.querySelectorAll('.pf-seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===$('#pf-mon').value));document.querySelectorAll('.pf-sim').forEach(x=>x.textContent=usd?'(US$)':'(S/)');$('#pf-mon-tag').textContent=usd?'Montos en DÓLARES (US$)':'Montos en SOLES (S/)';$('#pf-mon-tag').style.background=usd?'#e3f6ee':'#e7eefc';$('#pf-mon-tag').style.color=usd?'#0a7a50':'#1e4fd1';let base=0,men=0;tb.querySelectorAll('tr').forEach(tr=>{const c=+tr.querySelector('[name=it_cant]').value||0,p=+tr.querySelector('[name=it_precio]').value||0,s=c*p;base+=s;
  if(tr.querySelector('[name=it_clase]').value==='mensual')men+=p;tr.querySelector('.pf-sub').textContent=p?fmt(s):'Incluido'});
  const inc=$('#pf-igv').checked;let sub,igv,tot;if(inc){sub=Math.round(base/1.18*100)/100;tot=base;igv=tot-sub;men=men/1.18}else{sub=base;igv=Math.round(sub*18)/100;tot=sub+igv}
  $('#t-men').textContent=fmt(men)+' + IGV';$('#t-sub').textContent=fmt(sub);$('#t-igv').textContent=fmt(igv);$('#t-tot').textContent=fmt(tot)}
@@ -75,6 +78,7 @@ function tipo(){$('#pf-plazo-lbl').textContent=$('#pf-tipo').value==='servicio'?
 $('#pf-term').addEventListener('click',()=>{const pl=+document.querySelector('[name=plazo_instalacion]').value||0,pe=+$('#pf-perm').value||0,mon=$('#pf-mon').value==='PEN'?'soles':'dólares americanos';
  $('#pf-terminos').value=$('#pf-tipo').value==='trabajo'?[`Plazo de ejecución: ${pl?pl+' días calendario':'por coordinar'} desde la aceptación de la proforma.`,'Forma de pago: 50 % al aceptar y 50 % a la entrega, salvo acuerdo distinto.',`Precios en ${mon}.`,'Materiales y alcance según lo descrito en esta proforma; cambios se cotizan aparte.'].join('\n')
  :[`Instalación en ${pl||7} días calendario después de recibida la orden de compra o el contrato firmado.`,pe?`Contrato con permanencia de ${pe} meses desde la activación.`:'Sin plazo de permanencia.','Facturación mensual adelantada; pago a 30 días de emitida la factura.','Con 2 facturas vencidas el servicio puede suspenderse, previo aviso.','Garantía de 100 % del ancho de banda contratado; soporte 24/7.',`Precios en ${mon}.`].join('\n')});
+document.querySelectorAll('.pf-seg button').forEach(b=>b.addEventListener('click',()=>{$('#pf-mon').value=b.dataset.m;calc()}));
 calc()})();
 </script>
 </div></div>{% endblock %}

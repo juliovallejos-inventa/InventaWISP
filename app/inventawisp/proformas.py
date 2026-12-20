@@ -244,13 +244,8 @@ def editar(request: Request, pid: int):
     return _form(request, dict(p), [dict(x) for x in filas("SELECT * FROM iw_corp_proforma_items WHERE proforma_id=:i ORDER BY orden, id", i=pid)])
 
 
-async def _guardar(request: Request, pid: int):
-    tablas()
-    f = await request.form()
-    if pid:
-        prev = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid)
-        if not _puede_ver(request, prev):
-            return corp._ir(BASE, error="Proforma no encontrada")
+def _leer(f) -> tuple[dict, list[dict]]:
+    """Datos e ítems del formulario (para guardar o para la vista previa)."""
     tipo = f.get("tipo") if f.get("tipo") in TIPOS else "servicio"
     cid = corp._int(f.get("cliente_id")) if f.get("para") == "cliente" else 0
     d = {"empresa_id": corp._int(f.get("empresa_id")), "tipo": tipo, "titulo": corp._txt(f.get("titulo"), 80).upper(),
@@ -267,6 +262,18 @@ async def _guardar(request: Request, pid: int):
             if k.startswith("cli_") and not d[k]:
                 d[k] = v
     items = _items_form(f)
+    return d, items
+
+
+async def _guardar(request: Request, pid: int):
+    tablas()
+    f = await request.form()
+    if pid:
+        prev = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid)
+        if not _puede_ver(request, prev):
+            return corp._ir(BASE, error="Proforma no encontrada")
+    d, items = _leer(f)
+    cid = d["cliente_id"]
     if not d["empresa_id"] or not fila("SELECT id FROM iw_rrhh_empresas WHERE id=:i", i=d["empresa_id"]):
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Elige la empresa del grupo que emite la proforma")
     if not d["cli_razon"]:
@@ -342,13 +349,41 @@ def html_pdf(pid: int) -> tuple[dict | None, str]:
     p, items, emp, cuentas = _cargar(pid)
     if not p:
         return None, ""
+    return p, _render(p, items, emp, cuentas)
+
+
+def _render(p, items, emp, cuentas) -> str:
     from .main import plantillas
-    html = plantillas.get_template("proforma_pdf.html").render(
+    return plantillas.get_template("proforma_pdf.html").render(
         p=p, items=items, emp=emp or {}, cuentas=cuentas, logo=_logo_data(emp),
         mensuales=[i for i in items if i["clase"] == "mensual"], unicos=[i for i in items if i["clase"] == "unico"],
         terminos=[x.strip() for x in (p["terminos"] or "").splitlines() if x.strip()],
         sim="S/" if p["moneda"] == "PEN" else "US$", MONEDAS=corp.MONEDAS)
-    return p, html
+
+
+@r.post(BASE + "/vista", response_class=HTMLResponse)
+async def vista_previa(request: Request):
+    """Vista previa del formulario sin guardar (se abre en otra pestaña)."""
+    tablas()
+    f = await request.form()
+    d, items = _leer(f)
+    pid = corp._int(f.get("pid"))
+    prev = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid) if pid else None
+    if pid and not _puede_ver(request, prev):
+        return HTMLResponse("Proforma no encontrada", status_code=404)
+    d.update(calcular(items, bool(d["precios_igv"])))
+    emp = fila("SELECT * FROM iw_rrhh_empresas WHERE id=:e", e=d["empresa_id"])
+    emp = dict(emp) if emp else None
+    serie = ((emp or {}).get("serie_proforma") or "PRF").strip() or "PRF"
+    d["numero"] = prev["numero"] if prev else f"{serie}-{d['fecha'].year}-BORRADOR"
+    d["responsable"] = valor("SELECT nombre FROM login WHERE id=:i", i=int(prev["creado_por"]) if prev else int(_op(request).get("id") or 0)) or ""
+    d["vence_el"] = d["fecha"] + timedelta(days=int(d["validez"] or 0))
+    for it in items:
+        it["sub"] = _r2(_d(it["cantidad"]) * _d(it["precio"]))
+    html = _render(d, items, emp, corp.cuentas_empresa(int(emp["id"])) if emp else [])
+    aviso = ('<div style="position:sticky;top:0;background:#fff3cd;color:#7a5a00;font:13px Segoe UI,Arial;padding:8px 14px;'
+             'border-bottom:1px solid #f0d58a;z-index:9">Vista previa sin guardar. Cierra esta pestaña y pulsa «Guardar proforma» para conservarla.</div>')
+    return HTMLResponse(html.replace("<body>", "<body>" + aviso, 1))
 
 
 def pdf_bytes(pid: int) -> tuple[str, bytes]:
