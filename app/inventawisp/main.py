@@ -825,7 +825,16 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
     from . import provision as _pv
     _pv._tabla()
     mk_creados = {int(x["servicio_id"]) for x in filas("SELECT servicio_id FROM iw_mk_objetos WHERE servicio_id IN (SELECT id FROM tblservicios WHERE idcliente=:c)", c=cid)}
-    return pagina(request, "cliente.html", c=c, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
+    gestion = None  # Julio 19/12: tras subir de plan o reactivar a un cliente recuperado, coordinación registra la comisión
+    qp = request.query_params
+    if qp.get("gc"):
+        from . import comisiones as _cm
+        if _cm._puede(request, "gestion"):
+            gestion = _cm.sugerencia(cid, qp.get("gc", ""), int(qp.get("gs") or 0) if str(qp.get("gs") or "").isdigit() else 0,
+                                     int(qp.get("ga") or 0) if str(qp.get("ga") or "").isdigit() else 0)
+            if gestion:
+                gestion["gente"] = filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")
+        return pagina(request, "cliente.html", c=c, gestion=gestion, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
                   prox=prox, tab=tab, sub=sub, d=d, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
                   opc=__import__("inventawisp.clientes", fromlist=["opciones_cobro"]).opciones_cobro() if sub == "configuracion" else {},
                   montos_cargos=__import__("inventawisp.cargos", fromlist=["montos"]).montos(cid) if sub == "configuracion" else {},
@@ -1380,3 +1389,5 @@ from . import rrhh_docs as _rrhh_docs  # noqa: E402
 app.include_router(_rrhh_docs.r)
 from . import trabajos_alm as _trabajos_alm  # noqa: E402
 app.include_router(_trabajos_alm.r)
+from . import comisiones as _comisiones  # noqa: E402
+app.include_router(_comisiones.r)

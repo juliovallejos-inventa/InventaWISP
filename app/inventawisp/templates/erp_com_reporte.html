@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">ERP / Ventas / Comisiones</div></div>
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-sack-dollar"></i> Comisiones por semana de corte{% if alcance_equipo %} · tu equipo{% endif %}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if sin_conf %}<div class="aviso err">Aún no hay montos configurados.{% if puede_conf %} <a href="/erp/comisiones/config">Configúralos aquí</a>.{% endif %}</div>{% endif %}
+<form method="get" class="cr-f">
+<label>Mes<select class="f" name="mes">{% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if m == mes }}>{{ meses[m] }}</option>{% endfor %}</select></label>
+<label>Año<select class="f" name="anio">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></label>
+<span class="cr-o">o rango</span>
+<label>Desde<input class="f" type="date" name="desde" value="{{ desde }}"></label>
+<label>Hasta<input class="f" type="date" name="hasta" value="{{ hasta }}"></label>
+<input type="hidden" name="grupo" value="{{ grupo }}">
+<button class="btn prim"><i class="fa-solid fa-filter"></i> Ver</button>
+<a class="btn" href="/erp/comisiones.csv?{{ request.url.query }}"><i class="fa-regular fa-file-excel"></i> Excel</a>
+{% if puede_conf %}<a class="btn" href="/erp/comisiones/config"><i class="fa-solid fa-gear"></i> Configurar</a>{% endif %}</form>
+<div class="cr-tabs">{% set q = 'anio=' ~ anio ~ '&mes=' ~ mes ~ '&desde=' ~ desde ~ '&hasta=' ~ hasta %}
+<a href="?{{ q }}" class="{{ 'on' if not grupo }}">Todas</a>{% for k, n in grupos.items() %}<a href="?{{ q }}&grupo={{ k }}" class="{{ 'on' if grupo == k }}">{{ n }}</a>{% endfor %}</div>
+<div class="cr-res"><b>{{ n }}</b> comisión{{ '' if n == 1 else 'es' }} · Total a pagar <b>S/ {{ '%.2f'|format(total) }}</b>{% for k, a in por_modo.items() %} · {{ modos[k] }} {{ a[0] }} · S/ {{ '%.2f'|format(a[1]) }}{% endfor %}</div>
+<div style="overflow-x:auto"><table class="t cr-t">
+<tr><th>Persona</th>{% for p in per %}<th class="num">{{ p.label }}</th>{% endfor %}<th class="num">Cant.</th><th class="num">A pagar</th></tr>
+{% for g in lista %}{% set gi = loop.index %}<tr><td>{{ g.quien }}</td>{% for p in per %}{% set s = g.sem[p.n] %}<td class="num">{% if s[0] %}<a href="javascript:;" onclick="crDet('{{ gi }}_{{ p.n }}')">{{ s[0] }} · S/ {{ '%.2f'|format(s[1]) }}</a>{% else %}<span style="color:#aaa">—</span>{% endif %}</td>{% endfor %}<td class="num">{{ g.n }}</td><td class="num"><b>S/ {{ '%.2f'|format(g.total) }}</b></td></tr>
+{% else %}<tr><td colspan="{{ per|length + 3 }}" style="text-align:center;color:#707478">Sin comisiones en este periodo.</td></tr>{% endfor %}
+{% if lista %}<tr class="cr-tot dt-total"><td>Total</td>{% for p in per %}<td class="num">S/ {{ '%.2f'|format(tot_sem[p.n]) }}</td>{% endfor %}<td class="num">{{ n }}</td><td class="num">S/ {{ '%.2f'|format(total) }}</td></tr>{% endif %}
+</table></div>
+<p style="font-size:12px;color:#6b7785">Ventas: cuentan por la fecha en que quedaron instaladas. Recuperaciones y cambios de plan registrados por coordinación: por la fecha en que se registraron. Toca una celda para ver el detalle.</p>
+</div></div>
+
+{% for g in lista %}{% set gi = loop.index %}{% for p in per %}{% if g.det[p.n] %}<div class="panel cr-det" id="det_{{ gi }}_{{ p.n }}" hidden><div class="panel-cab">{{ g.quien }} · {{ p.label }}<a href="javascript:;" onclick="this.closest('.cr-det').hidden=true" style="float:right">✕</a></div><div class="panel-cuerpo" style="overflow-x:auto"><table class="t">
+<tr><th>Referencia</th><th>Cliente</th><th>Plan</th><th>Tipo</th><th>Fecha</th><th class="num">Comisión</th>{% if puede_conf %}<th></th>{% endif %}</tr>
+{% for x in g.det[p.n] %}<tr><td><a href="{{ x.url }}" target="_blank">{{ x.ref }}</a></td><td>{{ x.cliente }}</td><td>{% if x.plan_ant %}{{ x.plan_ant }} → {% endif %}{{ x.plan }}</td><td>{{ modos[x.modo] }}</td><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td class="num">S/ {{ '%.2f'|format(x.monto) }}</td>
+{% if puede_conf %}<td>{% if x.gid %}<form method="post" action="/erp/comisiones/{{ x.gid }}/anular" onsubmit="return confirm('¿Anular esta comisión?')"><button class="btn" style="padding:1px 6px;font-size:11px">Anular</button></form>{% endif %}</td>{% endif %}</tr>{% endfor %}
+</table></div></div>{% endif %}{% endfor %}{% endfor %}
+<style>.cr-f{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.cr-f label{font-size:12.5px;display:flex;flex-direction:column;gap:3px}.cr-o{font-size:12px;color:#6b7785;padding-bottom:8px}
+.cr-tabs{display:flex;gap:6px;margin:12px 0 8px;flex-wrap:wrap}.cr-tabs a{border:1px solid #ccd0d4;border-radius:14px;padding:3px 12px;font-size:12.5px;text-decoration:none;color:inherit}.cr-tabs a.on{background:#348fe2;border-color:#348fe2;color:#fff}
+.cr-res{font-size:13px;margin-bottom:8px}.cr-t td,.cr-t th{white-space:nowrap}.cr-tot td{font-weight:700}.cr-det{margin-top:10px}</style>
+<script>function crDet(k){document.querySelectorAll('.cr-det').forEach(function(d){d.hidden=true});var d=document.getElementById('det_'+k);if(d){d.hidden=false;d.scrollIntoView({behavior:'smooth',block:'start'})}}</script>
+{% endblock %}

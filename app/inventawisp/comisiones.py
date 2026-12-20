@@ -1,0 +1,340 @@
+"""Comisiones por venta y gestión comercial (Julio 19/12).
+
+- Configuración ERP › Comisiones: por cada plan ACTIVO, monto fijo (S/) o porcentaje (%) para venta nueva, portabilidad,
+  migración, recuperación y cambio de plan. El % es sobre el precio del plan; en cambio de plan, sobre la diferencia.
+  Permiso crm/comisiones/config (admin y jefe de ventas).
+- La preventa guarda el monto vigente al registrarla (com_modo, com_monto) y solo suma cuando queda INSTALADA.
+- Recuperación: el cliente vuelve 4 meses o más después de su suspensión o retiro. Cambio de plan: solo subir de plan.
+  El coordinador las registra al cambiar el plan o activar al cliente (permiso crm/comisiones/gestion).
+- ERP › Ventas › Comisiones: por semanas de corte del mes o rango de fechas (crm/comisiones/ver; el supervisor ve su equipo).
+"""
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import text
+
+from .db import engine, fila, filas, valor, una_vez
+
+r = APIRouter()
+BASE = "/erp/comisiones"
+MODOS = {"nueva": "Venta nueva", "portabilidad": "Portabilidad", "migracion": "Migración", "recuperacion": "Recuperación",
+         "cambio_plan": "Cambio de plan"}
+GRUPOS = {"ventas": "Ventas", "recuperacion": "Recuperaciones", "cambio_plan": "Cambios de plan"}
+DIAS_RECUPERA = 120  # 4 meses
+
+
+@una_vez
+def tablas():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_com_plan (perfil_id INT NOT NULL, modo VARCHAR(14) NOT NULL, tipo CHAR(1) NOT NULL DEFAULT 'S', "
+                       "valor DECIMAL(10,2) NOT NULL DEFAULT 0, actualizado DATETIME NULL, op INT NOT NULL DEFAULT 0, PRIMARY KEY (perfil_id, modo))"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_com_plan_log (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME DEFAULT CURRENT_TIMESTAMP, "
+                       "op INT NOT NULL DEFAULT 0, perfil_id INT NOT NULL, modo VARCHAR(14) NOT NULL, antes VARCHAR(30) NOT NULL DEFAULT '', "
+                       "despues VARCHAR(30) NOT NULL DEFAULT '')"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_comisiones (id INT AUTO_INCREMENT PRIMARY KEY, modo VARCHAR(14) NOT NULL, "
+                       "login_id INT NOT NULL DEFAULT 0, cliente_id INT NOT NULL DEFAULT 0, servicio_id INT NOT NULL DEFAULT 0, "
+                       "perfil_ant INT NOT NULL DEFAULT 0, perfil_id INT NOT NULL DEFAULT 0, monto DECIMAL(10,2) NOT NULL DEFAULT 0, "
+                       "fecha DATE NOT NULL, origen VARCHAR(40) NOT NULL DEFAULT '', nota VARCHAR(255) NOT NULL DEFAULT '', "
+                       "estado VARCHAR(10) NOT NULL DEFAULT 'vigente', creado DATETIME DEFAULT CURRENT_TIMESTAMP, creado_por INT NOT NULL DEFAULT 0, "
+                       "KEY f (fecha), KEY c (cliente_id))"))
+        c.execute(text("ALTER TABLE iw_erp_ventas ADD COLUMN IF NOT EXISTS com_modo VARCHAR(14) NOT NULL DEFAULT ''"))
+        c.execute(text("ALTER TABLE iw_erp_ventas ADD COLUMN IF NOT EXISTS com_monto DECIMAL(10,2) NULL"))
+
+
+def _op(request) -> int:
+    return int((request.state.op or {}).get("id") or 0)
+
+
+def _puede(request, k: str) -> bool:
+    from . import acceso
+    return acceso.puede_permiso(request.state.op, "crm/comisiones/" + k)
+
+
+def config() -> dict:
+    tablas()
+    return {(int(x["perfil_id"]), x["modo"]): x for x in filas("SELECT * FROM iw_com_plan")}
+
+
+def calcular(perfil_id: int, modo: str, perfil_ant: int = 0, conf: dict | None = None) -> Decimal:
+    """Monto en soles según la configuración vigente. 0 si no hay configuración o si el cambio de plan no sube de precio."""
+    if not perfil_id or modo not in MODOS:
+        return Decimal("0")
+    conf = conf if conf is not None else config()
+    precio = Decimal(str(valor("SELECT costo FROM perfiles WHERE id=:i", i=perfil_id) or 0))
+    base = precio
+    if modo == "cambio_plan":
+        ant = Decimal(str(valor("SELECT costo FROM perfiles WHERE id=:i", i=perfil_ant) or 0)) if perfil_ant else Decimal("0")
+        base = precio - ant
+        if base <= 0:
+            return Decimal("0")
+    x = conf.get((int(perfil_id), modo))
+    if not x:
+        return Decimal("0")
+    v = Decimal(str(x["valor"] or 0))
+    return (base * v / 100).quantize(Decimal("0.01")) if x["tipo"] == "P" else v
+
+
+def es_recuperacion(dni: str = "", cliente_id: int = 0) -> bool:
+    """Ya fue cliente y se fue (suspensión o retiro) hace 4 meses o más."""
+    if not dni and not cliente_id:
+        return False
+    w, p = ("u.id=:c", {"c": int(cliente_id)}) if cliente_id else ("u.cedula=:d", {"d": dni})
+    for x in filas(f"SELECT u.estado, a.fecha_suspendido, a.fecha_retirado FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE {w}", **p):
+        if x["estado"] == "ACTIVO":
+            return False
+        fechas = [f for f in (x["fecha_retirado"], x["fecha_suspendido"]) if f and str(f) > "1971"]
+        if fechas:
+            f = min(fechas)
+            f = f.date() if isinstance(f, datetime) else f
+            if (date.today() - f).days >= DIAS_RECUPERA:
+                return True
+    return False
+
+
+def modo_venta(tipo: str, dni: str = "") -> str:
+    if tipo == "portabilidad":
+        return "portabilidad"
+    if tipo == "migracion":
+        return "migracion"
+    return "recuperacion" if es_recuperacion(dni=dni) else "nueva"
+
+
+def para_venta(d: dict) -> dict:
+    """Columnas de comisión que se guardan en la venta al registrarla o editarla."""
+    tablas()
+    m = modo_venta(d.get("tipo") or "", d.get("dni") or "")
+    return {"com_modo": m, "com_monto": calcular(int(d.get("perfil_id") or 0), m)}
+
+
+# ---------------------------------------------------------------- configuración
+def _planes():
+    return filas("SELECT id, plan, costo FROM perfiles WHERE is_disabled=0 ORDER BY costo, plan")
+
+
+@r.get(BASE + "/config")
+def ver_config(request: Request):
+    from .ventas_campo import _pagina
+    tablas()
+    conf = config()
+    planes = _planes()
+    for p in planes:
+        p["c"] = {m: conf.get((int(p["id"]), m)) for m in MODOS}
+        p["falta"] = not any(p["c"].values())
+    return _pagina(request, "erp_com_config.html", titulo="Configurar comisiones", planes=planes, modos=MODOS, puede=_puede(request, "config"))
+
+
+@r.post(BASE + "/config")
+async def guardar_config(request: Request):
+    from .ventas_campo import _ir
+    if not _puede(request, "config"):
+        return _ir(BASE + "/config", error="No tienes permiso para configurar comisiones")
+    tablas()
+    f = await request.form()
+    conf = config()
+    n = 0
+    with engine.begin() as c:
+        for p in _planes():
+            for m in MODOS:
+                k = f"{p['id']}_{m}"
+                raw = str(f.get(k + "_v") or "").replace(",", ".").strip()
+                tipo = "P" if f.get(k + "_t") == "P" else "S"
+                try:
+                    v = Decimal(raw) if raw else None
+                except Exception:  # noqa: BLE001
+                    return _ir(BASE + "/config", error=f"Valor no válido en {p['plan']} ({MODOS[m]})")
+                if v is not None and (v < 0 or (tipo == "P" and v > 100)):
+                    return _ir(BASE + "/config", error=f"Valor fuera de rango en {p['plan']} ({MODOS[m]})")
+                ant = conf.get((int(p["id"]), m))
+                antes = f"{ant['tipo']}{ant['valor']}" if ant else ""
+                despues = f"{tipo}{v:.2f}" if v is not None else ""
+                if antes == despues:
+                    continue
+                if v is None:
+                    c.execute(text("DELETE FROM iw_com_plan WHERE perfil_id=:p AND modo=:m"), {"p": p["id"], "m": m})
+                else:
+                    c.execute(text("REPLACE INTO iw_com_plan (perfil_id, modo, tipo, valor, actualizado, op) VALUES (:p,:m,:t,:v,NOW(),:o)"),
+                              {"p": p["id"], "m": m, "t": tipo, "v": v, "o": _op(request)})
+                c.execute(text("INSERT INTO iw_com_plan_log (op, perfil_id, modo, antes, despues) VALUES (:o,:p,:m,:a,:d)"),
+                          {"o": _op(request), "p": p["id"], "m": m, "a": antes, "d": despues})
+                n += 1
+    return _ir(BASE + "/config", ok=f"Comisiones guardadas ({n} cambio{'s' if n != 1 else ''})")
+
+
+@r.get(BASE + "/calc.json")
+def calc_json(request: Request, perfil: int = 0, tipo: str = "", dni: str = ""):
+    tablas()
+    m = modo_venta(tipo, "".join(ch for ch in dni if ch.isalnum())[:20])
+    return JSONResponse({"modo": m, "modo_txt": MODOS[m], "monto": f"{calcular(perfil, m):.2f}"})
+
+
+# ---------------------------------------------------------------- gestión comercial (coordinador)
+def sugerencia(cid: int, gc: str, sid: int = 0, ant: int = 0) -> dict | None:
+    """Datos de la pregunta «¿fue gestión comercial?» que se muestra en la ficha del cliente."""
+    if gc not in ("cambio_plan", "recuperacion"):
+        return None
+    tablas()
+    s = fila("SELECT id, idperfil FROM tblservicios WHERE id=:s AND idcliente=:c", s=sid, c=cid) if sid else \
+        fila("SELECT id, idperfil FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=cid)
+    if not s:
+        return None
+    if valor("SELECT COUNT(*) FROM iw_comisiones WHERE cliente_id=:c AND servicio_id=:s AND modo=:m AND estado='vigente' AND fecha=CURDATE()",
+             c=cid, s=s["id"], m=gc):
+        return None
+    pid = int(s["idperfil"] or 0)
+    monto = calcular(pid, gc, ant)
+    planes = {int(x["id"]): x["plan"] for x in filas("SELECT id, plan FROM perfiles WHERE id IN (:a,:b)", a=pid, b=ant or 0)}
+    return {"modo": gc, "modo_txt": MODOS[gc], "sid": int(s["id"]), "perfil": pid, "ant": int(ant or 0), "monto": monto,
+            "plan": planes.get(pid, ""), "plan_ant": planes.get(int(ant or 0), "")}
+
+
+@r.post(BASE + "/gestion")
+async def registrar_gestion(request: Request):
+    from .ventas_campo import _ir
+    f = await request.form()
+    cid = int(f.get("cid") or 0)
+    volver = f"/clientes/{cid}" if cid else "/clientes"
+    if not _puede(request, "gestion"):
+        return _ir(volver, error="No tienes permiso para registrar gestiones comerciales")
+    s = sugerencia(cid, str(f.get("modo") or ""), int(f.get("sid") or 0), int(f.get("ant") or 0))
+    if not s:
+        return _ir(volver, error="Esa gestión ya está registrada o el servicio no existe")
+    quien = int(f.get("login_id") or 0) or _op(request)
+    origen = str(f.get("origen") or "")[:40]
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_comisiones (modo, login_id, cliente_id, servicio_id, perfil_ant, perfil_id, monto, fecha, origen, nota, creado_por) "
+                       "VALUES (:m,:l,:c,:s,:a,:p,:mo,CURDATE(),:o,:n,:cp)"),
+                  {"m": s["modo"], "l": quien, "c": cid, "s": s["sid"], "a": s["ant"], "p": s["perfil"], "mo": s["monto"], "o": origen,
+                   "n": " ".join(str(f.get("nota") or "").split())[:255], "cp": _op(request)})
+    from . import crud
+    crud.log(cid, _op(request), f"Gestión comercial registrada: {s['modo_txt']}" + (f" de {s['plan_ant']}" if s["plan_ant"] else "")
+             + f" a {s['plan']} · comisión S/ {s['monto']:.2f}")
+    return _ir(volver, ok=f"{s['modo_txt']} registrada · comisión S/ {s['monto']:.2f}")
+
+
+@r.post(BASE + "/{gid:int}/anular")
+async def anular_gestion(request: Request, gid: int):
+    from .ventas_campo import _ir
+    if not _puede(request, "config"):
+        return _ir(BASE, error="No tienes permiso")
+    with engine.begin() as c:
+        c.execute(text("UPDATE iw_comisiones SET estado='anulada' WHERE id=:i"), {"i": gid})
+    return _ir(request.headers.get("referer") or BASE, ok="Comisión anulada")
+
+
+# ---------------------------------------------------------------- reporte
+def _alcance(request):
+    """None = todos; si no, lista de login_id y de personal_id visibles (supervisor: su equipo)."""
+    from . import acceso, ventas_campo as vc
+    op = request.state.op or {}
+    if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or _puede(request, "config"):
+        return None
+    me = vc.yo(request)
+    if not me:
+        return set(), set()
+    ids = set(vc.equipo_de(int(me["id"]))) | {int(me["id"])}
+    logins = {int(x["operador_id"]) for x in filas("SELECT id, operador_id FROM iw_crm_personal WHERE operador_id IS NOT NULL")
+              if int(x["id"]) in ids and x["operador_id"]}
+    return ids, logins
+
+
+def datos(request, desde: date, hasta: date, grupo: str = ""):
+    tablas()
+    conf = config()
+    alc = _alcance(request)
+    filas_ = []
+    if grupo in ("", "ventas", "recuperacion"):
+        for v in filas("SELECT v.id, v.vendedor_id, v.nombre, v.dni, v.tipo, v.perfil_id, v.com_modo, v.com_monto, v.instalado, v.cliente_id, "
+                       "p.nombre vendedor, pf.plan FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
+                       "LEFT JOIN perfiles pf ON pf.id=v.perfil_id WHERE v.estado='instalada' AND DATE(v.instalado) BETWEEN :d AND :h",
+                       d=desde, h=hasta):
+            if alc is not None and int(v["vendedor_id"] or 0) not in alc[0]:
+                continue
+            m = v["com_modo"] or {"portabilidad": "portabilidad", "migracion": "migracion"}.get(v["tipo"] or "", "nueva")
+            g = "recuperacion" if m == "recuperacion" else "ventas"
+            if grupo and g != grupo:
+                continue
+            monto = v["com_monto"] if v["com_monto"] is not None else calcular(int(v["perfil_id"] or 0), m, conf=conf)
+            filas_.append({"grupo": g, "modo": m, "quien": (v["vendedor"] or "Sin vendedor").title(), "rol": "Ventas", "fecha": v["instalado"].date()
+                           if isinstance(v["instalado"], datetime) else v["instalado"], "ref": f"Venta Nº {v['id']}", "url": f"/erp/campo/{v['id']}",
+                           "cliente": v["nombre"], "plan": v["plan"] or "", "plan_ant": "", "monto": Decimal(str(monto or 0)), "gid": 0})
+    if grupo in ("", "recuperacion", "cambio_plan"):
+        for x in filas("SELECT g.*, l.nombre quien, u.nombre cliente, pf.plan, pa.plan plan_ant FROM iw_comisiones g LEFT JOIN login l ON l.id=g.login_id "
+                       "LEFT JOIN usuarios u ON u.id=g.cliente_id LEFT JOIN perfiles pf ON pf.id=g.perfil_id LEFT JOIN perfiles pa ON pa.id=g.perfil_ant "
+                       "WHERE g.estado='vigente' AND g.fecha BETWEEN :d AND :h", d=desde, h=hasta):
+            if grupo and x["modo"] != grupo:
+                continue
+            if alc is not None and int(x["login_id"] or 0) not in alc[1]:
+                continue
+            filas_.append({"grupo": x["modo"], "modo": x["modo"], "quien": (x["quien"] or "—").title(), "rol": "Gestión", "fecha": x["fecha"],
+                           "ref": MODOS[x["modo"]] + (f" · {x['origen']}" if x["origen"] else ""), "url": f"/clientes/{x['cliente_id']}",
+                           "cliente": x["cliente"] or "", "plan": x["plan"] or "", "plan_ant": x["plan_ant"] or "",
+                           "monto": Decimal(str(x["monto"] or 0)), "gid": int(x["id"])})
+    filas_.sort(key=lambda z: (z["quien"], z["fecha"]))
+    return filas_
+
+
+def _periodos(anio, mes, desde, hasta):
+    from .crm import _semanas
+    if desde and hasta:
+        d1, d2 = date.fromisoformat(desde), date.fromisoformat(hasta)
+        if d2 < d1:
+            d1, d2 = d2, d1
+        return d1, d2, [{"n": 1, "ini": d1, "fin": d2, "label": f"{d1:%d/%m} al {d2:%d/%m}"}]
+    sem = _semanas(anio, mes)
+    return sem[0]["ini"], sem[-1]["fin"], [{"n": s["n"], "ini": s["ini"], "fin": s["fin"], "label": f"Sem {s['n']} · {s['ini'].day}-{s['fin'].day}"} for s in sem]
+
+
+@r.get(BASE)
+def reporte(request: Request, anio: int = 0, mes: int = 0, desde: str = "", hasta: str = "", grupo: str = ""):
+    from .ventas_campo import _pagina
+    from .crm import MESES
+    hoy = date.today()
+    anio, mes = anio or hoy.year, mes or hoy.month
+    grupo = grupo if grupo in GRUPOS else ""
+    try:
+        d1, d2, per = _periodos(anio, mes, desde, hasta)
+    except ValueError:
+        d1, d2, per = _periodos(anio, mes, "", "")
+        desde = hasta = ""
+    rows = datos(request, d1, d2, grupo)
+    gente = {}
+    for x in rows:
+        g = gente.setdefault(x["quien"], {"quien": x["quien"], "sem": {p["n"]: [0, Decimal("0")] for p in per}, "n": 0, "total": Decimal("0"),
+                                          "por": {k: [0, Decimal("0")] for k in GRUPOS}, "det": {p["n"]: [] for p in per}})
+        for p in per:
+            if p["ini"] <= x["fecha"] <= p["fin"]:
+                g["sem"][p["n"]][0] += 1
+                g["sem"][p["n"]][1] += x["monto"]
+                g["det"][p["n"]].append(x)
+        g["n"] += 1
+        g["total"] += x["monto"]
+        g["por"][x["grupo"]][0] += 1
+        g["por"][x["grupo"]][1] += x["monto"]
+    lista = sorted(gente.values(), key=lambda g: -g["total"])
+    tot_sem = {p["n"]: sum((g["sem"][p["n"]][1] for g in lista), Decimal("0")) for p in per}
+    por_modo = {}
+    for x in rows:
+        a = por_modo.setdefault(x["modo"], [0, Decimal("0")])
+        a[0] += 1
+        a[1] += x["monto"]
+    return _pagina(request, "erp_com_reporte.html", titulo="Comisiones", lista=lista, per=per, tot_sem=tot_sem, total=sum((g["total"] for g in lista), Decimal("0")),
+                   n=len(rows), por_modo=por_modo, modos=MODOS, grupos=GRUPOS, grupo=grupo, anio=anio, mes=mes, meses=MESES, desde=desde, hasta=hasta,
+                   anios=list(range(hoy.year - 2, hoy.year + 1)), puede_conf=_puede(request, "config"),
+                   sin_conf=not config(), alcance_equipo=_alcance(request) is not None)
+
+
+@r.get(BASE + ".csv")
+def reporte_csv(request: Request, anio: int = 0, mes: int = 0, desde: str = "", hasta: str = "", grupo: str = ""):
+    import csv
+    import io
+    hoy = date.today()
+    d1, d2, _ = _periodos(anio or hoy.year, mes or hoy.month, desde, hasta)
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    w.writerow(["Persona", "Fecha", "Tipo", "Referencia", "Cliente", "Plan anterior", "Plan", "Comisión S/"])
+    for x in datos(request, d1, d2, grupo if grupo in GRUPOS else ""):
+        w.writerow([x["quien"], x["fecha"].strftime("%d/%m/%Y"), MODOS[x["modo"]], x["ref"], x["cliente"], x["plan_ant"], x["plan"], f"{x['monto']:.2f}".replace(".", ",")])
+    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="comisiones_{d1:%Y%m%d}_{d2:%Y%m%d}.csv"'})

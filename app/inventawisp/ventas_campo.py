@@ -676,6 +676,8 @@ async def nuevo_guardar(request: Request):
         if cli:  # servicio adicional / migración: la venta ya queda con su cliente; el operador agrega o cambia el servicio en su ficha
             d["cliente_id"] = int(cli["id"])
         d.update(estado="prospecto", registrado_por=_op(request), actualizado=datetime.now())
+        from . import comisiones
+        d.update(comisiones.para_venta(d))  # Julio 19/12: la venta guarda la comisión vigente al registrarla
         with engine.begin() as c:
             cols = ", ".join(d)
             vid = c.execute(text(f"INSERT INTO iw_erp_ventas ({cols}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
@@ -776,6 +778,9 @@ async def editar(request: Request, vid: int):
             d["vendedor_id"] = elegido
             d["vendedor_dni"] = valor("SELECT dni FROM iw_crm_personal WHERE id=:i", i=elegido) or ""
         d["actualizado"] = datetime.now()
+        if v["estado"] != "instalada":  # si corrigen plan o tipo antes de instalar, se recalcula su comisión
+            from . import comisiones
+            d.update(comisiones.para_venta(d))
         with engine.begin() as c:
             c.execute(text("UPDATE iw_erp_ventas SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:__i"), {**d, "__i": vid})
             if v["instalacion_id"]:

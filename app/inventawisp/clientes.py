@@ -339,6 +339,8 @@ async def cambiar_estado(request: Request, cid: int, accion: str):
     nuevo = {"suspender": "SUSPENDIDO", "activar": "ACTIVO", "retirar": "RETIRADO"}.get(accion)
     if not nuevo:
         return _ir(f"/clientes/{cid}", error="Acción no válida")
+    from . import comisiones as _cm
+    _recupera = nuevo == "ACTIVO" and _cm.es_recuperacion(cliente_id=cid)
     from . import provision
     mk_txt = ""
     if nuevo == "RETIRADO":
@@ -371,7 +373,9 @@ async def cambiar_estado(request: Request, cid: int, accion: str):
     # desde la Lista Usuarios se vuelve a la misma lista con sus filtros (solo cambia el estado de esa fila)
     from urllib.parse import urlsplit as _us
     destino = crud.volver_ref(request, f"/clientes/{cid}") if _us(request.headers.get("referer", "")).path == "/clientes" else f"/clientes/{cid}"
-    return _ir(destino, ok=f"{texto}. " + (mk_txt if mk_txt else "Aún no se aplica en el MikroTik."))
+    if _recupera and _cm._puede(request, "gestion"):
+        destino = f"/clientes/{cid}?gc=recuperacion"
+        return _ir(destino, ok=f"{texto}. " + (mk_txt if mk_txt else "Aún no se aplica en el MikroTik."))
 
 
 @r.get("/clientes/{cid:int}/servicios.json")
@@ -422,13 +426,17 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
         if serv.get("costo") in ("", "0"):
             serv["costo"] = plan["costo"]
         serv["descripcion"] = serv.get("descripcion") or plan["plan"]
-        from . import provision
+        from . import provision, comisiones as _cm
+        gc = ""
         if sid:
             antes = fila("SELECT s.*, p.plan FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.id=:i", i=sid) or {}
             crud.guardar("tblservicios", "id", sid, serv)
             cambios = []
             if str(antes.get("idperfil")) != str(serv.get("idperfil")):
                 cambios.append(f"Cambio de plan de {antes.get('plan') or antes.get('idperfil')} a {plan['plan']}")
+                ant_costo = valor("SELECT costo FROM perfiles WHERE id=:i", i=antes.get("idperfil") or 0) or 0
+                if float(plan["costo"] or 0) > float(ant_costo):
+                    gc = f"&gc=cambio_plan&gs={sid}&ga={int(antes.get('idperfil') or 0)}"
             for k, et in (("ip", "IP"), ("nodo", "Router"), ("pppuser", "Usuario PPP"), ("costo", "Costo")):
                 if k in serv and str(antes.get(k) or "") != str(serv.get(k) or ""):
                     cambios.append(f"{et}: de {antes.get(k) or '-'} a {serv.get(k) or '-'}")
@@ -437,9 +445,12 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
             mk_txt = provision.seguro(provision.actualizar, sid, antes)
             crud.log(cid, _op(request), "Servicio Editado" + (" - " + "; ".join(cambios) if cambios else "") + (f" | {mk_txt}" if mk_txt else ""))
         else:
+            recupera = _cm.es_recuperacion(cliente_id=cid)
             nsid = crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {
                 **serv, "idcliente": cid, "tiposervicio": "internet", "status_user": "OFFLINE"}))
             sid = int(nsid)
+            if recupera:
+                gc = f"&gc=recuperacion&gs={sid}"
             mk_txt = provision.seguro(provision.alta, int(nsid))
             crud.log(cid, _op(request), f"Nuevo servicio Agregado - Plan {plan['plan']}, IP {serv.get('ip') or '-'}, usuario {serv.get('pppuser')}"
                      + (f" | {mk_txt}" if mk_txt else ""))
@@ -450,9 +461,11 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
                                         date.fromisoformat(ini[:10]) if ini > "1900" else date.today(), _op(request))
     except Exception as e:  # noqa: BLE001
         return _ir(f"/clientes/{cid}/servicios/{sid or 'nuevo'}", error=str(e))
+    if not _cm._puede(request, "gestion"):
+        gc = ""
     if provision.fallo(mk_txt):
-        return _ir(f"/clientes/{cid}?tab=servicios", error=f"Servicio guardado, PERO {mk_txt}")
-    return _ir(f"/clientes/{cid}?tab=servicios", ok="Servicio guardado" + (f". {mk_txt}" if mk_txt else ""))
+        return _ir(f"/clientes/{cid}?tab=servicios{gc}", error=f"Servicio guardado, PERO {mk_txt}")
+    return _ir(f"/clientes/{cid}?tab=servicios{gc}", ok="Servicio guardado" + (f". {mk_txt}" if mk_txt else ""))
 
 
 @r.post("/clientes/{cid}/servicios/{sid:int}/mikrotik")

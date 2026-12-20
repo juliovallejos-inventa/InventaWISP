@@ -1,5 +1,12 @@
 {% extends "base.html" %}{% block titulo %}{{ c.nombre }}{% endblock %}{% block cuerpo %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if gestion %}<div class="panel" style="border:2px solid #2e7d32;max-width:640px"><div class="panel-cuerpo"><form method="post" action="/erp/comisiones/gestion">
+<b>¿Este {{ 'cambio de plan' if gestion.modo == 'cambio_plan' else 'regreso del cliente' }} fue una gestión comercial?</b>
+<div style="margin:6px 0">{% if gestion.modo == 'cambio_plan' %}De <b>{{ gestion.plan_ant }}</b> a <b>{{ gestion.plan }}</b>{% else %}Recuperación · plan <b>{{ gestion.plan }}</b> <small style="color:#6b7785">(volvió 4 meses o más después de irse)</small>{% endif %} · Comisión: <b style="color:#2e7d32">S/ {{ '%.2f'|format(gestion.monto|float) }}</b></div>
+<input type="hidden" name="cid" value="{{ c.id }}"><input type="hidden" name="modo" value="{{ gestion.modo }}"><input type="hidden" name="sid" value="{{ gestion.sid }}"><input type="hidden" name="ant" value="{{ gestion.ant }}">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px">Gestionado por <select class="f" name="login_id">{% for p in gestion.gente %}<option value="{{ p.id }}" {{ 'selected' if p.id == op.id }}>{{ p.nombre }}</option>{% endfor %}</select>
+Origen <select class="f" name="origen"><option>Llamada del cliente</option><option>Llamada de retención</option><option>Visita en oficina</option><option>WhatsApp</option><option>Campo</option></select></div>
+<div style="margin-top:8px"><button class="btn prim"><i class="fa-solid fa-check"></i> Sí, registrar comisión</button> <a class="btn" href="/clientes/{{ c.id }}?tab=servicios">No, solo cambio</a></div></form></div></div>{% endif %}
 <div class="migas"><a href="/">Inicio</a> / <a href="/clientes?estado={{ c.estado }}">Lista usuarios ({{ c.estado|capitalize }}s)</a> / Editar usuario</div>
 <div class="ficha-cab"><div class="avatar">{{ (c.nombre or '?').split()[:2]|map('first')|join|upper }}</div><h1>{{ c.nombre }} <small>(#{{ '%06d'|format(c.id|int) }})</small></h1>
 </div>

@@ -16,6 +16,12 @@
 <div class="fv2-c"><label>Origen</label><div><select class="f" name="origen" style="width:100%" {{ 'disabled' if solo }}>{% for o in ['campo','referido','oficina','redes','llamada'] %}<option {{ 'selected' if o == (v.origen or 'campo') }}>{{ o }}</option>{% endfor %}{% if v.origen and v.origen not in ['campo','referido','oficina','redes','llamada'] %}<option selected>{{ v.origen }}</option>{% endif %}</select></div></div>
 <div class="fv2-c"><label>Tipo de venta</label><div><select class="f" name="tipo" style="width:100%" {{ 'disabled' if solo }}><option value="">Elegir…</option>{% for k, n in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == v.tipo }}>{{ n }}</option>{% endfor %}</select></div></div>
 <div class="fv2-c"><label>Plan</label><div><select class="f" name="perfil_id" data-buscar style="width:100%" {{ 'disabled' if solo }}><option value="">Elegir…</option>{% for x in perfiles %}<option value="{{ x.id }}" {{ 'selected' if x.id|string == v.perfil_id|string }}>{{ x.plan }} · S/ {{ '%.2f'|format(x.costo|float) }}</option>{% endfor %}</select></div></div>
+<div class="fv2-c" id="com-box" hidden><label>Comisión</label><div><b id="com-v" style="color:#2e7d32">{% if v.com_monto is not none and v.com_monto != '' and v.com_monto is defined %}S/ {{ '%.2f'|format(v.com_monto|float) }}{% endif %}</b> <small style="color:#6b7785">· se paga al quedar instalada</small></div></div>
+<script>(function(){var f=document.currentScript.closest('form')||document,t=f.querySelector('[name=tipo]'),p=f.querySelector('[name=perfil_id]'),d=f.querySelector('[name=dni]'),b=document.getElementById('com-box'),o=document.getElementById('com-v');
+{% if v.estado == 'instalada' and v.com_monto is not none and v.com_monto is defined %}b.hidden=false;return;{% endif %}
+function upd(){if(!t||!p||!p.value||!t.value){b.hidden=true;return}fetch('/erp/comisiones/calc.json?perfil='+p.value+'&tipo='+t.value+'&dni='+encodeURIComponent(d?d.value:'')).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j){b.hidden=true;return}
+o.textContent='S/ '+j.monto+' ('+j.modo_txt+')';b.hidden=false}).catch(function(){b.hidden=true})}
+[t,p,d].forEach(function(x){if(x)x.addEventListener('change',upd)});if(window.jQuery&&p)jQuery(p).on('change',upd);upd()})();</script>
 <div class="fv2-c ancho"><label>Notas</label><div><textarea class="f" name="nota" rows="2" style="width:100%;height:auto;padding:6px 10px" {{ 'readonly' if solo }}>{{ v.nota or '' }}</textarea></div></div>
 </div>
 {% if not solo %}<script>(function(){

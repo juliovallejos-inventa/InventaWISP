@@ -29,10 +29,10 @@ _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/s
                          "clientes/usuarios/menu", "clientes/usuarios/buscador", "clientes/usuarios/editar"]  # Julio 18/12: abre la ficha de los clientes; guardar pide editarsave
 PERFILES = {
     "vendedor": _VENTAS,
-    "supervisor": _SUPERVISOR,
-    "jefe_ventas": _SUPERVISOR + ["crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/personal/brevete",
+    "supervisor": _SUPERVISOR + ["crm/comisiones/ver"],
+    "jefe_ventas": _SUPERVISOR + ["crm/comisiones/config", "crm/comisiones/ver", "crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/personal/brevete",
                                    "crm/reportes/menu", "crm/reportes/exportar", "crm/rendimiento/exportar"],
-    "coordinador": ["crm/reportes/menu", "crm/reportes/exportar", "crm/kpi/menu", "crm/rendimiento/menu", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
+    "coordinador": ["crm/comisiones/gestion", "crm/reportes/menu", "crm/reportes/exportar", "crm/kpi/menu", "crm/rendimiento/menu", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
                     "crm/zonas/menu", "crm/zonas/editar",  # Julio 18/12: zonas las editan coordinador, jefe de planta y admin; ventas solo las ve
                     # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
                     "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",

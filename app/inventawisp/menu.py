@@ -11,7 +11,7 @@ MENU = [
     ("ERP", "fa-solid fa-chart-pie", None, [
         ("Mi trabajo", "#grupo"), ("Mi agenda", "/erp/tecnico"), ("Mi stock", "/almacen/mi-stock"), ("Mi panel de ventas", "/erp/vendedor"), ("Mi rendimiento", "/erp/rendimiento/yo"),
         ("Ventas", "#grupo"), ("Jefatura de ventas", "/erp/jefatura"), ("Supervisión", "/erp/supervisor"), ("Metas y resultados", "/erp/metas"),
-        ("Reportes de ventas", "/erp/ventas"), ("Seguimiento últimos 3 meses", "/erp/seguimiento"),
+        ("Reportes de ventas", "/erp/ventas"), ("Comisiones", "/erp/comisiones"), ("Seguimiento últimos 3 meses", "/erp/seguimiento"),
         ("Operaciones de campo", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"), ("Solicitudes del técnico", "/erp/solicitudes"),
         ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
         ("Recojo de equipos", "/erp/recojos"),
@@ -20,7 +20,7 @@ MENU = [
         ("Finanzas internas", "#grupo"), ("Agenda de pagos", "/erp/finanzas"), ("Préstamos bancarios", "/erp/finanzas/prestamos"),
         ("Proveedores por pagar", "/erp/finanzas/proveedores"), ("Pagos fijos", "/erp/finanzas/fijos"), ("Préstamos al personal", "/erp/pagos/adelantos"),
         ("Flota", "#grupo"), ("Carros", "/carros"),
-        ("Indicadores y ajustes", "#grupo"), ("Reportes", "/erp/reportes/bajas"), ("KPI clientes", "/erp/kpi"), ("Rendimiento de vendedores", "/erp/rendimiento"), ("Alertas por rol", "/erp/alertas/roles"), ("Configuración ERP", "/erp/organizacion")]),
+        ("Indicadores y ajustes", "#grupo"), ("Reportes", "/erp/reportes/bajas"), ("KPI clientes", "/erp/kpi"), ("Rendimiento de vendedores", "/erp/rendimiento"), ("Alertas por rol", "/erp/alertas/roles"), ("Configuración ERP", "/erp/organizacion"), ("Configurar comisiones", "/erp/comisiones/config")]),
     ("Tareas", "fa-regular fa-calendar-days", "/tareas", None),
     ("Finanzas", "fa-solid fa-hand-holding-dollar", None, [("Facturas", "/facturas"), ("Registrar pago", "/pagos/nuevo"),
         ("Registrar pagos Masivos", "/finanzas/pagos-masivos"), ("Transacciones", "/transacciones"), ("Otros Ingresos & Egresos", "/finanzas/ingresos-egresos"),

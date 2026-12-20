@@ -74,6 +74,12 @@ _R = [
     (G, r"/erp/kpi\.csv", ["crm/kpi/exportar"]),
     (G, r"/erp/kpi", ["crm/kpi/menu"]),
     (A, r"/erp/vendedores(/pasar-todos)?", ["crm/campo/admin"]),
+    # Comisiones (Julio 19/12): configurar = admin y jefe de ventas; ver reporte = + supervisor (su equipo); gestión = coordinación
+    (A, r"/erp/comisiones/config", ["crm/comisiones/config"]),
+    (G, r"/erp/comisiones/calc\.json", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar", "crm/comisiones/config"]),
+    (P, r"/erp/comisiones/gestion", ["crm/comisiones/gestion"]),
+    (P, rf"/erp/comisiones/{N}/anular", ["crm/comisiones/config"]),
+    (G, r"/erp/comisiones(\.csv)?", ["crm/comisiones/ver", "crm/comisiones/config"]),
     (G, r"/erp/ventas\.csv", ["crm/ventas/exportar"]),
     (G, r"/erp/ventas", ["crm/ventas/menu"]),
     (P, r"/erp/campo/dni", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar"]),
