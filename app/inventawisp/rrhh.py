@@ -181,10 +181,13 @@ def zonas(request: Request):
             for i, x in enumerate(fs) if x.get("poligono")]
     for x in fs:
         x["mapa"] = "Sí" if x.get("poligono") else ""
+        # Julio 19/12: botón Ubicar, centra el mapa de arriba en la zona
+        x["ubicar"] = (f'<a href="#zonas-mapa" onclick="iwUbicar({int(x["id"])});return false" title="Ubicar en el mapa" '
+                       f'style="white-space:nowrap"><i class="fa-solid fa-location-crosshairs"></i> Ubicar</a>') if x.get("poligono") else ""
     from .main import plantillas
     arriba = plantillas.get_template("_zonas_mapa.html").render(mapa=mapa, puede=puede_ed, base=BASE)
     return _pagina(request, "lista.html", titulo="Zonas", encabezado="Equipos, rutas y asistencia", miga="ERP / Zonas", pestanas=_pestanas(), pestana="zonas", arriba=arriba,
-                   columnas=[("nombre", "Zona", "link"), ("referencia", "Referencia", ""), ("mapa", "En el mapa", ""), ("dias", "Días programados", "num"), ("estado", "Estado", "lbl")],
+                   columnas=[("nombre", "Zona", "link"), ("referencia", "Referencia", ""), ("mapa", "En el mapa", ""), ("dias", "Días programados", "num"), ("estado", "Estado", "lbl"), ("ubicar", "", "html")],
                    filas=fs, pk="id", url_nuevo=BASE + "/zonas/nuevo" if _puede(request, "zonas/editar") else "",
                    url_editar=BASE + "/zonas/{id}" if _puede(request, "zonas/editar") else "",
                    nota="Lugares a donde salen los equipos de venta. Se usan en la Ruta semanal.")

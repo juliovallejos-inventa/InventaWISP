@@ -4,8 +4,10 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>(function(){const Z={{ mapa|tojson }};const m=L.map('zonas-mapa');
 iwCapa(m);
-const g=L.featureGroup().addTo(m);
-Z.forEach(z=>{const p=L.polygon(z.p,{color:z.c,weight:2,fillOpacity:z.a?0.25:0.08,dashArray:z.a?null:'4 4'}).addTo(g);
+const g=L.featureGroup().addTo(m);const P={};
+Z.forEach(z=>{const p=P[z.id]=L.polygon(z.p,{color:z.c,weight:2,fillOpacity:z.a?0.25:0.08,dashArray:z.a?null:'4 4'}).addTo(g);
  p.bindTooltip(z.n,{sticky:true});{% if puede %}p.on('click',()=>{location.href='{{ base }}/zonas/'+z.id});{% endif %}});
-m.fitBounds(g.getBounds(),{padding:[10,10]});})();</script>
+m.fitBounds(g.getBounds(),{padding:[10,10]});
+window.iwUbicar=function(id){const p=P[id];if(!p)return;document.getElementById('zonas-mapa').scrollIntoView({behavior:'smooth',block:'center'});
+ m.flyToBounds(p.getBounds(),{padding:[30,30],duration:.8});const o=p.options.weight;p.setStyle({weight:5});p.openTooltip(p.getCenter());setTimeout(()=>p.setStyle({weight:o}),2500)};})();</script>
 {% else %}<div class="aviso" style="margin:0 0 8px"><i class="fa-solid fa-map"></i> Aún no hay zonas dibujadas. {% if puede %}Importa tu archivo de Google Earth (KML o KMZ) y se marcarán en el mapa.{% endif %}</div>{% endif %}
