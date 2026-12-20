@@ -1,0 +1,8 @@
+<label>Banco<input class="f" name="banco" value="{{ k.banco if k else '' }}" list="cp-bancos" required></label>
+<label>Tipo<select class="f" name="tipo">{% for t, tx in TIPOS_CUENTA.items() %}<option value="{{ t }}" {{ 'selected' if k and k.tipo == t }}>{{ tx }}</option>{% endfor %}</select></label>
+<label>Moneda<select class="f" name="moneda"><option value="PEN">Soles</option><option value="USD" {{ 'selected' if k and k.moneda == 'USD' }}>Dólares</option></select></label>
+<label>Número de cuenta<input class="f" name="numero" value="{{ k.numero if k else '' }}"></label>
+<label>CCI (20 dígitos)<input class="f" name="cci" value="{{ k.cci if k else '' }}" maxlength="23" inputmode="numeric"></label>
+<label>Orden<input class="f" type="number" name="orden" value="{{ k.orden if k else 0 }}"></label>
+<label><span class="cp-chk"><label><input type="checkbox" name="en_proforma" value="1" {{ 'checked' if not k or k.en_proforma }}> Mostrar en proformas</label></span></label>
+<datalist id="cp-bancos"><option value="BCP"><option value="BBVA"><option value="Interbank"><option value="Scotiabank"><option value="Banco de la Nación"><option value="BanBif"><option value="Caja Piura"><option value="Caja Trujillo"></datalist>

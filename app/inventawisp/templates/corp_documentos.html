@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Documentos corporativos</div><div class="panel-cuerpo">
+{% include "_corp_css.html" %}{% include "_corp_nav.html" %}
+<form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+<input class="f" name="q" value="{{ q }}" placeholder="Cliente, número o título" style="max-width:240px">
+<select class="f" name="sit" style="max-width:200px">{% for k, tx in [('', 'Todas las situaciones'), ('activos', 'Activos (no anulados)'), ('vigente', 'Vigentes'), ('por_vencer', 'Vencen en 90 días'), ('vencido', 'Vencidos'), ('por_firmar', 'Por firmar'), ('renovado', 'Renovados'), ('terminado', 'Terminados'), ('anulado', 'Anulados')] %}<option value="{{ k }}" {{ 'selected' if sit == k }}>{{ tx }}</option>{% endfor %}</select>
+<select class="f" name="tipo" style="max-width:190px"><option value="">Todos los tipos</option>{% for k, tx in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if tipo == k }}>{{ tx }}</option>{% endfor %}</select>
+<select class="f" name="emp" style="max-width:200px"><option value="0">Todas las empresas</option>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if emp == e.id }}>{{ e.nombre_corto or e.razon_social or e.ruc }}</option>{% endfor %}</select>
+<label style="font-size:12px;color:#6b778a">Vence en el mes <input class="f" type="month" name="mes" value="{{ mes }}" style="max-width:160px"></label>
+<button class="btn">Filtrar</button><a class="btn" href="?{{ request.url.query }}{{ '&' if request.url.query }}csv=1"><i class="fa-solid fa-file-csv"></i> Excel</a></form>
+<div class="cp-w"><table class="cp-t no-dt"><tr><th>Cliente</th><th>Tipo</th><th>Número / título</th><th>Empresa</th><th>Inicio</th><th class="c">Meses</th><th>Vence</th><th>Situación</th><th class="n">Monto mensual</th><th class="c">Tolerancia</th><th class="c">Archivos</th></tr>
+{% for d in docs %}<tr>
+<td><a href="/clientes/{{ d.cliente_id }}?tab=corporativo&sub=documentos">{{ d.cliente }}</a></td><td>{{ d.tipo_txt }}{% if d.padre_numero %}<br><small>de {{ d.padre_numero }}</small>{% endif %}</td>
+<td><b>{{ d.numero }}</b>{% if d.titulo %}<br><small>{{ d.titulo }}</small>{% endif %}</td><td>{{ d.emp }}</td>
+<td>{{ d.inicio.strftime('%d/%m/%Y') if d.inicio else '' }}</td><td class="c">{{ d.meses or '' }}</td><td>{{ d.vence.strftime('%d/%m/%Y') if d.vence else 'Indefinido' }}</td>
+<td><span class="cp-tag {{ 'r' if d.sit in ('vencido','anulado') else 'a' if d.sit in ('por_vencer','por_firmar') else 'g' if d.sit == 'terminado' else 'v' }}">{{ d.sit_txt }}</span></td>
+<td class="n">{% if d.monto|float %}{{ 'US$' if d.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(d.monto|float) }}{% endif %}</td>
+<td class="c">{{ d.tolerancia if d.tolerancia else 'Más plazo' }}</td><td class="c">{{ d.n_archivos or '' }}</td></tr>
+{% else %}<tr><td colspan="11" class="cp-vacio">No hay documentos con ese filtro.</td></tr>{% endfor %}</table></div>
+<p class="cp-ay">Tolerancia: cuántas facturas vencidas aguanta antes de pasar a corte (se usará en la fase de corte). «Más plazo» (0) = no entra al corte hasta que alguien lo decida.</p>
+</div></div>{% endblock %}

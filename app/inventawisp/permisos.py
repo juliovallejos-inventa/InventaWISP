@@ -64,6 +64,13 @@ SECCIONES = [
             ("alta-instalacion", "Dar alta instalación"), ("editar-instalacion", "Editar instalación")])),
         ("Correo", _g(("clientes", "correo"), [("menu", M), ("nuevo-correo-masivo", N), ("reenviar-correo-masivo", "Reenviar")])),
     ]),
+    ("Corporativo", [
+        ("Clientes corporativos", _g(("corporativo", "clientes"), [("menu", "Ver el panel y la pestaña Corporativo de la ficha"),
+                                                                    ("editar", "Marcar corporativos, editar sus datos y contactos")])),
+        ("Documentos", _g(("corporativo", "documentos"), [("ver", "Ver documentos y sus archivos"), ("editar", "Registrar, editar, subir archivos, renovar y anular"),
+                                                          ("eliminar", "Eliminar documentos")])),
+        ("Empresas del grupo", _g(("corporativo", "empresas"), [("ver", "Ver datos y cuentas bancarias"), ("editar", "Editar datos, logo y cuentas bancarias")])),
+    ]),
     ("Fichas Hotspot", [
         ("Fichas", _g(("fichas-hotspot", "fichas"), [("menu", M), ("nuevo", N), ("eliminar", E), ("imprimir", "Imprimir")])),
         ("Router/Perfiles", _g(("fichas-hotspot", "router"), [

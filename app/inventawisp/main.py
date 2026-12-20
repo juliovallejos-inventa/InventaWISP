@@ -131,6 +131,8 @@ def _inicio() -> None:
     from . import sms as _sms
     _sms.iniciar()  # cola de SMS (solo si está encendido «Enviar la cola automáticamente» en Ajustes › SMS)
     _resp.iniciar()  # monitoreo de routers cada minuto y respaldo diario (base + MikroTik) a Telegram
+    from . import corporativo as _corp
+    _corp.iniciar()  # una vez al día: aviso por correo de documentos corporativos que vencen a los 90, 60 y 30 días
     sunat.iniciar_reloj_estados()  # cada 30 min: marca ACEPTADO los comprobantes que SUNAT ya aceptó
 
 
@@ -785,6 +787,9 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         d["contratos"] = filas("SELECT id, numero_externo, titulo, fecha, inicio, fin, meses, firmado, estado FROM contratos WHERE idcliente=:i", i=cid)
         d["notas"] = filas("SELECT n.id, n.asunto, n.mensaje, n.fecha, n.adjuntos, n.tipo, n.portal, l.username operador FROM notas n "
                            "LEFT JOIN login l ON l.id=n.idoperador WHERE n.idcliente=:i ORDER BY n.id DESC", i=cid)
+    elif tab == "corporativo":
+        from . import corporativo as _corp
+        d.update(_corp.datos_ficha(cid, request))
     elif tab == "estadisticas":
         users = [s["pppuser"] for s in servicios if s["pppuser"]]
         hoy = date.today()
@@ -1397,3 +1402,5 @@ from . import trabajos_alm as _trabajos_alm  # noqa: E402
 app.include_router(_trabajos_alm.r)
 from . import comisiones as _comisiones  # noqa: E402
 app.include_router(_comisiones.r)
+from . import corporativo as _corporativo  # noqa: E402
+app.include_router(_corporativo.r)

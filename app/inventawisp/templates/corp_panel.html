@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Clientes corporativos</div><div class="panel-cuerpo">
+{% include "_corp_css.html" %}{% include "_corp_nav.html" %}
+<div class="cp-k">
+<a href="/corporativo"><small>Corporativos</small><b>{{ res.n_corp }}</b></a>
+<a href="/corporativo/documentos?sit=activos" class="z"><small>Documentos vigentes</small><b>{{ res.vigentes|length }}</b></a>
+<a href="/corporativo/documentos?sit=por_vencer" class="a"><small>Vencen en 90 días</small><b>{{ res.por_vencer|length }}</b></a>
+<a href="/corporativo/documentos?sit=vencido" class="r"><small>Vencidos</small><b>{{ res.vencidos|length }}</b></a>
+<a href="/corporativo/documentos?sit=por_firmar"><small>Por firmar</small><b>{{ res.por_firmar|length }}</b></a>
+<a href="/corporativo?ver=sin_doc"><small>Sin documento</small><b>{{ res.sin_doc|length }}</b></a>
+</div>
+{% if editar %}<details class="cp-c" id="cp-nuevo"><summary style="cursor:pointer;font-weight:600;color:#1f3b66"><i class="fa-solid fa-plus"></i> Agregar cliente corporativo</summary>
+<p class="cp-ay">Busca un cliente que ya existe. Queda marcado como corporativo y su ficha gana la pestaña «Corporativo» con contactos y documentos.</p>
+<div style="position:relative;max-width:520px"><input class="f" id="cp-q" placeholder="Nombre, DNI/RUC o código del cliente" autocomplete="off" style="width:100%"><div id="cp-r" style="position:absolute;z-index:5;left:0;right:0;background:#fff;border:1px solid #e3e8ef;border-radius:8px;display:none;max-height:300px;overflow:auto"></div></div>
+<form method="post" id="cp-f" style="display:none;margin-top:10px" class="cp-f"><input type="hidden" name="volver" value="ficha">
+<label class="full">Cliente<input class="f" id="cp-nom" disabled></label>
+<label>RUC (si es empresa)<input class="f" name="ruc" id="cp-ruc" maxlength="11" inputmode="numeric"></label>
+<label>Razón social<input class="f" name="razon_social" id="cp-rs"></label>
+<label>Nombre comercial<input class="f" name="nombre_comercial"></label>
+<label>Rubro<input class="f" name="rubro" placeholder="Minería, salud, educación…"></label>
+<label>Responsable de la venta<select class="f" name="responsable_id"><option value="0">Yo</option>{% for o in operadores %}<option value="{{ o.id }}">{{ o.nombre or o.username }}</option>{% endfor %}</select></label>
+<div class="full"><button class="btn prim"><i class="fa-solid fa-building"></i> Marcar como corporativo</button></div></form>
+<script>{const q=document.getElementById('cp-q'),r=document.getElementById('cp-r'),f=document.getElementById('cp-f');let t;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+q.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(async()=>{if(q.value.trim().length<2){r.style.display='none';return}
+const d=await (await fetch('/corporativo/buscar.json?q='+encodeURIComponent(q.value.trim()))).json();
+r.innerHTML=d.length?d.map(x=>`<div class="cp-op" data-id="${x.id}" data-n="${esc(x.nombre)}" data-doc="${esc(x.doc)}" style="padding:7px 10px;cursor:pointer;border-bottom:1px solid #f0f2f5">${esc(x.nombre)} <small style="color:#6b778a">${esc(x.doc)} · ${esc(x.estado)} · Nº ${x.id}</small></div>`).join(''):'<div style="padding:8px 10px;color:#6b778a">Sin resultados (o ya es corporativo)</div>';r.style.display='block'},250)});
+r.addEventListener('click',e=>{const o=e.target.closest('.cp-op');if(!o)return;f.action='/corporativo/cliente/'+o.dataset.id+'/marcar';
+document.getElementById('cp-nom').value=o.dataset.n+' (Nº '+o.dataset.id+')';const doc=o.dataset.doc.replace(/\D/g,'');
+document.getElementById('cp-ruc').value=doc.length===11?doc:'';document.getElementById('cp-rs').value=doc.length===11?o.dataset.n:'';f.style.display='grid';r.style.display='none'})}</script>
+</details>{% endif %}
+<form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+<input class="f" name="q" value="{{ q }}" placeholder="Buscar cliente, RUC…" style="max-width:260px">
+<select class="f" name="resp" style="max-width:220px" onchange="this.form.submit()"><option value="0">Todos los responsables</option>{% for o in operadores %}<option value="{{ o.id }}" {{ 'selected' if resp == o.id }}>{{ o.nombre or o.username }}</option>{% endfor %}</select>
+<select class="f" name="ver" style="max-width:220px" onchange="this.form.submit()">{% for k, tx in [('', 'Todos'), ('alerta', 'Con vencidos o por vencer'), ('sin_doc', 'Sin documento')] %}<option value="{{ k }}" {{ 'selected' if ver == k }}>{{ tx }}</option>{% endfor %}</select>
+<button class="btn">Filtrar</button></form>
+<div class="cp-w"><table class="cp-t no-dt"><tr><th>Cliente</th><th>RUC</th><th>Responsable</th><th>Empresa emisora</th><th class="c">Contactos</th><th class="c">Documentos</th><th>Próximo vencimiento</th><th class="n">Servicios / mes</th><th>Estado</th></tr>
+{% for x in lista %}<tr class="{{ 'cp-alerta-' ~ x.alerta if x.alerta }}">
+<td><a href="/clientes/{{ x.cliente_id }}?tab=corporativo"><b>{{ x.razon_social or x.nombre }}</b></a>{% if x.nombre_comercial %}<br><small>{{ x.nombre_comercial }}</small>{% endif %}{% if x.razon_social and x.razon_social != x.nombre %}<br><small>{{ x.nombre }}</small>{% endif %}</td>
+<td>{{ x.ruc or x.cedula or '' }}</td><td>{{ x.responsable or '' }}</td><td>{{ x.emp_corto or x.emp_razon or '' }}</td>
+<td class="c">{{ x.n_contactos }}</td><td class="c">{% if x.n_docs %}{{ x.n_docs }}{% else %}<span class="cp-tag g">sin documento</span>{% endif %}</td>
+<td>{% if x.prox %}{{ x.prox.vence.strftime('%d/%m/%Y') }} <span class="cp-tag {{ 'r' if x.prox.sit == 'vencido' else 'a' if x.prox.sit == 'por_vencer' else 'v' }}">{{ x.prox.sit_txt }}</span><br><small>{{ x.prox.tipo_txt }} {{ x.prox.numero }}</small>{% else %}<small>—</small>{% endif %}</td>
+<td class="n">S/ {{ '{:,.2f}'.format(x.mensual|float) }}</td><td>{{ x.estado }}</td></tr>
+{% else %}<tr><td colspan="9" class="cp-vacio">{% if q or resp or ver %}Ningún corporativo con ese filtro.{% else %}Todavía no hay clientes corporativos. Usa «Agregar cliente corporativo» o la pestaña Corporativo de la ficha del cliente.{% endif %}</td></tr>{% endfor %}</table></div>
+</div></div>{% endblock %}

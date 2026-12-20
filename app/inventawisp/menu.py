@@ -8,6 +8,8 @@ MENU = [
     ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", "/planes/voz"), ("Personalizado", "/planes/otros")]),
     ("Clientes", "fa-solid fa-users", None, [("Usuarios", "/clientes"), ("Mapa clientes", "/mapa"), ("Anuncios", "/anuncios"),
         ("Instalaciones", "/instalaciones"), ("Contratos", "/contratos"), ("Correos", "/correos")]),
+    ("Corporativo", "fa-solid fa-building", None, [("Clientes corporativos", "/corporativo"), ("Documentos", "/corporativo/documentos"),
+        ("Empresas del grupo", "/corporativo/empresas")]),
     ("ERP", "fa-solid fa-chart-pie", None, [
         ("Mi trabajo", "#grupo"), ("Mi agenda", "/erp/tecnico"), ("Mi stock", "/almacen/mi-stock"), ("Mi panel de ventas", "/erp/vendedor"), ("Mi rendimiento", "/erp/rendimiento/yo"),
         ("Ventas", "#grupo"), ("Jefatura de ventas", "/erp/jefatura"), ("Supervisión", "/erp/supervisor"), ("Metas y resultados", "/erp/metas"),
