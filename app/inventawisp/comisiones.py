@@ -383,7 +383,7 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             filas_.append({"grupo": g, "modo": m, "quien": (v["vendedor"] or "Sin vendedor").title(), "rol": "Ventas", "fecha": v["instalado"].date()
                            if isinstance(v["instalado"], datetime) else v["instalado"], "ref": f"Venta Nº {v['id']}", "url": f"/erp/campo/{v['id']}",
                            "cliente": v["nombre"], "plan": v["plan"] or "", "plan_ant": "", "monto": Decimal(str(monto or 0)), "gid": 0,
-                           "pago": v["pago"], "n_mes": n_mes, "escala": escala})
+                           "pago": v["pago"], "n_mes": n_mes, "escala": escala, "cid": int(v["cliente_id"] or 0)})
     if grupo in ("", "recuperacion", "cambio_plan"):
         for x in filas("SELECT g.*, l.nombre quien, u.nombre cliente, pf.plan, pa.plan plan_ant, sv.costo pago FROM iw_comisiones g LEFT JOIN login l ON l.id=g.login_id "
                        "LEFT JOIN tblservicios sv ON sv.id=g.servicio_id "
@@ -396,7 +396,7 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             filas_.append({"grupo": x["modo"], "modo": x["modo"], "quien": (x["quien"] or "—").title(), "rol": "Gestión", "fecha": x["fecha"],
                            "ref": MODOS[x["modo"]] + (f" · {x['origen']}" if x["origen"] else ""), "url": f"/clientes/{x['cliente_id']}",
                            "cliente": x["cliente"] or "", "plan": x["plan"] or "", "plan_ant": x["plan_ant"] or "",
-                           "monto": Decimal(str(x["monto"] or 0)), "gid": int(x["id"]), "pago": x["pago"]})
+                           "monto": Decimal(str(x["monto"] or 0)), "gid": int(x["id"]), "pago": x["pago"], "cid": int(x["cliente_id"] or 0)})
     filas_.sort(key=lambda z: (z["quien"], z["fecha"]))
     return filas_
 
