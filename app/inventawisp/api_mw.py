@@ -160,6 +160,36 @@ def get_payment_link(d, op):
     return _e(f"La pasarela {d.get('pasarela')} no está configurada en Inventa ISP")
 
 
+# ---------------------------------------------------------------- planes y promociones (solo lectura, para el bot de WhatsApp)
+def get_planes(d, op):
+    """Planes a la venta (habilitados y con precio; sin cortesías): nombre, descripción, velocidad y precio. Sin datos de red."""
+    cond, p = ["is_disabled=0", "costo>0"], {}   # sin planes de cortesía (S/ 0)
+    if d.get("id"):
+        cond.append("id=:i"); p["i"] = int(d["id"])
+    if d.get("plan"):
+        cond.append("(plan LIKE :n OR descripcion LIKE :n)"); p["n"] = f"%{d['plan']}%"
+    out = [{"id": int(x["id"]), "plan": x["plan"], "descripcion": x["descripcion"] or "", "velocidad": x["velocidad"] or "",
+            "costo": _s(Decimal(x["costo"] or 0).quantize(Decimal("0.01"))), "costo2": _soles(x["costo"])}
+           for x in filas(f"SELECT id, plan, descripcion, velocidad, costo FROM perfiles WHERE {' AND '.join(cond)} ORDER BY costo, plan "
+                          "LIMIT :l", l=_lim(d, 500), **p)]
+    return _r(mensaje="Consulta realizada correctamente.", planes=out)
+
+
+def get_promociones(d, op):
+    """Promociones activas y vigentes hoy (Servicios › Promociones), con su condición en texto y el plan al que aplican."""
+    from . import promociones
+    planes = {int(x["id"]): x for x in filas("SELECT id, plan, costo FROM perfiles")}
+    out = []
+    for x in promociones.activas(int(d.get("idperfil") or 0)):
+        pl = planes.get(int(x["idperfil"] or 0))
+        out.append({"id": int(x["id"]), "nombre": x["nombre"], "descripcion": x["descripcion"] or "", "tipo": x["tipo"],
+                    "valor": _s(x["valor"]), "meses": int(x["meses"] or 0), "permanencia_meses": int(x["permanencia"] or 0),
+                    "condicion": promociones.texto_condicion(x), "vigente_hasta": _s(x["vigente_hasta"]) or "",
+                    "idperfil": int(x["idperfil"] or 0), "plan": pl["plan"] if pl else "Todos los planes",
+                    "costo_plan": _s(pl["costo"]) if pl else ""})
+    return _r(mensaje="Consulta realizada correctamente.", promociones=out)
+
+
 # ---------------------------------------------------------------- clientes
 def get_all_clients(d, op):
     est = {"0": "ACTIVO", "1": "SUSPENDIDO", "2": "RETIRADO"}
@@ -458,4 +488,5 @@ METODOS = {
     "GetRedesIpv4": get_redes_ipv4, "GetMacFromIp": get_mac_from_ip, "GetIpv6FromDuid": get_ipv6_from_duid,
     "SmartOltAuthorizeONU": smartolt_authorize_onu, "SmartOltGetVlans": smartolt_get_vlans, "SmartOltGetZonas": smartolt_get_zonas,
     "SmartOltGetProfiles": smartolt_get_profiles, "SmartOltGetODB": smartolt_get_odb,
+    "GetPlanes": get_planes, "GetPromociones": get_promociones,
 }
