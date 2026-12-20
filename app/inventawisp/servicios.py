@@ -141,6 +141,10 @@ def internet(request: Request, vista: str = "", estado: str = ""):
 def internet_form(request: Request, pid: int = 0):
     v = dict(fila("SELECT * FROM perfiles WHERE id=:i", i=pid) or {}) if pid else {
         "impuesto": "18", "prioridad": "8", "limitat": "10", "reuso": "1", "api": "1", "is_disabled": "0", "id_mikrotik": "0"}
+    from . import provision as _pv
+    _pv.tabla_plan()
+    ex = fila("SELECT vel_en, corto FROM iw_plan_extra WHERE perfil_id=:i", i=pid) if pid else None
+    v["vel_en"], v["corto"] = (ex or {}).get("vel_en") or "mikrotik", (ex or {}).get("corto") or ""
     if pid and v:
         sub, _, baj = (v.get("velocidad") or "/").partition("/")
         v["descarga"], v["subida"] = baj.replace("K", ""), sub.replace("K", "")
@@ -186,9 +190,24 @@ async def internet_guardar(request: Request, pid: int = 0):
                      "vigente_hasta": form.get("promo_hasta") or None}
             if promo["meses"] < 1:
                 raise ValueError("Los meses de promoción deben ser 1 o más")
+        import re as _re
+        vel_en = "olt" if form.get("vel_en") == "olt" else "mikrotik"
+        corto = _re.sub(r"[^A-Za-z0-9_-]", "", str(form.get("corto") or ""))[:40]
+        d.pop("vel_en", None)
+        d.pop("corto", None)
+        if corto and not str(d.get("profile") or "").strip():
+            d["profile"] = provision_prefijo() + corto  # Julio 19/12: perfil automático invISP_profile_<NombreCorto>
+        if vel_en == "olt" and not str(d.get("profile") or "").strip():
+            raise ValueError("Con velocidad en la OLT pon un nombre corto (o un Profile) para el perfil PPP sin límite")
         if not pid:
             d = crud.completar("perfiles", d)
         pid = crud.guardar("perfiles", "id", pid, d)
+        from . import provision as _pv
+        _pv.tabla_plan()
+        from sqlalchemy import text as _tx
+        from .db import engine as _en
+        with _en.begin() as c:
+            c.execute(_tx("REPLACE INTO iw_plan_extra (perfil_id, vel_en, corto) VALUES (:p,:v,:c)"), {"p": pid, "v": vel_en, "c": corto})
         if es_promo:
             crud.guardar("iw_promociones", "id", 0, {"nombre": d["plan"], "idperfil": pid, "es_plan": 1, "activo": 1,
                                                     "descripcion": d.get("descripcion", ""), **promo})
@@ -213,6 +232,20 @@ async def internet_guardar(request: Request, pid: int = 0):
     except Exception as e:  # noqa: BLE001
         return _ir(f"/planes/{pid or 'nuevo'}", error=str(e))
     return _ir("/planes" + ("?vista=promo" if form.get("es_promo") == "1" or form.get("es_promo_edit") == "1" else ""), ok="Plan guardado")
+
+
+def provision_prefijo() -> str:
+    from .provision import PREFIJO
+    return PREFIJO
+
+
+@r.post("/planes/{pid:int}/aplicar-perfil")
+def internet_aplicar_perfil(request: Request, pid: int):
+    """Crea o ajusta el perfil invISP_ del plan en los routers con alta automática (lo pulsa el administrador)."""
+    from . import provision
+    txt = provision.aplicar_perfil_plan(pid)
+    crud.log(0, int((request.state.op or {}).get("id") or 0), f"Perfil del plan {pid} aplicado en routers | {txt}")
+    return _ir(f"/planes/{pid}", ok=txt)
 
 
 @r.post("/planes/{pid:int}/eliminar")

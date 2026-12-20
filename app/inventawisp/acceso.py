@@ -200,6 +200,7 @@ _R = [
     (G, r"/planes", ["servicios/internet/menu"]),
     (A, r"/planes/nuevo", ["servicios/internet/nuevo"]),
     (P, rf"/planes/{N}/eliminar", ["servicios/internet/eliminar"]),
+    (P, rf"/planes/{N}/aplicar-perfil", ["servicios/internet/editar"]),
     (A, rf"/planes/{N}", ["servicios/internet/editar"]),
     (G, r"/planes/promociones", ["servicios/internet/menu"]),
     (A, r"/planes/promociones/(nuevo|[0-9]+)(/eliminar)?", ["servicios/internet/editar", "servicios/internet/nuevo"]),

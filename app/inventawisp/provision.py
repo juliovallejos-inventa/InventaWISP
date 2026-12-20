@@ -40,9 +40,76 @@ def _cmd(api, palabras):
     return r
 
 
+PREFIJO = "invISP_profile_"
+
+
+def tabla_plan():
+    """Julio 19/12: dónde se limita la velocidad del plan (MikroTik u OLT) y su nombre corto para el perfil invISP_profile_<corto>."""
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_plan_extra (perfil_id INT PRIMARY KEY, vel_en VARCHAR(10) NOT NULL DEFAULT 'mikrotik', "
+                       "corto VARCHAR(40) NOT NULL DEFAULT '')"))
+
+
 def _servicio(sid: int):
-    return fila("SELECT s.id, s.idcliente, s.nodo, s.pppuser, s.ppppass, s.ip, p.profile, p.plan, s.idperfil, p.velocidad, p.limitat, u.nombre, u.estado "
-                "FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.id=:i", i=sid)
+    tabla_plan()
+    return fila("SELECT s.id, s.idcliente, s.nodo, s.pppuser, s.ppppass, s.ip, p.profile, p.plan, s.idperfil, p.velocidad, p.limitat, u.nombre, u.estado, "
+                "COALESCE(x.vel_en,'mikrotik') vel_en FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente LEFT JOIN perfiles p ON p.id=s.idperfil "
+                "LEFT JOIN iw_plan_extra x ON x.perfil_id=s.idperfil WHERE s.id=:i", i=sid)
+
+
+def _rate(s) -> str:
+    """rate-limit del perfil PPP según la velocidad del plan ('' si no hay velocidad válida)."""
+    partes = [x for x in str(s.get("velocidad") or "").split("/")]
+    if len(partes) != 2 or not all(_vel(x) for x in partes):
+        return ""
+    sub, baj = _vel(partes[0]), _vel(partes[1])
+    pct = int(s.get("limitat") or 0)
+
+    def _min(x):
+        n = int(x[:-1]) * (1000 if x.endswith("G") else 1)
+        return _vel(f"{max(1, n * pct // 100)}M") if pct else "0"
+    return f"{sub}/{baj} 0/0 0/0 0/0 8 {_min(sub)}/{_min(baj)}" if pct else f"{sub}/{baj}"
+
+
+def _perfil_inv(api, s, perfiles) -> str:
+    """Perfil invISP_profile_<corto>: se crea si no existe en el router. Con velocidad en MikroTik lleva el rate-limit del plan;
+    con velocidad en la OLT va sin límite. Si ya existe y no coincide, se ajusta (solo perfiles invISP_, que crea Inventa ISP)."""
+    nombre = s["profile"]
+    rate = _rate(s) if s.get("vel_en") != "olt" else ""
+    ex = next((p for p in perfiles if p.get("name") == nombre), None)
+    if ex is None:
+        campos = {"name": nombre}
+        if rate:
+            campos["rate-limit"] = rate
+        locales = [p.get("local-address") for p in perfiles if p.get("local-address")]
+        if locales:
+            campos["local-address"] = max(set(locales), key=locales.count)
+        _cmd(api, ["/ppp/profile/add"] + [f"={k}={v}" for k, v in campos.items()])
+    elif (ex.get("rate-limit") or "") != rate:
+        _cmd(api, ["/ppp/profile/set", f"=.id={ex['.id']}", f"=rate-limit={rate}"])
+    return nombre
+
+
+def aplicar_perfil_plan(pid: int) -> str:
+    """Botón del plan: crea o ajusta su perfil invISP_ en todos los routers con alta automática."""
+    s = fila("SELECT p.id idperfil, p.profile, p.plan, p.velocidad, p.limitat, COALESCE(x.vel_en,'mikrotik') vel_en FROM perfiles p "
+             "LEFT JOIN iw_plan_extra x ON x.perfil_id=p.id WHERE p.id=:i", i=pid)
+    if not s or not str(s["profile"] or "").startswith(PREFIJO):
+        return f"El plan no usa un perfil {PREFIJO}…; no se tocó ningún router"
+    v = valor("SELECT valor FROM iw_ajustes WHERE clave='aprovisionar_routers'") or ""
+    out = []
+    for rid in [int(x) for x in v.split(",") if x.strip().isdigit()]:
+        nom = valor("SELECT nodo FROM server WHERE id=:i", i=rid) or f"router {rid}"
+        try:
+            api = mk.conectar(rid)
+            try:
+                _perfil_inv(api, s, api.leer("/ppp/profile/print"))
+                out.append(f"{nom}: ok")
+            finally:
+                api.cerrar()
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{nom}: {e}")
+    return "; ".join(out) or "No hay routers con alta automática"
 
 
 def _vel(v: str) -> str:
@@ -58,6 +125,8 @@ def _vel(v: str) -> str:
 def _perfil(api, s) -> str:
     """Perfil PPP del plan; si el plan no tiene uno, el «Mkws_profile_<plan>» que usa MikroWISP (se crea con la velocidad del plan)."""
     if s["profile"]:
+        if str(s["profile"]).startswith(PREFIJO):
+            return _perfil_inv(api, s, api.leer("/ppp/profile/print"))
         return s["profile"]
     nombre = f"Mkws_profile_{int(s['idperfil'] or 0)}"
     perfiles = api.leer("/ppp/profile/print")
