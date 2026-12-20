@@ -9,9 +9,9 @@
 <span class="cr-o">o rango</span>
 <label>Desde<input class="f" type="date" name="desde" value="{{ desde }}"></label>
 <label>Hasta<input class="f" type="date" name="hasta" value="{{ hasta }}"></label>
-<label>Rol<details class="cr-rol"><summary class="f">{% if rsel|length == roles|length %}Todos los roles{% elif rsel|length == 1 %}{{ roles[rsel[0]] }}{% else %}{{ rsel|length }} roles{% endif %}</summary><div class="cr-rol-l">
+{% if not alcance_equipo %}<label>Rol<details class="cr-rol"><summary class="f">{% if rsel|length == roles|length %}Todos los roles{% elif rsel|length == 1 %}{{ roles[rsel[0]] }}{% else %}{{ rsel|length }} roles{% endif %}</summary><div class="cr-rol-l">
 <label class="cr-rol-t"><input type="checkbox" onclick="this.closest('.cr-rol-l').querySelectorAll('input[name=rol]').forEach(c=>c.checked=this.checked)" {{ 'checked' if rsel|length == roles|length }}> <b>Todos</b></label>
-{% for k, n in roles.items() %}<label><input type="checkbox" name="rol" value="{{ k }}" {{ 'checked' if k in rsel }}> {{ n }}</label>{% endfor %}</div></details></label>
+{% for k, n in roles.items() %}<label><input type="checkbox" name="rol" value="{{ k }}" {{ 'checked' if k in rsel }}> {{ n }}</label>{% endfor %}</div></details></label>{% endif %}
 <input type="hidden" name="grupo" value="{{ grupo }}">
 <button class="btn prim"><i class="fa-solid fa-filter"></i> Ver</button>
 <a class="btn" href="/erp/comisiones.csv?{{ request.url.query }}"><i class="fa-regular fa-file-excel"></i> Excel</a>

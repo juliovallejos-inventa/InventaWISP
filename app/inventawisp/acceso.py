@@ -100,7 +100,7 @@ _R = [
     (G, r"/erp/comisiones/calc\.json", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar", "crm/comisiones/config"]),
     (P, r"/erp/comisiones/gestion", ["crm/comisiones/gestion"]),
     (P, rf"/erp/comisiones/{N}/anular", ["crm/comisiones/config"]),
-    (G, r"/erp/comisiones(\.csv)?", ["crm/comisiones/ver", "crm/comisiones/config"]),
+    (G, r"/erp/comisiones(\.csv)?", ["crm/comisiones/ver", "crm/comisiones/todas", "crm/comisiones/config"]),
     (G, r"/erp/ventas\.csv", ["crm/ventas/exportar"]),
     (G, r"/erp/ventas", ["crm/ventas/menu"]),
     (P, r"/erp/campo/dni", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar"]),

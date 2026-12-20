@@ -6,7 +6,7 @@
 - La preventa guarda el monto vigente al registrarla (com_modo, com_monto) y solo suma cuando queda INSTALADA.
 - Recuperación: el cliente vuelve 4 meses o más después de su suspensión o retiro. Cambio de plan: solo subir de plan.
   El coordinador las registra al cambiar el plan o activar al cliente (permiso crm/comisiones/gestion).
-- ERP › Ventas › Comisiones: por semanas de corte del mes o rango de fechas (crm/comisiones/ver; el supervisor ve su equipo).
+- ERP › Ventas › Comisiones: por semanas de corte del mes o rango de fechas (crm/comisiones/ver: cada uno ve lo suyo y su equipo; crm/comisiones/todas: todos y filtro por rol).
 """
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -320,14 +320,17 @@ def _alcance(request):
     """None = todos; si no, lista de login_id y de personal_id visibles (supervisor: su equipo)."""
     from . import acceso, ventas_campo as vc
     op = request.state.op or {}
-    if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or _puede(request, "config"):
+    # Julio 20/12: solo el admin (o quien tenga crm/comisiones/todas) ve a todos y filtra por rol. Jefe de ventas, supervisor
+    # y coordinador ven solo lo suyo y su equipo, aunque puedan configurar comisiones.
+    if acceso.es_libre(op) or int(op.get("id") or 0) == 1 or _puede(request, "todas"):
         return None
+    yo_login = int(op.get("id") or 0)
     me = vc.yo(request)
     if not me:
-        return set(), set()
+        return set(), {yo_login}
     ids = set(vc.equipo_de(int(me["id"]))) | {int(me["id"])}
     logins = {int(x["operador_id"]) for x in filas("SELECT id, operador_id FROM iw_crm_personal WHERE operador_id IS NOT NULL")
-              if int(x["id"]) in ids and x["operador_id"]}
+              if int(x["id"]) in ids and x["operador_id"]} | {yo_login}
     return ids, logins
 
 
@@ -418,6 +421,8 @@ def _roles_sel(request):
     """Julio 19/12: filtro por rol del ERP (uno o varios); sin selección = todos."""
     from . import rrhh
     todos = {"": "Sin rol", **rrhh.ROLES}
+    if _alcance(request) is not None:  # sin «ver todas» no hay filtro de roles: ve su equipo completo
+        return todos, list(todos)
     sel = [x for x in request.query_params.getlist("rol") if x in todos]
     return todos, (sel or list(todos))
 
