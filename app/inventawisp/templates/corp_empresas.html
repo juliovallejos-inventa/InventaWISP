@@ -1,30 +1,96 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">Empresas del grupo</div><div class="panel-cuerpo">
 {% include "_corp_css.html" %}{% include "_corp_nav.html" %}
-<p class="cp-ay">Es la misma lista de ERP › RRHH › Empresas (RUC). Aquí se completan los datos que salen en proformas, documentos y facturas de cada RUC: dirección, teléfonos, correos, logo, cómo factura y sus cuentas bancarias. Para registrar un RUC nuevo usa <a href="/erp/rrhh/empresas">Empresas (RUC)</a>.</p>
-{% for e in emp %}<div class="cp-c" style="{{ 'opacity:.6' if not e.activa }}">
-<h3>{% if e.logo %}<img src="/corporativo/empresas/{{ e.id }}/logo" alt="" style="height:30px;max-width:120px;object-fit:contain">{% endif %}{{ e.razon_social or ('RUC ' ~ e.ruc) }} <small style="color:#6b778a;font-weight:400">RUC {{ e.ruc }}{% if e.nombre_corto %} · {{ e.nombre_corto }}{% endif %}{% if not e.activa %} · inactiva{% endif %}</small>
-<span class="der cp-tag {{ 'a' if e.factura_modo == 'sunat' else 'v' }}">{{ FACTURA_MODO.get(e.factura_modo or 'inventa') }}</span></h3>
-<div class="cp-g"><div>
-{% if editar %}<form method="post" action="/corporativo/empresas/{{ e.id }}" enctype="multipart/form-data" class="cp-f">
+<style>
+.eg{border:1px solid #e3e8ef;border-radius:14px;background:#fff;margin-bottom:16px;overflow:hidden;scroll-margin-top:80px}
+.eg-cab{display:flex;align-items:center;gap:14px;padding:14px 18px;background:linear-gradient(180deg,#f8faff,#fff);border-bottom:1px solid #eef1f5}
+.eg-logo{width:64px;height:44px;border-radius:10px;border:1px solid #e3e8ef;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+.eg-logo img{max-width:58px;max-height:38px;object-fit:contain}.eg-logo i{color:#b8c3d3;font-size:20px}
+.eg-cab h3{margin:0;font-size:16px;color:#1f3b66}.eg-cab .sub{font-size:12.5px;color:#6b778a;margin-top:2px}
+.eg-cab .der{margin-left:auto;display:flex;gap:8px;align-items:center}
+.eg-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0}@media(max-width:1100px){.eg-cuerpo{grid-template-columns:1fr}}
+.eg-sec{padding:14px 18px}.eg-sec+.eg-sec{border-left:1px solid #eef1f5}@media(max-width:1100px){.eg-sec+.eg-sec{border-left:0;border-top:1px solid #eef1f5}}
+.eg-sec h4{margin:0 0 10px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#6b778a;display:flex;align-items:center;gap:8px}
+.eg-sec h4 .der{margin-left:auto;text-transform:none;letter-spacing:0}
+.eg-f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}.eg-f label{font-size:12px;color:#6b778a;display:block}.eg-f .f{width:100%;box-sizing:border-box;margin-top:3px}.eg-f .full{grid-column:1/-1}
+.eg-file{display:flex;align-items:center;gap:8px;margin-top:3px}.eg-file input{display:none}.eg-file span{font-size:12px;color:#6b778a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eg-acc{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.kc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid #e3e8ef;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
+.kc.off{opacity:.55;background:#fafbfc}
+.kc-b{width:42px;height:42px;border-radius:10px;background:#e7eefc;color:#1e4fd1;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.05}
+.kc-t{font-weight:700;color:#1f3b66;font-size:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.kc-n{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:#24324a;margin-top:3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.kc-n small{color:#8a96a8;font-family:inherit;font-size:11px}
+.kc-cp{border:0;background:none;color:#8a96a8;cursor:pointer;padding:2px 4px;border-radius:5px}.kc-cp:hover{background:#eef2f8;color:#1e4fd1}
+.kc-ac{display:flex;gap:4px}.kc-ac button{border:1px solid #e3e8ef;background:#fff;border-radius:8px;width:32px;height:32px;cursor:pointer;color:#4b5a70}.kc-ac button:hover{background:#f3f6fd;color:#1e4fd1}.kc-ac .del:hover{color:#c9372c;background:#fdf0ef}
+.kc-vacio{border:1px dashed #cfd8e5;border-radius:12px;padding:18px;text-align:center;color:#6b778a;font-size:13px}
+.kc-add{width:100%;border:1px dashed #b9c5d6;background:#fff;border-radius:10px;padding:9px;color:#2d5be3;font-weight:600;cursor:pointer;margin-top:4px}.kc-add:hover{background:#f3f6fd}
+#kc-md{border:0;border-radius:14px;padding:0;width:min(560px,94vw);box-shadow:0 24px 60px rgba(15,23,42,.35)}#kc-md::backdrop{background:rgba(15,23,42,.5)}
+#kc-md header{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #eef1f5}#kc-md header b{font-size:15px;color:#1f3b66}
+#kc-md header button{margin-left:auto;border:0;background:none;font-size:18px;color:#6b778a;cursor:pointer}
+#kc-md .eg-f{padding:16px 18px}#kc-md footer{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid #eef1f5;background:#fafbfc}
+.kc-sw{display:flex;align-items:center;gap:8px;font-size:13px;color:#24324a;cursor:pointer}
+</style>
+<p class="cp-ay">Datos que salen en proformas, documentos y facturas de cada RUC. Es la misma lista de ERP › RRHH › Empresas (RUC); para registrar un RUC nuevo usa <a href="/erp/rrhh/empresas">Empresas (RUC)</a>.</p>
+{% for e in emp %}<div class="eg" id="emp-{{ e.id }}" style="{{ 'opacity:.65' if not e.activa }}">
+<div class="eg-cab"><div class="eg-logo">{% if e.logo %}<img src="/corporativo/empresas/{{ e.id }}/logo" alt="">{% else %}<i class="fa-regular fa-image"></i>{% endif %}</div>
+<div><h3>{{ e.razon_social or ('RUC ' ~ e.ruc) }}</h3><div class="sub">RUC {{ e.ruc }}{% if e.nombre_corto %} · {{ e.nombre_corto }}{% endif %}{% if not e.activa %} · inactiva{% endif %}</div></div>
+<div class="der"><span class="cp-tag {{ 'a' if e.factura_modo == 'sunat' else 'v' }}">{{ FACTURA_MODO.get(e.factura_modo or 'inventa') }}</span><span class="cp-tag g">{{ e.cuentas|length }} cuenta{{ 's' if e.cuentas|length != 1 }}</span></div></div>
+<div class="eg-cuerpo">
+<div class="eg-sec"><h4><i class="fa-regular fa-building"></i> Datos de la empresa</h4>
+{% if editar %}<form method="post" action="/corporativo/empresas/{{ e.id }}" enctype="multipart/form-data">
+<div class="eg-f">
 <label>Nombre corto<input class="f" name="nombre_corto" value="{{ e.nombre_corto or '' }}"></label>
-<label style="grid-column:span 2">Dirección fiscal<input class="f" name="direccion" value="{{ e.direccion or '' }}"></label>
+<label>Serie de proformas<input class="f" name="serie_proforma" value="{{ e.serie_proforma or 'PRF' }}" maxlength="10"></label>
+<label class="full">Dirección fiscal<input class="f" name="direccion" value="{{ e.direccion or '' }}"></label>
 <label>Teléfonos<input class="f" name="telefonos" value="{{ e.telefonos or '' }}" placeholder="938 111 457, 074 123456"></label>
 <label>Correos<input class="f" name="correos" value="{{ e.correos or '' }}" placeholder="informes@…, cobranza@…"></label>
 <label>Web<input class="f" name="web" value="{{ e.web or '' }}"></label>
 <label>Cómo factura<select class="f" name="factura_modo">{% for k, t in FACTURA_MODO.items() %}<option value="{{ k }}" {{ 'selected' if (e.factura_modo or 'inventa') == k }}>{{ t }}</option>{% endfor %}</select></label>
-<label>Serie de proformas<input class="f" name="serie_proforma" value="{{ e.serie_proforma or 'PRF' }}" maxlength="10"></label>
-<label>Logo (PNG/JPG)<input class="f" type="file" name="logo" accept=".png,.jpg,.jpeg,.webp"></label>
-<div class="full"><button class="btn prim">Guardar datos</button></div></form>
+<label class="full">Logo (PNG/JPG)<span class="eg-file"><label class="btn" style="margin:0;cursor:pointer"><i class="fa-solid fa-upload"></i> {{ 'Cambiar logo' if e.logo else 'Subir logo' }}<input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp"></label><span>{{ 'Ya tiene logo' if e.logo else 'Sin logo' }}</span></span></label>
+</div>
+<div class="eg-acc"><button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar datos</button></div></form>
 {% else %}<div class="cp-dl"><span>Dirección</span><span>{{ e.direccion or '—' }}</span><span>Teléfonos</span><span>{{ e.telefonos or '—' }}</span><span>Correos</span><span>{{ e.correos or '—' }}</span><span>Web</span><span>{{ e.web or '—' }}</span></div>{% endif %}
-</div><div>
-<b style="font-size:13px;color:#1f3b66">Cuentas bancarias</b>
-<div class="cp-w"><table class="cp-t no-dt" style="margin-top:6px"><tr><th>Banco</th><th>Tipo</th><th>Moneda</th><th>Cuenta</th><th>CCI</th><th class="c">En proforma</th>{% if editar %}<th></th>{% endif %}</tr>
-{% for k in e.cuentas %}<tr style="{{ 'opacity:.5' if not k.activa }}"><td>{{ k.banco }}</td><td>{{ TIPOS_CUENTA.get(k.tipo, k.tipo) }}</td><td>{{ 'US$' if k.moneda == 'USD' else 'S/' }}</td><td class="nw">{{ k.numero }}</td><td class="nw" style="font-size:12px">{{ k.cci }}</td><td class="c">{{ 'Sí' if k.en_proforma else 'No' }}</td>
-{% if editar %}<td style="white-space:nowrap"><details class="cp-d" style="display:inline-block"><summary>editar</summary><form method="post" action="/corporativo/empresas/{{ e.id }}/cuentas/{{ k.id }}" class="cp-f" style="min-width:280px;margin-top:6px">{% with k=k %}{% include "_corp_cuenta_campos.html" %}{% endwith %}<label><span class="cp-chk"><label><input type="checkbox" name="inactiva" value="1" {{ 'checked' if not k.activa }}> Inactiva</label></span></label><div class="full"><button class="btn prim">Guardar</button></div></form></details>
-<form class="inl" method="post" action="/corporativo/empresas/{{ e.id }}/cuentas/{{ k.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta cuenta?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td>{% endif %}</tr>
-{% else %}<tr><td colspan="7" class="cp-vacio">Sin cuentas registradas.</td></tr>{% endfor %}</table></div>
-{% if editar %}<details class="cp-d" style="margin-top:6px"><summary><i class="fa-solid fa-plus"></i> Agregar cuenta</summary><form method="post" action="/corporativo/empresas/{{ e.id }}/cuentas" class="cp-f" style="margin-top:6px">{% with k=None %}{% include "_corp_cuenta_campos.html" %}{% endwith %}<div class="full"><button class="btn prim">Agregar</button></div></form></details>{% endif %}
+</div>
+<div class="eg-sec"><h4><i class="fa-solid fa-building-columns"></i> Cuentas bancarias</h4>
+{% for k in e.cuentas %}<div class="kc {{ 'off' if not k.activa }}">
+<div class="kc-b">{{ (k.banco or '?')[:4] if (k.banco or '')|length <= 5 else (k.banco.split()|map('first')|join)[:4]|upper }}</div>
+<div><div class="kc-t">{{ k.banco }} <span class="cp-tag g">{{ TIPOS_CUENTA.get(k.tipo, k.tipo) }}</span><span class="cp-tag {{ 'v' if k.moneda == 'USD' else '' }}">{{ 'US$ Dólares' if k.moneda == 'USD' else 'S/ Soles' }}</span>{% if k.en_proforma %}<span class="cp-tag v" title="Sale en el PDF de las proformas"><i class="fa-solid fa-check"></i> En proforma</span>{% endif %}{% if not k.activa %}<span class="cp-tag r">Inactiva</span>{% endif %}</div>
+{% if k.numero %}<div class="kc-n"><small>Cuenta</small> {{ k.numero }} <button type="button" class="kc-cp" data-c="{{ k.numero }}" title="Copiar"><i class="fa-regular fa-copy"></i></button></div>{% endif %}
+{% if k.cci %}<div class="kc-n"><small>CCI</small> {{ k.cci }} <button type="button" class="kc-cp" data-c="{{ k.cci }}" title="Copiar"><i class="fa-regular fa-copy"></i></button></div>{% endif %}</div>
+{% if editar %}<div class="kc-ac"><button type="button" class="kc-ed" title="Editar" data-url="/corporativo/empresas/{{ e.id }}/cuentas/{{ k.id }}" data-k='{{ {"banco": k.banco, "tipo": k.tipo, "moneda": k.moneda, "numero": k.numero, "cci": k.cci, "orden": k.orden, "en_proforma": k.en_proforma, "activa": k.activa}|tojson|forceescape }}'><i class="fa-solid fa-pen"></i></button>
+<form class="inl" method="post" action="/corporativo/empresas/{{ e.id }}/cuentas/{{ k.id }}/eliminar" onsubmit="return confirm('¿Eliminar la cuenta {{ k.banco }} {{ k.numero }}?')"><button class="del" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></div>{% else %}<span></span>{% endif %}
+</div>{% else %}<div class="kc-vacio"><i class="fa-solid fa-building-columns" style="font-size:20px;color:#b8c3d3"></i><br>Sin cuentas registradas.</div>{% endfor %}
+{% if editar %}<button type="button" class="kc-add" data-url="/corporativo/empresas/{{ e.id }}/cuentas" data-emp="{{ e.nombre_corto or e.razon_social }}"><i class="fa-solid fa-plus"></i> Agregar cuenta</button>{% endif %}
 </div></div></div>
 {% else %}<p class="cp-vacio">No hay empresas registradas. Regístralas en <a href="/erp/rrhh/empresas">ERP › RRHH › Empresas (RUC)</a>.</p>{% endfor %}
+{% if editar %}<dialog id="kc-md"><form method="post" id="kc-f">
+<header><b id="kc-tit">Cuenta bancaria</b><button type="button" id="kc-x" title="Cerrar">&times;</button></header>
+<div class="eg-f">
+<label>Banco<input class="f" name="banco" list="cp-bancos" required placeholder="BCP, BBVA…"></label>
+<label>Tipo<select class="f" name="tipo">{% for t, tx in TIPOS_CUENTA.items() %}<option value="{{ t }}">{{ tx }}</option>{% endfor %}</select></label>
+<label>Moneda<select class="f" name="moneda"><option value="PEN">Soles (S/)</option><option value="USD">Dólares (US$)</option></select></label>
+<label>Orden en la lista<input class="f" type="number" name="orden" value="0"></label>
+<label class="full">Número de cuenta<input class="f" name="numero" placeholder="305-2209838-0-02"></label>
+<label class="full">CCI (20 dígitos)<input class="f" name="cci" maxlength="23" inputmode="numeric" placeholder="002 305 00220983800219"></label>
+<label class="kc-sw"><input type="checkbox" name="en_proforma" value="1"> Mostrar en las proformas</label>
+<label class="kc-sw" id="kc-in"><input type="checkbox" name="inactiva" value="1"> Cuenta inactiva</label>
+</div>
+<footer><button type="button" class="btn" id="kc-c">Cancelar</button><button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar cuenta</button></footer>
+<datalist id="cp-bancos"><option value="BCP"><option value="BBVA"><option value="Interbank"><option value="Scotiabank"><option value="Banco de la Nación"><option value="BanBif"><option value="Caja Piura"><option value="Caja Trujillo"></datalist>
+</form></dialog>{% endif %}
+<script>(()=>{
+document.querySelectorAll('.kc-cp').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.c);const i=b.innerHTML;b.innerHTML='<i class="fa-solid fa-check"></i>';setTimeout(()=>b.innerHTML=i,1200)}));
+document.querySelectorAll('.eg-file input').forEach(i=>i.addEventListener('change',()=>{const s=i.closest('.eg-file').querySelector('span');s.textContent=i.files[0]?i.files[0].name:'';s.style.color='#1e4fd1'}));
+const md=document.getElementById('kc-md');if(!md)return;const f=document.getElementById('kc-f');
+const abrir=(url,k,tit)=>{f.action=url;document.getElementById('kc-tit').textContent=tit;
+ f.banco.value=k.banco||'';f.tipo.value=k.tipo||'corriente';f.moneda.value=k.moneda||'PEN';f.numero.value=k.numero||'';f.cci.value=k.cci||'';f.orden.value=k.orden||0;
+ f.en_proforma.checked=k.en_proforma===undefined?true:!!+k.en_proforma;f.inactiva.checked=k.activa!==undefined&&!+k.activa;document.getElementById('kc-in').style.display=k.banco?'':'none';
+ md.showModal();f.banco.focus()};
+document.querySelectorAll('.kc-ed').forEach(b=>b.addEventListener('click',()=>{const k=JSON.parse(b.dataset.k);abrir(b.dataset.url,k,'Editar cuenta '+(k.banco||''))}));
+document.querySelectorAll('.kc-add').forEach(b=>b.addEventListener('click',()=>abrir(b.dataset.url,{},'Nueva cuenta · '+b.dataset.emp)));
+['kc-x','kc-c'].forEach(id=>document.getElementById(id).addEventListener('click',()=>md.close()));
+md.addEventListener('click',e=>{if(e.target===md)md.close()});
+f.addEventListener('submit',e=>{const c=f.cci.value.replace(/\D/g,'');if(c&&c.length!==20){e.preventDefault();alert('El CCI debe tener 20 dígitos (tiene '+c.length+').')}});
+})();</script>
 </div></div>{% endblock %}

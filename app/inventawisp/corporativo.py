@@ -654,11 +654,17 @@ def empresas_pag(request: Request):
                    TIPOS_CUENTA=TIPOS_CUENTA, MONEDAS=MONEDAS, FACTURA_MODO=FACTURA_MODO)
 
 
+def _ir_emp(eid: int, ok="", error=""):
+    """Vuelve a Empresas del grupo, a la tarjeta de la empresa."""
+    q = ("?ok=" + quote(ok)) if ok else ("?error=" + quote(error)) if error else ""
+    return RedirectResponse(f"{BASE}/empresas{q}#emp-{eid}", status_code=303)
+
+
 @r.post(BASE + "/empresas/{eid:int}")
 async def empresa_datos(request: Request, eid: int):
     tablas()
     if not valor("SELECT id FROM iw_rrhh_empresas WHERE id=:i", i=eid):
-        return _ir(BASE + "/empresas", error="Empresa no encontrada")
+        return _ir_emp(eid, error="Empresa no encontrada")
     f = await request.form()
     d = {"direccion": _txt(f.get("direccion"), 200), "telefonos": _txt(f.get("telefonos"), 150), "correos": _txt(f.get("correos"), 250),
          "web": _txt(f.get("web"), 120), "factura_modo": "sunat" if f.get("factura_modo") == "sunat" else "inventa",
@@ -677,9 +683,9 @@ async def empresa_datos(request: Request, eid: int):
         with engine.begin() as c:
             c.execute(text("UPDATE iw_rrhh_empresas SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:id"), {**d, "id": eid})
     except ValueError as e:
-        return _ir(BASE + "/empresas", error=str(e))
+        return _ir_emp(eid, error=str(e))
     _log(0, _op(request), f"Empresa del grupo ID {eid}: datos de contacto actualizados")
-    return _ir(BASE + "/empresas", ok="Datos de la empresa guardados")
+    return _ir_emp(eid, ok="Datos de la empresa guardados")
 
 
 @r.get(BASE + "/empresas/{eid:int}/logo")
@@ -699,9 +705,9 @@ async def cuenta_guardar(request: Request, eid: int, kid: int = 0):
          "cci": "".join(ch for ch in str(f.get("cci") or "") if ch.isdigit())[:30], "en_proforma": 1 if f.get("en_proforma") else 0,
          "orden": _int(f.get("orden")), "activa": 0 if f.get("inactiva") else 1}
     if not d["banco"] or not (d["numero"] or d["cci"]):
-        return _ir(BASE + "/empresas", error="Escribe el banco y el número de cuenta o CCI")
+        return _ir_emp(eid, error="Escribe el banco y el número de cuenta o CCI")
     if d["cci"] and len(d["cci"]) != 20:
-        return _ir(BASE + "/empresas", error="El CCI debe tener 20 dígitos")
+        return _ir_emp(eid, error="El CCI debe tener 20 dígitos")
     with engine.begin() as c:
         if kid:
             c.execute(text("UPDATE iw_rrhh_empresa_cuentas SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:id AND empresa_id=:e"),
@@ -709,7 +715,7 @@ async def cuenta_guardar(request: Request, eid: int, kid: int = 0):
         else:
             c.execute(text("INSERT INTO iw_rrhh_empresa_cuentas (empresa_id, " + ", ".join(d) + ") VALUES (:e, " + ", ".join(f":{k}" for k in d) + ")"),
                       {**d, "e": eid})
-    return _ir(BASE + "/empresas", ok="Cuenta guardada")
+    return _ir_emp(eid, ok="Cuenta guardada")
 
 
 @r.post(BASE + "/empresas/{eid:int}/cuentas/{kid:int}/eliminar")
@@ -717,7 +723,7 @@ def cuenta_eliminar(request: Request, eid: int, kid: int):
     tablas()
     with engine.begin() as c:
         c.execute(text("DELETE FROM iw_rrhh_empresa_cuentas WHERE id=:i AND empresa_id=:e"), {"i": kid, "e": eid})
-    return _ir(BASE + "/empresas", ok="Cuenta eliminada")
+    return _ir_emp(eid, ok="Cuenta eliminada")
 
 
 def cuentas_empresa(eid: int, solo_proforma=True) -> list[dict]:
