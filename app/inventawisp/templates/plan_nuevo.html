@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block titulo %}Nuevo Perfil{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">Nuevo Perfil</div><div class="panel-cuerpo pn">
 {% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-<form method="post" action="/planes/nuevo{{ '?modal=1' if request.query_params.get('modal') == '1' }}"><input type="hidden" name="reuso" value="1"><input type="hidden" name="id_mikrotik" value="0">
+<form method="post" action="/planes/nuevo{{ '?modal=1' if request.query_params.get('modal') == '1' }}"><input type="hidden" name="reuso" value="1">
 <div class="ptabs" style="margin-bottom:14px"><a data-t="plan" class="on"><i class="fa-solid fa-gauge-high"></i> Plan</a><a data-t="promo"><i class="fa-solid fa-tags"></i> Promoción</a></div>
 <div class="pn-sec on" data-t="plan">
 <div class="pn-a">
@@ -9,6 +9,7 @@
 <label>Descripción</label><div><input class="f" name="descripcion" placeholder="Internet banda ancha  4Mbps/2Mbps"><small class="nota-n">* Texto para la Facturación</small></div>
 <label>Precio Plan</label><div><div class="ig" style="max-width:260px"><span class="ig-ad">S/.</span><input class="f" name="costo" type="number" step="any" placeholder="100" required></div></div>
 <label>Impuesto (%)</label><div><div class="ig" style="max-width:260px"><input class="f" name="impuesto" type="number" step="any" value="{{ v.impuesto }}"><span class="ig-ad"><i class="fa-solid fa-percent"></i></span></div></div>
+<label>Routers</label><div><select class="f" name="id_mikrotik" multiple data-tagsel style="width:100%">{% for ov, ot in routers %}<option value="{{ ov }}">{{ ot }}</option>{% endfor %}</select><small class="nota-n">* Puede seleccionar en qué routers va a estar disponible este plan. Vacío = todos los routers.</small></div>
 <label>No crear reglas <i class="fa-regular fa-circle-question tip" title="Activado: el sistema no crea colas ni reglas en el MikroTik para los clientes con este plan"></i></label><div><label class="sw az"><input type="checkbox" name="api"><span></span></label></div>
 </div><hr class="pn-hr">
 <div class="pn-b">
@@ -20,6 +21,8 @@
 <label>Burst Time</label><div><div class="ig"><input class="f" name="burst_time" value="0"><span class="ig-ad">seg</span></div><small class="pn-n">Tiempo de Ráfaga</small></div>
 <label>Prioridad</label><div><select class="f" name="prioridad">{% for a,b in prioridad %}<option value="{{ a }}" {{ 'selected' if a == '8' }}>{{ b }}</option>{% endfor %}</select></div>
 <label>Addresslist</label><div><input class="f" name="lista" placeholder="habilitados"><small class="nota-n">*Opcional Lista personalizada ejm: habilitados</small></div>
+<label class="nr-solo" hidden>Profile</label><div class="nr-solo" hidden><input class="f" name="profile" placeholder="PLAN_2MEGAS"><small class="nota-n">* Nombre del Perfil PPPoE/Hotspot</small></div>
+<label class="nr-solo" hidden>Addresslist PCQ</label><div class="nr-solo" hidden><input class="f" name="pcq" placeholder="Lista utilizada en su mikrotik"><small class="nota-n">* Lista addresslist para PCQ + Addresslist</small></div>
 </div>
 </div><div class="pn-sec" data-t="promo"><div class="pn-a pn-promo">
 <label>Plan con promoción</label><div><label class="sw az"><input type="checkbox" name="es_promo" value="1" id="es_promo" {{ 'checked' if promo }}><span></span></label><small class="nota-n">* Actívalo para que el plan tenga precio especial los primeros meses. Sale con la etiqueta «PROMOCIÓN» en la lista.</small></div>
@@ -45,4 +48,11 @@ function calc(){const d=+document.getElementById('descarga').value||0,u=+documen
  const bl=p('burst_limit');document.getElementById('n-burst_limit').textContent='RX/TX: '+k(Math.round(u*(1+bl)))+'/'+k(Math.round(d*(1+bl)));
  const bt=p('burst_threshold');document.getElementById('n-burst_threshold').textContent='RX/TX: '+k(Math.round(u*bt))+'/'+k(Math.round(d*bt))}
 document.querySelectorAll('.pn-b input').forEach(i=>i.addEventListener('input',calc));calc();
-</script>{% endblock %}
+</script><script>/* Julio 19/12: con «No crear reglas» se apagan los campos de colas que no se usan; Profile y Addresslist PCQ sí aplican */
+(function(){var sw=document.querySelector('input[name=api]');if(!sw)return;
+var OFF=['limitat','burst_limit','burst_threshold','burst_time','prioridad','lista','parent'],ON=['profile','pcq'];
+function fila(n){var i=document.querySelector('[name='+n+']');if(!i)return [];var d=i.closest('.pn-b>div,.form-h>div');return d?[d,d.previousElementSibling]:[]}
+function upd(){var on=sw.checked;OFF.forEach(function(n){fila(n).forEach(function(e){e&&e.classList.toggle('nr-off',on)})});
+document.querySelectorAll('.nr-solo').forEach(function(e){e.hidden=!on})}
+sw.addEventListener('change',upd);upd()})();</script>
+<style>.nr-off{opacity:.35;pointer-events:none;user-select:none}</style>{% endblock %}

@@ -58,4 +58,11 @@ function calcVel(){const d=n('descarga'),s=n('subida'),p=x=>Math.round(x*n('limi
  document.getElementById('h-bth').textContent='RX/TX: '+(bt?Math.round(s*bt/100)+' Kbps / '+Math.round(d*bt/100)+' Kbps':'0/0');}
 function convMbps(k){const m=prompt('Velocidad en Mbps',(n(k)/1000)||'');if(m===null)return;const v=parseFloat(m.replace(',','.'));if(!isNaN(v)){F[k].value=Math.round(v*1000);calcVel()}}
 calcVel();
-</script>{% endblock %}
+</script><script>/* Julio 19/12: con «No crear reglas» se apagan los campos de colas que no se usan; Profile y Addresslist PCQ sí aplican */
+(function(){var sw=document.querySelector('input[name=api]');if(!sw)return;
+var OFF=['limitat','burst_limit','burst_threshold','burst_time','prioridad','lista','parent'],ON=['profile','pcq'];
+function fila(n){var i=document.querySelector('[name='+n+']');if(!i)return [];var d=i.closest('.pn-b>div,.form-h>div');return d?[d,d.previousElementSibling]:[]}
+function upd(){var on=sw.checked;OFF.forEach(function(n){fila(n).forEach(function(e){e&&e.classList.toggle('nr-off',on)})});
+document.querySelectorAll('.nr-solo').forEach(function(e){e.hidden=!on})}
+sw.addEventListener('change',upd);upd()})();</script>
+<style>.nr-off{opacity:.35;pointer-events:none;user-select:none}</style>{% endblock %}

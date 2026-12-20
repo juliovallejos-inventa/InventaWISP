@@ -147,7 +147,7 @@ def internet_form(request: Request, pid: int = 0):
     if not pid:  # «Nuevo Perfil» de MikroWISP: una sola ventana (las pestañas son para Editar)
         from . import promociones
         return _pagina(request, "plan_nuevo.html", v=v, prioridad=PRIORIDAD, promo=request.query_params.get("promo") == "1",
-                       tipos=promociones.TIPOS)
+                       tipos=promociones.TIPOS, routers=[(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")])
     usos = valor("SELECT COUNT(*) FROM tblservicios WHERE idperfil=:i", i=pid) if pid else 0
     nota = f"Este plan lo usan {usos} servicios. Cambiar el precio aquí no cambia el costo ya asignado a cada servicio." if usos else ""
     routers = [(str(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
