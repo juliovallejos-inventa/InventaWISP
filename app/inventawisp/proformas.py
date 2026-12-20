@@ -381,6 +381,9 @@ async def vista_previa(request: Request):
     for it in items:
         it["sub"] = _r2(_d(it["cantidad"]) * _d(it["precio"]))
     html = _render(d, items, emp, corp.cuentas_empresa(int(emp["id"])) if emp else [])
+    if request.query_params.get("pdf") == "1":  # PDF temporal: no se guarda en ningún lado
+        from .pdf import como_pdf
+        return como_pdf(None, HTMLResponse(html), f"Proforma {d['numero']} (vista previa)")
     aviso = ('<div style="position:sticky;top:0;background:#fff3cd;color:#7a5a00;font:13px Segoe UI,Arial;padding:8px 14px;'
              'border-bottom:1px solid #f0d58a;z-index:9">Vista previa sin guardar. Cierra esta pestaña y pulsa «Guardar proforma» para conservarla.</div>')
     return HTMLResponse(html.replace("<body>", "<body>" + aviso, 1))
