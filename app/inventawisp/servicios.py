@@ -68,25 +68,35 @@ def _grupos_internet():
     ]
 
 
-def _subtabs(act: str) -> str:
-    """Pestañas dentro de Internet: planes importados (de MikroWISP y los de siempre) y planes promocionales (nuevos)."""
+def _subtabs(act: str, est: str = "") -> str:
+    """Pestañas dentro de Internet: planes importados (de MikroWISP y los de siempre) y planes promocionales (nuevos).
+    Julio 19/12: además filtro Activos / Desactivados / Todos."""
     from . import promociones
     promociones.tablas()
     n = valor("SELECT COUNT(*) FROM iw_promociones WHERE es_plan=1") or 0
-    b = lambda k, u, t: (f'<a href="{u}" class="btn{" prim" if k == act else ""}" style="border-radius:16px">{t}</a>')  # noqa: E731
-    return ('<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">' + b("todos", "/planes", '<i class="fa-solid fa-layer-group"></i> Todos')
-            + b("imp", "/planes?vista=importados", '<i class="fa-solid fa-box-archive"></i> Planes importados')
-            + b("promo", "/planes?vista=promo", f'<i class="fa-solid fa-tags"></i> Con promoción ({n})') + '</div>')
+    vq = {"todos": "", "imp": "vista=importados", "promo": "vista=promo"}
+    u = lambda v, e: "/planes" + ("?" + "&".join(x for x in (vq[v], f"estado={e}" if e else "") if x) if (vq[v] or e) else "")  # noqa: E731
+    b = lambda k, url, t, on: (f'<a href="{url}" class="btn{" prim" if on else ""}" style="border-radius:16px">{t}</a>')  # noqa: E731
+    return ('<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">'
+            + b("todos", u("todos", est), '<i class="fa-solid fa-layer-group"></i> Todos', act == "todos")
+            + b("imp", u("imp", est), '<i class="fa-solid fa-box-archive"></i> Planes importados', act == "imp")
+            + b("promo", u("promo", est), f'<i class="fa-solid fa-tags"></i> Con promoción ({n})', act == "promo")
+            + '<span style="width:1px;height:22px;background:#ccd0d4;margin:0 4px"></span>'
+            + b("", u(act, "activos"), '<i class="fa-solid fa-circle-check"></i> Activos', est == "activos")
+            + b("", u(act, "desactivados"), '<i class="fa-solid fa-ban"></i> Desactivados', est == "desactivados")
+            + b("", u(act, ""), 'Todos los estados', not est) + '</div>')
 
 
 @r.get("/planes")
-def internet(request: Request, vista: str = ""):
+def internet(request: Request, vista: str = "", estado: str = ""):
     from . import promociones
     promociones.tablas()
+    estado = estado if estado in ("activos", "desactivados") else ""
+    w_est = {"activos": " AND COALESCE(p.is_disabled,0)=0", "desactivados": " AND COALESCE(p.is_disabled,0)=1"}.get(estado, "")
     if vista == "promo":
         lst = filas("SELECT p.id, p.plan, p.velocidad, p.costo, p.is_disabled, pr.id promo_id, pr.tipo, pr.valor, pr.meses, pr.permanencia, "
                     "pr.vigente_hasta, (SELECT COUNT(*) FROM tblservicios s WHERE s.idperfil=p.id) servicios FROM iw_promociones pr "
-                    "JOIN perfiles p ON p.id=pr.idperfil WHERE pr.es_plan=1 ORDER BY p.id DESC")
+                    "JOIN perfiles p ON p.id=pr.idperfil WHERE pr.es_plan=1" + w_est + " ORDER BY p.id DESC")
         for x in lst:
             sub, _, baj = (x["velocidad"] or "/").partition("/")
             x["descarga"] = baj.replace("K", "")
@@ -94,7 +104,7 @@ def internet(request: Request, vista: str = ""):
             x["perm"] = f"{x['permanencia']} meses" if int(x["permanencia"] or 0) else "Sin permanencia"
             x["terminos"] = f'<a href="/planes/promociones/{x["promo_id"]}" data-modal="md" title="Editar condiciones de la promoción"><i class="fa-solid fa-tags"></i></a>'
         return _pagina(request, "lista.html", titulo="Planes promocionales", pk="id", filas=lst, pestanas=PESTANAS, pestana="internet",
-                       arriba=_subtabs("promo"),
+                       arriba=_subtabs("promo", estado),
                        columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"), ("costo", "Precio normal", "soles"),
                                  ("cond", "Promoción", ""), ("perm", "Contrato", ""), ("vigente_hasta", "Se vende hasta", "fecha"),
                                  ("servicios", "Servicios", "badge"), ("terminos", "", "html")],
@@ -105,8 +115,9 @@ def internet(request: Request, vista: str = ""):
     lista = filas(
         "SELECT p.id, p.plan, p.velocidad, p.costo, p.is_disabled, SUM(u.estado='ACTIVO') activos, "
         "SUM(u.estado='SUSPENDIDO') suspendidos FROM perfiles p LEFT JOIN tblservicios s ON s.idperfil=p.id "
-        "LEFT JOIN usuarios u ON u.id=s.idcliente " + ("WHERE p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1) " if vista == "importados" else "")
-        + "GROUP BY p.id ORDER BY p.id")
+        "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE 1=1" + w_est
+        + (" AND p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1)" if vista == "importados" else "")
+        + " GROUP BY p.id ORDER BY p.id")
     promo_ids = {int(x["idperfil"]) for x in filas("SELECT idperfil FROM iw_promociones WHERE es_plan=1")}
     for x in lista:
         sub, _, baj = (x["velocidad"] or "/").partition("/")
@@ -117,7 +128,7 @@ def internet(request: Request, vista: str = ""):
         if int(x["is_disabled"] or 0):  # como MikroWISP: etiqueta naranja junto al nombre
             x["plan_extra"] += ' <span class="lbl" style="background:#f59c1a;font-size:9px">DESACTIVADO</span>'
     return _pagina(request, "lista.html", titulo="Servicios de internet", pk="id", filas=lista, pestanas=PESTANAS,
-                   pestana="internet", arriba=_subtabs("imp" if vista == "importados" else "todos"),
+                   pestana="internet", arriba=_subtabs("imp" if vista == "importados" else "todos", estado),
                    columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
                              ("subida", "Subida Kbps", "num"), ("costo", "Precio", "soles"), ("activos", "Activos", "badge"),
                              ("suspendidos", "Suspendidos", "badge2")],
