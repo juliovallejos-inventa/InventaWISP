@@ -246,8 +246,8 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
     filas_ = []
     if grupo in ("", "ventas", "recuperacion"):
         for v in filas("SELECT v.id, v.vendedor_id, v.nombre, v.dni, v.tipo, v.perfil_id, v.com_modo, v.com_monto, v.instalado, v.cliente_id, "
-                       "p.nombre vendedor, pf.plan FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
-                       "LEFT JOIN perfiles pf ON pf.id=v.perfil_id WHERE v.estado='instalada' AND DATE(v.instalado) BETWEEN :d AND :h",
+                       "p.nombre vendedor, pf.plan, COALESCE(sv.costo, v.precio) pago FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
+                       "LEFT JOIN perfiles pf ON pf.id=v.perfil_id LEFT JOIN tblservicios sv ON sv.id=v.servicio_id WHERE v.estado='instalada' AND DATE(v.instalado) BETWEEN :d AND :h",
                        d=desde, h=hasta):
             if alc is not None and int(v["vendedor_id"] or 0) not in alc[0]:
                 continue
@@ -258,9 +258,11 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             monto = v["com_monto"] if v["com_monto"] is not None else calcular(int(v["perfil_id"] or 0), m, conf=conf)
             filas_.append({"grupo": g, "modo": m, "quien": (v["vendedor"] or "Sin vendedor").title(), "rol": "Ventas", "fecha": v["instalado"].date()
                            if isinstance(v["instalado"], datetime) else v["instalado"], "ref": f"Venta Nº {v['id']}", "url": f"/erp/campo/{v['id']}",
-                           "cliente": v["nombre"], "plan": v["plan"] or "", "plan_ant": "", "monto": Decimal(str(monto or 0)), "gid": 0})
+                           "cliente": v["nombre"], "plan": v["plan"] or "", "plan_ant": "", "monto": Decimal(str(monto or 0)), "gid": 0,
+                           "pago": v["pago"]})
     if grupo in ("", "recuperacion", "cambio_plan"):
-        for x in filas("SELECT g.*, l.nombre quien, u.nombre cliente, pf.plan, pa.plan plan_ant FROM iw_comisiones g LEFT JOIN login l ON l.id=g.login_id "
+        for x in filas("SELECT g.*, l.nombre quien, u.nombre cliente, pf.plan, pa.plan plan_ant, sv.costo pago FROM iw_comisiones g LEFT JOIN login l ON l.id=g.login_id "
+                       "LEFT JOIN tblservicios sv ON sv.id=g.servicio_id "
                        "LEFT JOIN usuarios u ON u.id=g.cliente_id LEFT JOIN perfiles pf ON pf.id=g.perfil_id LEFT JOIN perfiles pa ON pa.id=g.perfil_ant "
                        "WHERE g.estado='vigente' AND g.fecha BETWEEN :d AND :h", d=desde, h=hasta):
             if grupo and x["modo"] != grupo:
@@ -270,7 +272,7 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             filas_.append({"grupo": x["modo"], "modo": x["modo"], "quien": (x["quien"] or "—").title(), "rol": "Gestión", "fecha": x["fecha"],
                            "ref": MODOS[x["modo"]] + (f" · {x['origen']}" if x["origen"] else ""), "url": f"/clientes/{x['cliente_id']}",
                            "cliente": x["cliente"] or "", "plan": x["plan"] or "", "plan_ant": x["plan_ant"] or "",
-                           "monto": Decimal(str(x["monto"] or 0)), "gid": int(x["id"])})
+                           "monto": Decimal(str(x["monto"] or 0)), "gid": int(x["id"]), "pago": x["pago"]})
     filas_.sort(key=lambda z: (z["quien"], z["fecha"]))
     return filas_
 
@@ -333,8 +335,8 @@ def reporte_csv(request: Request, anio: int = 0, mes: int = 0, desde: str = "", 
     d1, d2, _ = _periodos(anio or hoy.year, mes or hoy.month, desde, hasta)
     out = io.StringIO()
     w = csv.writer(out, delimiter=";")
-    w.writerow(["Persona", "Fecha", "Tipo", "Referencia", "Cliente", "Plan anterior", "Plan", "Comisión S/"])
+    w.writerow(["Persona", "Fecha", "Tipo", "Referencia", "Cliente", "Plan anterior", "Plan", "Paga al mes S/", "Comisión S/"])
     for x in datos(request, d1, d2, grupo if grupo in GRUPOS else ""):
-        w.writerow([x["quien"], x["fecha"].strftime("%d/%m/%Y"), MODOS[x["modo"]], x["ref"], x["cliente"], x["plan_ant"], x["plan"], f"{x['monto']:.2f}".replace(".", ",")])
+        w.writerow([x["quien"], x["fecha"].strftime("%d/%m/%Y"), MODOS[x["modo"]], x["ref"], x["cliente"], x["plan_ant"], x["plan"], f"{float(x['pago'] or 0):.2f}".replace(".", ","), f"{x['monto']:.2f}".replace(".", ",")])
     return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="comisiones_{d1:%Y%m%d}_{d2:%Y%m%d}.csv"'})
