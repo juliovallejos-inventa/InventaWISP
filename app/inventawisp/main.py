@@ -558,6 +558,7 @@ COLS_CLIENTES = {
     "estrato": ("a.tipo_estrato", "a.tipo_estrato", False), "fretiro": ("a.fecha_retirado", "a.fecha_retirado", False),
     "telefonos": ("u.Telefonos", "u.Telefonos", False), "origen": ("u.origen", "u.origen", False),
     "status": ("u.estado", "u.estado", False),
+    "precio": ("s.costo", "MAX(s.costo)", False),  # Julio 20/12: precio de cada servicio, como IP o PPPoE
 }
 
 
@@ -621,6 +622,7 @@ def clientes(request: Request, q: str = "", estado: str = "", pagina_n: int = 1,
             "LEFT JOIN tblavisouser a ON a.cliente=u.id LEFT JOIN zonas z ON z.id=a.zona")
     campos = ("SELECT u.id, u.nombre, u.cedula, u.estado, u.movil, a.fecha_suspendido, z.zona, u.Vendedor vendedor, "
               " GROUP_CONCAT(s.ip ORDER BY s.id SEPARATOR ', ') ip, GROUP_CONCAT(s.pppuser ORDER BY s.id SEPARATOR ', ') pppuser, "
+              " GROUP_CONCAT(FORMAT(COALESCE(s.costo,0),2) ORDER BY s.id SEPARATOR '| ') precios, "
               " GROUP_CONCAT(COALESCE(sv.nodo,'') ORDER BY s.id SEPARATOR ', ') pops, MIN(s.instalado) instalado, "
               " GROUP_CONCAT(DATE_FORMAT(s.instalado,'%d/%m/%Y') ORDER BY s.id SEPARATOR ', ') instalados, SUM(s.costo) total_cobrar, "
               " (SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado') deuda, "
@@ -676,13 +678,14 @@ CLIENTES_ETIQUETAS = {"nombre": "Nombre", "ip": "Ip", "fsusp": "Fecha suspendido
                       "upago": "Ultimo pago", "uvence": "Ultimo vencimiento", "estrato": "Tipo estrato", "dirp": "Direccion principal",
                       "dir": "Direccion", "mac": "Mac", "diapago": "Dia pago", "correo": "Correo", "telefono": "Telefono",
                       "plan": "Plan", "codigo": "Codigo", "pasarela": "Pasarela", "coord": "Coordenadas", "status": "Status",
-                      "fretiro": "Fecha retirado", "telefonos": "Telefonos", "origen": "Origen"}
+                      "fretiro": "Fecha retirado", "telefonos": "Telefonos", "origen": "Origen", "precio": "Precio servicio"}
 _CAMPO_EXP = {"nombre": "nombre", "ip": "ip", "fsusp": "fecha_suspendido", "deuda": "deuda", "movil": "movil", "router": "pops",
               "instalado": "instalado", "cedula": "cedula", "ppp": "pppuser", "total": "total_cobrar", "zona": "zona",
               "vendedor": "vendedor", "id": "id", "ipap": "ipap", "upago": "ultimo_pago", "uvence": "ultimo_vencimiento",
               "estrato": "tipo_estrato", "dirp": "direccion_principal", "dir": "direcciones", "mac": "macs", "diapago": "diapago",
               "correo": "correo", "telefono": "telefono", "plan": "planes", "codigo": "codigo", "pasarela": "pasarela",
-              "coord": "coords", "status": "estado", "fretiro": "fecha_retirado", "telefonos": "telefonos", "origen": "origen"}
+              "coord": "coords", "status": "estado", "fretiro": "fecha_retirado", "telefonos": "telefonos", "origen": "origen",
+              "precio": "precios"}
 
 
 def _exportar_clientes(lista, formato, cols):
