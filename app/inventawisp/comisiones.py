@@ -20,7 +20,15 @@ from .db import engine, fila, filas, valor, una_vez
 r = APIRouter()
 BASE = "/erp/comisiones"
 MODOS = {"nueva": "Venta nueva", "portabilidad": "Portabilidad", "migracion": "Migración", "recuperacion": "Recuperación",
-         "cambio_plan": "Cambio de plan"}
+         "cambio_plan": "Cambio de plan", "administrativa": "Venta administrativa"}
+ROLES_VENTAS = ("vendedor", "supervisor", "jefe_ventas")  # Julio 19/12: el resto del personal que vende cobra «Venta administrativa»
+
+
+def es_administrativo(personal_id) -> bool:
+    if not personal_id:
+        return False
+    rol = valor("SELECT rol FROM iw_crm_personal WHERE id=:i", i=int(personal_id))
+    return rol is not None and (rol or "") not in ROLES_VENTAS and rol != ""
 GRUPOS = {"ventas": "Ventas", "recuperacion": "Recuperaciones", "cambio_plan": "Cambios de plan"}
 DIAS_RECUPERA = 120  # 4 meses
 
@@ -104,7 +112,7 @@ def modo_venta(tipo: str, dni: str = "") -> str:
 def para_venta(d: dict) -> dict:
     """Columnas de comisión que se guardan en la venta al registrarla o editarla."""
     tablas()
-    m = modo_venta(d.get("tipo") or "", d.get("dni") or "")
+    m = "administrativa" if es_administrativo(d.get("vendedor_id")) else modo_venta(d.get("tipo") or "", d.get("dni") or "")
     return {"com_modo": m, "com_monto": calcular(int(d.get("perfil_id") or 0), m)}
 
 
@@ -251,7 +259,7 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
     filas_ = []
     if grupo in ("", "ventas", "recuperacion"):
         for v in filas("SELECT v.id, v.vendedor_id, v.nombre, v.dni, v.tipo, v.perfil_id, v.com_modo, v.com_monto, v.instalado, v.cliente_id, "
-                       "p.nombre vendedor, COALESCE(ps.plan, pf.plan) plan, COALESCE(sv.costo, v.precio) pago, sv.idperfil sv_perfil "
+                       "p.nombre vendedor, p.rol vrol, COALESCE(ps.plan, pf.plan) plan, COALESCE(sv.costo, v.precio) pago, sv.idperfil sv_perfil "
                        "FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
                        "LEFT JOIN perfiles pf ON pf.id=v.perfil_id LEFT JOIN tblservicios sv ON sv.id=v.servicio_id "
                        "LEFT JOIN perfiles ps ON ps.id=sv.idperfil WHERE v.estado='instalada' AND DATE(v.instalado) BETWEEN :d AND :h",
@@ -259,12 +267,14 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             if alc is not None and int(v["vendedor_id"] or 0) not in alc[0]:
                 continue
             m = v["com_modo"] or {"portabilidad": "portabilidad", "migracion": "migracion"}.get(v["tipo"] or "", "nueva")
+            if v["vendedor_id"] and (v["vrol"] or "") not in ROLES_VENTAS and v["vrol"]:
+                m = "administrativa"  # vende alguien que no es del área de ventas (coordinación, oficina…)
             g = "recuperacion" if m == "recuperacion" else "ventas"
             if grupo and g != grupo:
                 continue
             # Julio 19/12: si corrigen el plan del servicio instalado, la comisión sigue al plan real del servicio
             pid_real = int(v["sv_perfil"] or 0) or int(v["perfil_id"] or 0)
-            if v["com_monto"] is not None and pid_real == int(v["perfil_id"] or 0):
+            if v["com_monto"] is not None and pid_real == int(v["perfil_id"] or 0) and (v["com_modo"] or "") == m:
                 monto = v["com_monto"]
             else:
                 monto = calcular(pid_real, m, conf=conf)
