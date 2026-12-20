@@ -84,19 +84,19 @@ def _subtabs(act: str, est: str = "") -> str:
             + '<span style="width:1px;height:22px;background:#ccd0d4;margin:0 4px"></span>'
             + b("", u(act, "activos"), '<i class="fa-solid fa-circle-check"></i> Activos', est == "activos")
             + b("", u(act, "desactivados"), '<i class="fa-solid fa-ban"></i> Desactivados', est == "desactivados")
-            + b("", u(act, ""), 'Todos los estados', not est) + '</div>')
+            + b("", u(act, "todos"), 'Todos los estados', est == "todos") + '</div>')
 
 
 @r.get("/planes")
-def internet(request: Request, vista: str = "", estado: str = ""):
+def internet(request: Request, vista: str = "", estado: str = "activos"):
     from . import promociones
     promociones.tablas()
-    estado = estado if estado in ("activos", "desactivados") else ""
+    estado = estado if estado in ("activos", "desactivados", "todos") else "activos"  # Julio 19/12: Activos por defecto
     w_est = {"activos": " AND COALESCE(p.is_disabled,0)=0", "desactivados": " AND COALESCE(p.is_disabled,0)=1"}.get(estado, "")
     if vista == "promo":
         lst = filas("SELECT p.id, p.plan, p.velocidad, p.costo, p.is_disabled, pr.id promo_id, pr.tipo, pr.valor, pr.meses, pr.permanencia, "
                     "pr.vigente_hasta, (SELECT COUNT(*) FROM tblservicios s WHERE s.idperfil=p.id) servicios FROM iw_promociones pr "
-                    "JOIN perfiles p ON p.id=pr.idperfil WHERE pr.es_plan=1" + w_est + " ORDER BY p.id DESC")
+                    "JOIN perfiles p ON p.id=pr.idperfil WHERE pr.es_plan=1" + w_est + " ORDER BY p.plan")
         for x in lst:
             sub, _, baj = (x["velocidad"] or "/").partition("/")
             x["descarga"] = baj.replace("K", "")
@@ -117,7 +117,7 @@ def internet(request: Request, vista: str = "", estado: str = ""):
         "SUM(u.estado='SUSPENDIDO') suspendidos FROM perfiles p LEFT JOIN tblservicios s ON s.idperfil=p.id "
         "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE 1=1" + w_est
         + (" AND p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1)" if vista == "importados" else "")
-        + " GROUP BY p.id ORDER BY p.id")
+        + " GROUP BY p.id ORDER BY p.plan")
     promo_ids = {int(x["idperfil"]) for x in filas("SELECT idperfil FROM iw_promociones WHERE es_plan=1")}
     for x in lista:
         sub, _, baj = (x["velocidad"] or "/").partition("/")
