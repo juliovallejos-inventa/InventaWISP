@@ -119,7 +119,12 @@ def ver_config(request: Request):
     tablas()
     conf = config()
     planes = _planes()
+    from . import promociones
+    promociones.tablas()
+    promos = {int(x["idperfil"]): x for x in filas("SELECT * FROM iw_promociones WHERE es_plan=1")}
     for p in planes:
+        pr = promos.get(int(p["id"]))
+        p["promo"] = promociones.texto_condicion(pr) if pr else ""
         p["c"] = {m: conf.get((int(p["id"]), m)) for m in MODOS}
         p["falta"] = not any(p["c"].values())
     return _pagina(request, "erp_com_config.html", titulo="Configurar comisiones", planes=planes, modos=MODOS, puede=_puede(request, "config"))
