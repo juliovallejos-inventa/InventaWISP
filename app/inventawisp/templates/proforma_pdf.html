@@ -32,12 +32,12 @@ td small{color:#6b7280;display:block}
 .tot{width:46%;margin-left:auto;margin-top:6px}
 .tot td{padding:4px 7px}
 .tot tr.g td{background:#0f2b6b;color:#fff;font-weight:800;font-size:12px}
-.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.cols{display:block}.cols>div+div{margin-top:10px}.terms li{text-align:justify;text-justify:inter-word}
 ol{margin:0;padding-left:15px}
 ol li{margin-bottom:2px}
 .bank td{padding:3px 6px;font-size:9.5px}.bank th{font-size:8px;padding:4px 6px}.bank small{color:#6b7280}
-.sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:26px}
-.sign div{border-top:1px solid #9ca3af;padding-top:5px;text-align:center;color:#4b5563;font-size:9.5px}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin-top:70px;page-break-inside:avoid;break-inside:avoid}
+.sign div{border-top:1px solid #4b5563;padding-top:5px;text-align:center;color:#4b5563;font-size:9.5px}
 .foot{margin-top:18px;border-top:1px solid #e5e7eb;padding-top:5px;display:flex;justify-content:space-between;color:#6b7280;font-size:8.5px}
 .note{font-size:9px;color:#6b7280;margin-top:4px}
 </style></head><body>
@@ -78,7 +78,7 @@ ol li{margin-bottom:2px}
 <tr class="g"><td>{{ 'Total del contrato' if mensuales else 'Total' }}</td><td class="r">{{ sim }} {{ f2(p.total) }}</td></tr>
 {% if p.mensual|float %}<tr><td colspan="2" class="note" style="text-align:right">Se factura mensualmente {{ sim }} {{ f2(p.mensual|float * 1.18) }} ({{ sim }} {{ f2(p.mensual) }} + IGV){% if p.permanencia %} durante {{ p.permanencia }} meses{% endif %}.</td></tr>{% endif %}</table>
 <div class="cols">
- <div>{% if terminos %}<h2>Términos y condiciones</h2><ol>{% for t in terminos %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}</div>
+ <div>{% if terminos %}<h2>Términos y condiciones</h2><ol class="terms">{% for t in terminos %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}</div>
  <div>{% if cuentas %}<h2>Cuentas bancarias</h2><table class="bank"><tr><th>Banco</th><th>Tipo</th><th>Mon.</th><th>Cuenta / CCI</th></tr>
  {% for k in cuentas %}<tr><td>{{ k.banco }}</td><td>{{ {'corriente': 'Corriente', 'ahorros': 'Ahorros', 'detracciones': 'Detracciones'}.get(k.tipo, 'Otra') }}</td><td>{{ 'US$' if k.moneda == 'USD' else 'S/' }}</td><td>{{ k.numero }}{% if k.cci %}<br><small>CCI {{ k.cci }}</small>{% endif %}</td></tr>{% endfor %}</table>{% endif %}</div>
 </div>

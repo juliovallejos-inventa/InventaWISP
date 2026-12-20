@@ -61,5 +61,6 @@ def como_pdf(request: Request | None, resp, nombre: str):
     nombre = re.sub(r'[\\/:*?"<>|]', "", nombre).strip() or "documento"
     from urllib.parse import quote
     ascii_ = nombre.encode("ascii", "ignore").decode() or "documento"
+    modo = "attachment" if request is not None and request.query_params.get("descargar") == "1" else "inline"
     return Response(pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": f"inline; filename=\"{ascii_}.pdf\"; filename*=UTF-8''{quote(nombre)}.pdf"})
+                    headers={"Content-Disposition": f"{modo}; filename=\"{ascii_}.pdf\"; filename*=UTF-8''{quote(nombre)}.pdf"})

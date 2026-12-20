@@ -1,64 +1,111 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
-<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
 {% include "_corp_css.html" %}
-<style>.pf-it td{padding:4px}.pf-det{resize:vertical;min-height:34px;height:auto;line-height:1.35;font-family:inherit}.pf-it tr:first-child .pf-sube,.pf-it tr:last-child .pf-baja{opacity:.25;pointer-events:none}.pf-it .f{width:100%;box-sizing:border-box}.pf-tot{margin-left:auto;max-width:360px;font-size:13.5px}.pf-tot div{display:flex;justify-content:space-between;padding:3px 0}.pf-seg button{border:1px solid #c9d3e1;background:#fff;padding:4px 10px;font-size:12.5px;cursor:pointer}.pf-seg button:first-of-type{border-radius:6px 0 0 6px;margin-left:6px}.pf-seg button:last-of-type{border-radius:0 6px 6px 0;border-left:0}.pf-seg button.on{background:#2d5be3;color:#fff;border-color:#2d5be3}.pf-tot .g{font-weight:700;font-size:15px;border-top:1px solid #dde3ea;padding-top:6px}</style>
+<style>
+.pf-lay{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}@media(max-width:1150px){.pf-lay{grid-template-columns:1fr}.pf-side{position:static!important}}
+.pf-sec{border:1px solid #e3e8ef;border-radius:12px;background:#fff;margin-bottom:14px}
+.pf-sec>header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #eef1f5}
+.pf-sec>header b{font-size:15px;color:#1f3b66}.pf-sec>header small{color:#6b778a}.pf-sec>header .der{margin-left:auto}
+.pf-num{width:24px;height:24px;border-radius:50%;background:#2d5be3;color:#fff;font-weight:700;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pf-bd{padding:14px 16px}
+.pf-g{display:grid;gap:12px}.pf-g2{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-g3{grid-template-columns:repeat(3,minmax(0,1fr))}.pf-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:800px){.pf-g2,.pf-g3,.pf-g4{grid-template-columns:1fr}}
+.pf-bd label{display:block;font-size:12px;color:#5b6778;font-weight:600}.pf-bd label .f{width:100%;box-sizing:border-box;margin-top:4px}.pf-bd label small{font-weight:400}
+.pf-sub-t{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:#8a96a8;margin:14px 0 8px;font-weight:700}
+.pf-tg{display:inline-flex;border:1px solid #c9d3e1;border-radius:8px;overflow:hidden}.pf-tg label{padding:7px 14px;font-size:13px;cursor:pointer;color:#3b4a5e;font-weight:500;margin:0}.pf-tg label+label{border-left:1px solid #c9d3e1}
+.pf-tg label.on{background:#2d5be3;color:#fff}.pf-tg input{display:none}
+.pf-seg{display:inline-flex}.pf-seg button{border:1px solid #c9d3e1;background:#fff;padding:6px 12px;font-size:12.5px;cursor:pointer;color:#3b4a5e}.pf-seg button:first-of-type{border-radius:8px 0 0 8px}.pf-seg button:last-of-type{border-radius:0 8px 8px 0;border-left:0}.pf-seg button.on{background:#2d5be3;color:#fff;border-color:#2d5be3}
+.pf-sw{display:flex;align-items:center;gap:8px;font-size:13px;color:#3b4a5e;cursor:pointer;margin-top:22px}.pf-sw input{width:34px;height:18px;appearance:none;background:#c9d3e1;border-radius:10px;position:relative;cursor:pointer;transition:.2s;margin:0}
+.pf-sw input:checked{background:#2d5be3}.pf-sw input::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s}.pf-sw input:checked::after{left:18px}
+.pf-row{border:1px solid #e3e8ef;border-left:4px solid #9aa7b8;border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fbfcfe}.pf-row.men{border-left-color:#2d5be3}
+.pf-mv{display:flex;align-items:center;gap:4px}.pf-drag{cursor:grab;touch-action:none;color:#94a3b8;padding:4px 3px;border-radius:5px;font-size:14px;line-height:1}.pf-drag:hover{background:#eef2f8;color:#1e4fd1}.pf-row.arr{box-shadow:0 10px 28px rgba(30,79,209,.22);outline:2px dashed #7aa0f0;background:#f7faff;position:relative;z-index:3}.pf-row.arr .pf-drag{cursor:grabbing}
+.pf-r1{display:grid;grid-template-columns:48px 130px minmax(0,1fr) 90px 120px 120px auto;gap:8px;align-items:center}
+@media(max-width:900px){.pf-r1{grid-template-columns:48px 1fr 1fr}}
+.pf-r1 .f{width:100%;box-sizing:border-box}.pf-n{width:22px;height:22px;border-radius:50%;background:#e7eefc;color:#1e4fd1;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}
+.pf-row .pf-sub{text-align:right;font-weight:700;color:#1f3b66;white-space:nowrap}.pf-row .lb{font-size:10.5px;color:#8a96a8;text-transform:uppercase;letter-spacing:.4px;display:block;margin-bottom:2px}
+.pf-det{width:100%;box-sizing:border-box;resize:vertical;min-height:34px;height:auto;line-height:1.35;font-family:inherit;margin-top:8px}
+.pf-acc{display:flex;gap:2px}.pf-acc button{border:0;background:none;cursor:pointer;color:#6b778a;padding:4px 6px;border-radius:6px}.pf-acc button:hover{background:#eef2f8}.pf-acc .pf-del{color:#c9372c}
+#pf-items .pf-row:first-child .pf-sube,#pf-items .pf-row:last-child .pf-baja{opacity:.25;pointer-events:none}
+.pf-add{width:100%;border:1px dashed #b9c5d6;background:#fff;border-radius:10px;padding:10px;color:#2d5be3;font-weight:600;cursor:pointer}.pf-add:hover{background:#f3f6fd}
+.pf-side{position:sticky;top:70px}.pf-card{border:1px solid #e3e8ef;border-radius:12px;background:#fff;padding:14px 16px}
+.pf-card h4{margin:0 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:#8a96a8}.pf-card .cli{font-weight:700;color:#1f3b66;font-size:14.5px;margin-bottom:10px;word-break:break-word}
+.pf-tot div{display:flex;justify-content:space-between;padding:4px 0;font-size:13.5px}.pf-tot .g{font-weight:800;font-size:17px;border-top:1px solid #dde3ea;margin-top:4px;padding-top:8px;color:#0f2b6b}
+.pf-side .btn{width:100%;justify-content:center;margin-top:8px;box-sizing:border-box;text-align:center}
+.pf-hint{font-size:12px;color:#7a8698;margin:6px 0 0}
+</style>
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
 {% if err %}<div class="aviso err">{{ err }}</div>{% endif %}
 <form method="post" action="{{ '/erp/proformas/%d/editar' % p.id if p.id else '/erp/proformas/nueva' }}" id="pf"><input type="hidden" name="pid" value="{{ p.id or 0 }}">
-<div class="cp-c"><h3><i class="fa-solid fa-file-invoice-dollar"></i> Datos de la proforma</h3><div class="cp-f">
-<label>Tipo<select class="f" name="tipo" id="pf-tipo">{% for k, tx in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if p.tipo == k }}>{{ tx }}</option>{% endfor %}</select></label>
-<label>Empresa que emite<select class="f" name="empresa_id" required>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if p.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social }} · RUC {{ e.ruc }}</option>{% endfor %}</select></label>
-<label>Etiqueta (debajo de PROFORMA)<input class="f" name="titulo" value="{{ p.titulo or '' }}" maxlength="80"></label>
-<label>Fecha<input class="f" type="date" name="fecha" value="{{ p.fecha.isoformat() if p.fecha and p.fecha.isoformat else (p.fecha or hoy) }}"></label>
-<label>Validez (días)<input class="f" type="number" min="0" name="validez" value="{{ p.validez }}"></label>
-<label>Moneda<select class="f" name="moneda" id="pf-mon">{% for k, tx in MONEDAS.items() %}<option value="{{ k }}" {{ 'selected' if p.moneda == k }}>{{ tx }}</option>{% endfor %}</select></label>
-<label>Permanencia (meses)<input class="f" type="number" min="0" name="permanencia" id="pf-perm" value="{{ p.permanencia }}"></label>
-<label><span id="pf-plazo-lbl">Instalación en (días)</span><input class="f" type="number" min="0" name="plazo_instalacion" value="{{ p.plazo_instalacion }}"></label>
-<label>Ancho de banda (resumen)<input class="f" name="ancho_banda" value="{{ p.ancho_banda or '' }}" placeholder="250 Mbps"></label>
-<label>Referencia<input class="f" name="referencia" value="{{ p.referencia or '' }}" placeholder="Solicitud del cliente / OC"></label>
-<label style="display:flex;gap:6px;align-items:center;color:#333"><input type="checkbox" name="precios_igv" id="pf-igv" value="1" {{ 'checked' if p.precios_igv }}> Los precios ya incluyen IGV</label>
-</div></div>
+<select name="moneda" id="pf-mon" hidden>{% for k, tx in MONEDAS.items() %}<option value="{{ k }}" {{ 'selected' if p.moneda == k }}>{{ tx }}</option>{% endfor %}</select>
+<div class="pf-lay"><div>
 
-<div class="cp-c"><h3><i class="fa-solid fa-user-tie"></i> Cliente</h3>
-<div class="cp-chk" style="margin-bottom:10px"><label><input type="radio" name="para" value="cliente" {{ 'checked' if p.cliente_id }}> Cliente corporativo</label>
-<label><input type="radio" name="para" value="prospecto" {{ 'checked' if not p.cliente_id }}> Prospecto o tercero (aún no es cliente)</label></div>
-<div class="cp-f">
-<label class="full" id="pf-cli-sel">Cliente corporativo<select class="f" name="cliente_id"><option value="0">Elige…</option>{% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if p.cliente_id == c.id }}>{{ c.nombre }}</option>{% endfor %}</select>
-<small style="color:#6b778a">Los datos que dejes vacíos se completan con su ficha corporativa y su contacto de facturación.</small></label>
-<label>Razón social o nombre<input class="f" name="cli_razon" value="{{ p.cli_razon or '' }}"></label>
-<label>RUC o DNI<span style="display:flex;gap:4px"><input class="f" name="cli_ruc" id="pf-ruc" value="{{ p.cli_ruc or '' }}" maxlength="11" style="flex:1">
-<button type="button" class="btn" id="pf-ruc-b" title="Buscar en SUNAT / RENIEC"><i class="fa-solid fa-magnifying-glass"></i></button></span>
+<section class="pf-sec"><header><span class="pf-num">1</span><b>¿Para quién es?</b>
+<span class="der pf-tg"><label><input type="radio" name="para" value="cliente" {{ 'checked' if p.cliente_id }}>Cliente corporativo</label><label><input type="radio" name="para" value="prospecto" {{ 'checked' if not p.cliente_id }}>Prospecto o tercero</label></span></header>
+<div class="pf-bd">
+<div id="pf-cli-sel" style="margin-bottom:12px"><label>Cliente corporativo<select class="f" name="cliente_id"><option value="0">Elige…</option>{% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if p.cliente_id == c.id }}>{{ c.nombre }}</option>{% endfor %}</select>
+<small style="color:#6b778a">Lo que dejes vacío se completa con su ficha corporativa y su contacto de facturación.</small></label></div>
+<div class="pf-g pf-g3">
+<label>RUC o DNI<span style="display:flex;gap:4px;margin-top:4px"><input class="f" name="cli_ruc" id="pf-ruc" value="{{ p.cli_ruc or '' }}" maxlength="11" placeholder="Escribe y pulsa la lupa" style="flex:1;margin-top:0">
+<button type="button" class="btn prim" id="pf-ruc-b" title="Buscar en SUNAT / RENIEC"><i class="fa-solid fa-magnifying-glass"></i></button></span>
 <small id="pf-ruc-m" style="color:#6b778a"></small></label>
-<label>Atención (contacto · cargo)<input class="f" name="cli_atencion" value="{{ p.cli_atencion or '' }}"></label>
+<label style="grid-column:span 2">Razón social o nombre<input class="f" name="cli_razon" value="{{ p.cli_razon or '' }}"></label>
+</div>
+<div class="pf-g pf-g4" style="margin-top:12px">
+<label>Atención (contacto · cargo)<input class="f" name="cli_atencion" value="{{ p.cli_atencion or '' }}" placeholder="Nombre · Cargo"></label>
 <label>Correo<input class="f" name="cli_correo" value="{{ p.cli_correo or '' }}"></label>
 <label>Teléfono<input class="f" name="cli_telefono" value="{{ p.cli_telefono or '' }}"></label>
 <label>Dirección / sede<input class="f" name="cli_direccion" value="{{ p.cli_direccion or '' }}"></label>
-</div></div>
+</div></div></section>
 
-<div class="cp-c"><h3><i class="fa-solid fa-list"></i> Ítems <span class="cp-tag" id="pf-mon-tag"></span>
-<span class="der pf-seg">Moneda: <button type="button" data-m="PEN">Soles S/</button><button type="button" data-m="USD">Dólares US$</button></span></h3>
-<div class="cp-w"><table class="cp-t pf-it no-dt"><thead><tr><th style="width:120px">Clase</th><th>Descripción</th><th>Detalle (opcional)</th><th style="width:90px" class="n" id="pf-cant-th">Cant. / meses</th><th style="width:120px" class="n">Precio <span class="pf-sim"></span></th><th style="width:110px" class="n">Subtotal <span class="pf-sim"></span></th><th style="width:84px"></th></tr></thead>
-<tbody id="pf-items">{% for it in items %}<tr>
-<td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}" {{ 'selected' if it.clase == k }}>{{ tx }}</option>{% endfor %}</select></td>
-<td><input class="f" name="it_desc" value="{{ it.descripcion }}" maxlength="200" placeholder="Internet dedicado 250 Mbps"></td>
-<td><textarea class="f pf-det" name="it_det" rows="1" maxlength="1000">{{ it.detalle }}</textarea></td>
-<td><input class="f" name="it_cant" type="number" step="0.01" min="0" value="{{ '{:g}'.format(it.cantidad|float) if it.cantidad != '' else 1 }}" style="text-align:right"></td>
-<td><input class="f" name="it_precio" type="number" step="0.01" value="{{ it.precio if it.precio != '' else '' }}" style="text-align:right"></td>
-<td class="n pf-sub"></td><td class="nw"><button type="button" class="ib pf-sube" title="Subir" style="color:#3b4a5e"><i class="fa-solid fa-arrow-up"></i></button><button type="button" class="ib pf-baja" title="Bajar" style="color:#3b4a5e"><i class="fa-solid fa-arrow-down"></i></button><button type="button" class="ib pf-del" title="Quitar"><i class="fa-solid fa-xmark"></i></button></td></tr>{% endfor %}</tbody></table></div>
-<button type="button" class="btn" id="pf-add" style="margin-top:6px"><i class="fa-solid fa-plus"></i> Agregar ítem</button>
-<button type="button" class="btn pf-vp" style="margin-top:6px"><i class="fa-regular fa-eye"></i> Vista previa</button>
-<p class="cp-ay">Mensual: la cantidad son los meses (por ejemplo 24) y el precio es por mes. Pago único: cantidad × precio. Un ítem con precio 0 sale como «Incluido».</p>
-<div class="pf-tot"><div><span>Pago mensual</span><b id="t-men"></b></div><div><span>Subtotal</span><span id="t-sub"></span></div><div><span>IGV 18 %</span><span id="t-igv"></span></div><div class="g"><span>Total</span><span id="t-tot"></span></div></div>
+<section class="pf-sec"><header><span class="pf-num">2</span><b>Datos de la proforma</b></header><div class="pf-bd">
+<div class="pf-g pf-g3">
+<label>Empresa que emite<select class="f" name="empresa_id" required>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if p.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social }} · RUC {{ e.ruc }}</option>{% endfor %}</select></label>
+<label>Tipo<select class="f" name="tipo" id="pf-tipo">{% for k, tx in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if p.tipo == k }}>{{ tx }}</option>{% endfor %}</select></label>
+<label>Etiqueta <small>(debajo de PROFORMA)</small><input class="f" name="titulo" value="{{ p.titulo or '' }}" maxlength="80"></label>
 </div>
+<div class="pf-g pf-g4" style="margin-top:12px">
+<label>Fecha<input class="f" type="date" name="fecha" value="{{ p.fecha.isoformat() if p.fecha and p.fecha.isoformat else (p.fecha or hoy) }}"></label>
+<label>Válida por (días)<input class="f" type="number" min="0" name="validez" value="{{ p.validez }}"></label>
+<label class="pf-solo-srv">Permanencia (meses)<input class="f" type="number" min="0" name="permanencia" id="pf-perm" value="{{ p.permanencia }}"></label>
+<label><span id="pf-plazo-lbl">Instalación en (días)</span><input class="f" type="number" min="0" name="plazo_instalacion" value="{{ p.plazo_instalacion }}"></label>
+</div>
+<div class="pf-g pf-g3" style="margin-top:12px">
+<label class="pf-solo-srv">Ancho de banda <small>(resumen)</small><input class="f" name="ancho_banda" value="{{ p.ancho_banda or '' }}" placeholder="250 Mbps"></label>
+<label>Referencia<input class="f" name="referencia" value="{{ p.referencia or '' }}" placeholder="Solicitud del cliente / OC"></label>
+<label class="pf-sw"><input type="checkbox" name="precios_igv" id="pf-igv" value="1" {{ 'checked' if p.precios_igv }}> Los precios ya incluyen IGV</label>
+</div></div></section>
 
-<div class="cp-c"><h3><i class="fa-solid fa-scale-balanced"></i> Términos y condiciones <span class="der"><button type="button" class="btn" id="pf-term">Volver a los términos por defecto</button></span></h3>
+<section class="pf-sec"><header><span class="pf-num">3</span><b>Ítems</b><span class="cp-tag" id="pf-mon-tag"></span>
+<span class="der pf-seg"><button type="button" data-m="PEN">Soles S/</button><button type="button" data-m="USD">Dólares US$</button></span></header><div class="pf-bd">
+<div id="pf-items">{% for it in items %}<div class="pf-row"><div class="pf-r1">
+<span class="pf-mv"><span class="pf-drag" title="Arrastra para mover"><i class="fa-solid fa-grip-vertical"></i></span><span class="pf-n"></span></span>
+<label style="margin:0"><span class="lb">Clase</span><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}" {{ 'selected' if it.clase == k }}>{{ tx }}</option>{% endfor %}</select></label>
+<label style="margin:0"><span class="lb">Descripción</span><input class="f" name="it_desc" value="{{ it.descripcion }}" maxlength="200" placeholder="Internet dedicado 250 Mbps"></label>
+<label style="margin:0"><span class="lb">Cant. / meses</span><input class="f" name="it_cant" type="number" step="0.01" min="0" value="{{ '{:g}'.format(it.cantidad|float) if it.cantidad != '' else 1 }}" style="text-align:right"></label>
+<label style="margin:0"><span class="lb">Precio <span class="pf-sim"></span></span><input class="f" name="it_precio" type="number" step="0.01" value="{{ it.precio if it.precio != '' else '' }}" style="text-align:right"></label>
+<div><span class="lb" style="text-align:right">Subtotal</span><div class="pf-sub"></div></div>
+<div class="pf-acc"><button type="button" class="pf-sube" title="Subir"><i class="fa-solid fa-arrow-up"></i></button><button type="button" class="pf-baja" title="Bajar"><i class="fa-solid fa-arrow-down"></i></button><button type="button" class="pf-del" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></div>
+</div><textarea class="f pf-det" name="it_det" rows="1" maxlength="1000" placeholder="Detalle opcional (puedes usar varias líneas)">{{ it.detalle }}</textarea></div>{% endfor %}</div>
+<p style="margin:6px 2px 8px;font-size:12px;color:#64748b"><i class="fa-solid fa-grip-vertical"></i> Arrastra desde el asa para cambiar el orden de los ítems (o usa las flechas).</p><button type="button" class="pf-add" id="pf-add"><i class="fa-solid fa-plus"></i> Agregar ítem</button>
+<p class="pf-hint"><b>Mensual</b>: cantidad = meses y precio por mes. <b>Pago único</b>: cantidad × precio. Precio 0 sale como «Incluido».</p>
+</div></section>
+
+<section class="pf-sec"><header><span class="pf-num">4</span><b>Términos y condiciones</b><small>una por línea</small><span class="der"><button type="button" class="btn" id="pf-term"><i class="fa-solid fa-rotate-left"></i> Por defecto</button></span></header><div class="pf-bd">
 <textarea class="f" name="terminos" id="pf-terminos" rows="7" style="width:100%;box-sizing:border-box;min-height:150px;height:auto;resize:vertical">{{ p.terminos or '' }}</textarea>
-<p class="cp-ay">Una condición por línea. Las cuentas bancarias salen de la empresa elegida (Corporativo › Empresas del grupo).</p>
-<label style="font-size:12px;color:#6b778a">Notas internas (no salen en el PDF)<textarea class="f" name="notas" rows="2" style="width:100%;box-sizing:border-box;min-height:60px;height:auto;resize:vertical">{{ p.notas or '' }}</textarea></label>
+<p class="pf-hint">Las cuentas bancarias salen de la empresa elegida (Corporativo › Empresas del grupo).</p>
+<label style="margin-top:12px">Notas internas <small>(no salen en el PDF)</small><textarea class="f" name="notas" rows="2" style="min-height:60px;height:auto;resize:vertical">{{ p.notas or '' }}</textarea></label>
+</div></section>
 </div>
+
+<aside class="pf-side"><div class="pf-card">
+<h4>Cliente</h4><div class="cli" id="s-cli"></div>
+<h4>Moneda</h4><div class="pf-seg" style="margin:4px 0 12px;display:flex"><button type="button" data-m="PEN" style="flex:1">Soles S/</button><button type="button" data-m="USD" style="flex:1">Dólares US$</button></div>
+<h4>Resumen <small id="s-n" style="text-transform:none;letter-spacing:0;font-weight:400"></small></h4>
+<div class="pf-tot"><div id="s-men"><span>Pago mensual</span><b id="t-men"></b></div><div><span>Subtotal</span><span id="t-sub"></span></div><div><span>IGV 18 %</span><span id="t-igv"></span></div><div class="g"><span>Total</span><span id="t-tot"></span></div></div>
+<button type="button" class="btn pf-vp" style="margin-top:14px"><i class="fa-regular fa-eye"></i> Vista previa</button>
 <button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar proforma</button>
-<button type="button" class="btn pf-vp"><i class="fa-regular fa-eye"></i> Vista previa</button>
 <a class="btn" href="{{ '/erp/proformas/%d' % p.id if p.id else '/erp/proformas' }}">Cancelar</a>
-</form>
+</div></aside>
+</div></form>
 <div id="pf-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:2000;align-items:center;justify-content:center;padding:20px">
 <div style="background:#fff;border-radius:12px;width:min(900px,100%);height:min(94vh,1200px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)">
 <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e3e8ef"><b style="font-size:15px;color:#1f3b66"><i class="fa-regular fa-eye"></i> Vista previa</b>
@@ -66,28 +113,37 @@
 <button type="button" class="btn prim" id="pf-modal-guardar"><i class="fa-solid fa-floppy-disk"></i> Guardar proforma</button>
 <button type="button" class="btn" id="pf-modal-cerrar"><i class="fa-solid fa-xmark"></i> Cerrar sin guardar</button></div>
 <iframe id="pf-modal-fr" style="flex:1;border:0;background:#f3f5f9"></iframe></div></div>
-<template id="pf-fila"><tr><td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}">{{ tx }}</option>{% endfor %}</select></td>
-<td><input class="f" name="it_desc" maxlength="200"></td><td><textarea class="f pf-det" name="it_det" rows="1" maxlength="1000"></textarea></td>
-<td><input class="f" name="it_cant" type="number" step="0.01" min="0" value="1" style="text-align:right"></td><td><input class="f" name="it_precio" type="number" step="0.01" style="text-align:right"></td>
-<td class="n pf-sub"></td><td class="nw"><button type="button" class="ib pf-sube" title="Subir" style="color:#3b4a5e"><i class="fa-solid fa-arrow-up"></i></button><button type="button" class="ib pf-baja" title="Bajar" style="color:#3b4a5e"><i class="fa-solid fa-arrow-down"></i></button><button type="button" class="ib pf-del" title="Quitar"><i class="fa-solid fa-xmark"></i></button></td></tr></template>
+<template id="pf-fila"><div class="pf-row"><div class="pf-r1">
+<span class="pf-mv"><span class="pf-drag" title="Arrastra para mover"><i class="fa-solid fa-grip-vertical"></i></span><span class="pf-n"></span></span>
+<label style="margin:0"><span class="lb">Clase</span><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}">{{ tx }}</option>{% endfor %}</select></label>
+<label style="margin:0"><span class="lb">Descripción</span><input class="f" name="it_desc" maxlength="200"></label>
+<label style="margin:0"><span class="lb">Cant. / meses</span><input class="f" name="it_cant" type="number" step="0.01" min="0" value="1" style="text-align:right"></label>
+<label style="margin:0"><span class="lb">Precio <span class="pf-sim"></span></span><input class="f" name="it_precio" type="number" step="0.01" style="text-align:right"></label>
+<div><span class="lb" style="text-align:right">Subtotal</span><div class="pf-sub"></div></div>
+<div class="pf-acc"><button type="button" class="pf-sube" title="Subir"><i class="fa-solid fa-arrow-up"></i></button><button type="button" class="pf-baja" title="Bajar"><i class="fa-solid fa-arrow-down"></i></button><button type="button" class="pf-del" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></div>
+</div><textarea class="f pf-det" name="it_det" rows="1" maxlength="1000" placeholder="Detalle opcional (puedes usar varias líneas)"></textarea></div></template>
 <script>
 (()=>{const $=s=>document.querySelector(s),tb=$('#pf-items');
 const fmt=n=>($('#pf-mon').value==='USD'?'US$ ':'S/ ')+n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
-function calc(){const usd=$('#pf-mon').value==='USD';document.querySelectorAll('.pf-seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===$('#pf-mon').value));document.querySelectorAll('.pf-sim').forEach(x=>x.textContent=usd?'(US$)':'(S/)');$('#pf-mon-tag').textContent=usd?'Montos en DÓLARES (US$)':'Montos en SOLES (S/)';$('#pf-mon-tag').style.background=usd?'#e3f6ee':'#e7eefc';$('#pf-mon-tag').style.color=usd?'#0a7a50':'#1e4fd1';let base=0,men=0;tb.querySelectorAll('tr').forEach(tr=>{const c=+tr.querySelector('[name=it_cant]').value||0,p=+tr.querySelector('[name=it_precio]').value||0,s=c*p;base+=s;
+function calc(){const usd=$('#pf-mon').value==='USD';document.querySelectorAll('.pf-seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===$('#pf-mon').value));document.querySelectorAll('.pf-sim').forEach(x=>x.textContent=usd?'(US$)':'(S/)');$('#pf-mon-tag').textContent=usd?'Montos en DÓLARES (US$)':'Montos en SOLES (S/)';$('#pf-mon-tag').style.background=usd?'#e3f6ee':'#e7eefc';$('#pf-mon-tag').style.color=usd?'#0a7a50':'#1e4fd1';let base=0,men=0;let n=0;tb.querySelectorAll('.pf-row').forEach(tr=>{tr.querySelector('.pf-n').textContent=++n;tr.classList.toggle('men',tr.querySelector('[name=it_clase]').value==='mensual');const c=+tr.querySelector('[name=it_cant]').value||0,p=+tr.querySelector('[name=it_precio]').value||0,s=c*p;base+=s;
  if(tr.querySelector('[name=it_clase]').value==='mensual')men+=p;tr.querySelector('.pf-sub').textContent=p?fmt(s):'Incluido'});
  const inc=$('#pf-igv').checked;let sub,igv,tot;if(inc){sub=Math.round(base/1.18*100)/100;tot=base;igv=tot-sub;men=men/1.18}else{sub=base;igv=Math.round(sub*18)/100;tot=sub+igv}
- $('#t-men').textContent=fmt(men)+' + IGV';$('#t-sub').textContent=fmt(sub);$('#t-igv').textContent=fmt(igv);$('#t-tot').textContent=fmt(tot)}
-$('#pf-add').addEventListener('click',()=>{const n=$('#pf-fila').content.cloneNode(true);const tr=n.querySelector('tr');
+ $('#t-men').textContent=fmt(men)+' + IGV';$('#s-men').style.display=men?'':'none';const rz=document.querySelector('[name=cli_razon]').value.trim(),cs=document.querySelector('[name=cliente_id]');$('#s-cli').textContent=rz||(document.querySelector('[name=para]:checked').value==='cliente'&&cs.value!=='0'?cs.options[cs.selectedIndex].text:'Sin cliente todavía');$('#s-n').textContent=n+(n===1?' ítem':' ítems');$('#t-sub').textContent=fmt(sub);$('#t-igv').textContent=fmt(igv);$('#t-tot').textContent=fmt(tot)}
+$('#pf-add').addEventListener('click',()=>{const n=$('#pf-fila').content.cloneNode(true);const tr=n.querySelector('.pf-row');
  if($('#pf-tipo').value==='servicio'){tr.querySelector('[name=it_cant]').value=$('#pf-perm').value||1}else{tr.querySelector('[name=it_clase]').value='unico'}tb.appendChild(n);calc()});
-tb.addEventListener('click',e=>{const b=e.target.closest('.pf-del');if(b&&tb.querySelectorAll('tr').length>1){b.closest('tr').remove();calc()}});
-tb.addEventListener('click',e=>{const u=e.target.closest('.pf-sube'),d=e.target.closest('.pf-baja');const tr=(u||d)&&(u||d).closest('tr');if(!tr)return;
- if(u&&tr.previousElementSibling)tb.insertBefore(tr,tr.previousElementSibling);if(d&&tr.nextElementSibling)tb.insertBefore(tr.nextElementSibling,tr)});
+tb.addEventListener('click',e=>{const b=e.target.closest('.pf-del');if(b&&tb.querySelectorAll('.pf-row').length>1){b.closest('.pf-row').remove();calc()}});
+tb.addEventListener('pointerdown',e=>{const h=e.target.closest('.pf-drag');if(!h)return;e.preventDefault();const row=h.closest('.pf-row');row.classList.add('arr');document.body.style.userSelect='none';
+ const mv=ev=>{let ant=null;for(const x of tb.querySelectorAll('.pf-row')){if(x===row)continue;const b=x.getBoundingClientRect();if(ev.clientY<b.top+b.height/2){ant=x;break}}if(ant){if(row.nextElementSibling!==ant)tb.insertBefore(row,ant)}else if(tb.lastElementChild!==row)tb.appendChild(row);calc()};
+ const up=()=>{row.classList.remove('arr');document.body.style.userSelect='';document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);calc()};
+ document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up)});
+tb.addEventListener('click',e=>{const u=e.target.closest('.pf-sube'),d=e.target.closest('.pf-baja');const tr=(u||d)&&(u||d).closest('.pf-row');if(!tr)return;
+ if(u&&tr.previousElementSibling)tb.insertBefore(tr,tr.previousElementSibling);if(d&&tr.nextElementSibling)tb.insertBefore(tr.nextElementSibling,tr);calc()});
 const crece=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};tb.addEventListener('input',e=>{if(e.target.classList.contains('pf-det'))crece(e.target)});
 tb.querySelectorAll('.pf-det').forEach(crece);
 document.getElementById('pf').addEventListener('input',calc);document.getElementById('pf').addEventListener('change',calc);
-function para(){const cli=document.querySelector('[name=para]:checked').value==='cliente';$('#pf-cli-sel').style.display=cli?'':'none'}
+function para(){const cli=document.querySelector('[name=para]:checked').value==='cliente';$('#pf-cli-sel').style.display=cli?'':'none';document.querySelectorAll('.pf-tg label').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked));calc()}
 document.querySelectorAll('[name=para]').forEach(x=>x.addEventListener('change',para));para();
-function tipo(){$('#pf-plazo-lbl').textContent=$('#pf-tipo').value==='servicio'?'Instalación en (días)':'Plazo de ejecución (días)'}$('#pf-tipo').addEventListener('change',tipo);tipo();
+function tipo(){document.querySelectorAll('.pf-solo-srv').forEach(x=>x.style.display=$('#pf-tipo').value==='servicio'?'':'none');$('#pf-plazo-lbl').textContent=$('#pf-tipo').value==='servicio'?'Instalación en (días)':'Plazo de ejecución (días)'}$('#pf-tipo').addEventListener('change',tipo);tipo();
 $('#pf-term').addEventListener('click',()=>{const pl=+document.querySelector('[name=plazo_instalacion]').value||0,pe=+$('#pf-perm').value||0,mon=$('#pf-mon').value==='PEN'?'soles':'dólares americanos';
  $('#pf-terminos').value=$('#pf-tipo').value==='trabajo'?[`Plazo de ejecución: ${pl?pl+' días calendario':'por coordinar'} desde la aceptación de la proforma.`,'Forma de pago: 50 % al aceptar y 50 % a la entrega, salvo acuerdo distinto.',`Precios en ${mon}.`,'Materiales y alcance según lo descrito en esta proforma; cambios se cotizan aparte.'].join('\n')
  :[`Instalación en ${pl||7} días calendario después de recibida la orden de compra o el contrato firmado.`,pe?`Contrato con permanencia de ${pe} meses desde la activación.`:'Sin plazo de permanencia.','Facturación mensual adelantada; pago a 30 días de emitida la factura.','Con 2 facturas vencidas el servicio puede suspenderse, previo aviso.','Garantía de 100 % del ancho de banda contratado; soporte 24/7.',`Precios en ${mon}.`].join('\n')});
