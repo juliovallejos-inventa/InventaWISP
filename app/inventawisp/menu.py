@@ -29,7 +29,7 @@ MENU = [
         ("Reportes de pago (Portal cliente)", "/finanzas/reportes-pago"), ("Facturación Electrónica", "/sunat"), ("Estadísticas", "/finanzas/estadisticas")]),
     ("Almacén", "fa-solid fa-cubes", None, [("Paso a paso", "#grupo"), ("1. Almacenes", "/almacen/almacenes"), ("2. Proveedores", "/almacen/proveedores"), ("3. Catálogo y carretes", "/almacen/catalogo"), ("4. Conteo de inventario", "/almacen/conteos"), ("5. Kardex y stock", "/almacen/kardex"), ("Trabajos realizados", "/almacen/trabajos"), ("Recojos por validar", "/erp/recojos"), ("Sistema anterior", "#grupo"), ("Tipos de Productos", "/almacen/tipos"), ("Productos", "/almacen")]),
     ("Tickets", "fa-regular fa-life-ring", None, [("Esperando respuesta", "/tickets?action=open"), ("Contestados", "/tickets?action=answered"), ("Cerrados", "/tickets?action=close")]),
-    ("Mensajeria", "fa-regular fa-comments", None, [("Mensajes enviados", "/mensajeria/enviados"), ("Mensajes recibidos", "/mensajeria/recibidos")]),
+    ("Mensajeria", "fa-regular fa-comments", None, [("Envío masivo", "/mensajeria/masivo"), ("Mensajes enviados", "/mensajeria/enviados"), ("Mensajes recibidos", "/mensajeria/recibidos")]),
     ("Módulos", "fa-solid fa-puzzle-piece", None, [("Pagos BCP", "/bcp"), ("API", "/modulos/api")]),
     ("Ajustes", "fa-solid fa-gears", "/ajustes", None),
 ]

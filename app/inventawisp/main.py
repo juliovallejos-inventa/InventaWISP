@@ -1384,6 +1384,9 @@ app.include_router(_inventario.r)
 from . import kardex as _kardex  # noqa: E402
 app.include_router(_kardex.r)
 
+from . import sms_masivo as _sms_masivo  # noqa: E402
+app.include_router(_sms_masivo.r)
+
 from . import tesoreria as _tesoreria  # noqa: E402
 app.include_router(_tesoreria.r)
 

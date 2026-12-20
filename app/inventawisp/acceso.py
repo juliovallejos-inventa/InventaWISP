@@ -365,6 +365,8 @@ _R = [
     (G, rf"/tickets/{N}(/.*)?", ["soporte/menu", "soporte/editar", "clientes/soporte/editar-soporte"]),
     # ---------------- Mensajería
     (G, r"/mensajeria/(enviados|recibidos)", ["sms/menu"]),
+    (A, r"/mensajeria/masivo(/contar)?", ["sms/nuevo"]),
+    (P, r"/mensajeria/masivo/\d+/(enviar|cancelar)", ["sms/nuevo"]),
     (P, rf"/mensajeria/enviados/{N}/reenviar", ["sms/reenviar", "clientes/email/reenviar-sms"]),
     # ---------------- Ajustes
     (G, r"/ajustes", ["ajustes/menu"]),

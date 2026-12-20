@@ -1,0 +1,163 @@
+"""Mensajería › Envío masivo de SMS (como MikroWISP): promociones y avisos de caída de servicio.
+
+Julio 20/12. Filtra clientes por estado, router, plan, zona y deuda; reemplaza datos del cliente en el texto y deja cada
+SMS en la cola (smsmensajes, «pendiente») marcado con el lote en `adjunto` = «masivo:<lote>».
+Si «Enviar la cola automáticamente» (Ajustes › SMS) está apagado, el lote se queda pendiente hasta que alguien pulse
+«Enviar ahora» en la misma pantalla: así nada sale sin que una persona lo confirme.
+"""
+from datetime import datetime
+from decimal import Decimal
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from . import crud
+from .db import engine, fila, filas, valor
+
+r = APIRouter()
+BASE = "/mensajeria/masivo"
+TAGS = {"nombre_cliente": "Nombre completo", "primer_nombre": "Primer nombre", "id_cliente": "Nº de cliente",
+        "deuda": "Deuda (S/ 0.00)", "plan": "Plan", "router": "Router"}
+
+
+def _ids(form, k):
+    return [int(x) for x in form.getlist(k) if str(x).isdigit()]
+
+
+def destinatarios(estado: str = "", routers=(), planes=(), zonas=(), deuda: str = "") -> list[dict]:
+    cond, p = ["TRIM(COALESCE(u.movil,''))<>''"], {}
+    if estado:
+        cond.append("u.estado=:e"); p["e"] = estado
+    if routers:
+        cond.append(f"EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.nodo IN ({','.join(str(int(x)) for x in routers)}))")
+    if planes:
+        cond.append(f"EXISTS (SELECT 1 FROM tblservicios s WHERE s.idcliente=u.id AND s.idperfil IN ({','.join(str(int(x)) for x in planes)}))")
+    if zonas:
+        cond.append(f"EXISTS (SELECT 1 FROM tblavisouser a WHERE a.cliente=u.id AND a.zona IN ({','.join(str(int(x)) for x in zonas)}))")
+    deu = "(SELECT COALESCE(SUM(f.total),0) FROM facturas f WHERE f.idcliente=u.id AND f.estado='No pagado')"
+    if deuda == "con":
+        cond.append(f"{deu}>0")
+    elif deuda == "sin":
+        cond.append(f"{deu}=0")
+    return filas(f"SELECT u.id, u.nombre, u.movil, {deu} deuda, "
+                 "(SELECT p.plan FROM tblservicios s JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=u.id ORDER BY s.id LIMIT 1) plan, "
+                 "(SELECT sv.nodo FROM tblservicios s JOIN server sv ON sv.id=s.nodo WHERE s.idcliente=u.id ORDER BY s.id LIMIT 1) router "
+                 f"FROM usuarios u WHERE {' AND '.join(cond)} ORDER BY u.id", **p)
+
+
+def texto_para(msg: str, u: dict) -> str:
+    nombre = " ".join(w.capitalize() for w in str(u.get("nombre") or "").split())
+    datos = {"nombre_cliente": nombre, "primer_nombre": nombre.split(" ")[0] if nombre else "", "id_cliente": u.get("id"),
+             "deuda": f"S/ {Decimal(str(u.get('deuda') or 0)):.2f}", "plan": u.get("plan") or "", "router": u.get("router") or ""}
+    for k, v in datos.items():
+        msg = msg.replace("{" + k + "}", str(v if v is not None else ""))
+    return msg
+
+
+def _filtros(q) -> dict:
+    g = q.getlist if hasattr(q, "getlist") else (lambda k: [])
+    return {"estado": str(q.get("estado") or ""), "routers": [int(x) for x in g("router") if str(x).isdigit()],
+            "planes": [int(x) for x in g("plan") if str(x).isdigit()], "zonas": [int(x) for x in g("zona") if str(x).isdigit()],
+            "deuda": str(q.get("deuda") or "")}
+
+
+def _lotes():
+    return filas("SELECT SUBSTRING(adjunto, 8) lote, MIN(creado) fecha, COUNT(*) n, SUM(stado='pendiente') pendientes, "
+                 "SUM(stado='enviado') enviados, SUM(stado='error') errores, MIN(mensaje) muestra FROM smsmensajes "
+                 "WHERE adjunto LIKE 'masivo:%' GROUP BY adjunto ORDER BY MIN(id) DESC LIMIT 15")
+
+
+@r.get(BASE)
+def masivo(request: Request):
+    from .ventas_campo import _pagina
+    from . import sms
+    g = sms._gateway()
+    return _pagina(request, "sms_masivo.html", titulo="Envío masivo de SMS", tags=TAGS,
+                   routers=filas("SELECT id, nodo FROM server ORDER BY id"),
+                   planes=filas("SELECT id, plan FROM perfiles WHERE COALESCE(is_disabled,0)=0 ORDER BY plan"),
+                   zonas=filas("SELECT id, zona FROM zonas ORDER BY zona"), lotes=_lotes(), auto=sms.auto(),
+                   gateway=(g or {}).get("nombre") or ("Gateway Genérico" if g else ""), limite=int((g or {}).get("limite") or 160))
+
+
+@r.get(BASE + "/contar")
+def contar(request: Request):
+    f = _filtros(request.query_params)
+    lst = destinatarios(f["estado"], f["routers"], f["planes"], f["zonas"], f["deuda"])
+    msg = str(request.query_params.get("mensaje") or "")
+    return JSONResponse({"n": len(lst), "ejemplo": texto_para(msg, lst[0]) if lst and msg else "",
+                         "muestra": [{"id": int(x["id"]), "nombre": x["nombre"], "movil": x["movil"]} for x in lst[:8]]})
+
+
+@r.post(BASE)
+async def encolar(request: Request):
+    from .ventas_campo import _ir
+    from . import sms
+    form = await request.form()
+    msg = str(form.get("mensaje") or "").strip()
+    if not msg:
+        return _ir(BASE, error="Escribe el mensaje")
+    f = _filtros(form)
+    lst = destinatarios(f["estado"], f["routers"], f["planes"], f["zonas"], f["deuda"])
+    if not lst:
+        return _ir(BASE, error="Ningún cliente con celular cumple el filtro")
+    lote = datetime.now().strftime("%Y%m%d%H%M%S")
+    op = int((getattr(request.state, "op", None) or {}).get("id") or 0)
+    ahora = datetime.now()
+    with engine.begin() as c:
+        for u in lst:
+            c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
+                           "VALUES (:u, :a, :n, 'pendiente', :m, 3, '', :l, :a, 0, '')"),
+                      {"u": u["id"], "a": ahora, "n": str(u["movil"]).split(",")[0].strip(), "m": texto_para(msg, u)[:1000], "l": f"masivo:{lote}"})
+    crud.log(0, op, f"Envío masivo de SMS: lote {lote}, {len(lst)} clientes. Texto: {msg[:200]}")
+    if sms.auto():
+        return _ir(BASE, ok=f"{len(lst)} SMS en cola (lote {lote}): salen solos en los próximos minutos")
+    return _ir(BASE, ok=f"{len(lst)} SMS en cola como PENDIENTE (lote {lote}). Revisa el lote abajo y pulsa «Enviar ahora» para mandarlos")
+
+
+@r.post(BASE + "/{lote}/enviar")
+def enviar_lote(request: Request, lote: str):
+    """Manda ya los pendientes de un lote (la persona lo confirmó en pantalla)."""
+    from .ventas_campo import _ir
+    from . import sms
+    import threading
+    import time
+    if not lote.isdigit():
+        return _ir(BASE, error="Lote no válido")
+    g = sms._gateway()
+    if not g:
+        return _ir(BASE, error="No hay gateway de SMS activo en Ajustes › SMS")
+    ids = [int(x["id"]) for x in filas("SELECT id FROM smsmensajes WHERE adjunto=:l AND stado='pendiente' ORDER BY id", l=f"masivo:{lote}")]
+    if not ids:
+        return _ir(BASE, error="Ese lote no tiene SMS pendientes")
+    op = int((getattr(request.state, "op", None) or {}).get("id") or 0)
+    crud.log(0, op, f"Envío masivo de SMS: lote {lote} enviado ahora ({len(ids)} pendientes)")
+    pausa = max(0, int(g.get("pausa") or 0))
+
+    def _go():
+        for i in ids:
+            m = fila("SELECT id, ndestino, mensaje, stado FROM smsmensajes WHERE id=:i", i=i)
+            if not m or m["stado"] != "pendiente":
+                continue
+            ok, det = sms.enviar(m["ndestino"], m["mensaje"], f"inventaisp-sms-{m['id']}")
+            with engine.begin() as c:
+                c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),
+                          {"s": "enviado" if ok else "error", "e": "" if ok else det[:500], "i": m["id"]})
+            if pausa:
+                time.sleep(pausa)
+
+    threading.Thread(target=_go, daemon=True, name=f"sms-lote-{lote}").start()
+    return _ir(BASE, ok=f"Enviando {len(ids)} SMS del lote {lote}. Actualiza la página para ver el avance")
+
+
+@r.post(BASE + "/{lote}/cancelar")
+def cancelar_lote(request: Request, lote: str):
+    from .ventas_campo import _ir
+    if not lote.isdigit():
+        return _ir(BASE, error="Lote no válido")
+    with engine.begin() as c:
+        n = c.execute(text("UPDATE smsmensajes SET stado='cancelado', error='Cancelado desde Envío masivo' WHERE adjunto=:l AND stado='pendiente'"),
+                      {"l": f"masivo:{lote}"}).rowcount
+    op = int((getattr(request.state, "op", None) or {}).get("id") or 0)
+    crud.log(0, op, f"Envío masivo de SMS: lote {lote} cancelado ({n} pendientes)")
+    return _ir(BASE, ok=f"Lote {lote} cancelado: {n} SMS no se enviarán")

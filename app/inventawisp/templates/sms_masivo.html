@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">Mensajería / Envío masivo</div></div>
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-comment-sms"></i> Nuevo envío</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if not gateway %}<div class="aviso err">No hay gateway de SMS activo (Ajustes › SMS): puedes dejar el lote en cola, pero no saldrá hasta activarlo.</div>
+{% elif not auto %}<div class="aviso" style="background:#fff8e1;border-left:3px solid #f59c1a">El envío automático de la cola está apagado: el lote queda <b>pendiente</b> y sale solo cuando pulses «Enviar ahora» en la lista de abajo.</div>{% endif %}
+<form method="post" action="/mensajeria/masivo" id="fm" onsubmit="return confirm('¿Poner en cola '+(window._n??'los')+' SMS?')"><div class="sm">
+<div class="sm-f">
+<label>Estado del cliente<select class="f" name="estado" onchange="contar()"><option value="ACTIVO">Activos</option><option value="SUSPENDIDO">Suspendidos</option><option value="RETIRADO">Retirados</option><option value="">Cualquiera</option></select></label>
+<label>Deuda<select class="f" name="deuda" onchange="contar()"><option value="">Con o sin deuda</option><option value="con">Solo con deuda</option><option value="sin">Solo sin deuda</option></select></label>
+<label>Router <small>(ninguno = todos)</small><select class="f" name="router" multiple size="5" onchange="contar()">{% for x in routers %}<option value="{{ x.id }}">{{ x.nodo }}</option>{% endfor %}</select></label>
+<label>Plan <small>(ninguno = todos)</small><select class="f" name="plan" multiple size="5" onchange="contar()">{% for x in planes %}<option value="{{ x.id }}">{{ x.plan }}</option>{% endfor %}</select></label>
+<label>Ubicación <small>(ninguna = todas)</small><select class="f" name="zona" multiple size="5" onchange="contar()">{% for x in zonas %}<option value="{{ x.id }}">{{ x.zona }}</option>{% endfor %}</select></label>
+<small style="color:#777">Ctrl o Cmd + clic para elegir varios.</small>
+</div>
+<div class="sm-m">
+<label>Mensaje<textarea class="f" name="mensaje" id="msg" rows="6" maxlength="1000" oninput="cc();contarT()" placeholder="Ej.: Estimado {primer_nombre}, por trabajos de mantenimiento el servicio en su zona estará interrumpido hoy de 2 a 4 pm. Inventa"></textarea></label>
+<div class="sm-cc"><span id="cc">0</span> caracteres · <span id="np">1</span> SMS por cliente (máx. {{ limite }} c/u)</div>
+<div class="sm-tags">Datos del cliente: {% for k, n in tags.items() %}<a href="javascript:;" onclick="ins('{{ k }}')" title="{{ n }}">{{ '{' ~ k ~ '}' }}</a>{% endfor %}</div>
+<div class="sm-pv"><b>Vista previa</b> <span id="pvn"></span><div id="pv" class="sm-burbuja">Escribe el mensaje…</div><div id="mu" class="sm-mu"></div></div>
+<button class="btn prim" id="btn"><i class="fa-solid fa-paper-plane"></i> Poner en cola (<span id="tot">…</span> clientes)</button>
+</div></div></form></div></div>
+
+<div class="panel"><div class="panel-cab"><i class="fa-solid fa-list"></i> Últimos envíos masivos</div><div class="panel-cuerpo">
+{% if lotes %}<table class="t"><tr><th>Lote</th><th>Fecha</th><th>Mensaje (ejemplo)</th><th class="num">Total</th><th class="num">Pendientes</th><th class="num">Enviados</th><th class="num">Errores</th><th></th></tr><tr class="filtro" hidden></tr>
+{% for l in lotes %}<tr><td>{{ l.lote }}</td><td>{{ l.fecha.strftime('%d/%m/%Y %H:%M') if l.fecha }}</td><td style="max-width:420px;white-space:normal">{{ l.muestra }}</td><td class="num">{{ l.n }}</td><td class="num">{{ l.pendientes|int }}</td><td class="num">{{ l.enviados|int }}</td><td class="num">{{ l.errores|int }}</td>
+<td style="white-space:nowrap">{% if l.pendientes|int %}<form method="post" action="/mensajeria/masivo/{{ l.lote }}/enviar" style="display:inline" onsubmit="return confirm('¿Enviar AHORA {{ l.pendientes|int }} SMS por el gateway? No se puede deshacer.')"><button class="btn prim" style="padding:2px 8px"><i class="fa-solid fa-paper-plane"></i> Enviar ahora</button></form>
+<form method="post" action="/mensajeria/masivo/{{ l.lote }}/cancelar" style="display:inline" onsubmit="return confirm('¿Cancelar los {{ l.pendientes|int }} SMS pendientes de este lote?')"><button class="btn" style="padding:2px 8px">Cancelar</button></form>{% endif %}
+<a class="btn" style="padding:2px 8px" href="/mensajeria/enviados">Ver detalle</a></td></tr>{% endfor %}</table>
+{% else %}<p style="color:#777;margin:0">Aún no hay envíos masivos.</p>{% endif %}
+</div></div>
+<style>.sm{display:grid;grid-template-columns:300px 1fr;gap:22px}.sm-f label,.sm-m label{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12.5px}.sm-f .f{width:100%}
+.sm-m textarea{width:100%;resize:vertical}.sm-cc{font-size:12px;color:#777;margin:-4px 0 8px}.sm-tags{font-size:12px;margin-bottom:12px}.sm-tags a{display:inline-block;margin:2px 4px;color:#43a047}
+.sm-pv{background:#f4f6f8;border:1px solid #e2e6ea;border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:12.5px}.sm-burbuja{background:#fff;border-radius:10px;padding:8px 12px;margin:6px 0;max-width:420px;box-shadow:0 1px 2px rgba(0,0,0,.1);white-space:pre-wrap}
+.sm-mu{font-size:11.5px;color:#666}@media(max-width:800px){.sm{grid-template-columns:1fr}}</style>
+<script>
+const LIM={{ limite }},F=document.getElementById('fm'),M=document.getElementById('msg');let tq;
+function ins(k){const s=M.selectionStart||M.value.length;M.value=M.value.slice(0,s)+'{'+k+'}'+M.value.slice(M.selectionEnd||s);M.focus();cc();contarT()}
+function cc(){const n=M.value.length;document.getElementById('cc').textContent=n;document.getElementById('np').textContent=Math.max(1,Math.ceil(n/LIM))}
+function contarT(){clearTimeout(tq);tq=setTimeout(contar,400)}
+async function contar(){const q=new URLSearchParams(new FormData(F));const j=await (await fetch('/mensajeria/masivo/contar?'+q)).json();window._n=j.n;
+ document.getElementById('tot').textContent=j.n;document.getElementById('btn').disabled=!j.n;
+ document.getElementById('pv').textContent=j.ejemplo||'Escribe el mensaje…';document.getElementById('pvn').textContent=j.muestra.length?'(así lo verá '+j.muestra[0].nombre+')':'';
+ document.getElementById('mu').innerHTML=j.n?'Algunos destinatarios: '+j.muestra.map(x=>x.nombre+' ('+x.movil+')').join(', ')+(j.n>j.muestra.length?' …':''):'Ningún cliente con celular cumple el filtro.'}
+contar();
+</script>{% endblock %}
