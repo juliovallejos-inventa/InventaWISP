@@ -60,9 +60,9 @@
 <div id="pf-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:2000;align-items:center;justify-content:center;padding:20px">
 <div style="background:#fff;border-radius:12px;width:min(900px,100%);height:min(94vh,1200px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)">
 <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e3e8ef"><b style="font-size:15px;color:#1f3b66"><i class="fa-regular fa-eye"></i> Vista previa</b>
-<small style="color:#6b778a">Aún no está guardada</small><span style="margin-left:auto"></span>
-<button type="button" class="btn" id="pf-modal-imp"><i class="fa-solid fa-print"></i> Imprimir</button>
-<button type="button" class="btn prim" id="pf-modal-cerrar"><i class="fa-solid fa-xmark"></i> Cerrar</button></div>
+<small style="color:#6b778a">PDF temporal: no se guarda hasta que pulses Guardar</small><span style="margin-left:auto"></span>
+<button type="button" class="btn prim" id="pf-modal-guardar"><i class="fa-solid fa-floppy-disk"></i> Guardar proforma</button>
+<button type="button" class="btn" id="pf-modal-cerrar"><i class="fa-solid fa-xmark"></i> Cerrar sin guardar</button></div>
 <iframe id="pf-modal-fr" style="flex:1;border:0;background:#f3f5f9"></iframe></div></div>
 <template id="pf-fila"><tr><td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}">{{ tx }}</option>{% endfor %}</select></td>
 <td><input class="f" name="it_desc" maxlength="200"></td><td><input class="f" name="it_det" maxlength="300"></td>
@@ -87,13 +87,16 @@ $('#pf-term').addEventListener('click',()=>{const pl=+document.querySelector('[n
  :[`Instalación en ${pl||7} días calendario después de recibida la orden de compra o el contrato firmado.`,pe?`Contrato con permanencia de ${pe} meses desde la activación.`:'Sin plazo de permanencia.','Facturación mensual adelantada; pago a 30 días de emitida la factura.','Con 2 facturas vencidas el servicio puede suspenderse, previo aviso.','Garantía de 100 % del ancho de banda contratado; soporte 24/7.',`Precios en ${mon}.`].join('\n')});
 document.querySelectorAll('.pf-seg button').forEach(b=>b.addEventListener('click',()=>{$('#pf-mon').value=b.dataset.m;calc()}));
 const md=$('#pf-modal'),fr=$('#pf-modal-fr');
-document.querySelectorAll('.pf-vp').forEach(b=>b.addEventListener('click',async()=>{fr.srcdoc='<p style="font:14px Segoe UI,Arial;padding:20px;color:#556">Cargando…</p>';md.style.display='flex';
- const r=await fetch('/erp/proformas/vista',{method:'POST',body:new FormData(document.getElementById('pf'))});
- fr.srcdoc=r.ok?(await r.text()).replace(/<div style="position:sticky[^]*?<\/div>/,''):'<p style="padding:20px">No se pudo armar la vista previa.</p>'}));
+let url=null;
+document.querySelectorAll('.pf-vp').forEach(b=>b.addEventListener('click',async()=>{fr.removeAttribute('src');fr.srcdoc='<p style="font:14px Segoe UI,Arial;padding:20px;color:#556">Armando el PDF…</p>';md.style.display='flex';
+ const r=await fetch('/erp/proformas/vista?pdf=1',{method:'POST',body:new FormData(document.getElementById('pf'))});
+ if(!r.ok){fr.srcdoc='<p style="padding:20px">No se pudo armar la vista previa.</p>';return}
+ const bl=await r.blob();if(url)URL.revokeObjectURL(url);
+ if(bl.type.includes('pdf')){url=URL.createObjectURL(bl);fr.removeAttribute('srcdoc');fr.src=url}else{fr.srcdoc=(await bl.text()).replace(/<div style="position:sticky[^]*?<\/div>/,'')}}));
+$('#pf-modal-guardar').addEventListener('click',()=>document.getElementById('pf').requestSubmit());
 $('#pf-modal-cerrar').addEventListener('click',()=>{md.style.display='none'});
 md.addEventListener('click',e=>{if(e.target===md)md.style.display='none'});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')md.style.display='none'});
-$('#pf-modal-imp').addEventListener('click',()=>fr.contentWindow.print());
 calc()})();
 </script>
 </div></div>{% endblock %}

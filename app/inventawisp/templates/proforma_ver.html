@@ -42,7 +42,7 @@
 <button type="button" class="btn prim" id="pf-modal-cerrar"><i class="fa-solid fa-xmark"></i> Cerrar</button></div>
 <iframe id="pf-modal-fr" style="flex:1;border:0;background:#f3f5f9"></iframe></div></div>
 <script>(()=>{const md=document.getElementById('pf-modal'),fr=document.getElementById('pf-modal-fr');
-document.getElementById('pf-vp').addEventListener('click',()=>{if(!fr.src)fr.src='/erp/proformas/{{ p.id }}/pdf?html=1';md.style.display='flex'});
+document.getElementById('pf-vp').addEventListener('click',()=>{if(!fr.src)fr.src='/erp/proformas/{{ p.id }}/pdf';md.style.display='flex'});
 document.getElementById('pf-modal-cerrar').addEventListener('click',()=>{md.style.display='none'});
 md.addEventListener('click',e=>{if(e.target===md)md.style.display='none'});document.addEventListener('keydown',e=>{if(e.key==='Escape')md.style.display='none'})})();</script>
 <a href="/erp/proformas">← Volver a proformas</a>
