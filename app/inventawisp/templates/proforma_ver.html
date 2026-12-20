@@ -42,7 +42,8 @@
 <button type="button" class="btn prim" id="pf-modal-cerrar"><i class="fa-solid fa-xmark"></i> Cerrar</button></div>
 <iframe id="pf-modal-fr" style="flex:1;border:0;background:#f3f5f9"></iframe></div></div>
 <script>(()=>{const md=document.getElementById('pf-modal'),fr=document.getElementById('pf-modal-fr');
-document.getElementById('pf-vp').addEventListener('click',()=>{if(!fr.src)fr.src='/erp/proformas/{{ p.id }}/pdf';md.style.display='flex'});
+let url=null;document.getElementById('pf-vp').addEventListener('click',async()=>{md.style.display='flex';if(url)return;fr.srcdoc='<p style="font:14px Segoe UI,Arial;padding:20px;color:#556">Armando el PDF…</p>';
+ try{const r=await fetch('/erp/proformas/{{ p.id }}/pdf');if(!r.ok)throw 0;const bl=await r.blob();url=URL.createObjectURL(bl.type.includes('pdf')?bl:new Blob([bl],{type:'text/html'}));fr.removeAttribute('srcdoc');fr.src=url}catch(e){fr.srcdoc='<p style="padding:20px">No se pudo armar la vista previa.</p>'}});
 document.getElementById('pf-modal-cerrar').addEventListener('click',()=>{md.style.display='none'});
 md.addEventListener('click',e=>{if(e.target===md)md.style.display='none'});document.addEventListener('keydown',e=>{if(e.key==='Escape')md.style.display='none'})})();</script>
 <a href="/erp/proformas">← Volver a proformas</a>
