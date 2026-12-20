@@ -27,7 +27,7 @@
 {% if p.enviada %}<span>Enviada</span><span>{{ p.enviada.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}{% if p.respondida %}<span>Respuesta</span><span>{{ p.respondida.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}</div></div>
 </div>
 <div class="cp-c"><h3>Ítems</h3><div class="cp-w"><table class="cp-t no-dt"><tr><th>Clase</th><th>Descripción</th><th class="n">Cant. / meses</th><th class="n">Precio</th><th class="n">Subtotal</th></tr>
-{% for it in items %}<tr><td>{{ 'Mensual' if it.clase == 'mensual' else 'Pago único' }}</td><td><b>{{ it.descripcion }}</b>{% if it.detalle %}<br><small>{{ it.detalle }}</small>{% endif %}</td>
+{% for it in items %}<tr><td>{{ 'Mensual' if it.clase == 'mensual' else 'Pago único' }}</td><td><b>{{ it.descripcion }}</b>{% if it.detalle %}<br><small style="white-space:pre-line">{{ it.detalle }}</small>{% endif %}</td>
 <td class="n">{{ '{:g}'.format(it.cantidad|float) }}</td><td class="n">{{ (sim ~ ' ' ~ '{:,.2f}'.format(it.precio|float)) if it.precio|float else 'Incluido' }}</td><td class="n">{{ sim }} {{ '{:,.2f}'.format(it.sub|float) }}</td></tr>{% endfor %}
 <tr><td colspan="4" class="n">Subtotal</td><td class="n">{{ sim }} {{ '{:,.2f}'.format(p.subtotal|float) }}</td></tr>
 <tr><td colspan="4" class="n">IGV 18 %</td><td class="n">{{ sim }} {{ '{:,.2f}'.format(p.igv|float) }}</td></tr>
