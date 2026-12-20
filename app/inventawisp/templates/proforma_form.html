@@ -25,7 +25,9 @@
 <label class="full" id="pf-cli-sel">Cliente corporativo<select class="f" name="cliente_id"><option value="0">Elige…</option>{% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if p.cliente_id == c.id }}>{{ c.nombre }}</option>{% endfor %}</select>
 <small style="color:#6b778a">Los datos que dejes vacíos se completan con su ficha corporativa y su contacto de facturación.</small></label>
 <label>Razón social o nombre<input class="f" name="cli_razon" value="{{ p.cli_razon or '' }}"></label>
-<label>RUC o DNI<input class="f" name="cli_ruc" value="{{ p.cli_ruc or '' }}" maxlength="11"></label>
+<label>RUC o DNI<span style="display:flex;gap:4px"><input class="f" name="cli_ruc" id="pf-ruc" value="{{ p.cli_ruc or '' }}" maxlength="11" style="flex:1">
+<button type="button" class="btn" id="pf-ruc-b" title="Buscar en SUNAT / RENIEC"><i class="fa-solid fa-magnifying-glass"></i></button></span>
+<small id="pf-ruc-m" style="color:#6b778a"></small></label>
 <label>Atención (contacto · cargo)<input class="f" name="cli_atencion" value="{{ p.cli_atencion or '' }}"></label>
 <label>Correo<input class="f" name="cli_correo" value="{{ p.cli_correo or '' }}"></label>
 <label>Teléfono<input class="f" name="cli_telefono" value="{{ p.cli_telefono or '' }}"></label>
@@ -97,6 +99,14 @@ $('#pf-modal-guardar').addEventListener('click',()=>document.getElementById('pf'
 $('#pf-modal-cerrar').addEventListener('click',()=>{md.style.display='none'});
 md.addEventListener('click',e=>{if(e.target===md)md.style.display='none'});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')md.style.display='none'});
+async function buscarDoc(){const n=$('#pf-ruc').value.replace(/\D/g,''),m=$('#pf-ruc-m');
+ if(n.length!==8&&n.length!==11){m.style.color='#c9372c';m.textContent='Escribe un DNI de 8 o un RUC de 11 dígitos';return}
+ m.style.color='#6b778a';m.textContent='Buscando…';
+ try{const d=await (await fetch('/erp/proformas/doc.json?n='+n)).json();
+  if(d.estado==='ok'){document.querySelector('[name=cli_razon]').value=d.data.nombre;const di=document.querySelector('[name=cli_direccion]');if(d.data.direccion&&!di.value)di.value=d.data.direccion;
+   m.style.color='#0a7a50';m.textContent='Encontrado: '+d.data.nombre}else{m.style.color='#c9372c';m.textContent=d.salida||'No encontrado'}}
+ catch(e){m.style.color='#c9372c';m.textContent='No se pudo consultar'}}
+$('#pf-ruc-b').addEventListener('click',buscarDoc);$('#pf-ruc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();buscarDoc()}});
 calc()})();
 </script>
 </div></div>{% endblock %}
