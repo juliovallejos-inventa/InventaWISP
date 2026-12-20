@@ -160,6 +160,15 @@ def _planes():
     return filas("SELECT id, plan, costo FROM perfiles WHERE is_disabled=0 ORDER BY costo, plan")
 
 
+def modos_config(request) -> dict:
+    """Julio 20/12: el jefe de ventas configura todo menos «Venta administrativa»; esa columna la ve y edita solo el admin
+    o quien tenga crm/comisiones/config_admin."""
+    from . import acceso
+    if acceso.es_libre(request.state.op) or _puede(request, "config_admin"):
+        return dict(MODOS)
+    return {k: v for k, v in MODOS.items() if k != "administrativa"}
+
+
 @r.get(BASE + "/config")
 def ver_config(request: Request, mes: str = ""):
     from .ventas_campo import _pagina
@@ -168,15 +177,16 @@ def ver_config(request: Request, mes: str = ""):
     conf = config(mes)
     vig = mes_vigente(mes)
     planes = _planes()
+    modos = modos_config(request)
     from . import promociones
     promociones.tablas()
     promos = {int(x["idperfil"]): x for x in filas("SELECT * FROM iw_promociones WHERE es_plan=1")}
     for p in planes:
         pr = promos.get(int(p["id"]))
         p["promo"] = promociones.texto_condicion(pr) if pr else ""
-        p["c"] = {m: conf.get((int(p["id"]), m)) for m in MODOS}
+        p["c"] = {m: conf.get((int(p["id"]), m)) for m in modos}
         p["falta"] = not any(p["c"].values())
-    return _pagina(request, "erp_com_config.html", titulo="Configurar comisiones", planes=planes, modos=MODOS, puede=_puede(request, "config"),
+    return _pagina(request, "erp_com_config.html", titulo="Configurar comisiones", planes=planes, modos=modos, puede=_puede(request, "config"),
                    mes=mes, vigente=vig, anios=list(range(2026, max(date.today().year + 1, int(mes[:4])) + 1)), meses=[x["mes"] for x in filas("SELECT DISTINCT mes FROM iw_com_plan ORDER BY mes DESC")])
 
 
@@ -190,9 +200,10 @@ async def guardar_config(request: Request):
     mes = str(f.get("mes") or "")[:7] or mes_de()
     conf = config(mes, exacto=True)
     n = 0
+    modos = modos_config(request)  # lo que no ve, no lo toca
     with engine.begin() as c:
         for p in _planes():
-            for m in MODOS:
+            for m in modos:
                 k = f"{p['id']}_{m}"
                 raw = str(f.get(k + "_v") or "").replace(",", ".").strip()
                 tipo = "P" if f.get(k + "_t") == "P" else "S"
@@ -245,9 +256,10 @@ async def copiar_mes(request: Request):
     if not ant:
         return _ir(BASE + f"/config?mes={mes}", error="No hay un mes anterior con comisiones para copiar")
     with engine.begin() as c:
-        c.execute(text("DELETE FROM iw_com_plan WHERE mes=:m"), {"m": mes})
+        solo = "" if "administrativa" in modos_config(request) else " AND modo<>'administrativa'"  # sin permiso no toca esa columna
+        c.execute(text("DELETE FROM iw_com_plan WHERE mes=:m" + solo), {"m": mes})
         n = c.execute(text("INSERT INTO iw_com_plan (perfil_id, modo, mes, tipo, valor, desde_n, valor2, actualizado, op) "
-                           "SELECT perfil_id, modo, :m, tipo, valor, desde_n, valor2, NOW(), :o FROM iw_com_plan WHERE mes=:a"),
+                           "SELECT perfil_id, modo, :m, tipo, valor, desde_n, valor2, NOW(), :o FROM iw_com_plan WHERE mes=:a" + solo),
                       {"m": mes, "a": ant, "o": _op(request)}).rowcount
         c.execute(text("INSERT INTO iw_com_plan_log (op, perfil_id, modo, mes, antes, despues) VALUES (:o,0,'copia',:m,:a,'copiado')"),
                   {"o": _op(request), "m": mes, "a": ant})
