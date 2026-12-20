@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% if ok %}<div id="pf-ok" style="position:fixed;top:70px;right:24px;z-index:3000;background:#0a7a50;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-weight:600;transition:opacity .4s"><i class="fa-solid fa-circle-check"></i> {{ ok }}</div><script>setTimeout(()=>{const o=document.getElementById('pf-ok');if(o){o.style.opacity=0;setTimeout(()=>o.remove(),450)}},2500);history.replaceState(null,'',location.pathname)</script>{% endif %}
 {% include "_corp_css.html" %}
 <style>
 .pf-lay{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}@media(max-width:1150px){.pf-lay{grid-template-columns:1fr}.pf-side{position:static!important}}
@@ -102,7 +103,8 @@
 <h4>Resumen <small id="s-n" style="text-transform:none;letter-spacing:0;font-weight:400"></small></h4>
 <div class="pf-tot"><div id="s-men"><span>Pago mensual</span><b id="t-men"></b></div><div><span>Subtotal</span><span id="t-sub"></span></div><div><span>IGV 18 %</span><span id="t-igv"></span></div><div class="g"><span>Total</span><span id="t-tot"></span></div></div>
 <button type="button" class="btn pf-vp" style="margin-top:14px"><i class="fa-regular fa-eye"></i> Vista previa</button>
-<button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar proforma</button>
+<button class="btn prim" name="seguir" value="1"><i class="fa-solid fa-floppy-disk"></i> Guardar y continuar</button>
+<button class="btn prim" name="seguir" value="0" style="background:#0f2b6b;border-color:#0f2b6b"><i class="fa-solid fa-check"></i> Guardar y cerrar</button>
 <a class="btn" href="{{ '/erp/proformas/%d' % p.id if p.id else '/erp/proformas' }}">Cancelar</a>
 </div></aside>
 </div></form>
@@ -165,6 +167,8 @@ document.querySelectorAll('.pf-vp').forEach(b=>b.addEventListener('click',async(
  const bl=await r.blob();if(url)URL.revokeObjectURL(url);
  if(bl.type.includes('pdf')){url=URL.createObjectURL(bl);fr.removeAttribute('srcdoc');fr.src=url}else{fr.srcdoc=(await bl.text()).replace(/<div style="position:sticky[^]*?<\/div>/,'')}}));
 $('#pf-modal-guardar').addEventListener('click',()=>document.getElementById('pf').requestSubmit());
+document.getElementById('pf').addEventListener('submit',e=>{if(e.submitter&&e.submitter.value==='1')sessionStorage.setItem('pf-scroll',scrollY)});
+{% if ok %}{const y=sessionStorage.getItem('pf-scroll');if(y!==null){sessionStorage.removeItem('pf-scroll');scrollTo(0,+y)}}{% endif %}
 $('#pf-modal-cerrar').addEventListener('click',()=>{md.style.display='none'});
 md.addEventListener('click',e=>{if(e.target===md)md.style.display='none'});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')md.style.display='none'});

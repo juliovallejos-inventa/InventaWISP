@@ -315,6 +315,8 @@ async def _guardar(request: Request, pid: int):
                            "VALUES (:p, :o, :clase, :descripcion, :detalle, :cantidad, :precio)"), {**it, "p": pid, "o": n})
     if cid:
         corp._log(cid, op, f"Proforma {d.get('numero') or valor('SELECT numero FROM iw_corp_proformas WHERE id=:i', i=pid)} guardada")
+    if f.get("seguir") == "1":  # «Guardar y continuar»: vuelve al formulario
+        return corp._ir(f"{BASE}/{pid}/editar", ok="Cambios guardados")
     return corp._ir(f"{BASE}/{pid}", ok="Proforma guardada")
 
 
