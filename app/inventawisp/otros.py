@@ -516,6 +516,7 @@ def sms_enviados(request: Request):
         st = (x["stado"] or "").lower()
         x["stado_color"] = "#43a047" if st in ("enviado", "ok", "success", "sent") else ("#e69a28" if st == "pendiente" else "#e05545")
         x["stado"] = st.upper()
+        x["gateway"] = {12: "WhatsApp", 20: "Telegram"}.get(int(x["gateway"] or 0), "SMS")
     return _pagina(request, "lista.html", titulo="SMS ENVIADOS", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("ndestino", "Nº Destino", ""),
                              ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", ""), ("log", "Log", "")],

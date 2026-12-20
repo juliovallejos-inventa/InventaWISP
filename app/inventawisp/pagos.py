@@ -83,6 +83,8 @@ def registrar(cliente_id: int, factura_ids: list[int], forma: str, operacion: st
         sunat.emitir_al_pagar([int(f["id"]) for f in facts])
     except Exception:  # noqa: BLE001
         pass
+    from . import notificar  # confirmación de pago (Mensajeria › Configuración de mensajes); nunca frena el cobro
+    notificar.notificar_async("pago", cliente_id, max(int(f["id"]) for f in facts))
     return {"facturas": len(facts), "total": total, "legales": legales}
 
 
@@ -111,6 +113,8 @@ def activar_si_pagado(cid: int, operador_id: int, origen: str = "pago") -> str:
     except Exception:  # noqa: BLE001
         mk = ""
     crud.log(cid, operador_id, f"Servicio Activado por {origen}" + (f" | {mk}" if mk else " (pendiente de aplicar en el MikroTik)"))
+    from . import notificar
+    notificar.notificar_async("reconexion", cid)
     return mk or "activado"
 
 

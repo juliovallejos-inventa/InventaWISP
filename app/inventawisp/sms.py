@@ -3,6 +3,7 @@
 - `encolar` deja el SMS en smsmensajes como 'pendiente' (igual que MikroWISP).
 - `enviar` lo manda ya por el gateway genérico: URL + Parámetros con {destinatario} y {mensaje}, GET o POST,
   y el token Bearer si está puesto.
+- Los WhatsApp (proveedor 12) y Telegram (20) de la misma tabla los despacha notificar.tick().
 - La cola se despacha sola cada 30 s si está encendido «Enviar la cola automáticamente» (iw_ajustes sms_envio_auto).
   Solo se mandan los pendientes de las últimas 48 h (lo más viejo queda como estaba: no se envían avisos atrasados).
 """
@@ -88,8 +89,10 @@ def procesar_cola(maximo: int = 50) -> int:
         return 0
     pausa = max(0, int(g.get("pausa") or 0))
     n = 0
-    for m in filas("SELECT id, ndestino, mensaje FROM smsmensajes WHERE stado='pendiente' AND creado >= :d ORDER BY id LIMIT :l",
-                   d=datetime.now() - timedelta(hours=48), l=maximo):
+    from .notificar import TG, WA, en_horario
+    for m in filas("SELECT id, ndestino, mensaje, w FROM smsmensajes WHERE stado='pendiente' AND creado >= :d AND proveedor NOT IN (:wa, :tg) "
+                   "AND (w<>1 OR :hor=1) ORDER BY id LIMIT :l",  # avisos automáticos (w=1): solo en el horario de Configuración de mensajes
+                   d=datetime.now() - timedelta(hours=48), l=maximo, wa=WA, tg=TG, hor=int(en_horario())):
         ok, det = enviar(m["ndestino"], m["mensaje"], f"inventaisp-sms-{m['id']}")
         with engine.begin() as c:
             c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),

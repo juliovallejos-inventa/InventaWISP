@@ -1,0 +1,131 @@
+"""Mensajeria › Configuración de mensajes (Julio, 20/12): qué aviso sale por SMS, WhatsApp, correo o Telegram
+según lo que el cliente tiene elegido en su ficha. El motor está en notificar.py."""
+from __future__ import annotations
+
+from urllib.parse import quote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+from . import notificar as nt
+from .db import engine, fila
+
+r = APIRouter()
+
+# avisos que aún no se envían solos (se muestran para que se vea el plan, sin casillas)
+PROXIMOS = [
+    ("Facturación y cobranza", "Aviso previo de corte"),
+    ("Atención al cliente", "Técnico asignado / en camino"),
+    ("Atención al cliente", "Ticket creado / respondido / cerrado"),
+    ("Atención al cliente", "Cambio de WiFi ONU"),
+    ("Alertas de servicio a clientes", "Caída de servicio en su zona"),
+    ("Alertas de servicio a clientes", "Servicio restablecido"),
+    ("Alertas de servicio a clientes", "Mantenimiento programado"),
+    ("Promociones", "Anuncio / promoción"),
+]
+CAMPO = {"tipoaviso": "Aviso nueva factura", "tiporecordatorio": "Recordatorios de pago"}
+
+
+def _op(request) -> int:
+    return int(request.state.op["id"]) if getattr(request.state, "op", None) else 0
+
+
+@r.get("/mensajeria/configuracion")
+def configuracion(request: Request, ok: str = "", error: str = "", cliente: int = 0, tipo: str = ""):
+    nt.tablas()
+    rg = nt.reglas()
+    env = nt.enviados(30)
+    filas_ = []
+    for t in nt.TIPOS:
+        filas_.append({"clave": t[0], "nombre": t[1], "grupo": t[2], "campo": CAMPO[t[3]], "correo_ok": bool(t[6]), **rg[t[0]],
+                       "enviados": env.get(t[0], {})})
+    w, tg = nt.conf(nt.WA_CLAVES), nt.conf(nt.TG_CLAVES)
+    from . import sms
+    g = sms._gateway()
+    canales = {"sms": bool(g and g.get("state") == "on"), "sms_auto": sms.auto(), "wa": w["wa_activo"] == "on" and bool(w["wa_inbox"]),
+               "tg": tg["tgc_activo"] == "on" and bool(tg["tgc_token"])}
+    prueba = None
+    if cliente and tipo in nt.POR_CLAVE:
+        prueba = _simular(cliente, tipo)
+    ajustes = {k: nt.ajuste(k) for k in ("notif_auto", "notif_prueba_movil", "notif_prueba_correo")}
+    ajustes.update(desde=nt.horario()[0], hasta=nt.horario()[1], hora_rec=nt.ajuste("notif_hora_recordatorios", "09:00"))
+    from .main import pagina
+    return pagina(request, "mensajeria_config.html", titulo="Configuración de mensajes", filas=filas_, proximos=PROXIMOS,
+                  canales=canales, aj=ajustes, ok=ok, error=error, prueba=prueba, tipos=[(t[0], t[1]) for t in nt.TIPOS],
+                  cliente=cliente or "", tipo=tipo)
+
+
+def _simular(cid: int, tipo: str) -> dict:
+    cli = fila("SELECT u.id, u.nombre, u.movil, u.correo, u.estado, a.tipoaviso, a.tiporecordatorio, a.id_telegram "
+               "FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE u.id=:i", i=cid)
+    if not cli:
+        return {"error": f"No existe el cliente {cid}"}
+    from .clientes import AVISOS
+    t = nt.POR_CLAVE[tipo]
+    elegido = dict(AVISOS).get(str(int(cli.get(t[3]) or 0)), "Desactivado")
+    canales = nt.canales_para(tipo, cli)
+    fid = nt._ultima_impaga(cid) if tipo != "pago" else int(nt.valor(
+        "SELECT id FROM facturas WHERE idcliente=:c AND estado='pagado' ORDER BY pago DESC, id DESC LIMIT 1", c=cid) or 0)
+    if tipo == "factura":
+        fid = int(nt.valor("SELECT id FROM facturas WHERE idcliente=:c AND tipo=2 ORDER BY id DESC LIMIT 1", c=cid) or 0)
+    d = nt._datos(cid, fid)
+    out = []
+    for k in canales:
+        dest = {"sms": cli["movil"], "wa": cli["movil"], "correo": (cli["correo"] or "").split(",")[0], "telegram": str(int(cli["id_telegram"] or 0) or "")}[k] or ""
+        if k == "correo":
+            if t[6] in ("factura", "pago") and fid:
+                from .diseno import correo_html
+                txt = "Asunto: " + correo_html(fid, t[6])[0] + " (con PDF adjunto)"
+            else:
+                p = nt._plantilla(t[6]) or {}
+                txt = "Asunto: " + nt._render(p.get("asuntofactura") or t[1], d) if p.get("html") else "(sin plantilla de correo)"
+        else:
+            p = nt._plantilla(t[4] if k != "telegram" else t[5]) or nt._plantilla(t[4]) or {}
+            txt = nt._texto(nt._render(p.get("html") or "", d)) or "(sin plantilla)"
+        out.append({"canal": k, "destino": dest.strip(), "texto": txt})
+    return {"cliente": cli, "campo": CAMPO[t[3]], "elegido": elegido, "nombre": t[1], "salidas": out}
+
+
+@r.post("/mensajeria/configuracion")
+async def guardar(request: Request):
+    f = await request.form()
+    nt.tablas()
+    with engine.begin() as c:
+        for t in nt.TIPOS:
+            v = {k: int(f.get(f"{t[0]}__{k}") == "1") for k in ("sms", "wa", "correo", "telegram")}
+            if not t[6]:
+                v["correo"] = 0
+            c.execute(text("INSERT INTO iw_msg_reglas (tipo, sms, wa, correo, telegram, por, fecha) VALUES (:t, :s, :w, :c, :g, :p, NOW()) "
+                           "ON DUPLICATE KEY UPDATE sms=:s, wa=:w, correo=:c, telegram=:g, por=:p, fecha=NOW()"),
+                      {"t": t[0], "s": v["sms"], "w": v["wa"], "c": v["correo"], "g": v["telegram"], "p": _op(request)})
+    from . import crud
+    crud.log(0, _op(request), "Mensajeria: configuración de mensajes guardada")
+    return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Configuración guardada"), status_code=303)
+
+
+@r.post("/mensajeria/configuracion/general")
+async def general(request: Request):
+    f = await request.form()
+    import re
+    hm = re.compile(r"^\d{2}:\d{2}$")
+    desde, hasta, rec = (f.get("desde") or "08:00").strip(), (f.get("hasta") or "21:00").strip(), (f.get("hora_rec") or "09:00").strip()
+    if not (hm.match(desde) and hm.match(hasta) and hm.match(rec)) or desde >= hasta:
+        return RedirectResponse("/mensajeria/configuracion?error=" + quote("Revisa el horario (HH:MM, desde antes que hasta)"), status_code=303)
+    movil = "".join(ch for ch in (f.get("prueba_movil") or "") if ch.isdigit())
+    correo = (f.get("prueba_correo") or "").strip()
+    if correo and "@" not in correo:
+        return RedirectResponse("/mensajeria/configuracion?error=" + quote("El correo de prueba no es válido"), status_code=303)
+    auto = "on" if f.get("auto") else ""
+    antes = nt.ajuste("notif_auto")
+    for k, v in (("notif_hora_desde", desde), ("notif_hora_hasta", hasta), ("notif_hora_recordatorios", rec),
+                 ("notif_prueba_movil", movil), ("notif_prueba_correo", correo), ("notif_auto", auto)):
+        nt.guardar_ajuste(k, v)
+    if auto and not antes:  # al encender: los recordatorios de hoy no se mandan de golpe si ya pasó la hora (empiezan mañana)
+        from datetime import datetime
+        if datetime.now().strftime("%H:%M") >= rec:
+            nt.guardar_ajuste("notif_recordatorios_dia", datetime.now().date().isoformat())
+    from . import crud
+    crud.log(0, _op(request), f"Mensajeria: avisos automáticos a clientes {'ENCENDIDOS' if auto else 'apagados'}"
+             + (f" (modo prueba: {movil or '-'} / {correo or '-'})" if movil or correo else ""))
+    return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Avisos automáticos " + ("encendidos" if auto else "apagados")), status_code=303)

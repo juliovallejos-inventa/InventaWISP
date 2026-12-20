@@ -27,7 +27,7 @@ NOMBRES = {
     "avisosms": "Recordatorio de pago #1", "avisosms2": "Recordatorio de pago #2", "avisosms3": "Recordatorio de pago #3",
     "smsnotificacion": "SMS recordatorio #1", "smsnotificacion2": "SMS recordatorio #2", "smsnotificacion3": "SMS recordatorio #3",
     "smsfactura": "SMS nueva factura", "smscorte": "SMS de corte", "smsbienvenida": "SMS bienvenida",
-    "smsconfirmapago": "SMS confirmación de pago", "instalacion": "Hoja de instalación", "contrato": "Contrato",
+    "smsconfirmapago": "SMS confirmación de pago", "smsreconexion": "SMS servicio reconectado", "instalacion": "Hoja de instalación", "contrato": "Contrato",
     "printsoporte": "Impresión de ticket de soporte", "publicidad": "Anuncio", "email": "Correo libre",
     "downnodo": "Alerta: router desconectado", "upnodo": "Aviso: router conectado", "downemisor": "Alerta: emisor caído",
     "upemisor": "Aviso: emisor en línea", "sms_nodo_caido": "SMS router caído", "sms_nodo_conectado": "SMS router conectado",
@@ -257,7 +257,7 @@ PESTANAS = [
         ("tlfactura", "NUEVA FACTURA GENERADA"), ("smscorte", "SMS CORTE SERVICIO"), ("smsbienvenida", "SMS BIENVENIDA"),
         ("sms_emisor_caido", "SMS EMISOR CAIDO"), ("sms_emisor_conectado", "SMS EMISOR CONECTADO"),
         ("sms_nodo_caido", "SMS ROUTER CAIDO"), ("sms_nodo_conectado", "SMS ROUTER CONECTADO"),
-        ("smsconfirmapago", "SMS CONFIRMACIÓN PAGO"), ("change_wifi_onu", "SMS CAMBIO WIFI")]),
+        ("smsconfirmapago", "SMS CONFIRMACIÓN PAGO"), ("smsreconexion", "SMS SERVICIO RECONECTADO"), ("change_wifi_onu", "SMS CAMBIO WIFI")]),
     ("avisos", "fa-regular fa-bell", "Avisos", [("avisocorte", "AVISO CORTE"), ("avisopantalla", "AVISO PANTALLA")]),
 ]
 HOJAS = ["A4", "A5", "A6", "A7", "A8", "A9", "A10", "LETTER", "LEGAL", "EXECUTIVE", "FOLIO"] + \

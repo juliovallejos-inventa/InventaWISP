@@ -400,6 +400,8 @@ def instalada(request: Request, vid: int):
                       {"d": date.today(), "s": s["id"]})
     except ValueError as e:
         return vc._ir(f"{BASE}/{vid}", error=str(e))
+    from . import notificar  # bienvenida (Mensajeria › Configuración de mensajes)
+    notificar.notificar_async("bienvenida", int(v["cliente_id"]), ref=f"venta{vid}")
     return vc._ir(BASE, ok=f"Trabajo Nº {vid} confirmado como instalado")
 
 

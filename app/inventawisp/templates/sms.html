@@ -1,44 +1,98 @@
-{% extends "base.html" %}{% block titulo %}Servidores SMS{% endblock %}{% block cuerpo %}<style>.sms-tabs{display:none;gap:4px;padding:10px 15px 0;border-bottom:1px solid #e2e7eb}.sms-c.on .sms-tabs{display:flex}
-.sms-tabs a{padding:8px 14px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px}
-.sms-c[data-tab=cfg] .sms-tabs a[data-t=cfg],.sms-c[data-tab=prueba] .sms-tabs a[data-t=prueba]{background:#fff;border-color:#e2e7eb;color:#2f6fd6;font-weight:600}
-.sms-c[data-tab=prueba] form.sms-f{display:none!important}.sms-c:not(.on) .sms-prueba,.sms-c[data-tab=cfg] .sms-prueba{display:none}</style>
+{% extends "base.html" %}{% block titulo %}Servidores SMS{% endblock %}{% block cuerpo %}
 <div class="tit-pag2"><h1>Servidores SMS</h1><div class="miga">Inicio / Ajustes / SMS</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-<div class="sms-g">{% for t in tarjetas %}
-<div class="sms-c {{ 'on' if t.abierta }} {{ 'act' if t.activo }}" id="p{{ t.id }}"{% if t.id == 3 %} data-tab="{{ 'prueba' if prueba or tab == 'prueba' else 'cfg' }}"{% endif %}>
-<a href="javascript:;" class="sms-h" onclick="this.parentElement.classList.toggle('on')"><i class="{{ t.icono }}" style="color:{{ t.color }}"></i> <b style="color:{{ t.color }}">{{ t.nombre }}</b>{% if t.activo %}<span class="sms-act">ACTIVO</span>{% endif %}</a>
-{% if t.id == 3 %}<div class="sms-tabs"><a href="javascript:;" data-t="cfg" onclick="this.closest('.sms-c').dataset.tab='cfg'"><i class="fa-solid fa-gear"></i> Configuración</a><a href="javascript:;" data-t="prueba" onclick="this.closest('.sms-c').dataset.tab='prueba'"><i class="fa-solid fa-paper-plane"></i> Prueba y envío</a></div>{% endif %}
-<form method="post" action="/ajustes/sms/{{ t.id }}" class="sms-f">
-{% if t.nota %}<p class="sms-nota">{{ t.nota }}</p>{% endif %}
-{% for c in t.campos %}<label>{{ c.etiqueta }}</label>
-{% if c.tipo == 'r' %}<select class="f" name="{{ c.campo }}">{% for v, n in routers %}<option value="{{ v }}" {{ 'selected' if v == (t.x[c.campo]|string) }}>{{ n }}</option>{% endfor %}</select>
-{% elif c.tipo == 'u' %}<select class="f" name="{{ c.campo }}">{% for v, n in usb %}<option value="{{ v }}" {{ 'selected' if v == t.x[c.campo] }}>{{ n }}</option>{% endfor %}</select>
-{% elif c.tipo == 'm' %}<select class="f" name="metodo">{% for v, n in [('GET', 'Envío GET'), ('POST', 'Envío POST')] %}<option value="{{ v }}" {{ 'selected' if v == (t.x.metodo or '')|upper }}>{{ n }}</option>{% endfor %}</select><small>Método para llamar a la puerta de enlace</small>
-{% elif c.tipo == 's' %}<input class="f" type="password" name="{{ c.campo }}" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if c.tiene else '' }}">
-{% else %}<input class="f" name="{{ c.campo }}" value="{{ c.valor }}">{% if c.campo == 'userapi' and t.id == 3 %}<small>Parámetros ({destinatario},{mensaje}). Ejemplo: to={destinatario}&amp;message={mensaje}</small>{% endif %}{% endif %}
-{% endfor %}
-<label>Límite carácteres</label><input class="f" name="limite" value="{{ t.x.limite }}" inputmode="numeric">
-<label>Pausa Entre mensaje</label><input class="f" name="pausa" value="{{ t.x.pausa }}" inputmode="numeric">
-{% if t.id != 3 %}<label>Código país</label><select class="f" name="pais">{% for v, n in paises %}<option value="{{ v }}" {{ 'selected' if v == (t.x.pais|string) }}>{{ n }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="pais" value="{{ t.x.pais }}">{% endif %}
-<div class="sms-sw"><span>Activar Gateway</span><label class="sw"><input type="checkbox" name="state" value="on" {{ 'checked' if t.activo }}><span></span></label></div>
+<div class="sms-g">
+{# ---------------- Gateway Genérico: lado SMS + lado WhatsApp (Chatwoot · inventaBOT) + prueba ---------------- #}
+<div class="sms-c on {{ 'act' if x.state == 'on' or wa.wa_activo == 'on' }}" data-tab="{{ tab if tab in ('sms', 'wtp', 'prueba') else 'sms' }}">
+<div class="sms-h"><i class="fa-solid fa-code"></i> <b>GATEWAY GENÉRICO</b>{% if x.state == 'on' or wa.wa_activo == 'on' %}<span class="sms-act">ACTIVO</span>{% endif %}</div>
+<div class="sms-tabs"><a href="javascript:;" data-t="sms"><i class="fa-solid fa-comment-sms"></i> Configuración SMS{% if x.state == 'on' %} <i class="fa-solid fa-circle" style="color:#00acac;font-size:7px"></i>{% endif %}</a>
+<a href="javascript:;" data-t="wtp"><i class="fa-brands fa-whatsapp"></i> Configuración WTP{% if wa.wa_activo == 'on' %} <i class="fa-solid fa-circle" style="color:#1fa855;font-size:7px"></i>{% endif %}</a>
+<a href="javascript:;" data-t="prueba"><i class="fa-solid fa-paper-plane"></i> Prueba y envío</a></div>
+
+<form method="post" action="/ajustes/sms/3" class="sms-f" data-p="sms">
+<label>URL Gateway</label><input class="f" name="url" value="{{ x.url or '' }}">
+<label>Parámetros</label><input class="f" name="userapi" value="{{ x.userapi or '' }}"><small>Parámetros ({destinatario},{mensaje}). Ejemplo: to={destinatario}&amp;message={mensaje}</small>
+<label>Método</label><select class="f" name="metodo">{% for v, n in [('GET', 'Envío GET'), ('POST', 'Envío POST')] %}<option value="{{ v }}" {{ 'selected' if v == (x.metodo or '')|upper }}>{{ n }}</option>{% endfor %}</select><small>Método para llamar a la puerta de enlace</small>
+<label>Token Authorization Bearer</label><input class="f" type="password" name="contrasenaapi" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if tiene_token else '' }}">
+<div class="sms-2"><div><label>Límite carácteres</label><input class="f" name="limite" value="{{ x.limite }}" inputmode="numeric"></div>
+<div><label>Pausa Entre mensaje</label><input class="f" name="pausa" value="{{ x.pausa }}" inputmode="numeric"></div></div>
+<input type="hidden" name="pais" value="{{ x.pais }}">
+<div class="sms-sw"><span>Activar SMS</span><label class="sw"><input type="checkbox" name="state" value="on" {{ 'checked' if x.state == 'on' }}><span></span></label></div>
 <div class="sms-pie"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
-</form>{% if t.id == 3 %}<div class="sms-prueba" style="padding:15px">
-<h3 style="margin:0 0 8px;font-size:14px"><i class="fa-solid fa-paper-plane"></i> Probar el envío</h3>
-<form method="post" action="/ajustes/sms/probar" style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" name="numero" placeholder="Celular (9 dígitos)" required inputmode="numeric" style="width:170px"><input class="f" name="texto" placeholder="Texto (opcional)" style="flex:1;min-width:200px"><button class="btn prim-o"><i class="fa-solid fa-paper-plane"></i> Enviar prueba</button></form>
-{% if prueba %}<p style="font-size:12px;margin:8px 0 0"><b>Respuesta del gateway:</b> <code>{{ prueba }}</code></p>{% endif %}
+</form>
+
+<form method="post" action="/ajustes/sms/wtp" class="sms-f" data-p="wtp">
+<p class="sms-nota">WhatsApp sale por Chatwoot, en la misma conversación que atiende inventaBOT.</p>
+<label>URL Chatwoot</label><input class="f" name="wa_url" value="{{ wa.wa_url }}" placeholder="https://chat.ejemplo.com"><small>Dirección donde está instalado Chatwoot</small>
+<label>Token de acceso (API)</label><input class="f" type="password" name="wa_token" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if wa_token else '' }}"><small>Chatwoot › Perfil › Token de acceso</small>
+<div class="sms-2"><div><label>ID de cuenta</label><input class="f" name="wa_cuenta" value="{{ wa.wa_cuenta or '1' }}" inputmode="numeric"></div>
+<div><label>Bandeja WhatsApp (ID) <a href="javascript:;" id="wa-cargar" style="font-size:11px">ver bandejas</a></label><input class="f" name="wa_inbox" id="wa-inbox" value="{{ wa.wa_inbox }}" inputmode="numeric"></div></div>
+<div id="wa-lista" style="font-size:12px"></div>
+<label>Tipo de conexión</label><select class="f" name="wa_tipo"><option value="oficial" {{ 'selected' if wa.wa_tipo == 'oficial' }}>API oficial de Meta (fuera de 24 h solo plantillas aprobadas)</option><option value="no_oficial" {{ 'selected' if wa.wa_tipo != 'oficial' }}>Conexión no oficial (texto libre)</option></select>
+<div class="sms-2"><div><label>Pausa Entre mensaje</label><input class="f" name="wa_pausa" value="{{ wa.wa_pausa or '2' }}" inputmode="numeric"></div>
+<div><label>Costo por mensaje (S/)</label><input class="f" name="wa_costo" value="{{ wa.wa_costo }}" placeholder="0.10"></div></div>
+<div class="sms-sw"><span>Activar WhatsApp</span><label class="sw"><input type="checkbox" name="wa_activo" value="on" {{ 'checked' if wa.wa_activo == 'on' }}><span></span></label></div>
+<div class="sms-pie"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
+</form>
+
+<div class="sms-f" data-p="prueba">
+<form method="post" action="/ajustes/sms/probar" style="display:flex;flex-direction:column;gap:4px">
+<label>Probar por</label><div class="sms-lado"><label><input type="radio" name="canal" value="sms" checked> <i class="fa-solid fa-comment-sms"></i> SMS</label><label><input type="radio" name="canal" value="wa"> <i class="fa-brands fa-whatsapp"></i> WhatsApp</label></div>
+<small>Se prueba un lado a la vez.</small>
+<label>Número de destino</label><input class="f" name="numero" placeholder="Celular (9 dígitos)" required inputmode="numeric">
+<label>Mensaje</label><input class="f" name="texto" placeholder="Texto (opcional)">
+<div style="text-align:right;margin-top:8px"><button class="btn prim-o"><i class="fa-solid fa-paper-plane"></i> Enviar prueba</button></div></form>
+{% if prueba %}<p style="font-size:12px;margin:8px 0 0"><b>Respuesta:</b> <code>{{ prueba }}</code></p>{% endif %}
+{% if pruebas %}<table class="t no-dt" style="width:100%;font-size:12px;margin-top:10px"><tr><th>Fecha</th><th>Lado</th><th>Número</th><th>Resultado</th></tr>
+{% for p in pruebas %}<tr><td>{{ p.enviado.strftime('%d/%m %H:%M') if p.enviado else '' }}</td><td>{{ 'WhatsApp' if p.proveedor == 12 else 'SMS' }}</td><td>{{ p.ndestino }}</td><td title="{{ p.error }}">{{ (p.stado or '')|upper }}</td></tr>{% endfor %}</table>{% endif %}
 <hr style="border:0;border-top:1px solid #e2e7eb;margin:14px 0">
-<form method="post" action="/ajustes/sms/cola" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><label class="sw"><input type="checkbox" name="auto" {{ 'checked' if sms_auto }} onchange="this.form.submit()"><span></span></label>
-<span><b>Enviar la cola automáticamente</b> (cada 30 s): SMS escritos desde la ficha del cliente, alertas de routers y los avisos que se activen. Pendientes ahora: {{ sms_pend }}.</span></form>
-</div>{% endif %}</div>{% endfor %}</div>
-<p style="font-size:12px;color:#707478">Solo un gateway queda activo: al activar uno se desactivan los demás. Las claves y tokens guardados no se muestran; déjalos vacíos para conservarlos.</p>
+<form method="post" action="/ajustes/sms/cola" style="display:flex;align-items:center;gap:12px"><label class="sw"><input type="checkbox" name="auto" {{ 'checked' if sms_auto }} onchange="this.form.submit()"><span></span></label>
+<span style="font-size:12px"><b>Enviar la cola de SMS automáticamente</b> (cada 30 s). Pendientes SMS: {{ sms_pend }} · WhatsApp: {{ wa_pend }} (WhatsApp sale solo si está activo en Configuración WTP).</span></form>
+</div>
+</div>
+
+{# ---------------- Telegram: bot que envía a los clientes ---------------- #}
+<div class="sms-c on {{ 'act tg' if tg.tgc_activo == 'on' }}">
+<div class="sms-h"><i class="fa-brands fa-telegram" style="color:#229ed9"></i> <b style="color:#229ed9">TELEGRAM</b>{% if tg.tgc_activo == 'on' %}<span class="sms-act" style="background:#229ed9">ACTIVO</span>{% endif %}</div>
+<form method="post" action="/ajustes/sms/telegram" class="sms-f" style="display:flex">
+<label>Token del bot</label><input class="f" type="password" name="tgc_token" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if tg_token else '' }}"><small>Lo da @BotFather al crear el bot. Puede ser el mismo bot de Ajustes › Cloud o uno solo para clientes.</small>
+<label>Nombre del bot</label><input class="f" name="tgc_nombre" value="{{ tg.tgc_nombre }}" placeholder="@MiEmpresa_bot">
+<div class="sms-2"><div><label>Clientes con Telegram</label><input class="f" value="{{ vinculados }}" disabled></div>
+<div><label>Pausa Entre mensaje</label><input class="f" name="tgc_pausa" value="{{ tg.tgc_pausa or '1' }}" inputmode="numeric"></div></div>
+<small>Recibe Telegram el cliente que tiene su ID de Telegram en la ficha (Notificaciones).</small>
+<div class="sms-sw"><span>Activar Telegram</span><label class="sw"><input type="checkbox" name="tgc_activo" value="on" {{ 'checked' if tg.tgc_activo == 'on' }}><span></span></label></div>
+<div class="sms-pie"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
+</form>
+<form method="post" action="/ajustes/sms/telegram/probar" style="display:flex;gap:6px;padding:0 18px 14px;flex-wrap:wrap"><input class="f" name="chat" placeholder="ID de chat de Telegram" required style="width:180px"><input class="f" name="texto" placeholder="Texto (opcional)" style="flex:1;min-width:140px"><button class="btn"><i class="fa-solid fa-paper-plane"></i> Probar</button></form>
+</div>
+</div>
+<p style="font-size:12px;color:#707478">Qué mensaje sale por cada lado (SMS, WhatsApp, correo, Telegram) se elige en <a href="/mensajeria/configuracion">Mensajeria › Configuración de mensajes</a>. Las claves y tokens guardados no se muestran; déjalos vacíos para conservarlos. Cuando contraten otro proveedor se agrega aquí.</p>
 <style>.sms-g{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 .sms-c{background:#fff;border:1px solid var(--borde);border-radius:4px}
-.sms-h{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;background:#f2f3f4;font-size:15px;text-decoration:none!important;letter-spacing:.3px}
-.sms-c.act .sms-h{box-shadow:inset 0 -3px 0 #00acac}.sms-act{background:#00acac;color:#fff;font-size:9.5px;font-weight:700;border-radius:3px;padding:2px 6px;margin-left:6px}
-.sms-f{display:none;padding:14px 18px;flex-direction:column;gap:4px}.sms-c.on .sms-f{display:flex}
+.sms-h{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;background:#f2f3f4;font-size:15px;letter-spacing:.3px}
+.sms-c.act .sms-h{box-shadow:inset 0 -3px 0 #00acac}.sms-c.act.tg .sms-h{box-shadow:inset 0 -3px 0 #229ed9}.sms-act{background:#00acac;color:#fff;font-size:9.5px;font-weight:700;border-radius:3px;padding:2px 6px;margin-left:6px}
+.sms-tabs{display:flex;gap:4px;padding:10px 15px 0;border-bottom:1px solid #e2e7eb;flex-wrap:wrap}
+.sms-tabs a{padding:8px 14px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;color:#5a6b85;font-size:13px;margin-bottom:-1px;text-decoration:none!important}
+.sms-c[data-tab=sms] .sms-tabs a[data-t=sms],.sms-c[data-tab=wtp] .sms-tabs a[data-t=wtp],.sms-c[data-tab=prueba] .sms-tabs a[data-t=prueba]{background:#fff;border-color:#e2e7eb;color:#2f6fd6;font-weight:600}
+.sms-f{display:none;padding:14px 18px;flex-direction:column;gap:4px}
+.sms-c[data-tab=sms] .sms-f[data-p=sms],.sms-c[data-tab=wtp] .sms-f[data-p=wtp],.sms-c[data-tab=prueba] .sms-f[data-p=prueba]{display:flex}
 .sms-f label{font-size:12px;margin-top:8px}.sms-f small{font-size:10.5px;color:#707478}.sms-nota{text-align:center;color:#348fe2;font-size:12px;margin:0 0 4px}
+.sms-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sms-2 .f{width:100%}
+.sms-lado{display:flex;gap:16px}.sms-lado label{margin:0;font-size:13px}
 .sms-sw{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 8px;font-size:12px}
 .sms-pie{border-top:1px solid var(--borde);padding-top:12px;text-align:right}
 @media(max-width:1000px){.sms-g{grid-template-columns:1fr}}
 body.tm-oscuro .sms-c{background:var(--sup)}body.tm-oscuro .sms-h{background:var(--sup2)}</style>
+<script>
+document.querySelectorAll('.sms-tabs a').forEach(a=>a.addEventListener('click',()=>{a.closest('.sms-c').dataset.tab=a.dataset.t}));
+const wc=document.getElementById('wa-cargar');
+if(wc)wc.addEventListener('click',async()=>{const l=document.getElementById('wa-lista');l.textContent='Consultando Chatwoot…';
+ try{const j=await (await fetch('/ajustes/sms/wtp/bandejas')).json();l.textContent='';
+  if(!j.ok){l.textContent=j.error;return}
+  j.bandejas.forEach(b=>{const x=document.createElement('a');x.href='javascript:;';x.style.display='block';
+   x.textContent=`${b.id} · ${b.nombre} (${b.canal}${b.numero?' · '+b.numero:''})`;
+   x.addEventListener('click',()=>{document.getElementById('wa-inbox').value=b.id});l.appendChild(x)});
+  if(!j.bandejas.length)l.textContent='Chatwoot no tiene bandejas';
+ }catch(e){l.textContent='No se pudo consultar: guarda primero la URL y el token'}});
+</script>
 {% endblock %}
