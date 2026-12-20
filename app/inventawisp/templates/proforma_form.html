@@ -32,8 +32,8 @@
 <label>Dirección / sede<input class="f" name="cli_direccion" value="{{ p.cli_direccion or '' }}"></label>
 </div></div>
 
-<div class="cp-c"><h3><i class="fa-solid fa-list"></i> Ítems</h3>
-<div class="cp-w"><table class="cp-t pf-it no-dt"><thead><tr><th style="width:120px">Clase</th><th>Descripción</th><th>Detalle (opcional)</th><th style="width:90px" class="n" id="pf-cant-th">Cant. / meses</th><th style="width:120px" class="n">Precio</th><th style="width:110px" class="n">Subtotal</th><th style="width:30px"></th></tr></thead>
+<div class="cp-c"><h3><i class="fa-solid fa-list"></i> Ítems <span class="cp-tag" id="pf-mon-tag"></span></h3>
+<div class="cp-w"><table class="cp-t pf-it no-dt"><thead><tr><th style="width:120px">Clase</th><th>Descripción</th><th>Detalle (opcional)</th><th style="width:90px" class="n" id="pf-cant-th">Cant. / meses</th><th style="width:120px" class="n">Precio <span class="pf-sim"></span></th><th style="width:110px" class="n">Subtotal <span class="pf-sim"></span></th><th style="width:30px"></th></tr></thead>
 <tbody id="pf-items">{% for it in items %}<tr>
 <td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}" {{ 'selected' if it.clase == k }}>{{ tx }}</option>{% endfor %}</select></td>
 <td><input class="f" name="it_desc" value="{{ it.descripcion }}" maxlength="200" placeholder="Internet dedicado 250 Mbps"></td>
@@ -61,7 +61,7 @@
 <script>
 (()=>{const $=s=>document.querySelector(s),tb=$('#pf-items');
 const fmt=n=>($('#pf-mon').value==='USD'?'US$ ':'S/ ')+n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
-function calc(){let base=0,men=0;tb.querySelectorAll('tr').forEach(tr=>{const c=+tr.querySelector('[name=it_cant]').value||0,p=+tr.querySelector('[name=it_precio]').value||0,s=c*p;base+=s;
+function calc(){const usd=$('#pf-mon').value==='USD';document.querySelectorAll('.pf-sim').forEach(x=>x.textContent=usd?'(US$)':'(S/)');$('#pf-mon-tag').textContent=usd?'Montos en DÓLARES (US$)':'Montos en SOLES (S/)';$('#pf-mon-tag').style.background=usd?'#e3f6ee':'#e7eefc';$('#pf-mon-tag').style.color=usd?'#0a7a50':'#1e4fd1';let base=0,men=0;tb.querySelectorAll('tr').forEach(tr=>{const c=+tr.querySelector('[name=it_cant]').value||0,p=+tr.querySelector('[name=it_precio]').value||0,s=c*p;base+=s;
  if(tr.querySelector('[name=it_clase]').value==='mensual')men+=p;tr.querySelector('.pf-sub').textContent=p?fmt(s):'Incluido'});
  const inc=$('#pf-igv').checked;let sub,igv,tot;if(inc){sub=Math.round(base/1.18*100)/100;tot=base;igv=tot-sub;men=men/1.18}else{sub=base;igv=Math.round(sub*18)/100;tot=sub+igv}
  $('#t-men').textContent=fmt(men)+' + IGV';$('#t-sub').textContent=fmt(sub);$('#t-igv').textContent=fmt(igv);$('#t-tot').textContent=fmt(tot)}

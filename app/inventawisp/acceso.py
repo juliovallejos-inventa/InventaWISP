@@ -48,8 +48,8 @@ _R = [
     (G, r"/red/trafico", ["gestion_red/trafico/lista", "gestion_red/trafico/lista_visitadas"]),
     # ---------------- Proformas (proformas.py): cada uno ve las suyas; el código filtra por creador salvo crm/proformas/todas
     (A, r"/erp/proformas(/nueva)?", ["crm/proformas/crear"]),
-    (A, rf"/erp/proformas/{N}(/editar|/pdf)?", ["crm/proformas/crear"]),
-    (P, rf"/erp/proformas/{N}/(estado|duplicar|eliminar)", ["crm/proformas/crear"]),
+    (A, rf"/erp/proformas/{N}(/editar|/pdf|/correo)?", ["crm/proformas/crear"]),
+    (P, rf"/erp/proformas/{N}/(estado|duplicar|eliminar|correo/vista)", ["crm/proformas/crear"]),
     # ---------------- Clientes corporativos (corporativo.py)
     (G, r"/corporativo", ["corporativo/clientes/menu"]),
     (G, r"/corporativo/buscar\.json", ["corporativo/clientes/editar"]),
