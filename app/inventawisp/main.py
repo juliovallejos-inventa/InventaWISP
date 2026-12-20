@@ -130,6 +130,8 @@ def _inicio() -> None:
     from . import respaldo as _resp
     from . import sms as _sms
     _sms.iniciar()  # cola de SMS (solo si está encendido «Enviar la cola automáticamente» en Ajustes › SMS)
+    from . import notificar as _notif
+    _notif.iniciar()  # WhatsApp (Chatwoot) y Telegram a clientes + recordatorios del día (Mensajeria › Configuración de mensajes)
     _resp.iniciar()  # monitoreo de routers cada minuto y respaldo diario (base + MikroTik) a Telegram
     from . import corporativo as _corp
     _corp.iniciar()  # una vez al día: aviso por correo de documentos corporativos que vencen a los 90, 60 y 30 días
@@ -1412,3 +1414,5 @@ from . import corporativo as _corporativo  # noqa: E402
 app.include_router(_corporativo.r)
 from . import proformas as _proformas  # noqa: E402
 app.include_router(_proformas.r)
+from . import mensajeria_cfg as _mensajeria_cfg  # noqa: E402
+app.include_router(_mensajeria_cfg.r)

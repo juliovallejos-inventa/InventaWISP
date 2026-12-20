@@ -599,38 +599,92 @@ PAISES = [("0", "Ninguno"), ("51", "Peru (+51)"), ("52", "Mexico (+52)"), ("54",
 
 @r.get("/ajustes/sms")
 def sms(request: Request, abrir: int = 0):
-    filas_ = {int(x["id"]): x for x in filas("SELECT * FROM smsconfig ORDER BY id")}
-    tarjetas = []
-    for pid, (nombre, icono, color, nota, campos) in SMS_PROV.items():
-        x = filas_.get(pid)
-        if not x:
-            continue
-        cs = []
-        for campo, etiqueta, tipo in campos:
-            v = x.get(campo) or ""
-            cs.append({"campo": campo, "etiqueta": etiqueta, "tipo": tipo, "valor": "" if tipo == "s" else v, "tiene": bool(v)})
-        tarjetas.append({"id": pid, "nombre": nombre, "icono": icono, "color": color, "nota": nota, "campos": cs, "x": x,
-                         "activo": x["state"] == "on", "abierta": x["state"] == "on" or pid == abrir})
-    routers = [("", "Seleccionar...")] + [(str(r_["id"]), r_["nodo"]) for r_ in filas("SELECT id, nodo FROM server ORDER BY id")]
-    usb = [("", "Seleccionar...")] + [(f"usb{i}", f"usb{i}") for i in range(1, 5)]
+    """Servidores SMS (Julio, 20/12): solo Gateway Genérico (lado SMS + lado WhatsApp por Chatwoot) y Telegram.
+    Los demás proveedores de MikroWISP siguen en smsconfig pero ya no se muestran; se agregan cuando se contrate uno."""
+    from . import notificar as nt
     from . import sms as _sms
-    pend = valor("SELECT COUNT(*) FROM smsmensajes WHERE stado='pendiente' AND creado >= NOW() - INTERVAL 48 HOUR")
-    return _pagina(request, "sms.html", tarjetas=tarjetas, paises=PAISES, routers=routers, usb=usb, sms_auto=_sms.auto(), sms_pend=pend,
-                   prueba=request.query_params.get("prueba", ""), tab=request.query_params.get("tab", ""))
+    x = fila("SELECT * FROM smsconfig WHERE id=3") or {}
+    pend = valor("SELECT COUNT(*) FROM smsmensajes WHERE stado='pendiente' AND creado >= NOW() - INTERVAL 48 HOUR AND proveedor NOT IN (12, 20)")
+    pend_wa = valor("SELECT COUNT(*) FROM smsmensajes WHERE stado='pendiente' AND creado >= NOW() - INTERVAL 48 HOUR AND proveedor=12")
+    pruebas = filas("SELECT id, enviado, ndestino, stado, proveedor, error FROM smsmensajes WHERE user=0 AND adjunto='prueba' ORDER BY id DESC LIMIT 8")
+    w, tg = nt.conf(nt.WA_CLAVES), nt.conf(nt.TG_CLAVES)
+    vinculados = valor("SELECT COUNT(*) FROM tblavisouser WHERE id_telegram>0") or 0
+    return _pagina(request, "sms.html", x=x, tiene_token=bool((x.get("contrasenaapi") or "").strip()), wa=w, wa_token=bool(w["wa_token"]),
+                   tg=tg, tg_token=bool(tg["tgc_token"]), vinculados=vinculados, sms_auto=_sms.auto(), sms_pend=pend, wa_pend=pend_wa,
+                   pruebas=pruebas, prueba=request.query_params.get("prueba", ""), tab=request.query_params.get("tab", "sms"))
 
 
 @r.post("/ajustes/sms/probar")
 async def sms_probar(request: Request):
+    from . import notificar as nt
     from . import sms as _sms
     f = await request.form()
     num = (f.get("numero") or "").strip()
-    texto = (f.get("texto") or "").strip() or "Prueba de Inventa ISP: el envio de SMS funciona."
-    ok, det = _sms.enviar(num, texto)
-    _sms_reg = _sms.encolar(0, num, texto)
+    canal = "wa" if f.get("canal") == "wa" else "sms"
+    texto = (f.get("texto") or "").strip() or f"Prueba de Inventa ISP por {'WhatsApp' if canal == 'wa' else 'SMS'}: el envio funciona."
+    ok, det = nt.enviar_wa(num, texto) if canal == "wa" else _sms.enviar(num, texto)
     with engine.begin() as c:
-        c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e WHERE id=:i"), {"s": "enviado" if ok else "error", "e": "" if ok else det[:500], "i": _sms_reg})
-    crud.log(0, int(request.state.op["id"]), f"SMS de prueba a {num}: {'enviado' if ok else 'error'}")
-    return RedirectResponse(f"/ajustes/sms?abrir=3&prueba={quote(det)}&" + (f"ok={quote('SMS de prueba enviado a ' + num)}" if ok else f"error={quote('El gateway no aceptó el SMS')}"), status_code=303)
+        c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
+                       "VALUES (0, NOW(), :n, :s, :m, :p, :e, 'prueba', NOW(), 0, '')"),
+                  {"n": num, "s": "enviado" if ok else "error", "m": nt._lat1(texto), "p": nt.WA if canal == "wa" else 3, "e": "" if ok else det[:500]})
+    nombre = "WhatsApp" if canal == "wa" else "SMS"
+    crud.log(0, int(request.state.op["id"]), f"{nombre} de prueba a {num}: {'enviado' if ok else 'error'}")
+    return RedirectResponse(f"/ajustes/sms?tab=prueba&prueba={quote(det)}&" + (f"ok={quote(nombre + ' de prueba enviado a ' + num)}" if ok
+                                                                              else f"error={quote('No se pudo enviar el ' + nombre + ' de prueba')}"), status_code=303)
+
+
+@r.post("/ajustes/sms/wtp")
+async def sms_wtp(request: Request):
+    """Lado WhatsApp del Gateway Genérico: Chatwoot (el mismo de inventaBOT)."""
+    from . import notificar as nt
+    f = await request.form()
+    url = (f.get("wa_url") or "").strip().rstrip("/")
+    if url and not url.startswith(("http://", "https://")):
+        return _ir("/ajustes/sms?tab=wtp", error="La URL de Chatwoot debe empezar con https://")
+    datos = {"wa_url": url, "wa_cuenta": "".join(ch for ch in (f.get("wa_cuenta") or "1") if ch.isdigit()) or "1",
+             "wa_inbox": "".join(ch for ch in (f.get("wa_inbox") or "") if ch.isdigit()),
+             "wa_tipo": "oficial" if f.get("wa_tipo") == "oficial" else "no_oficial",
+             "wa_pausa": str(max(0, min(10, int("0" + "".join(ch for ch in (f.get("wa_pausa") or "0") if ch.isdigit()))))),
+             "wa_costo": (f.get("wa_costo") or "").strip()[:10], "wa_activo": "on" if f.get("wa_activo") else ""}
+    if (f.get("wa_token") or "").strip():
+        datos["wa_token"] = f.get("wa_token").strip()
+    for k, v in datos.items():
+        nt.guardar_ajuste(k, v)
+    crud.log(0, int(request.state.op["id"]), "Servidores SMS: Configuración WTP (Chatwoot) guardada" + (" y activada" if datos["wa_activo"] else ""))
+    return _ir("/ajustes/sms?tab=wtp", ok="Configuración WTP guardada" + (" (activo)" if datos["wa_activo"] else " (apagado)"))
+
+
+@r.get("/ajustes/sms/wtp/bandejas")
+def sms_wtp_bandejas(request: Request):
+    from fastapi.responses import JSONResponse
+    from . import notificar as nt
+    ok, res = nt.wa_bandejas()
+    return JSONResponse({"ok": ok, "bandejas": res if ok else [], "error": "" if ok else res})
+
+
+@r.post("/ajustes/sms/telegram")
+async def sms_telegram(request: Request):
+    """Bot de Telegram que envía los avisos a los clientes (puede ser el mismo de Ajustes › Cloud o uno aparte)."""
+    from . import notificar as nt
+    f = await request.form()
+    datos = {"tgc_nombre": (f.get("tgc_nombre") or "").strip()[:60],
+             "tgc_pausa": str(max(0, min(10, int("0" + "".join(ch for ch in (f.get("tgc_pausa") or "0") if ch.isdigit()))))),
+             "tgc_activo": "on" if f.get("tgc_activo") else ""}
+    if (f.get("tgc_token") or "").strip():
+        datos["tgc_token"] = f.get("tgc_token").strip()
+    for k, v in datos.items():
+        nt.guardar_ajuste(k, v)
+    crud.log(0, int(request.state.op["id"]), "Servidores SMS: Telegram (clientes) guardado" + (" y activado" if datos["tgc_activo"] else ""))
+    return _ir("/ajustes/sms?tab=sms", ok="Telegram guardado" + (" (activo)" if datos["tgc_activo"] else " (apagado)"))
+
+
+@r.post("/ajustes/sms/telegram/probar")
+async def sms_telegram_probar(request: Request):
+    from . import notificar as nt
+    f = await request.form()
+    chat = (f.get("chat") or "").strip()
+    ok, det = nt.enviar_tg(chat, (f.get("texto") or "").strip() or "Prueba de Inventa ISP por Telegram: el envio funciona.")
+    return _ir("/ajustes/sms?tab=sms", **({"ok": f"Telegram de prueba enviado a {chat}"} if ok else {"error": f"Telegram: {det}"}))
 
 
 @r.post("/ajustes/sms/cola")
@@ -640,7 +694,7 @@ async def sms_cola(request: Request):
     with engine.begin() as c:
         c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('sms_envio_auto', :v) ON DUPLICATE KEY UPDATE valor=:v"), {"v": v})
     crud.log(0, int(request.state.op["id"]), f"Envío automático de la cola de SMS {'ACTIVADO' if v else 'desactivado'}")
-    return _ir("/ajustes/sms?abrir=3&tab=prueba", ok="Envío automático " + ("activado" if v else "desactivado"))
+    return _ir("/ajustes/sms?tab=prueba", ok="Envío automático " + ("activado" if v else "desactivado"))
 
 
 @r.get("/ajustes/sms/{iid:int}")
@@ -650,7 +704,7 @@ def sms_form(request: Request, iid: int):
 
 @r.post("/ajustes/sms/{iid:int}")
 async def sms_guardar(request: Request, iid: int):
-    prov = SMS_PROV.get(iid)
+    prov = SMS_PROV.get(iid) if iid == 3 else None  # solo queda el Gateway Genérico (Julio, 20/12)
     if not prov or not fila("SELECT id FROM smsconfig WHERE id=:i", i=iid):
         return _ir("/ajustes/sms", error="Proveedor no encontrado")
     f = await request.form()
@@ -664,14 +718,14 @@ async def sms_guardar(request: Request, iid: int):
         try:
             datos[campo] = max(0, int(f.get(campo) or 0))
         except ValueError:
-            return _ir(f"/ajustes/sms?abrir={iid}", error="Límite, pausa y país deben ser números")
+            return _ir("/ajustes/sms?tab=sms", error="Límite y pausa deben ser números")
     datos["state"] = "on" if f.get("state") else ""
     if datos["state"] == "on":
         with engine.begin() as c:
             c.execute(text("UPDATE smsconfig SET state='' WHERE id<>:i"), {"i": iid})
     crud.guardar("smsconfig", "id", iid, datos)
     crud.log(0, int(request.state.op["id"]), f"Servidores SMS: {prov[0]} guardado" + (" y activado" if datos["state"] else ""))
-    return _ir(f"/ajustes/sms?abrir={iid}", ok=f"{prov[0]}: cambios guardados" + (" (es el gateway activo)" if datos["state"] else ""))
+    return _ir("/ajustes/sms?tab=sms", ok=f"{prov[0]}: cambios guardados" + (" (es el gateway activo)" if datos["state"] else ""))
 
 
 # ---------------------------------------------------------------- Plantillas de configuración y cambios masivos

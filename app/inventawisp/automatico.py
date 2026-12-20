@@ -105,6 +105,9 @@ def crear_facturas(fecha: date, m: str, por: str = "automático") -> dict:
         creadas = []
         for x in lista:
             fid = _insertar_factura(x) if m == "activo" else 0
+            if fid:  # aviso de nueva factura (Mensajeria › Configuración de mensajes; no hace nada si los avisos están apagados)
+                from . import notificar
+                notificar.notificar("factura", int(x["cliente"]), fid)
             creadas.append({"cliente": x["cliente"], "nombre": x["nombre"], "vence": x["vence"], "total": x["total"], "factura": fid,
                             "lineas": [[d, m_] for d, m_ in x["lineas"]]})
         monto = sum((Decimal(x["total"]) for x in lista), Decimal(0))
@@ -142,6 +145,9 @@ def aplicar_corte(fecha: date, m: str, por: str = "automático") -> dict:
                 from . import crud
                 crud.log(cid, 0, f"Servicio Suspendido (corte automático: {int(r_['n'])} factura(s) vencida(s), deuda S/ {Decimal(r_['deuda']):.2f})"
                          + (f" | {mk}" if mk else (" (MikroTik sin cambios: corte en MikroTik desactivado)" if not con_mk else "")))
+            if m == "activo":
+                from . import notificar
+                notificar.notificar("suspendido", cid)
             hechos.append({"cliente": cid, "nombre": r_["nombre"], "facturas": int(r_["n"]), "deuda": r_["deuda"], "mikrotik": mk})
         # CORTE AUTOMÁTICO PROMESA PAGO (como MikroWISP a las 02:30): promesas vencidas e impagas se vuelven a cortar
         from . import pagos

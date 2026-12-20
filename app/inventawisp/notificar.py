@@ -1,0 +1,462 @@
+"""Avisos automáticos a clientes por canal (Julio, 20/12): Mensajeria › Configuración de mensajes.
+
+Se amarra a la ficha del cliente (Notificaciones): «Aviso nueva factura» decide la factura y la bienvenida;
+«Recordatorios de pago» decide recordatorios, suspensión, reconexión y confirmación de pago.
+- «Correo» y «Telegram» de la ficha: sale por ese canal solo lo marcado en su columna.
+- «SMS» de la ficha = celular: cada mensaje sale por el lado SMS (Gateway Genérico), el lado WhatsApp
+  (Chatwoot · inventaBOT) o los dos, según lo marcado.
+
+Todo queda en cola (smsmensajes: proveedor 3 = SMS, 12 = WhatsApp, 20 = Telegram; mail para correo) y se anota en
+iw_msg_envios, que impide repetir el mismo aviso (tipo + cliente + referencia + canal).
+Interruptor general: iw_ajustes 'notif_auto' (apagado por defecto). Con 'notif_prueba_movil' / 'notif_prueba_correo'
+todo lo que iría al cliente va a ese número / correo (modo prueba).
+Los avisos automáticos al celular y Telegram salen solo entre la hora de inicio y fin (08:00-21:00 por defecto).
+"""
+from __future__ import annotations
+
+import html as _html
+import json
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import text
+
+from .db import engine, fila, filas, valor
+
+WA, TG = 12, 20  # proveedor en smsmensajes (3 = SMS del Gateway Genérico)
+
+# clave, nombre, grupo, campo de la ficha, plantilla SMS/WhatsApp, plantilla Telegram, correo (None = no tiene),
+# por defecto (sms, wa, correo, telegram), listo (ya se envía solo)
+TIPOS = [
+    ("factura", "Nueva factura", "Facturación y cobranza", "tipoaviso", "smsfactura", "tlfactura", "factura", (0, 1, 1, 1), True),
+    ("recordatorio1", "Recordatorio de pago #1", "Facturación y cobranza", "tiporecordatorio", "smsnotificacion", "tlnotificacion", "avisosms", (1, 0, 1, 1), True),
+    ("recordatorio2", "Recordatorio de pago #2", "Facturación y cobranza", "tiporecordatorio", "smsnotificacion2", "tlnotificacion", "avisosms2", (1, 0, 1, 1), True),
+    ("recordatorio3", "Recordatorio de pago #3", "Facturación y cobranza", "tiporecordatorio", "smsnotificacion3", "tlnotificacion", "avisosms3", (1, 0, 1, 1), True),
+    ("suspendido", "Servicio suspendido", "Facturación y cobranza", "tiporecordatorio", "smscorte", "smscorte", "avisocorte", (1, 1, 0, 1), True),
+    ("reconexion", "Servicio reconectado", "Facturación y cobranza", "tiporecordatorio", "smsreconexion", "smsreconexion", None, (1, 0, 0, 1), True),
+    ("pago", "Confirmación de pago", "Facturación y cobranza", "tiporecordatorio", "smsconfirmapago", "smsconfirmapago", "pago", (0, 1, 1, 1), True),
+    ("bienvenida", "Bienvenida", "Atención al cliente", "tipoaviso", "smsbienvenida", "smsbienvenida", "newuser", (0, 1, 1, 1), True),
+]
+POR_CLAVE = {t[0]: t for t in TIPOS}
+# textos por defecto de plantillas que MikroWISP no tenía (se crean una vez; se editan en Ajustes › Editor plantillas)
+PLANTILLAS_NUEVAS = {
+    "smsreconexion": ("SMS servicio reconectado", "Estimado(a) {nombre_cliente}, su servicio de internet fue reactivado. "
+                      "Gracias por su pago. Consultas: 080080383. INVENTA, la fibra que tu hogar merece."),
+}
+
+
+# ---------------------------------------------------------------- tablas y ajustes
+_LISTO = [False]
+
+
+def tablas():
+    if _LISTO[0]:
+        return
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_reglas (tipo VARCHAR(30) PRIMARY KEY, sms TINYINT NOT NULL DEFAULT 0, "
+                       "wa TINYINT NOT NULL DEFAULT 0, correo TINYINT NOT NULL DEFAULT 0, telegram TINYINT NOT NULL DEFAULT 0, "
+                       "por INT NOT NULL DEFAULT 0, fecha DATETIME NULL)"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_envios (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME NOT NULL, "
+                       "tipo VARCHAR(30) NOT NULL, cliente INT NOT NULL, ref VARCHAR(40) NOT NULL DEFAULT '', canal VARCHAR(10) NOT NULL, "
+                       "cola_id INT NOT NULL DEFAULT 0, UNIQUE KEY u (tipo, cliente, ref, canal), KEY f (fecha))"))
+        for k, (desc, txt) in PLANTILLAS_NUEVAS.items():
+            if not c.execute(text("SELECT COUNT(*) FROM formatos WHERE tipoaviso=:t"), {"t": k}).scalar():
+                c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
+                               "VALUES (:h, :t, '', '', 0, 0, '', :d)"), {"h": txt, "t": k, "d": desc})
+    _LISTO[0] = True
+
+
+def ajuste(clave: str, defecto: str = "") -> str:
+    return valor("SELECT valor FROM iw_ajustes WHERE clave=:c", c=clave) or defecto
+
+
+def guardar_ajuste(clave: str, v: str):
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:k, :v) ON DUPLICATE KEY UPDATE valor=:v"), {"k": clave, "v": v})
+
+
+def activo() -> bool:
+    return ajuste("notif_auto") == "on"
+
+
+def reglas() -> dict:
+    tablas()
+    guardadas = {x["tipo"]: x for x in filas("SELECT * FROM iw_msg_reglas")}
+    out = {}
+    for t in TIPOS:
+        g = guardadas.get(t[0])
+        s, w, co, tg = (int(g["sms"]), int(g["wa"]), int(g["correo"]), int(g["telegram"])) if g else t[7]
+        out[t[0]] = {"sms": s, "wa": w, "correo": co if t[6] else 0, "telegram": tg}
+    return out
+
+
+def horario() -> tuple[str, str]:
+    return ajuste("notif_hora_desde", "08:00"), ajuste("notif_hora_hasta", "21:00")
+
+
+def en_horario(ahora: datetime | None = None) -> bool:
+    d, h = horario()
+    hm = (ahora or datetime.now()).strftime("%H:%M")
+    return d <= hm < h
+
+
+def _lat1(s: str) -> str:
+    """smsmensajes es latin1: lo que no cabe (emojis) se cambia."""
+    s = (s or "").translate({0x2192: "->", 0x2013: "-", 0x2014: "-", 0x2026: "...", 0x201c: '"', 0x201d: '"', 0x2018: "'", 0x2019: "'"})
+    return s.encode("latin-1", "replace").decode("latin-1")
+
+
+def _texto(h: str) -> str:
+    """Plantilla SMS guardada con HTML (o escapada) → texto plano."""
+    from .plantillas import limpiar
+    t = limpiar(h or "")
+    t = re.sub(r"<br\s*/?>", "\n", t, flags=re.I)
+    t = re.sub(r"<[^>]+>", "", t)
+    return _html.unescape(t).strip()
+
+
+# ---------------------------------------------------------------- datos para las plantillas
+def _ultima_impaga(cid: int) -> int:
+    return int(valor("SELECT id FROM facturas WHERE idcliente=:c AND tipo=2 AND estado='No pagado' ORDER BY vencimiento DESC, id DESC LIMIT 1",
+                     c=cid) or 0)
+
+
+def _datos(cid: int, fid: int) -> dict:
+    if fid:
+        from .plantillas import datos_factura
+        try:
+            d = datos_factura(fid)
+            d["nombre_cliente"] = _html.unescape(d.get("nombre_cliente") or "")
+            deuda = valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:c AND estado='No pagado'", c=cid) or 0
+            d["deuda"] = f"S/. {float(deuda):,.2f}"
+            return d
+        except Exception:  # noqa: BLE001
+            pass
+    u = fila("SELECT id, nombre, cedula, movil, telefono, correo, direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
+    return {"nombre_cliente": u.get("nombre") or "", "id_cliente": cid, "codigo_cliente": cid, "cedula_cliente": u.get("cedula") or "",
+            "movil_cliente": u.get("movil") or "", "telefono_cliente": u.get("telefono") or "",
+            "direccion_principal_cliente": u.get("direccion_principal") or "", "total": "", "corte": "", "vencimiento": ""}
+
+
+def _plantilla(tipo_formato: str) -> dict | None:
+    from .plantillas import formato
+    return formato(tipo_formato)
+
+
+def _render(h: str, d: dict) -> str:
+    from .plantillas import render
+    return render(h or "", d)
+
+
+# ---------------------------------------------------------------- encolar
+def _anotar(c, tipo: str, cid: int, ref: str, canal: str) -> bool:
+    """True si este aviso aún no se había mandado por este canal."""
+    return bool(c.execute(text("INSERT IGNORE INTO iw_msg_envios (fecha, tipo, cliente, ref, canal) VALUES (NOW(), :t, :c, :r, :k)"),
+                          {"t": tipo, "c": cid, "r": ref[:40], "k": canal}).rowcount)
+
+
+def _cola_movil(c, cid: int, numero: str, mensaje: str, proveedor: int, tipo: str) -> int:
+    return c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
+                          "VALUES (:u, NOW(), :n, 'pendiente', :m, :p, '', :a, NOW(), 1, '')"),
+                     {"u": cid, "n": numero, "m": _lat1(mensaje)[:1000], "p": proveedor, "a": f"auto:{tipo}"}).lastrowid
+
+
+def _cola_correo(c, cid: int, destino: str, asunto: str, cuerpo: str, adjunto: str, fid: int) -> int:
+    remitente = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'") or ""
+    return c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
+                          "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'En cola', '', :f)"),
+                     {"u": cid, "a": asunto[:250], "b": cuerpo, "adj": adjunto, "r": remitente, "d": destino, "f": fid}).lastrowid
+
+
+def canales_para(tipo: str, cli: dict, regla: dict | None = None) -> list[str]:
+    """Canales por los que sale `tipo` a este cliente: lo elegido en su ficha cruzado con la regla."""
+    from .ciclo import MEDIOS
+    t = POR_CLAVE[tipo]
+    r = regla or reglas()[tipo]
+    v = int(cli.get(t[3]) or 0)
+    if t[3] == "tipoaviso" and ajuste("aviso_factura_ambos") == "on" and tipo == "factura":
+        v = {0: 3, 1: 3, 2: 3, 4: 5, 6: 6}.get(v, v)  # Ajustes › Facturación automática: aviso de factura siempre por correo y SMS
+    medios = MEDIOS.get(v, ())
+    out = []
+    if "sms" in medios:
+        if r["sms"]:
+            out.append("sms")
+        if r["wa"]:
+            out.append("wa")
+    if "correo" in medios and r["correo"]:
+        out.append("correo")
+    if "telegram" in medios and r["telegram"]:
+        out.append("telegram")
+    return out
+
+
+def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = False) -> dict:
+    """Encola el aviso `tipo` al cliente por los canales que tocan. Nunca lanza error (no frena pagos ni cortes).
+    Devuelve {canal: id en cola | 'omitido' | 'sin dato'}."""
+    try:
+        if tipo not in POR_CLAVE or (not forzar and not activo()):
+            return {}
+        tablas()
+        t = POR_CLAVE[tipo]
+        cli = fila("SELECT u.id, u.nombre, u.movil, u.correo, u.estado, a.tipoaviso, a.tiporecordatorio, a.id_telegram "
+                   "FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE u.id=:i", i=cid)
+        if not cli:
+            return {}
+        canales = canales_para(tipo, cli)
+        if not canales:
+            return {}
+        if not fid and tipo in ("recordatorio1", "recordatorio2", "recordatorio3", "suspendido"):
+            fid = _ultima_impaga(cid)
+        ref = ref or (str(fid) if fid else datetime.now().strftime("%Y%m%d%H%M"))
+        d = _datos(cid, fid)
+        movil = (ajuste("notif_prueba_movil") or cli.get("movil") or "").strip()
+        correo = (ajuste("notif_prueba_correo") or (cli.get("correo") or "").split(",")[0]).strip()
+        chat = str(int(cli.get("id_telegram") or 0) or "")
+        res = {}
+        with engine.begin() as c:
+            for k in canales:
+                dest = {"sms": movil, "wa": movil, "correo": correo if "@" in correo else "", "telegram": chat}[k]
+                if not dest:
+                    res[k] = "sin dato"
+                    continue
+                if not _anotar(c, tipo, cid, ref, k):
+                    res[k] = "omitido"
+                    continue
+                if k in ("sms", "wa", "telegram"):
+                    p = _plantilla(t[4] if k != "telegram" else t[5]) or _plantilla(t[4]) or {}
+                    msj = _texto(_render(p.get("html") or "", d))
+                    if not msj:
+                        res[k] = "sin plantilla"
+                        continue
+                    cola = _cola_movil(c, cid, dest, msj, {"sms": 3, "wa": WA, "telegram": TG}[k], tipo)
+                else:
+                    if t[6] in ("factura", "pago") and fid:
+                        from .diseno import correo_html
+                        asunto, cuerpo = correo_html(fid, t[6])
+                        adj = t[6] if t[6] == "factura" else "recibo"
+                    else:
+                        p = _plantilla(t[6]) or {}
+                        if not p.get("html"):
+                            res[k] = "sin plantilla"
+                            continue
+                        asunto, cuerpo, adj = _render(p.get("asuntofactura") or t[1], d), _render(p["html"], d), ""
+                    cola = _cola_correo(c, cid, dest, _html.unescape(asunto), cuerpo, adj, fid)
+                c.execute(text("UPDATE iw_msg_envios SET cola_id=:q WHERE tipo=:t AND cliente=:c AND ref=:r AND canal=:k"),
+                          {"q": cola, "t": tipo, "c": cid, "r": ref[:40], "k": k})
+                res[k] = cola
+        return res
+    except Exception as e:  # noqa: BLE001
+        try:
+            from . import crud
+            crud.log(cid, 0, f"Aviso automático «{tipo}» no se pudo encolar: {type(e).__name__}: {str(e)[:150]}")
+        except Exception:  # noqa: BLE001
+            pass
+        return {"error": str(e)}
+
+
+def notificar_async(tipo: str, cid: int, fid: int = 0, ref: str = ""):
+    """Para llamar desde una pantalla sin hacer esperar al operador."""
+    if not activo():
+        return
+    import threading
+    threading.Thread(target=notificar, args=(tipo, cid, fid, ref), daemon=True).start()
+
+
+# ---------------------------------------------------------------- recordatorios del día
+def recordatorios_del_dia(hoy: date) -> int:
+    """Como MikroWISP: un recordatorio por cada #1/#2/#3 que cae hoy (días antes/después del vencimiento de la factura impaga)."""
+    n = 0
+    clientes = {int(x["cliente"]): x for x in filas("SELECT cliente, avisosms, avisosms2, avisosms3 FROM tblavisouser")}
+    for fx in filas("SELECT f.id, f.idcliente, f.vencimiento FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
+                    "WHERE f.tipo=2 AND f.estado='No pagado' AND u.estado<>'RETIRADO' AND f.vencimiento BETWEEN :d AND :h",
+                    d=hoy - timedelta(days=30), h=hoy + timedelta(days=15)):
+        a = clientes.get(int(fx["idcliente"]))
+        if not a or not fx["vencimiento"] or str(fx["vencimiento"]).startswith("0000"):
+            continue
+        for i, k in enumerate(("avisosms", "avisosms2", "avisosms3"), 1):
+            try:
+                dias = int(a[k] or 0)
+            except (TypeError, ValueError):
+                dias = 0
+            if dias and fx["vencimiento"] + timedelta(days=dias) == hoy:
+                if notificar(f"recordatorio{i}", int(fx["idcliente"]), int(fx["id"]), ref=f"{fx['id']}"):
+                    n += 1
+    return n
+
+
+# ---------------------------------------------------------------- WhatsApp (Chatwoot · inventaBOT) y Telegram
+WA_CLAVES = ["wa_url", "wa_token", "wa_cuenta", "wa_inbox", "wa_tipo", "wa_pausa", "wa_activo", "wa_costo"]
+TG_CLAVES = ["tgc_token", "tgc_nombre", "tgc_pausa", "tgc_activo"]
+
+
+def conf(claves: list[str]) -> dict:
+    marcas = ", ".join(f":k{i}" for i in range(len(claves)))
+    r = {x["clave"]: x["valor"] for x in filas(f"SELECT clave, valor FROM iw_ajustes WHERE clave IN ({marcas})",
+                                                **{f"k{i}": k for i, k in enumerate(claves)})}
+    return {k: r.get(k, "") or "" for k in claves}
+
+
+def _cw(c: dict, metodo: str, ruta: str, datos: dict | None = None) -> tuple[int, dict | list | str]:
+    url = c["wa_url"].rstrip("/") + f"/api/v1/accounts/{int(c['wa_cuenta'] or 1)}" + ruta
+    cuerpo = json.dumps(datos).encode() if datos is not None else None
+    rq = urllib.request.Request(url, data=cuerpo, method=metodo, headers={"api_access_token": c["wa_token"].strip(),
+                                                                          "Content-Type": "application/json", "User-Agent": "InventaISP"})
+    try:
+        with urllib.request.urlopen(rq, timeout=25) as r:
+            raw, cod = r.read().decode("utf-8", "replace"), r.status
+    except urllib.error.HTTPError as e:
+        raw, cod = e.read()[:800].decode("utf-8", "replace"), e.code
+    try:
+        return cod, json.loads(raw)
+    except ValueError:
+        return cod, raw
+
+
+def _e164(numero: str) -> str:
+    d = "".join(ch for ch in str(numero or "") if ch.isdigit())
+    if len(d) == 9:
+        d = "51" + d
+    return "+" + d
+
+
+def wa_bandejas(c: dict | None = None) -> tuple[bool, list | str]:
+    """Bandejas (inboxes) de Chatwoot, para elegir la de WhatsApp."""
+    c = c or conf(WA_CLAVES)
+    if not (c["wa_url"] and c["wa_token"]):
+        return False, "Falta la URL o el token de Chatwoot"
+    try:
+        cod, j = _cw(c, "GET", "/inboxes")
+    except Exception as e:  # noqa: BLE001
+        return False, f"Sin conexión con Chatwoot: {type(e).__name__}: {str(e)[:150]}"
+    if cod != 200 or not isinstance(j, dict):
+        return False, f"Chatwoot respondió HTTP {cod}: {str(j)[:200]}"
+    return True, [{"id": x.get("id"), "nombre": x.get("name"), "canal": x.get("channel_type"), "numero": x.get("phone_number") or ""}
+                  for x in j.get("payload", [])]
+
+
+def enviar_wa(numero: str, mensaje: str, nombre: str = "") -> tuple[bool, str]:
+    """Manda un WhatsApp por Chatwoot: busca (o crea) el contacto y su conversación en la bandeja de WhatsApp y escribe."""
+    c = conf(WA_CLAVES)
+    if not (c["wa_url"] and c["wa_token"] and c["wa_inbox"]):
+        return False, "Falta configurar Chatwoot (URL, token y bandeja) en Ajustes › Servidores SMS › Configuración WTP"
+    tel = _e164(numero)
+    if len(tel) < 11:
+        return False, f"Número no válido: {numero}"
+    inbox = int(c["wa_inbox"])
+    try:
+        cod, j = _cw(c, "GET", "/contacts/search?" + urllib.parse.urlencode({"q": tel}))
+        contacto = None
+        if cod == 200 and isinstance(j, dict):
+            for x in j.get("payload", []):
+                if (x.get("phone_number") or "") == tel:
+                    contacto = x
+                    break
+        if not contacto:
+            cod, j = _cw(c, "POST", "/contacts", {"inbox_id": inbox, "name": nombre or tel, "phone_number": tel})
+            if cod >= 300 or not isinstance(j, dict):
+                return False, f"No se pudo crear el contacto en Chatwoot (HTTP {cod}): {str(j)[:200]}"
+            contacto = (j.get("payload") or {}).get("contact") or j.get("payload") or {}
+        cid = contacto.get("id")
+        conv = None
+        cod, j = _cw(c, "GET", f"/contacts/{cid}/conversations")
+        if cod == 200 and isinstance(j, dict):
+            for x in j.get("payload", []):
+                if int(x.get("inbox_id") or 0) == inbox and x.get("status") != "resolved":
+                    conv = x.get("id")
+                    break
+        if conv:
+            cod, j = _cw(c, "POST", f"/conversations/{conv}/messages", {"content": mensaje, "message_type": "outgoing", "private": False})
+        else:
+            fuente = ""
+            for ci in contacto.get("contact_inboxes") or []:
+                if int((ci.get("inbox") or {}).get("id") or ci.get("inbox_id") or 0) == inbox:
+                    fuente = ci.get("source_id") or ""
+            datos = {"inbox_id": inbox, "contact_id": cid, "message": {"content": mensaje}}
+            if fuente:
+                datos["source_id"] = fuente
+            cod, j = _cw(c, "POST", "/conversations", datos)
+    except Exception as e:  # noqa: BLE001
+        return False, f"Sin conexión con Chatwoot: {type(e).__name__}: {str(e)[:150]}"
+    ok = 200 <= cod < 300
+    return ok, f"HTTP {cod}: {str(j)[:250]}"
+
+
+def enviar_tg(chat: str, mensaje: str) -> tuple[bool, str]:
+    c = conf(TG_CLAVES)
+    if not c["tgc_token"]:
+        return False, "Falta el token del bot de Telegram (Ajustes › Servidores SMS › Telegram)"
+    datos = urllib.parse.urlencode({"chat_id": chat, "text": mensaje}).encode()
+    rq = urllib.request.Request(f"https://api.telegram.org/bot{c['tgc_token'].strip()}/sendMessage", data=datos)
+    try:
+        with urllib.request.urlopen(rq, timeout=20) as r:
+            j = json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            j = json.loads(e.read().decode() or "{}")
+        except ValueError:
+            j = {"description": f"HTTP {e.code}"}
+    except Exception as e:  # noqa: BLE001
+        return False, f"Sin conexión con Telegram: {type(e).__name__}"
+    return bool(j.get("ok")), "ok" if j.get("ok") else str(j.get("description") or j)[:250]
+
+
+def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
+    n = 0
+    for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
+                   "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) ORDER BY s.id LIMIT :l",
+                   p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo, hor=int(en_horario())):
+        ok, det = enviar(m["ndestino"], m["mensaje"], m["nombre"] or "") if proveedor == WA else enviar(m["ndestino"], m["mensaje"])
+        with engine.begin() as c:
+            c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),
+                      {"s": "enviado" if ok else "error", "e": "" if ok else det[:500], "i": m["id"]})
+        n += 1
+        if pausa:
+            time.sleep(min(pausa, 10))
+    return n
+
+
+def tick():
+    """Cada ~30 s (hilo propio): colas de WhatsApp y Telegram y recordatorios del día."""
+    tablas()
+    w = conf(WA_CLAVES)
+    if w["wa_activo"] == "on":
+        _despachar(WA, enviar_wa, int(w["wa_pausa"] or 0))
+    t = conf(TG_CLAVES)
+    if t["tgc_activo"] == "on":
+        _despachar(TG, enviar_tg, int(t["tgc_pausa"] or 0))
+    if activo():
+        hoy = datetime.now()
+        if hoy.strftime("%H:%M") >= ajuste("notif_hora_recordatorios", "09:00") and ajuste("notif_recordatorios_dia") != hoy.date().isoformat():
+            guardar_ajuste("notif_recordatorios_dia", hoy.date().isoformat())
+            n = recordatorios_del_dia(hoy.date())
+            from . import crud
+            crud.log(0, 0, f"Recordatorios de pago del {hoy:%d/%m/%Y}: {n} cliente(s) avisado(s)")
+
+
+def enviados(dias: int = 30) -> dict:
+    """{tipo: {canal: cantidad}} de los últimos días (para la pantalla de configuración)."""
+    tablas()
+    out: dict = {}
+    for x in filas("SELECT tipo, canal, COUNT(*) n FROM iw_msg_envios WHERE fecha >= :d GROUP BY tipo, canal",
+                   d=datetime.now() - timedelta(days=dias)):
+        out.setdefault(x["tipo"], {})[x["canal"]] = int(x["n"])
+    return out
+
+
+def _bucle():
+    time.sleep(40)
+    while True:
+        try:
+            tick()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(30)
+
+
+def iniciar():
+    import threading
+    threading.Thread(target=_bucle, daemon=True, name="avisos-clientes").start()

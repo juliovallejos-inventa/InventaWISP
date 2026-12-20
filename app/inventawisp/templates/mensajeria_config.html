@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% block titulo %}Configuración de mensajes{% endblock %}{% block cuerpo %}
+<style>
+.mc-tog{display:inline-flex;border:1px solid #cfd7e3;border-radius:7px;overflow:hidden;white-space:nowrap}
+.mc-tog label{padding:5px 11px;cursor:pointer;color:#58657a;font-size:12.5px;margin:0;user-select:none}
+.mc-tog label+label{border-left:1px solid #cfd7e3}.mc-tog input{display:none}
+.mc-tog label.s:has(input:checked){background:#2f6fd6;color:#fff;font-weight:600}.mc-tog label.w:has(input:checked){background:#1fa855;color:#fff;font-weight:600}
+.mc-g td{background:var(--surface-1,#f4f7fb);font-weight:700;color:#1b4797;font-size:12px}
+.mc-info{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.mc-info small{color:#5a6b85}
+.mc-est{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:600}.mc-on{background:#e1f6ea;color:#14804a}.mc-off{background:#eef1f5;color:#5a6b85}
+.mc-gen{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}.mc-gen label{font-size:12px;display:block;margin-bottom:3px}
+@media(max-width:900px){.mc-info{grid-template-columns:1fr}}
+</style>
+<div class="tit-pag2"><h1>Configuración de mensajes</h1><div class="miga">Mensajeria / Configuración de mensajes</div></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+
+<div class="panel"><div class="panel-cuerpo">
+<div class="mc-info">
+<div><b><i class="fa-solid fa-comment-sms" style="color:#2f6fd6"></i><i class="fa-brands fa-whatsapp" style="color:#25d366"></i> «SMS» en la ficha</b><br><small>Es el celular: cada mensaje sale por el <b>lado SMS</b>, el <b>lado WhatsApp</b> o los dos (marca uno o ambos). Gateways en <a href="/ajustes/sms">Ajustes › Servidores SMS</a>.</small></div>
+<div><b><i class="fa-solid fa-envelope" style="color:#e8710a"></i> «Correo» en la ficha</b><br><small>Sale por correo solo lo marcado en la columna Correo.</small></div>
+<div><b><i class="fa-brands fa-telegram" style="color:#229ed9"></i> «Telegram» en la ficha</b><br><small>Sale por Telegram solo lo marcado, si el cliente tiene su ID de Telegram.</small></div>
+</div>
+<p style="font-size:12px;color:#5a6b85;margin:10px 0 0">Ejemplo: ficha con «Correo + SMS» → la bienvenida llega por correo y WhatsApp; el recordatorio por correo y SMS. Ficha «Desactivado» → no recibe nada.
+Canales hoy: SMS <span class="mc-est {{ 'mc-on' if canales.sms and canales.sms_auto else 'mc-off' }}">{{ 'activo' if canales.sms and canales.sms_auto else ('cola apagada' if canales.sms else 'apagado') }}</span>
+· WhatsApp <span class="mc-est {{ 'mc-on' if canales.wa else 'mc-off' }}">{{ 'activo' if canales.wa else 'sin configurar' }}</span>
+· Telegram <span class="mc-est {{ 'mc-on' if canales.tg else 'mc-off' }}">{{ 'activo' if canales.tg else 'sin configurar' }}</span></p>
+</div></div>
+
+<div class="panel"><div class="panel-cab azul">Envío automático a clientes</div><div class="panel-cuerpo">
+<form method="post" action="/mensajeria/configuracion/general" class="mc-gen">
+<div><label>Avisos automáticos</label><label class="sw" style="margin:0"><input type="checkbox" name="auto" value="on" {{ 'checked' if aj.notif_auto == 'on' }}><span></span></label>
+<b style="margin-left:6px;color:{{ '#14804a' if aj.notif_auto == 'on' else '#c9372c' }}">{{ 'ENCENDIDOS' if aj.notif_auto == 'on' else 'APAGADOS' }}</b></div>
+<div><label>Horario al celular y Telegram</label><input class="f" name="desde" value="{{ aj.desde }}" style="width:70px"> a <input class="f" name="hasta" value="{{ aj.hasta }}" style="width:70px"></div>
+<div><label>Hora de los recordatorios</label><input class="f" name="hora_rec" value="{{ aj.hora_rec }}" style="width:70px"></div>
+<div><label>Modo prueba: celular</label><input class="f" name="prueba_movil" value="{{ aj.notif_prueba_movil }}" placeholder="vacío = al cliente" style="width:150px"></div>
+<div><label>Modo prueba: correo</label><input class="f" name="prueba_correo" value="{{ aj.notif_prueba_correo }}" placeholder="vacío = al cliente" style="width:200px"></div>
+<div><button class="btn azul"><i class="fa-solid fa-floppy-disk"></i> Guardar</button></div>
+</form>
+<p style="font-size:12px;color:#5a6b85;margin:8px 0 0">Con los avisos <b>apagados</b> no se encola nada. En <b>modo prueba</b> todo lo que iría a los clientes llega a ese celular / correo.
+Lo que se genera de madrugada (facturas 03:30) espera al horario para salir por SMS, WhatsApp y Telegram; el correo sale a cualquier hora.</p>
+</div></div>
+
+<form method="post" action="/mensajeria/configuracion">
+<div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn azul"><i class="fa-solid fa-floppy-disk"></i> Guardar</button></div>
+<div class="panel"><div class="panel-cuerpo" style="padding:0;overflow-x:auto">
+<table class="t no-dt" style="width:100%;font-size:13px;min-width:820px"><thead><tr>
+<th style="text-align:left">Mensaje</th><th style="text-align:left">Si el cliente tiene «SMS», sale por</th>
+<th style="text-align:center"><i class="fa-solid fa-envelope" style="color:#e8710a"></i> Correo</th><th style="text-align:center"><i class="fa-brands fa-telegram" style="color:#229ed9"></i> Telegram</th>
+<th style="text-align:right">Enviados 30 días</th></tr></thead><tbody>
+{% set ns = namespace(g='') %}{% for f in filas %}{% if f.grupo != ns.g %}{% set ns.g = f.grupo %}<tr class="mc-g"><td colspan="5">{{ f.grupo|upper }}</td></tr>{% endif %}
+<tr><td><b>{{ f.nombre }}</b><br><small style="color:#5a6b85">lo decide «{{ f.campo }}» de la ficha</small></td>
+<td><span class="mc-tog"><label class="s"><input type="checkbox" name="{{ f.clave }}__sms" value="1" {{ 'checked' if f.sms }}><i class="fa-solid fa-comment-sms"></i> SMS</label><label class="w"><input type="checkbox" name="{{ f.clave }}__wa" value="1" {{ 'checked' if f.wa }}><i class="fa-brands fa-whatsapp"></i> WhatsApp</label></span></td>
+<td style="text-align:center">{% if f.correo_ok %}<input type="checkbox" name="{{ f.clave }}__correo" value="1" {{ 'checked' if f.correo }}>{% else %}<small style="color:#98a2b3">sin plantilla</small>{% endif %}</td>
+<td style="text-align:center"><input type="checkbox" name="{{ f.clave }}__telegram" value="1" {{ 'checked' if f.telegram }}></td>
+<td style="text-align:right;font-size:12px;white-space:nowrap">{% for k, n in f.enviados.items() %}{{ {'sms': 'SMS', 'wa': 'WhatsApp', 'correo': 'Correo', 'telegram': 'Telegram'}[k] }} {{ n }}{{ ' · ' if not loop.last }}{% else %}<span style="color:#98a2b3">—</span>{% endfor %}</td></tr>
+{% endfor %}
+<tr class="mc-g"><td colspan="5">PRÓXIMAMENTE</td></tr>
+{% for g, n in proximos %}<tr style="color:#98a2b3"><td>{{ n }}<br><small>{{ g }}</small></td><td colspan="4"><small>Aún no se envía solo: se agrega en una siguiente etapa.</small></td></tr>{% endfor %}
+</tbody></table></div></div>
+<p style="font-size:12px;color:#5a6b85">Los textos se editan en <a href="/ajustes/plantillas">Ajustes › Editor plantillas</a> (SMS nueva factura, SMS recordatorio, SMS de corte, SMS confirmación de pago, SMS bienvenida, SMS servicio reconectado; WhatsApp usa el mismo texto que el SMS).
+Las alertas internas al personal (router caído, respaldos) no están aquí: siguen saliendo por SMS a los números de Ajustes › General y por los grupos de Telegram.</p>
+</form>
+
+<div class="panel"><div class="panel-cab azul">Probar con un cliente (no envía nada)</div><div class="panel-cuerpo">
+<form method="get" action="/mensajeria/configuracion" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<input class="f" name="cliente" value="{{ cliente }}" placeholder="Nº de cliente" inputmode="numeric" style="width:140px" required>
+<select class="f" name="tipo" style="width:240px">{% for k, n in tipos %}<option value="{{ k }}" {{ 'selected' if k == tipo }}>{{ n }}</option>{% endfor %}</select>
+<button class="btn"><i class="fa-solid fa-flask"></i> Simular</button></form>
+{% if prueba %}{% if prueba.error %}<div class="aviso err" style="margin-top:10px">{{ prueba.error }}</div>{% else %}
+<p style="margin:10px 0 6px"><b>{{ prueba.cliente.nombre }}</b> ({{ prueba.cliente.id }}) · «{{ prueba.campo }}» = <b>{{ prueba.elegido }}</b> → {{ prueba.nombre }}:</p>
+{% if prueba.salidas %}<table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Canal</th><th>Destino</th><th>Contenido</th></tr>
+{% for s in prueba.salidas %}<tr><td>{{ {'sms': 'SMS', 'wa': 'WhatsApp', 'correo': 'Correo', 'telegram': 'Telegram'}[s.canal] }}</td><td>{{ s.destino or '(sin dato: no se envía)' }}</td><td>{{ s.texto }}</td></tr>{% endfor %}</table>
+{% else %}<p style="color:#5a6b85">No le llega nada (ficha desactivada o ningún canal marcado para este mensaje).</p>{% endif %}{% endif %}{% endif %}
+</div></div>
+{% endblock %}
