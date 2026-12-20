@@ -9,6 +9,9 @@
 <span class="cr-o">o rango</span>
 <label>Desde<input class="f" type="date" name="desde" value="{{ desde }}"></label>
 <label>Hasta<input class="f" type="date" name="hasta" value="{{ hasta }}"></label>
+<label>Rol<details class="cr-rol"><summary class="f">{% if rsel|length == roles|length %}Todos los roles{% elif rsel|length == 1 %}{{ roles[rsel[0]] }}{% else %}{{ rsel|length }} roles{% endif %}</summary><div class="cr-rol-l">
+<label class="cr-rol-t"><input type="checkbox" onclick="this.closest('.cr-rol-l').querySelectorAll('input[name=rol]').forEach(c=>c.checked=this.checked)" {{ 'checked' if rsel|length == roles|length }}> <b>Todos</b></label>
+{% for k, n in roles.items() %}<label><input type="checkbox" name="rol" value="{{ k }}" {{ 'checked' if k in rsel }}> {{ n }}</label>{% endfor %}</div></details></label>
 <input type="hidden" name="grupo" value="{{ grupo }}">
 <button class="btn prim"><i class="fa-solid fa-filter"></i> Ver</button>
 <a class="btn" href="/erp/comisiones.csv?{{ request.url.query }}"><i class="fa-regular fa-file-excel"></i> Excel</a>
@@ -34,4 +37,4 @@
 .cr-tabs{display:flex;gap:6px;margin:12px 0 8px;flex-wrap:wrap}.cr-tabs a{border:1px solid #ccd0d4;border-radius:14px;padding:3px 12px;font-size:12.5px;text-decoration:none;color:inherit}.cr-tabs a.on{background:#348fe2;border-color:#348fe2;color:#fff}
 .cr-res{font-size:13px;margin-bottom:8px}.cr-t td,.cr-t th{white-space:nowrap}.cr-tot td{font-weight:700}.cr-det{margin-top:10px}</style>
 <script>function crDet(k){document.querySelectorAll('.cr-det').forEach(function(d){d.hidden=true});var d=document.getElementById('det_'+k);if(d){d.hidden=false;d.scrollIntoView({behavior:'smooth',block:'start'})}}</script>
-{% endblock %}
+<style>.cr-rol{position:relative}.cr-rol summary{list-style:none;cursor:pointer;min-width:150px;display:block;border:1px solid #ccd0d4;border-radius:4px;padding:6px 10px;background:#fff;font-size:13px;line-height:20px;box-sizing:border-box;height:34px}.cr-rol summary::-webkit-details-marker{display:none}.cr-rol summary:after{content:"▾";float:right;margin-left:8px;color:#888}.cr-rol-l{position:absolute;z-index:30;background:#fff;border:1px solid #ccd0d4;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:6px 10px;min-width:200px;max-height:300px;overflow:auto}.cr-f .cr-rol-l label{display:flex;flex-direction:row;gap:6px;align-items:center;font-weight:400;padding:3px 0;white-space:nowrap;font-size:13px}.cr-rol-t{border-bottom:1px solid #eee;margin-bottom:3px}</style>{% endblock %}

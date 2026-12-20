@@ -383,9 +383,11 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             filas_.append({"grupo": g, "modo": m, "quien": (v["vendedor"] or "Sin vendedor").title(), "rol": "Ventas", "fecha": v["instalado"].date()
                            if isinstance(v["instalado"], datetime) else v["instalado"], "ref": f"Venta Nº {v['id']}", "url": f"/erp/campo/{v['id']}",
                            "cliente": v["nombre"], "plan": v["plan"] or "", "plan_ant": "", "monto": Decimal(str(monto or 0)), "gid": 0,
-                           "pago": v["pago"], "n_mes": n_mes, "escala": escala, "cid": int(v["cliente_id"] or 0)})
+                           "pago": v["pago"], "n_mes": n_mes, "escala": escala, "cid": int(v["cliente_id"] or 0),
+                           "prol": v["vrol"] or ""})
     if grupo in ("", "recuperacion", "cambio_plan"):
-        for x in filas("SELECT g.*, l.nombre quien, u.nombre cliente, pf.plan, pa.plan plan_ant, sv.costo pago FROM iw_comisiones g LEFT JOIN login l ON l.id=g.login_id "
+        for x in filas("SELECT g.*, l.nombre quien, u.nombre cliente, pf.plan, pa.plan plan_ant, sv.costo pago, "
+                       "(SELECT pp.rol FROM iw_crm_personal pp WHERE pp.operador_id=g.login_id LIMIT 1) prol FROM iw_comisiones g LEFT JOIN login l ON l.id=g.login_id "
                        "LEFT JOIN tblservicios sv ON sv.id=g.servicio_id "
                        "LEFT JOIN usuarios u ON u.id=g.cliente_id LEFT JOIN perfiles pf ON pf.id=g.perfil_id LEFT JOIN perfiles pa ON pa.id=g.perfil_ant "
                        "WHERE g.estado='vigente' AND g.fecha BETWEEN :d AND :h", d=desde, h=hasta):
@@ -396,7 +398,7 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             filas_.append({"grupo": x["modo"], "modo": x["modo"], "quien": (x["quien"] or "—").title(), "rol": "Gestión", "fecha": x["fecha"],
                            "ref": MODOS[x["modo"]] + (f" · {x['origen']}" if x["origen"] else ""), "url": f"/clientes/{x['cliente_id']}",
                            "cliente": x["cliente"] or "", "plan": x["plan"] or "", "plan_ant": x["plan_ant"] or "",
-                           "monto": Decimal(str(x["monto"] or 0)), "gid": int(x["id"]), "pago": x["pago"], "cid": int(x["cliente_id"] or 0)})
+                           "monto": Decimal(str(x["monto"] or 0)), "gid": int(x["id"]), "pago": x["pago"], "cid": int(x["cliente_id"] or 0), "prol": x["prol"] or ""})
     filas_.sort(key=lambda z: (z["quien"], z["fecha"]))
     return filas_
 
@@ -413,6 +415,14 @@ def _periodos(anio, mes, desde, hasta):
 
 
 @r.get(BASE)
+def _roles_sel(request):
+    """Julio 19/12: filtro por rol del ERP (uno o varios); sin selección = todos."""
+    from . import rrhh
+    todos = {"": "Sin rol", **rrhh.ROLES}
+    sel = [x for x in request.query_params.getlist("rol") if x in todos]
+    return todos, (sel or list(todos))
+
+
 def reporte(request: Request, anio: int = 0, mes: int = 0, desde: str = "", hasta: str = "", grupo: str = ""):
     from .ventas_campo import _pagina
     from .crm import MESES
@@ -424,7 +434,8 @@ def reporte(request: Request, anio: int = 0, mes: int = 0, desde: str = "", hast
     except ValueError:
         d1, d2, per = _periodos(anio, mes, "", "")
         desde = hasta = ""
-    rows = datos(request, d1, d2, grupo)
+    roles, rsel = _roles_sel(request)
+    rows = [x for x in datos(request, d1, d2, grupo) if x.get("prol", "") in rsel]
     gente = {}
     for x in rows:
         g = gente.setdefault(x["quien"], {"quien": x["quien"], "sem": {p["n"]: [0, Decimal("0")] for p in per}, "n": 0, "total": Decimal("0"),
@@ -448,7 +459,7 @@ def reporte(request: Request, anio: int = 0, mes: int = 0, desde: str = "", hast
     return _pagina(request, "erp_com_reporte.html", titulo="Comisiones", lista=lista, per=per, tot_sem=tot_sem, total=sum((g["total"] for g in lista), Decimal("0")),
                    n=len(rows), por_modo=por_modo, modos=MODOS, grupos=GRUPOS, grupo=grupo, anio=anio, mes=mes, meses=MESES, desde=desde, hasta=hasta,
                    anios=list(range(hoy.year - 2, hoy.year + 1)), puede_conf=_puede(request, "config"),
-                   sin_conf=not config(), alcance_equipo=_alcance(request) is not None)
+                   sin_conf=not config(), alcance_equipo=_alcance(request) is not None, roles=roles, rsel=rsel)
 
 
 @r.get(BASE + ".csv")
@@ -460,7 +471,10 @@ def reporte_csv(request: Request, anio: int = 0, mes: int = 0, desde: str = "", 
     out = io.StringIO()
     w = csv.writer(out, delimiter=";")
     w.writerow(["Persona", "Fecha", "Tipo", "Referencia", "Cliente", "Plan anterior", "Plan", "Paga al mes S/", "Comisión S/"])
+    _, rsel = _roles_sel(request)
     for x in datos(request, d1, d2, grupo if grupo in GRUPOS else ""):
+        if x.get("prol", "") not in rsel:
+            continue
         w.writerow([x["quien"], x["fecha"].strftime("%d/%m/%Y"), MODOS[x["modo"]], x["ref"], x["cliente"], x["plan_ant"], x["plan"], f"{float(x['pago'] or 0):.2f}".replace(".", ","), f"{x['monto']:.2f}".replace(".", ",")])
     return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="comisiones_{d1:%Y%m%d}_{d2:%Y%m%d}.csv"'})
