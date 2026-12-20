@@ -66,6 +66,11 @@ async def api(request: Request, metodo: str):
     fn = METODOS.get(metodo)
     if not fn:
         return _err(f"Método '{metodo}' no existe")
+    # Operadores de solo lectura (iw_ajustes.api_solo_lectura = usuarios separados por coma, p. ej. el bot de WhatsApp):
+    # solo pueden consultar (Get*, List*, SmartOltGet*); cualquier alta, cambio o borrado se rechaza.
+    solo = {u.strip().lower() for u in (valor("SELECT valor FROM iw_ajustes WHERE clave='api_solo_lectura'") or "").split(",")}
+    if op["username"].lower() in solo and not metodo.startswith(("Get", "List", "SmartOltGet")):
+        return _err("Este token es de solo lectura", 403)
     try:
         return fn(d, int(op["id"]))
     except (KeyError, ValueError, TypeError) as e:
