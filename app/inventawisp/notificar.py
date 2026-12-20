@@ -28,6 +28,7 @@ from sqlalchemy import text
 from .db import engine, fila, filas, valor
 
 WA, TG = 12, 20  # proveedor en smsmensajes (3 = SMS del Gateway Genérico)
+TOPE_PRUEBA = 15  # modo prueba: como máximo 15 avisos al día al celular/correo de prueba
 
 # clave, nombre, grupo, campo de la ficha, plantilla SMS/WhatsApp, plantilla Telegram, correo (None = no tiene),
 # por defecto (sms, wa, correo, telegram), listo (ya se envía solo)
@@ -213,8 +214,11 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
             fid = _ultima_impaga(cid)
         ref = ref or (str(fid) if fid else datetime.now().strftime("%Y%m%d%H%M"))
         d = _datos(cid, fid)
-        movil = (ajuste("notif_prueba_movil") or cli.get("movil") or "").strip()
-        correo = (ajuste("notif_prueba_correo") or (cli.get("correo") or "").split(",")[0]).strip()
+        pm, pc = ajuste("notif_prueba_movil"), ajuste("notif_prueba_correo")
+        if (pm or pc) and int(valor("SELECT COUNT(*) FROM iw_msg_envios WHERE fecha >= CURDATE() AND cola_id>0") or 0) >= TOPE_PRUEBA:
+            return {"prueba": "tope diario del modo prueba"}  # en modo prueba no se inunda el celular/correo de prueba
+        movil = (pm or cli.get("movil") or "").strip()
+        correo = (pc or (cli.get("correo") or "").split(",")[0]).strip()
         chat = str(int(cli.get("id_telegram") or 0) or "")
         res = {}
         with engine.begin() as c:
@@ -258,12 +262,29 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
         return {"error": str(e)}
 
 
+import threading as _th
+
+_COLA: list = []
+_CANDADO = _th.Lock()
+
+
 def notificar_async(tipo: str, cid: int, fid: int = 0, ref: str = ""):
-    """Para llamar desde una pantalla sin hacer esperar al operador."""
+    """Para llamar desde una pantalla (o un lote de pagos BCP) sin hacer esperar: un solo hilo los procesa en orden."""
     if not activo():
         return
+    import queue
     import threading
-    threading.Thread(target=notificar, args=(tipo, cid, fid, ref), daemon=True).start()
+    with _CANDADO:
+        if not _COLA:
+            q: queue.Queue = queue.Queue()
+
+            def _trabajar():
+                while True:
+                    a = q.get()
+                    notificar(*a)
+            threading.Thread(target=_trabajar, daemon=True, name="avisos-encolar").start()
+            _COLA.append(q)
+    _COLA[0].put((tipo, cid, fid, ref))
 
 
 # ---------------------------------------------------------------- recordatorios del día
@@ -283,7 +304,8 @@ def recordatorios_del_dia(hoy: date) -> int:
             except (TypeError, ValueError):
                 dias = 0
             if dias and fx["vencimiento"] + timedelta(days=dias) == hoy:
-                if notificar(f"recordatorio{i}", int(fx["idcliente"]), int(fx["id"]), ref=f"{fx['id']}"):
+                res = notificar(f"recordatorio{i}", int(fx["idcliente"]), int(fx["id"]), ref=f"{fx['id']}")
+                if any(isinstance(v, int) for v in res.values()):
                     n += 1
     return n
 
