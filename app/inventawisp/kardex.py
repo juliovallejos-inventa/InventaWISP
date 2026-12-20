@@ -184,10 +184,10 @@ def _serie(s) -> str:
 
 
 def moviles() -> None:
-    """Un almacén móvil por cada técnico activo que aún no lo tenga."""
+    """Un almacén móvil por cada técnico activo (y jefe de planta, Julio 20/12) que aún no lo tenga."""
     with engine.begin() as c:
         for p in c.execute(text(
-                "SELECT p.id, p.nombre FROM iw_crm_personal p WHERE p.activo=1 AND p.interno=0 AND p.rol IN ('tecnico','lider_cuadrilla') "
+                "SELECT p.id, p.nombre FROM iw_crm_personal p WHERE p.activo=1 AND p.interno=0 AND p.rol IN ('tecnico','lider_cuadrilla','jefe_planta') "
                 "AND NOT EXISTS (SELECT 1 FROM iw_almacenes a WHERE a.tipo='movil' AND a.responsable_id=p.id)")).mappings().all():
             nombre = "Móvil – " + " ".join(w.capitalize() for w in str(p["nombre"]).split())
             if c.execute(text("SELECT 1 FROM iw_almacenes WHERE nombre=:n"), {"n": nombre[:100]}).first():
