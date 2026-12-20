@@ -177,7 +177,7 @@ def ver_config(request: Request, mes: str = ""):
         p["c"] = {m: conf.get((int(p["id"]), m)) for m in MODOS}
         p["falta"] = not any(p["c"].values())
     return _pagina(request, "erp_com_config.html", titulo="Configurar comisiones", planes=planes, modos=MODOS, puede=_puede(request, "config"),
-                   mes=mes, vigente=vig, meses=[x["mes"] for x in filas("SELECT DISTINCT mes FROM iw_com_plan ORDER BY mes DESC")])
+                   mes=mes, vigente=vig, anios=list(range(2026, max(date.today().year + 1, int(mes[:4])) + 1)), meses=[x["mes"] for x in filas("SELECT DISTINCT mes FROM iw_com_plan ORDER BY mes DESC")])
 
 
 @r.post(BASE + "/config")
