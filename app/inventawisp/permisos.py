@@ -133,6 +133,8 @@ SECCIONES = [
         ("Comisiones", _g(("crm", "comisiones"), [("config", "Configurar comisiones por plan (Configuración ERP)"),
                                                   ("ver", "Ver reporte de comisiones (supervisor: solo su equipo)"),
                                                   ("gestion", "Registrar gestión comercial: cambio de plan y recuperación de clientes")])),
+        ("Proformas", _g(("crm", "proformas"), [("crear", "Hacer proformas y ver las suyas (quien la hace es el responsable de la venta)"),
+                                                ("todas", "Ver y editar las proformas de todos")])),
         ("KPI clientes", _g(("crm", "kpi"), [("menu", M), ("exportar", "Exportar a Excel")])),
         ("Rendimiento de vendedores", _g(("crm", "rendimiento"), [("menu", "Ver rendimiento y analizar a su equipo (admin: a todos)"), ("exportar", "Exportar a Excel")])),
         ("Reportes", _g(("crm", "reportes"), [("menu", "Ver reportes (suspendidos y retirados, cobranza del mes)"), ("exportar", "Exportar a Excel")])),

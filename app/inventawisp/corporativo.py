@@ -256,7 +256,19 @@ def datos_ficha(cid: int, request: Request | None = None) -> dict:
             "corp_editar": bool(request and puede(request, "clientes/editar")),
             "corp_doc_editar": bool(request and puede(request, "documentos/editar")),
             "corp_doc_eliminar": bool(request and puede(request, "documentos/eliminar")),
-            "hoy": date.today()}
+            "hoy": date.today(), **_proformas_ficha(cid, request)}
+
+
+def _proformas_ficha(cid: int, request) -> dict:
+    """Proformas del cliente en la ficha: cada uno ve las suyas; el admin y quien tenga crm/proformas/todas, todas."""
+    from . import acceso, proformas
+    op = getattr(request, "state", None) and getattr(request.state, "op", None) if request else None
+    if not (op and (acceso.es_libre(op) or acceso.puede_permiso(op, "crm/proformas/crear"))):
+        return {"pf_puede": False, "proformas": []}
+    lst = proformas.de_cliente(cid)
+    if not proformas.ve_todas(request):
+        lst = [x for x in lst if int(x["creado_por"] or 0) == int(op.get("id") or 0)]
+    return {"pf_puede": True, "proformas": lst}
 
 
 def resumen(hoy: date | None = None) -> dict:

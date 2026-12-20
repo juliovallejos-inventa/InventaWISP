@@ -29,7 +29,7 @@ _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/s
                          "clientes/usuarios/menu", "clientes/usuarios/buscador", "clientes/usuarios/editar"]  # Julio 18/12: abre la ficha de los clientes; guardar pide editarsave
 # Julio 20/12: clientes corporativos (proformas, documentos) los manejan admin, jefe de ventas y coordinador
 _CORPORATIVO = ["corporativo/clientes/menu", "corporativo/clientes/editar", "corporativo/documentos/ver", "corporativo/documentos/editar",
-                "corporativo/empresas/ver"]
+                "corporativo/empresas/ver", "crm/proformas/crear"]
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR + ["crm/comisiones/ver"],

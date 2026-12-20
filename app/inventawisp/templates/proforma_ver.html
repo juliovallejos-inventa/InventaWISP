@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% set sim = 'US$' if p.moneda == 'USD' else 'S/' %}
+<div class="panel"><div class="panel-cab azul">Proforma {{ p.numero }}</div><div class="panel-cuerpo">
+{% include "_corp_css.html" %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+<a class="btn prim" href="/erp/proformas/{{ p.id }}/pdf" target="_blank"><i class="fa-solid fa-file-pdf"></i> Ver PDF</a>
+<a class="btn" href="/erp/proformas/{{ p.id }}/editar"><i class="fa-solid fa-pen"></i> Editar</a>
+<form method="post" action="/erp/proformas/{{ p.id }}/duplicar" class="inl"><button class="btn"><i class="fa-regular fa-copy"></i> Duplicar</button></form>
+<span style="margin-left:auto"></span>
+{% for k, tx, ic in [('enviada', 'Marcar enviada', 'fa-paper-plane'), ('aceptada', 'Aceptada', 'fa-check'), ('rechazada', 'Rechazada', 'fa-xmark'), ('anulada', 'Anular', 'fa-ban'), ('borrador', 'Volver a borrador', 'fa-rotate-left')] if p.estado != k %}
+<form method="post" action="/erp/proformas/{{ p.id }}/estado" class="inl"><input type="hidden" name="estado" value="{{ k }}"><button class="btn"><i class="fa-solid {{ ic }}"></i> {{ tx }}</button></form>{% endfor %}
+{% if p.estado == 'borrador' %}<form method="post" action="/erp/proformas/{{ p.id }}/eliminar" class="inl" onsubmit="return confirm('¿Eliminar este borrador?')"><button class="btn" style="color:#c9372c"><i class="fa-regular fa-trash-can"></i> Eliminar</button></form>{% endif %}
+</div>
+<div class="cp-g">
+<div class="cp-c"><h3>Cliente <span class="der"><span class="cp-tag {{ 'v' if p.sit == 'aceptada' else 'r' if p.sit in ('rechazada','vencida') else 'g' if p.sit in ('anulada','borrador') else '' }}">{{ p.sit_txt }}</span></span></h3>
+<div class="cp-dl"><span>Nombre</span><span>{% if p.cliente_id %}<a href="/clientes/{{ p.cliente_id }}?tab=corporativo"><b>{{ p.cli_razon }}</b></a>{% else %}<b>{{ p.cli_razon }}</b> <small>(prospecto)</small>{% endif %}</span>
+<span>RUC / DNI</span><span>{{ p.cli_ruc or '—' }}</span><span>Atención</span><span>{{ p.cli_atencion or '—' }}</span>
+<span>Correo</span><span>{{ p.cli_correo or '—' }}</span><span>Teléfono</span><span>{{ p.cli_telefono or '—' }}</span><span>Dirección</span><span>{{ p.cli_direccion or '—' }}</span></div></div>
+<div class="cp-c"><h3>Proforma</h3>
+<div class="cp-dl"><span>Tipo</span><span>{{ TIPOS[p.tipo] }}</span><span>Empresa</span><span>{{ (emp.nombre_corto or emp.razon_social) if emp else '—' }}{% if emp %} · RUC {{ emp.ruc }}{% endif %}</span>
+<span>Fecha</span><span>{{ p.fecha.strftime('%d/%m/%Y') if p.fecha else '' }} · válida hasta {{ p.vence_el.strftime('%d/%m/%Y') if p.vence_el else '' }}</span>
+<span>Responsable</span><span>{{ p.responsable or '' }}</span>{% if p.permanencia %}<span>Permanencia</span><span>{{ p.permanencia }} meses</span>{% endif %}
+{% if p.referencia %}<span>Referencia</span><span>{{ p.referencia }}</span>{% endif %}
+{% if p.enviada %}<span>Enviada</span><span>{{ p.enviada.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}{% if p.respondida %}<span>Respuesta</span><span>{{ p.respondida.strftime('%d/%m/%Y %H:%M') }}</span>{% endif %}</div></div>
+</div>
+<div class="cp-c"><h3>Ítems</h3><div class="cp-w"><table class="cp-t no-dt"><tr><th>Clase</th><th>Descripción</th><th class="n">Cant. / meses</th><th class="n">Precio</th><th class="n">Subtotal</th></tr>
+{% for it in items %}<tr><td>{{ 'Mensual' if it.clase == 'mensual' else 'Pago único' }}</td><td><b>{{ it.descripcion }}</b>{% if it.detalle %}<br><small>{{ it.detalle }}</small>{% endif %}</td>
+<td class="n">{{ '{:g}'.format(it.cantidad|float) }}</td><td class="n">{{ (sim ~ ' ' ~ '{:,.2f}'.format(it.precio|float)) if it.precio|float else 'Incluido' }}</td><td class="n">{{ sim }} {{ '{:,.2f}'.format(it.sub|float) }}</td></tr>{% endfor %}
+<tr><td colspan="4" class="n">Subtotal</td><td class="n">{{ sim }} {{ '{:,.2f}'.format(p.subtotal|float) }}</td></tr>
+<tr><td colspan="4" class="n">IGV 18 %</td><td class="n">{{ sim }} {{ '{:,.2f}'.format(p.igv|float) }}</td></tr>
+<tr><td colspan="4" class="n"><b>Total</b></td><td class="n"><b>{{ sim }} {{ '{:,.2f}'.format(p.total|float) }}</b></td></tr></table></div>
+{% if p.mensual|float %}<p class="cp-ay">Pago mensual: {{ sim }} {{ '{:,.2f}'.format(p.mensual|float) }} + IGV.</p>{% endif %}</div>
+{% if not cuentas %}<p class="cp-ay"><i class="fa-solid fa-triangle-exclamation" style="color:#b97400"></i> La empresa no tiene cuentas bancarias marcadas para proformas. Agrégalas en <a href="/corporativo/empresas">Corporativo › Empresas del grupo</a>.</p>{% endif %}
+{% if p.notas %}<div class="cp-c"><h3>Notas internas</h3><div style="white-space:pre-wrap;font-size:13px">{{ p.notas }}</div></div>{% endif %}
+<a href="/erp/proformas">← Volver a proformas</a>
+</div></div>{% endblock %}

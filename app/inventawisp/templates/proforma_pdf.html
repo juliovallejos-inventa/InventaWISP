@@ -1,0 +1,88 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Proforma {{ p.numero }}</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Inter","Segoe UI",Helvetica,Arial,sans-serif;color:#1f2a37;font-size:10.5px;line-height:1.45}
+.page{width:210mm;padding:14mm 15mm 10mm}
+.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1d4ed8;padding-bottom:10px}
+.brand{display:flex;gap:12px;align-items:center}
+.brand img{height:46px}
+.brand .co b{font-size:13px;color:#0f2b6b;display:block}
+.brand .co{color:#4b5563;font-size:9.5px}
+.doc{text-align:right}
+.doc h1{margin:0;font-size:24px;letter-spacing:2px;color:#0f2b6b;font-weight:800}
+.doc .num{font-size:12px;font-weight:700;color:#1d4ed8}
+.doc .st{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:10px;background:#e0e7ff;color:#1e3a8a;font-size:9px;font-weight:700}
+.meta{display:grid;grid-template-columns:1.3fr 1fr;gap:12px;margin-top:12px}
+.card{border:1px solid #e5e7eb;border-radius:8px;padding:9px 11px}
+.card h3{margin:0 0 5px;font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:#6b7280}
+.card .big{font-size:12px;font-weight:700;color:#111827}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+.kv span:nth-child(odd){color:#6b7280}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.sum div{background:#f1f5ff;border-radius:8px;padding:8px 10px}
+.sum small{display:block;color:#4b5563;font-size:8.5px;text-transform:uppercase;letter-spacing:.6px}
+.sum b{font-size:14px;color:#0f2b6b}
+h2{font-size:11px;color:#0f2b6b;margin:14px 0 6px;text-transform:uppercase;letter-spacing:1px}
+table{width:100%;border-collapse:collapse}
+th{background:#0f2b6b;color:#fff;font-size:9px;text-align:left;padding:6px 7px;text-transform:uppercase;letter-spacing:.5px}
+th.r,td.r{text-align:right}
+td{padding:7px;border-bottom:1px solid #e5e7eb;vertical-align:top}
+td small{color:#6b7280;display:block}
+.tot{width:46%;margin-left:auto;margin-top:6px}
+.tot td{padding:4px 7px}
+.tot tr.g td{background:#0f2b6b;color:#fff;font-weight:800;font-size:12px}
+.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+ol{margin:0;padding-left:15px}
+ol li{margin-bottom:2px}
+.bank td{padding:3px 6px;font-size:9.5px}.bank th{font-size:8px;padding:4px 6px}.bank small{color:#6b7280}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:26px}
+.sign div{border-top:1px solid #9ca3af;padding-top:5px;text-align:center;color:#4b5563;font-size:9.5px}
+.foot{margin-top:18px;border-top:1px solid #e5e7eb;padding-top:5px;display:flex;justify-content:space-between;color:#6b7280;font-size:8.5px}
+.note{font-size:9px;color:#6b7280;margin-top:4px}
+</style></head><body>
+{%- macro f2(x) -%}{{ '{:,.2f}'.format(x|float) }}{%- endmacro -%}
+<div class="page">
+<div class="top">
+ <div class="brand">{% if logo %}<img src="{{ logo }}" alt="">{% endif %}<div class="co"><b>{{ emp.razon_social or emp.nombre_corto or '' }}</b>RUC {{ emp.ruc or '' }}{% if emp.direccion %}<br>{{ emp.direccion }}{% endif %}
+ {% set linea = [emp.telefonos, emp.correos, emp.web]|select|join(' · ') %}{% if linea %}<br>{{ linea }}{% endif %}</div></div>
+ <div class="doc"><h1>PROFORMA</h1><div class="num">{{ p.numero }}</div>{% if p.titulo %}<div class="st">{{ p.titulo }}</div>{% endif %}</div>
+</div>
+<div class="meta">
+ <div class="card"><h3>Cliente</h3><div class="big">{{ p.cli_razon }}</div>
+  <div class="kv">{% if p.cli_ruc %}<span>{{ 'RUC' if p.cli_ruc|length == 11 else 'DNI' }}</span><span>{{ p.cli_ruc }}</span>{% endif %}
+  {% if p.cli_atencion %}<span>Atención</span><span>{{ p.cli_atencion }}</span>{% endif %}
+  {% set ct = [p.cli_correo, p.cli_telefono]|select|join(' · ') %}{% if ct %}<span>Contacto</span><span>{{ ct }}</span>{% endif %}
+  {% if p.cli_direccion %}<span>Sede</span><span>{{ p.cli_direccion }}</span>{% endif %}</div></div>
+ <div class="card"><h3>Datos de la proforma</h3>
+  <div class="kv"><span>Fecha</span><span>{{ p.fecha.strftime('%d/%m/%Y') if p.fecha else '' }}</span>
+  <span>Válida hasta</span><span>{{ p.vence_el.strftime('%d/%m/%Y') if p.vence_el else '' }} ({{ p.validez }} días)</span>
+  <span>Moneda</span><span>{{ MONEDAS[p.moneda] }}</span><span>Responsable</span><span>{{ p.responsable or '' }}</span>
+  {% if p.referencia %}<span>Referencia</span><span>{{ p.referencia }}</span>{% endif %}</div></div>
+</div>
+{% set cajas = [] %}
+{% if p.mensual|float %}{% set _ = cajas.append(('Pago mensual', sim ~ ' ' ~ f2(p.mensual), '+ IGV')) %}{% endif %}
+{% if p.permanencia %}{% set _ = cajas.append(('Permanencia', p.permanencia ~ ' meses', '')) %}{% endif %}
+{% if p.plazo_instalacion %}{% set _ = cajas.append(('Instalación' if p.tipo == 'servicio' else 'Plazo de ejecución', p.plazo_instalacion ~ ' días', 'desde la OC o contrato' if p.tipo == 'servicio' else 'desde la aceptación')) %}{% endif %}
+{% if p.ancho_banda %}{% set _ = cajas.append(('Ancho de banda', p.ancho_banda, '')) %}{% endif %}
+{% if not p.mensual|float %}{% set _ = cajas.append(('Total', sim ~ ' ' ~ f2(p.total), 'incluye IGV')) %}{% endif %}
+{% if cajas %}<div class="sum" style="grid-template-columns:repeat({{ cajas|length }},1fr)">{% for t, v, n in cajas %}<div><small>{{ t }}</small><b>{{ v }}</b>{% if n %}<br><span class="note">{{ n }}</span>{% endif %}</div>{% endfor %}</div>{% endif %}
+{% set ns = namespace(i=0) %}
+{% if mensuales %}<h2>Servicios mensuales</h2>
+<table><tr><th style="width:4%">#</th><th>Descripción</th><th class="r" style="width:10%">Meses</th><th class="r" style="width:15%">Precio mensual</th><th class="r" style="width:15%">Subtotal</th></tr>
+{% for it in mensuales %}{% set ns.i = ns.i + 1 %}<tr><td>{{ ns.i }}</td><td><b>{{ it.descripcion }}</b>{% if it.detalle %}<small>{{ it.detalle }}</small>{% endif %}</td><td class="r">{{ '{:g}'.format(it.cantidad|float) }}</td><td class="r">{{ (sim ~ ' ' ~ f2(it.precio)) if it.precio|float else 'Incluido' }}</td><td class="r">{{ sim }} {{ f2(it.sub) }}</td></tr>{% endfor %}</table>{% endif %}
+{% if unicos %}<h2>{{ 'Pagos únicos' if mensuales else 'Detalle' }}</h2>
+<table><tr><th style="width:4%">#</th><th>Descripción</th><th class="r" style="width:10%">Cant.</th><th class="r" style="width:15%">Precio</th><th class="r" style="width:15%">Subtotal</th></tr>
+{% for it in unicos %}{% set ns.i = ns.i + 1 %}<tr><td>{{ ns.i }}</td><td><b>{{ it.descripcion }}</b>{% if it.detalle %}<small>{{ it.detalle }}</small>{% endif %}</td><td class="r">{{ '{:g}'.format(it.cantidad|float) }}</td><td class="r">{{ (sim ~ ' ' ~ f2(it.precio)) if it.precio|float else 'Incluido' }}</td><td class="r">{{ sim }} {{ f2(it.sub) }}</td></tr>{% endfor %}</table>{% endif %}
+<table class="tot"><tr><td>Subtotal{% if mensuales and p.permanencia %} ({{ p.permanencia }} meses{{ ' + únicos' if unicos }}){% endif %}</td><td class="r">{{ sim }} {{ f2(p.subtotal) }}</td></tr><tr><td>IGV 18 %</td><td class="r">{{ sim }} {{ f2(p.igv) }}</td></tr>
+<tr class="g"><td>{{ 'Total del contrato' if mensuales else 'Total' }}</td><td class="r">{{ sim }} {{ f2(p.total) }}</td></tr>
+{% if p.mensual|float %}<tr><td colspan="2" class="note" style="text-align:right">Se factura mensualmente {{ sim }} {{ f2(p.mensual|float * 1.18) }} ({{ sim }} {{ f2(p.mensual) }} + IGV){% if p.permanencia %} durante {{ p.permanencia }} meses{% endif %}.</td></tr>{% endif %}</table>
+<div class="cols">
+ <div>{% if terminos %}<h2>Términos y condiciones</h2><ol>{% for t in terminos %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}</div>
+ <div>{% if cuentas %}<h2>Cuentas bancarias</h2><table class="bank"><tr><th>Banco</th><th>Tipo</th><th>Mon.</th><th>Cuenta / CCI</th></tr>
+ {% for k in cuentas %}<tr><td>{{ k.banco }}</td><td>{{ {'corriente': 'Corriente', 'ahorros': 'Ahorros', 'detracciones': 'Detracciones'}.get(k.tipo, 'Otra') }}</td><td>{{ 'US$' if k.moneda == 'USD' else 'S/' }}</td><td>{{ k.numero }}{% if k.cci %}<br><small>CCI {{ k.cci }}</small>{% endif %}</td></tr>{% endfor %}</table>{% endif %}</div>
+</div>
+<div class="sign"><div>{{ emp.nombre_corto or emp.razon_social or '' }} · Área Comercial<br>{{ p.responsable or '' }}</div><div>Aceptación del cliente<br>Nombre, DNI, firma y sello</div></div>
+<div class="foot"><span>{{ emp.razon_social or '' }} · Proforma generada por Inventa ISP</span><span>{{ p.numero }}</span></div>
+</div>
+</body></html>

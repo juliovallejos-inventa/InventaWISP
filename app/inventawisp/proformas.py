@@ -1,0 +1,413 @@
+"""ERP › Proformas (Julio 20/12/2026), fase 2 de servicios corporativos.
+
+- Las hacen el jefe de ventas, el coordinador y el admin. Cada uno ve solo las suyas; el admin (y quien tenga
+  crm/proformas/todas) ve todas. Quien la hace queda como responsable de la venta.
+- Pueden ser para un cliente corporativo, para un prospecto (aún no es cliente) o para un trabajo ajeno al ISP.
+- Sale a nombre de una empresa del grupo (varios RUC): razón social, dirección, teléfonos, correos, logo y cuentas
+  bancarias se jalan de Corporativo › Empresas del grupo. Numeración propia por empresa y año: PRF-2027-0001.
+- Ítems mensuales (precio por mes × meses) y pagos únicos; precios con o sin IGV; soles o dólares.
+- PDF con el modelo corporativo (Chromium, como las facturas).
+
+No emite comprobantes ni toca SUNAT: la factura FI01 se hará en otra fase.
+"""
+import base64
+import os
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy import text
+
+from . import corporativo as corp
+from .db import engine, fila, filas, valor, una_vez
+
+r = APIRouter()
+BASE = "/erp/proformas"
+ESTADOS = {"borrador": "Borrador", "enviada": "Enviada", "aceptada": "Aceptada", "rechazada": "Rechazada", "anulada": "Anulada"}
+TIPOS = {"servicio": "Servicio de Inventa ISP", "trabajo": "Trabajo aparte (no ISP)"}
+CLASES = {"mensual": "Mensual", "unico": "Pago único"}
+IGV = Decimal("0.18")
+LOGO_DEFECTO = os.path.join(os.path.dirname(__file__), "static", "images", "logofactura.png")
+
+
+@una_vez
+def tablas():
+    corp.tablas()
+    with engine.begin() as c:
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_corp_proformas (id INT AUTO_INCREMENT PRIMARY KEY, empresa_id INT NOT NULL DEFAULT 0, "
+            "numero VARCHAR(30) NOT NULL DEFAULT '', anio INT NOT NULL DEFAULT 0, correlativo INT NOT NULL DEFAULT 0, "
+            "tipo VARCHAR(10) NOT NULL DEFAULT 'servicio', titulo VARCHAR(80) NOT NULL DEFAULT '', cliente_id INT NOT NULL DEFAULT 0, "
+            "cli_razon VARCHAR(180) NOT NULL DEFAULT '', cli_ruc VARCHAR(11) NOT NULL DEFAULT '', cli_atencion VARCHAR(150) NOT NULL DEFAULT '', "
+            "cli_correo VARCHAR(150) NOT NULL DEFAULT '', cli_telefono VARCHAR(60) NOT NULL DEFAULT '', cli_direccion VARCHAR(200) NOT NULL DEFAULT '', "
+            "fecha DATE NULL, validez INT NOT NULL DEFAULT 15, moneda CHAR(3) NOT NULL DEFAULT 'PEN', precios_igv TINYINT NOT NULL DEFAULT 0, "
+            "permanencia INT NOT NULL DEFAULT 0, plazo_instalacion INT NOT NULL DEFAULT 0, ancho_banda VARCHAR(40) NOT NULL DEFAULT '', "
+            "referencia VARCHAR(150) NOT NULL DEFAULT '', terminos TEXT, notas TEXT, estado VARCHAR(12) NOT NULL DEFAULT 'borrador', "
+            "mensual DECIMAL(12,2) NOT NULL DEFAULT 0, subtotal DECIMAL(12,2) NOT NULL DEFAULT 0, igv DECIMAL(12,2) NOT NULL DEFAULT 0, "
+            "total DECIMAL(12,2) NOT NULL DEFAULT 0, creado_por INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, "
+            "actualizado DATETIME NULL, enviada DATETIME NULL, respondida DATETIME NULL, "
+            "KEY k_e (empresa_id, anio), KEY k_c (cliente_id), KEY k_o (creado_por)) DEFAULT CHARSET=utf8mb4"))
+        c.execute(text(
+            "CREATE TABLE IF NOT EXISTS iw_corp_proforma_items (id INT AUTO_INCREMENT PRIMARY KEY, proforma_id INT NOT NULL, "
+            "orden INT NOT NULL DEFAULT 0, clase VARCHAR(8) NOT NULL DEFAULT 'mensual', descripcion VARCHAR(200) NOT NULL DEFAULT '', "
+            "detalle VARCHAR(300) NOT NULL DEFAULT '', cantidad DECIMAL(10,2) NOT NULL DEFAULT 1, precio DECIMAL(12,2) NOT NULL DEFAULT 0, "
+            "KEY k_p (proforma_id)) DEFAULT CHARSET=utf8mb4"))
+
+
+# ---------------------------------------------------------------- utilidades
+def _op(request) -> dict:
+    return getattr(request.state, "op", None) or {}
+
+
+def ve_todas(request) -> bool:
+    from . import acceso
+    op = _op(request)
+    return acceso.es_libre(op) or acceso.puede_permiso(op, "crm/proformas/todas")
+
+
+def _puede_ver(request, p) -> bool:
+    return bool(p) and (ve_todas(request) or int(p["creado_por"] or 0) == int(_op(request).get("id") or 0))
+
+
+def _d(v) -> Decimal:
+    try:
+        return Decimal(str(v or "0").replace(",", "").replace("S/", "").replace("$", "").strip() or "0")
+    except Exception:  # noqa: BLE001
+        return Decimal("0")
+
+
+def _r2(x: Decimal) -> Decimal:
+    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def calcular(items: list[dict], precios_igv: bool) -> dict:
+    """Totales de la proforma. Mensual = suma de precios mensuales (lo que se factura cada mes, sin IGV)."""
+    base = sum((_d(i["cantidad"]) * _d(i["precio"]) for i in items), Decimal("0"))
+    mensual = sum((_d(i["precio"]) for i in items if i["clase"] == "mensual"), Decimal("0"))
+    if precios_igv:
+        sub = _r2(base / (1 + IGV))
+        mensual = _r2(mensual / (1 + IGV))
+        return {"subtotal": sub, "igv": _r2(base) - sub, "total": _r2(base), "mensual": mensual}
+    sub = _r2(base)
+    igv = _r2(sub * IGV)
+    return {"subtotal": sub, "igv": igv, "total": sub + igv, "mensual": _r2(mensual)}
+
+
+def terminos_defecto(plazo: int, permanencia: int, moneda: str, tipo: str) -> str:
+    mon = "soles" if moneda == "PEN" else "dólares americanos"
+    if tipo == "trabajo":
+        return "\n".join([
+            f"Plazo de ejecución: {plazo or 'por coordinar'}{' días calendario' if plazo else ''} desde la aceptación de la proforma.",
+            "Forma de pago: 50 % al aceptar y 50 % a la entrega, salvo acuerdo distinto.",
+            f"Precios en {mon}.",
+            "Materiales y alcance según lo descrito en esta proforma; cambios se cotizan aparte."])
+    return "\n".join([
+        f"Instalación en {plazo or 7} días calendario después de recibida la orden de compra o el contrato firmado.",
+        f"Contrato con permanencia de {permanencia} meses desde la activación." if permanencia else "Sin plazo de permanencia.",
+        "Facturación mensual adelantada; pago a 30 días de emitida la factura.",
+        "Con 2 facturas vencidas el servicio puede suspenderse, previo aviso.",
+        "Garantía de 100 % del ancho de banda contratado; soporte 24/7.",
+        f"Precios en {mon}."])
+
+
+def _items_form(f) -> list[dict]:
+    out = []
+    for cl, de, dt, ca, pr in zip(f.getlist("it_clase"), f.getlist("it_desc"), f.getlist("it_det"), f.getlist("it_cant"), f.getlist("it_precio")):
+        de = corp._txt(de, 200)
+        if not de:
+            continue
+        out.append({"clase": cl if cl in CLASES else "mensual", "descripcion": de, "detalle": corp._txt(dt, 300),
+                    "cantidad": max(_d(ca), Decimal("0")), "precio": _r2(_d(pr))})
+    return out
+
+
+def _datos_cliente(cid: int) -> dict:
+    """Datos del cliente corporativo para prellenar la proforma (contacto que recibe facturas primero)."""
+    u = fila("SELECT u.id, u.nombre, u.cedula, u.correo, u.telefono, u.movil, u.direccion_principal FROM usuarios u WHERE u.id=:c", c=cid)
+    if not u:
+        return {}
+    cc = fila("SELECT * FROM iw_corp_clientes WHERE cliente_id=:c", c=cid) or {}
+    k = fila("SELECT * FROM iw_corp_contactos WHERE cliente_id=:c AND activo=1 ORDER BY recibe_facturas DESC, id LIMIT 1", c=cid) or {}
+    ruc = cc.get("ruc") or (u["cedula"] if len(str(u["cedula"] or "")) == 11 else "")
+    aten = " · ".join(x for x in (k.get("nombre"), k.get("cargo")) if x)
+    return {"cli_razon": cc.get("razon_social") or u["nombre"] or "", "cli_ruc": ruc or "", "cli_atencion": aten,
+            "cli_correo": k.get("correo") or u["correo"] or "", "cli_telefono": k.get("celular") or k.get("telefono") or u["movil"] or u["telefono"] or "",
+            "cli_direccion": u["direccion_principal"] or "", "empresa_id": int(cc.get("empresa_id") or 0)}
+
+
+def _lista_clientes() -> list[dict]:
+    return filas("SELECT c.cliente_id id, COALESCE(NULLIF(c.razon_social,''), u.nombre) nombre FROM iw_corp_clientes c "
+                 "JOIN usuarios u ON u.id=c.cliente_id WHERE c.activo=1 ORDER BY nombre")
+
+
+def situacion(p: dict, hoy: date | None = None) -> tuple[str, str]:
+    hoy = hoy or date.today()
+    est = p.get("estado") or "borrador"
+    if est in ("borrador", "enviada") and p.get("fecha") and p["fecha"] + timedelta(days=int(p.get("validez") or 0)) < hoy:
+        return "vencida", "Vencida"
+    return est, ESTADOS.get(est, est)
+
+
+def _logo_data(emp: dict | None) -> str:
+    """Logo como data: URI (Chromium imprime sin sesión, no puede pedir rutas protegidas)."""
+    ruta = LOGO_DEFECTO
+    rel = (emp or {}).get("logo") or ""
+    if rel:
+        q = os.path.realpath(os.path.join(corp.ARCHIVOS, rel))
+        if q.startswith(os.path.realpath(corp.ARCHIVOS) + os.sep) and os.path.isfile(q):
+            ruta = q
+    try:
+        with open(ruta, "rb") as fh:
+            ext = os.path.splitext(ruta)[1].lower().lstrip(".").replace("jpg", "jpeg")
+            return f"data:image/{ext};base64," + base64.b64encode(fh.read()).decode()
+    except OSError:
+        return ""
+
+
+def _pagina(request, nombre, **ctx):
+    from .main import pagina
+    return pagina(request, nombre, ok=request.query_params.get("ok", ""), error=request.query_params.get("error", ""), base=BASE, **ctx)
+
+
+# ---------------------------------------------------------------- lista
+@r.get(BASE, response_class=HTMLResponse)
+def lista(request: Request, estado: str = "", q: str = "", mes: str = "", resp: int = 0):
+    tablas()
+    todas = ve_todas(request)
+    w, p = ["1=1"], {}
+    if not todas:
+        w.append("p.creado_por=:yo")
+        p["yo"] = int(_op(request).get("id") or 0)
+    elif resp:
+        w.append("p.creado_por=:resp")
+        p["resp"] = resp
+    if estado in ESTADOS:
+        w.append("p.estado=:est")
+        p["est"] = estado
+    if mes and len(mes) == 7:
+        w.append("DATE_FORMAT(p.fecha,'%Y-%m')=:mes")
+        p["mes"] = mes
+    if q.strip():
+        w.append("(p.numero LIKE :q OR p.cli_razon LIKE :q OR p.cli_ruc LIKE :q OR p.titulo LIKE :q)")
+        p["q"] = f"%{q.strip()}%"
+    rows = [dict(x) for x in filas(
+        "SELECT p.*, l.nombre responsable, e.nombre_corto emp_corto, e.razon_social emp_razon FROM iw_corp_proformas p "
+        "LEFT JOIN login l ON l.id=p.creado_por LEFT JOIN iw_rrhh_empresas e ON e.id=p.empresa_id "
+        f"WHERE {' AND '.join(w)} ORDER BY p.id DESC LIMIT 500", **p)]
+    if estado == "vencida":
+        rows = [x for x in rows if situacion(x)[0] == "vencida"]
+    for x in rows:
+        x["sit"], x["sit_txt"] = situacion(x)
+    tot = {"n": len(rows), "aceptadas": sum(1 for x in rows if x["estado"] == "aceptada"),
+           "abiertas": sum(1 for x in rows if x["sit"] in ("borrador", "enviada")),
+           "pen": sum(x["total"] for x in rows if x["estado"] == "aceptada" and x["moneda"] == "PEN"),
+           "usd": sum(x["total"] for x in rows if x["estado"] == "aceptada" and x["moneda"] == "USD")}
+    resps = filas("SELECT DISTINCT l.id, l.nombre FROM iw_corp_proformas p JOIN login l ON l.id=p.creado_por ORDER BY l.nombre") if todas else []
+    return _pagina(request, "proformas.html", titulo="Proformas", lista=rows, tot=tot, total_filas=len(rows), todas=todas, resps=resps,
+                   f={"estado": estado, "q": q, "mes": mes, "resp": resp}, ESTADOS=ESTADOS, TIPOS=TIPOS)
+
+
+# ---------------------------------------------------------------- nueva / editar
+def _form(request, p: dict, items: list[dict], error=""):
+    emps = corp.empresas()
+    return _pagina(request, "proforma_form.html", titulo=(f"Editar proforma {p.get('numero', '')}" if p.get("id") else "Nueva proforma"), p=p, items=items, empresas=emps, clientes=_lista_clientes(), TIPOS=TIPOS,
+                   CLASES=CLASES, MONEDAS=corp.MONEDAS, ESTADOS=ESTADOS, err=error, hoy=date.today().isoformat())
+
+
+@r.get(BASE + "/nueva", response_class=HTMLResponse)
+def nueva(request: Request, cliente: int = 0, tipo: str = "servicio"):
+    tablas()
+    tipo = tipo if tipo in TIPOS else "servicio"
+    p = {"id": 0, "tipo": tipo, "titulo": "SERVICIOS CORPORATIVOS" if tipo == "servicio" else "COTIZACIÓN DE TRABAJO", "cliente_id": cliente,
+         "fecha": date.today(), "validez": 15, "moneda": "PEN", "precios_igv": 0, "permanencia": 24 if tipo == "servicio" else 0,
+         "plazo_instalacion": 7, "ancho_banda": "", "referencia": "", "notas": "", "estado": "borrador", "empresa_id": 0}
+    for k in ("cli_razon", "cli_ruc", "cli_atencion", "cli_correo", "cli_telefono", "cli_direccion"):
+        p[k] = ""
+    if cliente:
+        p.update(_datos_cliente(cliente))
+    if not p["empresa_id"]:
+        emps = corp.empresas()
+        p["empresa_id"] = int(emps[0]["id"]) if emps else 0
+    p["terminos"] = terminos_defecto(p["plazo_instalacion"], p["permanencia"], p["moneda"], tipo)
+    items = [{"clase": "mensual" if tipo == "servicio" else "unico", "descripcion": "", "detalle": "",
+              "cantidad": p["permanencia"] or 1, "precio": ""}]
+    return _form(request, p, items)
+
+
+@r.get(BASE + "/{pid:int}/editar", response_class=HTMLResponse)
+def editar(request: Request, pid: int):
+    tablas()
+    p = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid)
+    if not _puede_ver(request, p):
+        return corp._ir(BASE, error="Proforma no encontrada")
+    return _form(request, dict(p), [dict(x) for x in filas("SELECT * FROM iw_corp_proforma_items WHERE proforma_id=:i ORDER BY orden, id", i=pid)])
+
+
+async def _guardar(request: Request, pid: int):
+    tablas()
+    f = await request.form()
+    if pid:
+        prev = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid)
+        if not _puede_ver(request, prev):
+            return corp._ir(BASE, error="Proforma no encontrada")
+    tipo = f.get("tipo") if f.get("tipo") in TIPOS else "servicio"
+    cid = corp._int(f.get("cliente_id")) if f.get("para") == "cliente" else 0
+    d = {"empresa_id": corp._int(f.get("empresa_id")), "tipo": tipo, "titulo": corp._txt(f.get("titulo"), 80).upper(),
+         "cliente_id": cid, "fecha": corp._fecha(f.get("fecha")) or date.today(), "validez": max(corp._int(f.get("validez"), 15), 0),
+         "moneda": f.get("moneda") if f.get("moneda") in corp.MONEDAS else "PEN", "precios_igv": 1 if f.get("precios_igv") else 0,
+         "permanencia": max(corp._int(f.get("permanencia")), 0), "plazo_instalacion": max(corp._int(f.get("plazo_instalacion")), 0),
+         "ancho_banda": corp._txt(f.get("ancho_banda"), 40), "referencia": corp._txt(f.get("referencia"), 150),
+         "terminos": str(f.get("terminos") or "").strip()[:4000], "notas": str(f.get("notas") or "").strip()[:2000]}
+    for k, n in (("cli_razon", 180), ("cli_atencion", 150), ("cli_correo", 150), ("cli_telefono", 60), ("cli_direccion", 200)):
+        d[k] = corp._txt(f.get(k), n)
+    d["cli_ruc"] = "".join(ch for ch in str(f.get("cli_ruc") or "") if ch.isdigit())[:11]
+    if cid:  # lo que se deje vacío se completa con los datos del corporativo
+        for k, v in _datos_cliente(cid).items():
+            if k.startswith("cli_") and not d[k]:
+                d[k] = v
+    items = _items_form(f)
+    if not d["empresa_id"] or not fila("SELECT id FROM iw_rrhh_empresas WHERE id=:i", i=d["empresa_id"]):
+        return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Elige la empresa del grupo que emite la proforma")
+    if not d["cli_razon"]:
+        return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Falta el nombre o la razón social del cliente")
+    if not items:
+        return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Agrega al menos un ítem")
+    d.update(calcular(items, bool(d["precios_igv"])))
+    op = int(_op(request).get("id") or 0)
+    with engine.begin() as c:
+        if pid:
+            prev_emp, prev_anio = int(prev["empresa_id"]), int(prev["anio"])
+            if prev_emp != d["empresa_id"] or prev_anio != d["fecha"].year:  # cambió de empresa o de año: nuevo número
+                d.update(_numerar(c, d["empresa_id"], d["fecha"].year))
+            sets = ", ".join(f"{k}=:{k}" for k in d)
+            c.execute(text(f"UPDATE iw_corp_proformas SET {sets}, actualizado=NOW() WHERE id=:pid"), {**d, "pid": pid})
+            c.execute(text("DELETE FROM iw_corp_proforma_items WHERE proforma_id=:p"), {"p": pid})
+        else:
+            d.update(_numerar(c, d["empresa_id"], d["fecha"].year))
+            cols = ", ".join(d)
+            pid = c.execute(text(f"INSERT INTO iw_corp_proformas ({cols}, creado_por) VALUES ({', '.join(':' + k for k in d)}, :op)"),
+                            {**d, "op": op}).lastrowid
+        for n, it in enumerate(items):
+            c.execute(text("INSERT INTO iw_corp_proforma_items (proforma_id, orden, clase, descripcion, detalle, cantidad, precio) "
+                           "VALUES (:p, :o, :clase, :descripcion, :detalle, :cantidad, :precio)"), {**it, "p": pid, "o": n})
+    if cid:
+        corp._log(cid, op, f"Proforma {d.get('numero') or valor('SELECT numero FROM iw_corp_proformas WHERE id=:i', i=pid)} guardada")
+    return corp._ir(f"{BASE}/{pid}", ok="Proforma guardada")
+
+
+def _numerar(c, eid: int, anio: int) -> dict:
+    serie = (c.execute(text("SELECT serie_proforma FROM iw_rrhh_empresas WHERE id=:e"), {"e": eid}).scalar() or "PRF").strip() or "PRF"
+    n = int(c.execute(text("SELECT COALESCE(MAX(correlativo),0) FROM iw_corp_proformas WHERE empresa_id=:e AND anio=:a FOR UPDATE"),
+                      {"e": eid, "a": anio}).scalar() or 0) + 1
+    return {"anio": anio, "correlativo": n, "numero": f"{serie}-{anio}-{n:04d}"}
+
+
+@r.post(BASE + "/nueva")
+async def crear(request: Request):
+    return await _guardar(request, 0)
+
+
+@r.post(BASE + "/{pid:int}/editar")
+async def guardar(request: Request, pid: int):
+    return await _guardar(request, pid)
+
+
+# ---------------------------------------------------------------- ver, estado, duplicar, eliminar, PDF
+def _cargar(pid: int) -> tuple[dict | None, list[dict], dict | None, list[dict]]:
+    p = fila("SELECT p.*, l.nombre responsable FROM iw_corp_proformas p LEFT JOIN login l ON l.id=p.creado_por WHERE p.id=:i", i=pid)
+    if not p:
+        return None, [], None, []
+    p = dict(p)
+    p["sit"], p["sit_txt"] = situacion(p)
+    p["vence_el"] = p["fecha"] + timedelta(days=int(p["validez"] or 0)) if p["fecha"] else None
+    items = [dict(x) for x in filas("SELECT * FROM iw_corp_proforma_items WHERE proforma_id=:i ORDER BY orden, id", i=pid)]
+    for it in items:
+        it["sub"] = _r2(_d(it["cantidad"]) * _d(it["precio"]))
+    emp = fila("SELECT * FROM iw_rrhh_empresas WHERE id=:e", e=p["empresa_id"])
+    return p, items, (dict(emp) if emp else None), corp.cuentas_empresa(int(p["empresa_id"])) if emp else []
+
+
+@r.get(BASE + "/{pid:int}", response_class=HTMLResponse)
+def ver(request: Request, pid: int):
+    tablas()
+    p, items, emp, cuentas = _cargar(pid)
+    if not _puede_ver(request, p):
+        return corp._ir(BASE, error="Proforma no encontrada")
+    return _pagina(request, "proforma_ver.html", titulo=f"Proforma {p['numero']}", p=p, items=items, emp=emp, cuentas=cuentas, ESTADOS=ESTADOS, TIPOS=TIPOS)
+
+
+@r.get(BASE + "/{pid:int}/pdf")
+def pdf(request: Request, pid: int):
+    tablas()
+    p, items, emp, cuentas = _cargar(pid)
+    if not _puede_ver(request, p):
+        return HTMLResponse("Proforma no encontrada", status_code=404)
+    from .main import plantillas
+    from .pdf import como_pdf
+    html = plantillas.get_template("proforma_pdf.html").render(
+        p=p, items=items, emp=emp or {}, cuentas=cuentas, logo=_logo_data(emp),
+        mensuales=[i for i in items if i["clase"] == "mensual"], unicos=[i for i in items if i["clase"] == "unico"],
+        terminos=[x.strip() for x in (p["terminos"] or "").splitlines() if x.strip()],
+        sim="S/" if p["moneda"] == "PEN" else "US$", MONEDAS=corp.MONEDAS)
+    return como_pdf(request, HTMLResponse(html), f"Proforma {p['numero']}")
+
+
+@r.post(BASE + "/{pid:int}/estado")
+async def estado(request: Request, pid: int):
+    tablas()
+    f = await request.form()
+    p = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid)
+    if not _puede_ver(request, p):
+        return corp._ir(BASE, error="Proforma no encontrada")
+    nuevo = f.get("estado")
+    if nuevo not in ESTADOS:
+        return corp._ir(f"{BASE}/{pid}", error="Estado no válido")
+    extra = ", enviada=COALESCE(enviada, NOW())" if nuevo == "enviada" else ", respondida=NOW()" if nuevo in ("aceptada", "rechazada") else ""
+    with engine.begin() as c:
+        c.execute(text(f"UPDATE iw_corp_proformas SET estado=:e{extra}, actualizado=NOW() WHERE id=:i"), {"e": nuevo, "i": pid})
+    if p["cliente_id"]:
+        corp._log(int(p["cliente_id"]), int(_op(request).get("id") or 0), f"Proforma {p['numero']}: {ESTADOS[nuevo]}")
+    return corp._ir(f"{BASE}/{pid}", ok=f"Proforma marcada como {ESTADOS[nuevo].lower()}")
+
+
+@r.post(BASE + "/{pid:int}/duplicar")
+def duplicar(request: Request, pid: int):
+    tablas()
+    p = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid)
+    if not _puede_ver(request, p):
+        return corp._ir(BASE, error="Proforma no encontrada")
+    d = {k: v for k, v in dict(p).items() if k not in ("id", "numero", "anio", "correlativo", "creado", "actualizado", "enviada", "respondida", "creado_por")}
+    d.update(estado="borrador", fecha=date.today())
+    with engine.begin() as c:
+        d.update(_numerar(c, int(d["empresa_id"]), d["fecha"].year))
+        nid = c.execute(text(f"INSERT INTO iw_corp_proformas ({', '.join(d)}, creado_por) VALUES ({', '.join(':' + k for k in d)}, :op)"),
+                        {**d, "op": int(_op(request).get("id") or 0)}).lastrowid
+        c.execute(text("INSERT INTO iw_corp_proforma_items (proforma_id, orden, clase, descripcion, detalle, cantidad, precio) "
+                       "SELECT :n, orden, clase, descripcion, detalle, cantidad, precio FROM iw_corp_proforma_items WHERE proforma_id=:p"),
+                  {"n": nid, "p": pid})
+    return corp._ir(f"{BASE}/{nid}/editar", ok=f"Copia creada como {d['numero']}")
+
+
+@r.post(BASE + "/{pid:int}/eliminar")
+def eliminar(request: Request, pid: int):
+    tablas()
+    p = fila("SELECT * FROM iw_corp_proformas WHERE id=:i", i=pid)
+    if not _puede_ver(request, p):
+        return corp._ir(BASE, error="Proforma no encontrada")
+    if p["estado"] != "borrador":
+        return corp._ir(f"{BASE}/{pid}", error="Solo se eliminan borradores; las demás se anulan")
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_corp_proforma_items WHERE proforma_id=:p"), {"p": pid})
+        c.execute(text("DELETE FROM iw_corp_proformas WHERE id=:p"), {"p": pid})
+    return corp._ir(BASE, ok=f"Borrador {p['numero']} eliminado")
+
+
+def de_cliente(cid: int) -> list[dict]:
+    """Proformas de un cliente corporativo (pestaña de la ficha)."""
+    tablas()
+    out = [dict(x) for x in filas("SELECT p.id, p.numero, p.fecha, p.validez, p.estado, p.moneda, p.total, p.creado_por, l.nombre responsable "
+                                  "FROM iw_corp_proformas p LEFT JOIN login l ON l.id=p.creado_por WHERE p.cliente_id=:c ORDER BY p.id DESC", c=cid)]
+    for x in out:
+        x["sit"], x["sit_txt"] = situacion(x)
+    return out
