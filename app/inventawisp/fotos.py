@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import text
 
 from . import ventas_campo as vc
-from .db import engine, fila, filas, una_vez
+from .db import valor, engine, fila, filas, una_vez
 
 r = APIRouter()
 BASE = "/erp/fotos"
@@ -278,6 +278,30 @@ async def subir(request: Request, tipo: str, ref: int):
     crud.log(cid, vc._op(request), f"ERP: {n} foto(s) ({CATEGORIAS[cat]}) en {'orden de trabajo' if tipo == 'orden' else 'instalación'} Nº {ref}")
     kb = lambda b: f"{b / 1024 / 1024:.1f} MB" if b >= 1024 * 1024 else f"{b // 1024} KB"  # noqa: E731
     return vc._ir(volver, ok=f"{n} foto(s) guardada(s) ({kb(despues)}" + (f", antes {kb(antes)}" if antes > despues * 1.2 else "") + ")")
+
+
+@r.post(BASE + "/{tipo}/{ref:int}/nota")
+async def nota(request: Request, tipo: str, ref: int):
+    """Julio 19/12: guardar una nota adicional del trabajo sin tener que subir fotos."""
+    form = await request.form()
+    volver = _volver(form, tipo, ref)
+    if tipo not in TIPOS or not permitido(request, tipo, ref, subir=True):
+        return vc._ir(volver, error="No puedes agregar notas a ese trabajo")
+    txt = " ".join(str(form.get("nota") or "").split())[:250]
+    if not txt:
+        return vc._ir(volver, error="Escribe la nota")
+    from . import crud
+    quien = valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or ""
+    linea = f"[{datetime.now():%d/%m %H:%M}] Nota de {quien}: {txt}"
+    with engine.begin() as c:
+        if tipo == "orden":
+            c.execute(text("UPDATE iw_erp_ordenes SET detalle=CONCAT(COALESCE(detalle,''), :l) WHERE id=:i"), {"l": "\n" + linea, "i": ref})
+            cid = int(valor("SELECT cliente_id FROM iw_erp_ordenes WHERE id=:i", i=ref) or 0)
+        else:
+            vc._log(c, ref, vc._op(request), "", "Nota: " + txt)  # estado vacío: nota silenciosa, sin aviso a Telegram
+            cid = int((vc._venta(ref) or {}).get("cliente_id") or 0)
+    crud.log(cid, vc._op(request), f"ERP: nota en {'orden de trabajo' if tipo == 'orden' else 'instalación'} Nº {ref}: {txt}")
+    return vc._ir(volver, ok="Nota guardada")
 
 
 @r.get(BASE + "/{fid:int}")

@@ -9,6 +9,7 @@
 <label class="btn ft-tomar"><i class="fa-regular fa-images"></i> Galería<input type="file" name="fotos" accept="image/*" multiple hidden onchange="iwFotoElegida(this)"></label>
 <span class="ft-n"></span>
 <input class="f ft-nota" name="nota" maxlength="250" placeholder="Nota (opcional)">
+<button type="button" class="btn" title="Guardar solo la nota, sin fotos" onclick="iwNota(this,'/erp/fotos/{{ f_tipo }}/{{ f_ref }}/nota')"><i class="fa-regular fa-floppy-disk"></i> Guardar nota</button>
 <button class="btn prim"><i class="fa-solid fa-upload"></i> Subir</button>
 </form>{% elif not fs %}<small style="color:#6b7785">Sin fotos.</small>{% endif %}
 </div>

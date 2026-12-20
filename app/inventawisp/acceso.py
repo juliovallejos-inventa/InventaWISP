@@ -100,7 +100,7 @@ _R = [
     (A, r"/erp/planta(/guardar)?", ["crm/campo/admin", "crm/campo/planta"]),
     (G, rf"/erp/fotos/{N}", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/planta", "crm/campo/admin", "crm/campo/asignar",
                              "crm/campo/validar", "crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "almacen/trabajos/menu"]),
-    (A, rf"/erp/fotos/({N}|{N}/eliminar|{N}/editar|(venta|orden)/{N}/subir)", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/planta", "crm/campo/admin",
+    (A, rf"/erp/fotos/({N}|{N}/eliminar|{N}/editar|(venta|orden)/{N}/(subir|nota))", ["crm/campo/tecnico", "crm/campo/ordenes", "crm/campo/planta", "crm/campo/admin",
                                                               "crm/campo/asignar", "crm/campo/validar", "crm/campo/vendedor", "crm/campo/supervisor",
                                                               "crm/campo/jefatura"]),
     (P, rf"/erp/ordenes/{N}/ubicacion/(aplicar|descartar)", ["crm/campo/ordenes", "crm/campo/admin"]),

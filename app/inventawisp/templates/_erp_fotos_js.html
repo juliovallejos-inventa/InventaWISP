@@ -1,5 +1,7 @@
 {# Script y estilos de _erp_fotos.html: incluir una vez por página #}
-<script>
+<script>function iwNota(b,url){var f=b.form,n=f.querySelector('[name=nota]').value.trim();if(!n){alert('Escribe la nota');f.querySelector('[name=nota]').focus();return}
+var g=document.createElement('form');g.method='post';g.action=url;[['nota',n],['volver',(f.querySelector('[name=volver]')||{}).value||'']].forEach(function(p){var i=document.createElement('input');i.type='hidden';i.name=p[0];i.value=p[1];g.appendChild(i)});document.body.appendChild(g);g.submit()}
+
 if(!window.iwFotos){
 window.iwAchicar=function(file){return new Promise(res=>{
  if((file.type&&!file.type.startsWith('image/'))||file.size<350*1024){res(file);return}
