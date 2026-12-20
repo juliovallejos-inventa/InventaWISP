@@ -21,7 +21,7 @@ r = APIRouter()
 BASE = "/erp/comisiones"
 MODOS = {"nueva": "Venta nueva", "portabilidad": "Portabilidad", "migracion": "Migración", "recuperacion": "Recuperación",
          "cambio_plan": "Cambio de plan", "administrativa": "Venta administrativa", "externo": "Vendedor externo"}
-ROLES_VENTAS = ("vendedor",)  # Julio 19/12: solo vendedores usan las columnas normales; supervisor, jefe y demás cobran «Venta administrativa»
+ROLES_VENTAS = ("vendedor", "supervisor", "jefe_ventas")  # Julio 20/12: área de ventas usa las columnas normales; externos su columna; el resto «Venta administrativa»
 
 
 def grupo_vendedor(rol, modalidad) -> str:
