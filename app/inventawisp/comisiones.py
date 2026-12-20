@@ -55,6 +55,14 @@ def tablas():
         # Julio 19/12: escala mensual: desde la venta Nº desde_n del mes (por vendedor) se paga valor2
         c.execute(text("ALTER TABLE iw_com_plan ADD COLUMN IF NOT EXISTS desde_n INT NULL"))
         c.execute(text("ALTER TABLE iw_com_plan ADD COLUMN IF NOT EXISTS valor2 DECIMAL(10,2) NULL"))
+        # Julio 19/12: la configuración se guarda por mes (AAAA-MM); lo anterior queda como diciembre 2026
+        c.execute(text("ALTER TABLE iw_com_plan ADD COLUMN IF NOT EXISTS mes CHAR(7) NOT NULL DEFAULT ''"))
+        c.execute(text("UPDATE iw_com_plan SET mes='2026-12' WHERE mes=''"))
+        pk = [x[0] for x in c.execute(text("SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() "
+                                           "AND TABLE_NAME='iw_com_plan' AND CONSTRAINT_NAME='PRIMARY'"))]
+        if "mes" not in pk:
+            c.execute(text("ALTER TABLE iw_com_plan DROP PRIMARY KEY, ADD PRIMARY KEY (perfil_id, modo, mes)"))
+        c.execute(text("ALTER TABLE iw_com_plan_log ADD COLUMN IF NOT EXISTS mes CHAR(7) NOT NULL DEFAULT ''"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_comisiones (id INT AUTO_INCREMENT PRIMARY KEY, modo VARCHAR(14) NOT NULL, "
                        "login_id INT NOT NULL DEFAULT 0, cliente_id INT NOT NULL DEFAULT 0, servicio_id INT NOT NULL DEFAULT 0, "
                        "perfil_ant INT NOT NULL DEFAULT 0, perfil_id INT NOT NULL DEFAULT 0, monto DECIMAL(10,2) NOT NULL DEFAULT 0, "
@@ -74,9 +82,24 @@ def _puede(request, k: str) -> bool:
     return acceso.puede_permiso(request.state.op, "crm/comisiones/" + k)
 
 
-def config() -> dict:
+def mes_de(d=None) -> str:
+    d = d or date.today()
+    if isinstance(d, str):
+        return d[:7]
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def mes_vigente(mes: str = "") -> str:
+    """Mes cuya configuración rige para `mes`: el mismo si tiene, si no el último anterior configurado."""
     tablas()
-    return {(int(x["perfil_id"]), x["modo"]): x for x in filas("SELECT * FROM iw_com_plan")}
+    return valor("SELECT MAX(mes) FROM iw_com_plan WHERE mes<=:m", m=mes or mes_de()) or ""
+
+
+def config(mes: str = "", exacto: bool = False) -> dict:
+    tablas()
+    mes = mes or mes_de()
+    m = mes if exacto else mes_vigente(mes)
+    return {(int(x["perfil_id"]), x["modo"]): x for x in filas("SELECT * FROM iw_com_plan WHERE mes=:m", m=m)}
 
 
 def calcular(perfil_id: int, modo: str, perfil_ant: int = 0, conf: dict | None = None, n_mes: int = 0) -> Decimal:
@@ -138,10 +161,12 @@ def _planes():
 
 
 @r.get(BASE + "/config")
-def ver_config(request: Request):
+def ver_config(request: Request, mes: str = ""):
     from .ventas_campo import _pagina
     tablas()
-    conf = config()
+    mes = mes[:7] if mes and len(mes) >= 7 else mes_de()
+    conf = config(mes)
+    vig = mes_vigente(mes)
     planes = _planes()
     from . import promociones
     promociones.tablas()
@@ -151,7 +176,8 @@ def ver_config(request: Request):
         p["promo"] = promociones.texto_condicion(pr) if pr else ""
         p["c"] = {m: conf.get((int(p["id"]), m)) for m in MODOS}
         p["falta"] = not any(p["c"].values())
-    return _pagina(request, "erp_com_config.html", titulo="Configurar comisiones", planes=planes, modos=MODOS, puede=_puede(request, "config"))
+    return _pagina(request, "erp_com_config.html", titulo="Configurar comisiones", planes=planes, modos=MODOS, puede=_puede(request, "config"),
+                   mes=mes, vigente=vig, meses=[x["mes"] for x in filas("SELECT DISTINCT mes FROM iw_com_plan ORDER BY mes DESC")])
 
 
 @r.post(BASE + "/config")
@@ -161,7 +187,8 @@ async def guardar_config(request: Request):
         return _ir(BASE + "/config", error="No tienes permiso para configurar comisiones")
     tablas()
     f = await request.form()
-    conf = config()
+    mes = str(f.get("mes") or "")[:7] or mes_de()
+    conf = config(mes, exacto=True)
     n = 0
     with engine.begin() as c:
         for p in _planes():
@@ -172,20 +199,20 @@ async def guardar_config(request: Request):
                 try:
                     v = Decimal(raw) if raw else None
                 except Exception:  # noqa: BLE001
-                    return _ir(BASE + "/config", error=f"Valor no válido en {p['plan']} ({MODOS[m]})")
+                    return _ir(BASE + f"/config?mes={mes}", error=f"Valor no válido en {p['plan']} ({MODOS[m]})")
                 if v is not None and (v < 0 or (tipo == "P" and v > 100)):
-                    return _ir(BASE + "/config", error=f"Valor fuera de rango en {p['plan']} ({MODOS[m]})")
+                    return _ir(BASE + f"/config?mes={mes}", error=f"Valor fuera de rango en {p['plan']} ({MODOS[m]})")
                 rn = str(f.get(k + "_n") or "").strip()
                 r2 = str(f.get(k + "_v2") or "").replace(",", ".").strip()
                 try:
                     dn = int(rn) if rn else None
                     v2 = Decimal(r2) if r2 else None
                 except Exception:  # noqa: BLE001
-                    return _ir(BASE + "/config", error=f"Escala no válida en {p['plan']} ({MODOS[m]})")
+                    return _ir(BASE + f"/config?mes={mes}", error=f"Escala no válida en {p['plan']} ({MODOS[m]})")
                 if not dn:
                     dn = v2 = None  # 0 o vacío = sin escala
                 if (dn is None) != (v2 is None) or (dn is not None and dn < 2) or (v2 is not None and (v2 < 0 or (tipo == "P" and v2 > 100))):
-                    return _ir(BASE + "/config", error=f"En {p['plan']} ({MODOS[m]}) la escala necesita «desde la venta Nº» (2 o más) y su monto")
+                    return _ir(BASE + f"/config?mes={mes}", error=f"En {p['plan']} ({MODOS[m]}) la escala necesita «desde la venta Nº» (2 o más) y su monto")
                 if v is None:
                     dn = v2 = None
                 ant = conf.get((int(p["id"]), m))
@@ -194,15 +221,37 @@ async def guardar_config(request: Request):
                 if antes == despues:
                     continue
                 if v is None:
-                    c.execute(text("DELETE FROM iw_com_plan WHERE perfil_id=:p AND modo=:m"), {"p": p["id"], "m": m})
+                    c.execute(text("DELETE FROM iw_com_plan WHERE perfil_id=:p AND modo=:m AND mes=:mes"), {"p": p["id"], "m": m, "mes": mes})
                 else:
-                    c.execute(text("REPLACE INTO iw_com_plan (perfil_id, modo, tipo, valor, desde_n, valor2, actualizado, op) "
-                                   "VALUES (:p,:m,:t,:v,:dn,:v2,NOW(),:o)"),
-                              {"p": p["id"], "m": m, "t": tipo, "v": v, "dn": dn, "v2": v2, "o": _op(request)})
-                c.execute(text("INSERT INTO iw_com_plan_log (op, perfil_id, modo, antes, despues) VALUES (:o,:p,:m,:a,:d)"),
-                          {"o": _op(request), "p": p["id"], "m": m, "a": antes, "d": despues})
+                    c.execute(text("REPLACE INTO iw_com_plan (perfil_id, modo, mes, tipo, valor, desde_n, valor2, actualizado, op) "
+                                   "VALUES (:p,:m,:mes,:t,:v,:dn,:v2,NOW(),:o)"),
+                              {"p": p["id"], "m": m, "mes": mes, "t": tipo, "v": v, "dn": dn, "v2": v2, "o": _op(request)})
+                c.execute(text("INSERT INTO iw_com_plan_log (op, perfil_id, modo, mes, antes, despues) VALUES (:o,:p,:m,:mes,:a,:d)"),
+                          {"o": _op(request), "p": p["id"], "m": m, "mes": mes, "a": antes, "d": despues})
                 n += 1
-    return _ir(BASE + "/config", ok=f"Comisiones guardadas ({n} cambio{'s' if n != 1 else ''})")
+    return _ir(BASE + f"/config?mes={mes}", ok=f"Comisiones de {mes[5:]}/{mes[:4]} guardadas ({n} cambio{'s' if n != 1 else ''})")
+
+
+@r.post(BASE + "/config/copiar")
+async def copiar_mes(request: Request):
+    """Copia al mes elegido la configuración del último mes anterior que tenga (reemplaza la del mes elegido)."""
+    from .ventas_campo import _ir
+    if not _puede(request, "config"):
+        return _ir(BASE + "/config", error="No tienes permiso para configurar comisiones")
+    tablas()
+    f = await request.form()
+    mes = str(f.get("mes") or "")[:7] or mes_de()
+    ant = valor("SELECT MAX(mes) FROM iw_com_plan WHERE mes<:m", m=mes)
+    if not ant:
+        return _ir(BASE + f"/config?mes={mes}", error="No hay un mes anterior con comisiones para copiar")
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM iw_com_plan WHERE mes=:m"), {"m": mes})
+        n = c.execute(text("INSERT INTO iw_com_plan (perfil_id, modo, mes, tipo, valor, desde_n, valor2, actualizado, op) "
+                           "SELECT perfil_id, modo, :m, tipo, valor, desde_n, valor2, NOW(), :o FROM iw_com_plan WHERE mes=:a"),
+                      {"m": mes, "a": ant, "o": _op(request)}).rowcount
+        c.execute(text("INSERT INTO iw_com_plan_log (op, perfil_id, modo, mes, antes, despues) VALUES (:o,0,'copia',:m,:a,'copiado')"),
+                  {"o": _op(request), "m": mes, "a": ant})
+    return _ir(BASE + f"/config?mes={mes}", ok=f"Copiadas {n} comisiones de {ant[5:]}/{ant[:4]} a {mes[5:]}/{mes[:4]}")
 
 
 @r.get(BASE + "/calc.json")
@@ -299,7 +348,7 @@ def _n_mes(vendedor_id, instalado, vid, cache) -> int:
 
 def datos(request, desde: date, hasta: date, grupo: str = ""):
     tablas()
-    conf = config()
+    confs = {}
     cache_n = {}
     alc = _alcance(request)
     filas_ = []
@@ -321,6 +370,10 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             # Julio 19/12: si corrigen el plan del servicio instalado, la comisión sigue al plan real del servicio
             pid_real = int(v["sv_perfil"] or 0) or int(v["perfil_id"] or 0)
             n_mes = _n_mes(v["vendedor_id"], v["instalado"], v["id"], cache_n)
+            mv = mes_de(v["instalado"].date() if isinstance(v["instalado"], datetime) else v["instalado"])
+            if mv not in confs:
+                confs[mv] = config(mv)
+            conf = confs[mv]
             xc = conf.get((pid_real, m)) or {}
             escala = bool(xc.get("desde_n") and n_mes >= int(xc["desde_n"]))
             if v["com_monto"] is not None and pid_real == int(v["perfil_id"] or 0) and (v["com_modo"] or "") == m and not escala:

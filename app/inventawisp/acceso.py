@@ -76,6 +76,7 @@ _R = [
     (A, r"/erp/vendedores(/pasar-todos)?", ["crm/campo/admin"]),
     # Comisiones (Julio 19/12): configurar = admin y jefe de ventas; ver reporte = + supervisor (su equipo); gestión = coordinación
     (A, r"/erp/comisiones/config", ["crm/comisiones/config"]),
+    (P, r"/erp/comisiones/config/copiar", ["crm/comisiones/config"]),
     (G, r"/erp/comisiones/calc\.json", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar", "crm/comisiones/config"]),
     (P, r"/erp/comisiones/gestion", ["crm/comisiones/gestion"]),
     (P, rf"/erp/comisiones/{N}/anular", ["crm/comisiones/config"]),
