@@ -251,8 +251,10 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
     filas_ = []
     if grupo in ("", "ventas", "recuperacion"):
         for v in filas("SELECT v.id, v.vendedor_id, v.nombre, v.dni, v.tipo, v.perfil_id, v.com_modo, v.com_monto, v.instalado, v.cliente_id, "
-                       "p.nombre vendedor, pf.plan, COALESCE(sv.costo, v.precio) pago FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
-                       "LEFT JOIN perfiles pf ON pf.id=v.perfil_id LEFT JOIN tblservicios sv ON sv.id=v.servicio_id WHERE v.estado='instalada' AND DATE(v.instalado) BETWEEN :d AND :h",
+                       "p.nombre vendedor, COALESCE(ps.plan, pf.plan) plan, COALESCE(sv.costo, v.precio) pago, sv.idperfil sv_perfil "
+                       "FROM iw_erp_ventas v LEFT JOIN iw_crm_personal p ON p.id=v.vendedor_id "
+                       "LEFT JOIN perfiles pf ON pf.id=v.perfil_id LEFT JOIN tblservicios sv ON sv.id=v.servicio_id "
+                       "LEFT JOIN perfiles ps ON ps.id=sv.idperfil WHERE v.estado='instalada' AND DATE(v.instalado) BETWEEN :d AND :h",
                        d=desde, h=hasta):
             if alc is not None and int(v["vendedor_id"] or 0) not in alc[0]:
                 continue
@@ -260,7 +262,12 @@ def datos(request, desde: date, hasta: date, grupo: str = ""):
             g = "recuperacion" if m == "recuperacion" else "ventas"
             if grupo and g != grupo:
                 continue
-            monto = v["com_monto"] if v["com_monto"] is not None else calcular(int(v["perfil_id"] or 0), m, conf=conf)
+            # Julio 19/12: si corrigen el plan del servicio instalado, la comisión sigue al plan real del servicio
+            pid_real = int(v["sv_perfil"] or 0) or int(v["perfil_id"] or 0)
+            if v["com_monto"] is not None and pid_real == int(v["perfil_id"] or 0):
+                monto = v["com_monto"]
+            else:
+                monto = calcular(pid_real, m, conf=conf)
             filas_.append({"grupo": g, "modo": m, "quien": (v["vendedor"] or "Sin vendedor").title(), "rol": "Ventas", "fecha": v["instalado"].date()
                            if isinstance(v["instalado"], datetime) else v["instalado"], "ref": f"Venta Nº {v['id']}", "url": f"/erp/campo/{v['id']}",
                            "cliente": v["nombre"], "plan": v["plan"] or "", "plan_ant": "", "monto": Decimal(str(monto or 0)), "gid": 0,
