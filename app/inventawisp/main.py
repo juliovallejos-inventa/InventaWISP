@@ -75,6 +75,8 @@ def _cpe_de(fid) -> dict | None:
 plantillas.env.globals["cpe_de"] = _cpe_de
 from .fotos import puede_editar as _foto_editar  # noqa: E402
 plantillas.env.globals["foto_editar"] = _foto_editar
+from .fotos import notas_de as _notas_de  # noqa: E402
+plantillas.env.globals["notas_de"] = _notas_de
 
 
 def _puede_ver(request, ruta: str) -> bool:

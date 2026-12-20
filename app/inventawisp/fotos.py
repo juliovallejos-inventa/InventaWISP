@@ -280,6 +280,23 @@ async def subir(request: Request, tipo: str, ref: int):
     return vc._ir(volver, ok=f"{n} foto(s) guardada(s) ({kb(despues)}" + (f", antes {kb(antes)}" if antes > despues * 1.2 else "") + ")")
 
 
+@una_vez
+def _tabla_notas():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_erp_notas (id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(10) NOT NULL, ref_id INT NOT NULL, "
+                       "texto VARCHAR(250) NOT NULL, op INT NOT NULL DEFAULT 0, creado DATETIME DEFAULT CURRENT_TIMESTAMP, KEY r (tipo, ref_id))"))
+
+
+def notas_de(tipo: str, ref) -> list[dict]:
+    """Notas guardadas con «Guardar nota» (se muestran en la tarjeta del trabajo)."""
+    try:
+        _tabla_notas()
+        return filas("SELECT n.texto, n.creado, l.nombre FROM iw_erp_notas n LEFT JOIN login l ON l.id=n.op WHERE n.tipo=:t AND n.ref_id=:r ORDER BY n.id",
+                     t=tipo, r=int(ref or 0))
+    except Exception:  # noqa: BLE001
+        return []
+
+
 @r.post(BASE + "/{tipo}/{ref:int}/nota")
 async def nota(request: Request, tipo: str, ref: int):
     """Julio 19/12: guardar una nota adicional del trabajo sin tener que subir fotos."""
@@ -291,9 +308,11 @@ async def nota(request: Request, tipo: str, ref: int):
     if not txt:
         return vc._ir(volver, error="Escribe la nota")
     from . import crud
+    _tabla_notas()
     quien = valor("SELECT nombre FROM login WHERE id=:i", i=vc._op(request)) or ""
     linea = f"[{datetime.now():%d/%m %H:%M}] Nota de {quien}: {txt}"
     with engine.begin() as c:
+        c.execute(text("INSERT INTO iw_erp_notas (tipo, ref_id, texto, op) VALUES (:t,:r,:x,:o)"), {"t": tipo, "r": ref, "x": txt, "o": vc._op(request)})
         if tipo == "orden":
             c.execute(text("UPDATE iw_erp_ordenes SET detalle=CONCAT(COALESCE(detalle,''), :l) WHERE id=:i"), {"l": "\n" + linea, "i": ref})
             cid = int(valor("SELECT cliente_id FROM iw_erp_ordenes WHERE id=:i", i=ref) or 0)
