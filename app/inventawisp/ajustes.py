@@ -80,10 +80,10 @@ def inicio(request: Request):
         (f'<a href="{u}" class="aj-c"><i class="{i}"></i><span>{n}</span></a>' if u else
          f'<span class="aj-c off" title="Inventa no lo usa"><i class="{i}"></i><span>{n}</span></span>')
         for _, i, n, u in SECCIONES)
-    html = ('<style>.aj-grid{display:grid;grid-template-columns:repeat(auto-fill,112px);gap:22px 30px;padding:6px}'
-            '.aj-c{width:112px;height:112px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;'
-            'justify-content:center;gap:10px;color:#1c2737;text-align:center;font-size:10.5px;line-height:1.2;padding:0 10px;'
-            'box-shadow:0 1px 2px rgba(0,0,0,.05)}.aj-c i{font-size:24px;color:#1c2737}a.aj-c:hover{text-decoration:none;'
+    html = ('<style>.aj-grid{display:grid;grid-template-columns:repeat(auto-fill,136px);gap:24px 32px;padding:6px}'
+            '.aj-c{width:136px;height:136px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;'
+            'justify-content:center;gap:10px;color:#1c2737;text-align:center;font-size:13px;font-weight:500;line-height:1.25;padding:0 12px;'
+            'box-shadow:0 1px 2px rgba(0,0,0,.05)}.aj-c i{font-size:34px;color:#1c2737}a.aj-c:hover{text-decoration:none;'
             'box-shadow:0 0 0 3px #2f6fd6}.aj-c.off{opacity:.35}</style>'
             f'<div class="aj-grid">{tiles}</div>')
     # con pagina() para que lleve el tema del usuario (antes salía siempre en Clásico) y las reglas de permisos
