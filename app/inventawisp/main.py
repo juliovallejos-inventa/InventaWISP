@@ -1407,3 +1407,5 @@ from . import comisiones as _comisiones  # noqa: E402
 app.include_router(_comisiones.r)
 from . import corporativo as _corporativo  # noqa: E402
 app.include_router(_corporativo.r)
+from . import proformas as _proformas  # noqa: E402
+app.include_router(_proformas.r)

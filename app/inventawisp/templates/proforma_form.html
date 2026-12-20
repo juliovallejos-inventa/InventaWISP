@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
+{% include "_corp_css.html" %}
+<style>.pf-it td{padding:4px}.pf-it .f{width:100%;box-sizing:border-box}.pf-tot{margin-left:auto;max-width:360px;font-size:13.5px}.pf-tot div{display:flex;justify-content:space-between;padding:3px 0}.pf-tot .g{font-weight:700;font-size:15px;border-top:1px solid #dde3ea;padding-top:6px}</style>
+{% if err %}<div class="aviso err">{{ err }}</div>{% endif %}
+<form method="post" action="{{ '/erp/proformas/%d/editar' % p.id if p.id else '/erp/proformas/nueva' }}" id="pf">
+<div class="cp-c"><h3><i class="fa-solid fa-file-invoice-dollar"></i> Datos de la proforma</h3><div class="cp-f">
+<label>Tipo<select class="f" name="tipo" id="pf-tipo">{% for k, tx in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if p.tipo == k }}>{{ tx }}</option>{% endfor %}</select></label>
+<label>Empresa que emite<select class="f" name="empresa_id" required>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if p.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social }} · RUC {{ e.ruc }}</option>{% endfor %}</select></label>
+<label>Etiqueta (debajo de PROFORMA)<input class="f" name="titulo" value="{{ p.titulo or '' }}" maxlength="80"></label>
+<label>Fecha<input class="f" type="date" name="fecha" value="{{ p.fecha.isoformat() if p.fecha and p.fecha.isoformat else (p.fecha or hoy) }}"></label>
+<label>Validez (días)<input class="f" type="number" min="0" name="validez" value="{{ p.validez }}"></label>
+<label>Moneda<select class="f" name="moneda" id="pf-mon">{% for k, tx in MONEDAS.items() %}<option value="{{ k }}" {{ 'selected' if p.moneda == k }}>{{ tx }}</option>{% endfor %}</select></label>
+<label>Permanencia (meses)<input class="f" type="number" min="0" name="permanencia" id="pf-perm" value="{{ p.permanencia }}"></label>
+<label><span id="pf-plazo-lbl">Instalación en (días)</span><input class="f" type="number" min="0" name="plazo_instalacion" value="{{ p.plazo_instalacion }}"></label>
+<label>Ancho de banda (resumen)<input class="f" name="ancho_banda" value="{{ p.ancho_banda or '' }}" placeholder="250 Mbps"></label>
+<label>Referencia<input class="f" name="referencia" value="{{ p.referencia or '' }}" placeholder="Solicitud del cliente / OC"></label>
+<label style="display:flex;gap:6px;align-items:center;color:#333"><input type="checkbox" name="precios_igv" id="pf-igv" value="1" {{ 'checked' if p.precios_igv }}> Los precios ya incluyen IGV</label>
+</div></div>
+
+<div class="cp-c"><h3><i class="fa-solid fa-user-tie"></i> Cliente</h3>
+<div class="cp-chk" style="margin-bottom:10px"><label><input type="radio" name="para" value="cliente" {{ 'checked' if p.cliente_id }}> Cliente corporativo</label>
+<label><input type="radio" name="para" value="prospecto" {{ 'checked' if not p.cliente_id }}> Prospecto o tercero (aún no es cliente)</label></div>
+<div class="cp-f">
+<label class="full" id="pf-cli-sel">Cliente corporativo<select class="f" name="cliente_id"><option value="0">Elige…</option>{% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if p.cliente_id == c.id }}>{{ c.nombre }}</option>{% endfor %}</select>
+<small style="color:#6b778a">Los datos que dejes vacíos se completan con su ficha corporativa y su contacto de facturación.</small></label>
+<label>Razón social o nombre<input class="f" name="cli_razon" value="{{ p.cli_razon or '' }}"></label>
+<label>RUC o DNI<input class="f" name="cli_ruc" value="{{ p.cli_ruc or '' }}" maxlength="11"></label>
+<label>Atención (contacto · cargo)<input class="f" name="cli_atencion" value="{{ p.cli_atencion or '' }}"></label>
+<label>Correo<input class="f" name="cli_correo" value="{{ p.cli_correo or '' }}"></label>
+<label>Teléfono<input class="f" name="cli_telefono" value="{{ p.cli_telefono or '' }}"></label>
+<label>Dirección / sede<input class="f" name="cli_direccion" value="{{ p.cli_direccion or '' }}"></label>
+</div></div>
+
+<div class="cp-c"><h3><i class="fa-solid fa-list"></i> Ítems</h3>
+<div class="cp-w"><table class="cp-t pf-it no-dt"><thead><tr><th style="width:120px">Clase</th><th>Descripción</th><th>Detalle (opcional)</th><th style="width:90px" class="n" id="pf-cant-th">Cant. / meses</th><th style="width:120px" class="n">Precio</th><th style="width:110px" class="n">Subtotal</th><th style="width:30px"></th></tr></thead>
+<tbody id="pf-items">{% for it in items %}<tr>
+<td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}" {{ 'selected' if it.clase == k }}>{{ tx }}</option>{% endfor %}</select></td>
+<td><input class="f" name="it_desc" value="{{ it.descripcion }}" maxlength="200" placeholder="Internet dedicado 250 Mbps"></td>
+<td><input class="f" name="it_det" value="{{ it.detalle }}" maxlength="300"></td>
+<td><input class="f" name="it_cant" type="number" step="0.01" min="0" value="{{ it.cantidad|float if it.cantidad != '' else 1 }}" style="text-align:right"></td>
+<td><input class="f" name="it_precio" type="number" step="0.01" value="{{ it.precio if it.precio != '' else '' }}" style="text-align:right"></td>
+<td class="n pf-sub"></td><td><button type="button" class="ib pf-del" title="Quitar"><i class="fa-solid fa-xmark"></i></button></td></tr>{% endfor %}</tbody></table></div>
+<button type="button" class="btn" id="pf-add" style="margin-top:6px"><i class="fa-solid fa-plus"></i> Agregar ítem</button>
+<p class="cp-ay">Mensual: la cantidad son los meses (por ejemplo 24) y el precio es por mes. Pago único: cantidad × precio. Un ítem con precio 0 sale como «Incluido».</p>
+<div class="pf-tot"><div><span>Pago mensual</span><b id="t-men"></b></div><div><span>Subtotal</span><span id="t-sub"></span></div><div><span>IGV 18 %</span><span id="t-igv"></span></div><div class="g"><span>Total</span><span id="t-tot"></span></div></div>
+</div>
+
+<div class="cp-c"><h3><i class="fa-solid fa-scale-balanced"></i> Términos y condiciones <span class="der"><button type="button" class="btn" id="pf-term">Volver a los términos por defecto</button></span></h3>
+<textarea class="f" name="terminos" id="pf-terminos" rows="7" style="width:100%;box-sizing:border-box">{{ p.terminos or '' }}</textarea>
+<p class="cp-ay">Una condición por línea. Las cuentas bancarias salen de la empresa elegida (Corporativo › Empresas del grupo).</p>
+<label style="font-size:12px;color:#6b778a">Notas internas (no salen en el PDF)<textarea class="f" name="notas" rows="2" style="width:100%;box-sizing:border-box">{{ p.notas or '' }}</textarea></label>
+</div>
+<button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar proforma</button>
+<a class="btn" href="{{ '/erp/proformas/%d' % p.id if p.id else '/erp/proformas' }}">Cancelar</a>
+</form>
+<template id="pf-fila"><tr><td><select class="f" name="it_clase">{% for k, tx in CLASES.items() %}<option value="{{ k }}">{{ tx }}</option>{% endfor %}</select></td>
+<td><input class="f" name="it_desc" maxlength="200"></td><td><input class="f" name="it_det" maxlength="300"></td>
+<td><input class="f" name="it_cant" type="number" step="0.01" min="0" value="1" style="text-align:right"></td><td><input class="f" name="it_precio" type="number" step="0.01" style="text-align:right"></td>
+<td class="n pf-sub"></td><td><button type="button" class="ib pf-del" title="Quitar"><i class="fa-solid fa-xmark"></i></button></td></tr></template>
+<script>
+(()=>{const $=s=>document.querySelector(s),tb=$('#pf-items');
+const fmt=n=>($('#pf-mon').value==='USD'?'US$ ':'S/ ')+n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+function calc(){let base=0,men=0;tb.querySelectorAll('tr').forEach(tr=>{const c=+tr.querySelector('[name=it_cant]').value||0,p=+tr.querySelector('[name=it_precio]').value||0,s=c*p;base+=s;
+ if(tr.querySelector('[name=it_clase]').value==='mensual')men+=p;tr.querySelector('.pf-sub').textContent=p?fmt(s):'Incluido'});
+ const inc=$('#pf-igv').checked;let sub,igv,tot;if(inc){sub=Math.round(base/1.18*100)/100;tot=base;igv=tot-sub;men=men/1.18}else{sub=base;igv=Math.round(sub*18)/100;tot=sub+igv}
+ $('#t-men').textContent=fmt(men)+' + IGV';$('#t-sub').textContent=fmt(sub);$('#t-igv').textContent=fmt(igv);$('#t-tot').textContent=fmt(tot)}
+$('#pf-add').addEventListener('click',()=>{const n=$('#pf-fila').content.cloneNode(true);const tr=n.querySelector('tr');
+ if($('#pf-tipo').value==='servicio'){tr.querySelector('[name=it_cant]').value=$('#pf-perm').value||1}else{tr.querySelector('[name=it_clase]').value='unico'}tb.appendChild(n);calc()});
+tb.addEventListener('click',e=>{const b=e.target.closest('.pf-del');if(b&&tb.querySelectorAll('tr').length>1){b.closest('tr').remove();calc()}});
+document.getElementById('pf').addEventListener('input',calc);document.getElementById('pf').addEventListener('change',calc);
+function para(){const cli=document.querySelector('[name=para]:checked').value==='cliente';$('#pf-cli-sel').style.display=cli?'':'none'}
+document.querySelectorAll('[name=para]').forEach(x=>x.addEventListener('change',para));para();
+function tipo(){$('#pf-plazo-lbl').textContent=$('#pf-tipo').value==='servicio'?'Instalación en (días)':'Plazo de ejecución (días)'}$('#pf-tipo').addEventListener('change',tipo);tipo();
+$('#pf-term').addEventListener('click',()=>{const pl=+document.querySelector('[name=plazo_instalacion]').value||0,pe=+$('#pf-perm').value||0,mon=$('#pf-mon').value==='PEN'?'soles':'dólares americanos';
+ $('#pf-terminos').value=$('#pf-tipo').value==='trabajo'?[`Plazo de ejecución: ${pl?pl+' días calendario':'por coordinar'} desde la aceptación de la proforma.`,'Forma de pago: 50 % al aceptar y 50 % a la entrega, salvo acuerdo distinto.',`Precios en ${mon}.`,'Materiales y alcance según lo descrito en esta proforma; cambios se cotizan aparte.'].join('\n')
+ :[`Instalación en ${pl||7} días calendario después de recibida la orden de compra o el contrato firmado.`,pe?`Contrato con permanencia de ${pe} meses desde la activación.`:'Sin plazo de permanencia.','Facturación mensual adelantada; pago a 30 días de emitida la factura.','Con 2 facturas vencidas el servicio puede suspenderse, previo aviso.','Garantía de 100 % del ancho de banda contratado; soporte 24/7.',`Precios en ${mon}.`].join('\n')});
+calc()})();
+</script>
+</div></div>{% endblock %}

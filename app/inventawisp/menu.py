@@ -5,7 +5,7 @@ MENU = [
     ("ERP", "fa-solid fa-chart-pie", None, [
         ("Mi trabajo", "#grupo"), ("Mi agenda", "/erp/tecnico"), ("Mi stock", "/almacen/mi-stock"), ("Mi panel de ventas", "/erp/vendedor"), ("Mi rendimiento", "/erp/rendimiento/yo"),
         ("Ventas", "#grupo"), ("Jefatura de ventas", "/erp/jefatura"), ("Supervisión", "/erp/supervisor"), ("Metas y resultados", "/erp/metas"),
-        ("Reportes de ventas", "/erp/ventas"), ("Comisiones", "/erp/comisiones"), ("Seguimiento últimos 3 meses", "/erp/seguimiento"),
+        ("Proformas", "/erp/proformas"), ("Reportes de ventas", "/erp/ventas"), ("Comisiones", "/erp/comisiones"), ("Seguimiento últimos 3 meses", "/erp/seguimiento"),
         ("Operaciones de campo", "#grupo"), ("Órdenes de trabajo", "/erp/ordenes"), ("Solicitudes del técnico", "/erp/solicitudes"),
         ("Jefatura de planta", "/erp/planta"), ("Bandeja de planta", "/erp/planta/bandeja"),
         ("Recojo de equipos", "/erp/recojos"),
