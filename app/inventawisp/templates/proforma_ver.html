@@ -5,7 +5,7 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
 <button type="button" class="btn prim" id="pf-vp"><i class="fa-regular fa-eye"></i> Vista previa</button>
-<a class="btn" href="/erp/proformas/{{ p.id }}/pdf" target="_blank"><i class="fa-solid fa-file-pdf"></i> PDF</a>
+<a class="btn" href="/erp/proformas/{{ p.id }}/pdf?descargar=1" download><i class="fa-solid fa-download"></i> Descargar PDF</a>
 <a class="btn prim" href="/erp/proformas/{{ p.id }}/correo"><i class="fa-regular fa-envelope"></i> Enviar por correo</a>
 <a class="btn" href="/erp/proformas/{{ p.id }}/editar"><i class="fa-solid fa-pen"></i> Editar</a>
 <form method="post" action="/erp/proformas/{{ p.id }}/duplicar" class="inl"><button class="btn"><i class="fa-regular fa-copy"></i> Duplicar</button></form>
@@ -38,7 +38,7 @@
 <div id="pf-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:2000;align-items:center;justify-content:center;padding:20px">
 <div style="background:#fff;border-radius:12px;width:min(900px,100%);height:min(94vh,1200px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)">
 <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e3e8ef"><b style="font-size:15px;color:#1f3b66"><i class="fa-regular fa-eye"></i> Proforma {{ p.numero }}</b><span style="margin-left:auto"></span>
-<a class="btn" href="/erp/proformas/{{ p.id }}/pdf" target="_blank"><i class="fa-solid fa-file-pdf"></i> Abrir PDF</a>
+<a class="btn" href="/erp/proformas/{{ p.id }}/pdf?descargar=1" download><i class="fa-solid fa-download"></i> Descargar</a>
 <button type="button" class="btn prim" id="pf-modal-cerrar"><i class="fa-solid fa-xmark"></i> Cerrar</button></div>
 <iframe id="pf-modal-fr" style="flex:1;border:0;background:#f3f5f9"></iframe></div></div>
 <script>(()=>{const md=document.getElementById('pf-modal'),fr=document.getElementById('pf-modal-fr');
