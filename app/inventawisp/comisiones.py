@@ -414,7 +414,6 @@ def _periodos(anio, mes, desde, hasta):
     return sem[0]["ini"], sem[-1]["fin"], [{"n": s["n"], "ini": s["ini"], "fin": s["fin"], "label": f"Sem {s['n']} · {s['ini'].day}-{s['fin'].day}"} for s in sem]
 
 
-@r.get(BASE)
 def _roles_sel(request):
     """Julio 19/12: filtro por rol del ERP (uno o varios); sin selección = todos."""
     from . import rrhh
@@ -423,6 +422,7 @@ def _roles_sel(request):
     return todos, (sel or list(todos))
 
 
+@r.get(BASE)
 def reporte(request: Request, anio: int = 0, mes: int = 0, desde: str = "", hasta: str = "", grupo: str = ""):
     from .ventas_campo import _pagina
     from .crm import MESES
