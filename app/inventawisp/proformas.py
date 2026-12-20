@@ -337,20 +337,143 @@ def ver(request: Request, pid: int):
     return _pagina(request, "proforma_ver.html", titulo=f"Proforma {p['numero']}", p=p, items=items, emp=emp, cuentas=cuentas, ESTADOS=ESTADOS, TIPOS=TIPOS)
 
 
-@r.get(BASE + "/{pid:int}/pdf")
-def pdf(request: Request, pid: int):
-    tablas()
+def html_pdf(pid: int) -> tuple[dict | None, str]:
+    """HTML imprimible de la proforma (lo que se convierte a PDF)."""
     p, items, emp, cuentas = _cargar(pid)
-    if not _puede_ver(request, p):
-        return HTMLResponse("Proforma no encontrada", status_code=404)
+    if not p:
+        return None, ""
     from .main import plantillas
-    from .pdf import como_pdf
     html = plantillas.get_template("proforma_pdf.html").render(
         p=p, items=items, emp=emp or {}, cuentas=cuentas, logo=_logo_data(emp),
         mensuales=[i for i in items if i["clase"] == "mensual"], unicos=[i for i in items if i["clase"] == "unico"],
         terminos=[x.strip() for x in (p["terminos"] or "").splitlines() if x.strip()],
         sim="S/" if p["moneda"] == "PEN" else "US$", MONEDAS=corp.MONEDAS)
+    return p, html
+
+
+def pdf_bytes(pid: int) -> tuple[str, bytes]:
+    """(nombre de archivo, PDF) para adjuntar al correo."""
+    from .pdf import html_a_pdf
+    p, html = html_pdf(pid)
+    if not p:
+        raise RuntimeError(f"proforma {pid} no existe")
+    return f"Proforma-{p['numero']}.pdf", html_a_pdf(html, f"Proforma {p['numero']}")
+
+
+@r.get(BASE + "/{pid:int}/pdf")
+def pdf(request: Request, pid: int):
+    tablas()
+    p = fila("SELECT id, creado_por FROM iw_corp_proformas WHERE id=:i", i=pid)
+    if not _puede_ver(request, p):
+        return HTMLResponse("Proforma no encontrada", status_code=404)
+    from .pdf import como_pdf
+    p, html = html_pdf(pid)
     return como_pdf(request, HTMLResponse(html), f"Proforma {p['numero']}")
+
+
+# ---------------------------------------------------------------- correo con la proforma adjunta
+def _sim(p) -> str:
+    return "S/" if p["moneda"] == "PEN" else "US$"
+
+
+def _monto(p, x) -> str:
+    return f"{_sim(p)} {float(x or 0):,.2f}"
+
+
+def correo_defecto(p: dict, emp: dict | None) -> dict:
+    """Para, asunto y mensaje sugeridos (se pueden cambiar antes de enviar)."""
+    dest = [p["cli_correo"]] if p.get("cli_correo") else []
+    if p.get("cliente_id"):
+        for k in filas("SELECT correo FROM iw_corp_contactos WHERE cliente_id=:c AND activo=1 AND (recibe_facturas=1 OR roles LIKE '%comercial%') "
+                       "AND correo<>''", c=p["cliente_id"]):
+            if k["correo"] not in dest:
+                dest.append(k["correo"])
+    nom_emp = (emp or {}).get("nombre_corto") or (emp or {}).get("razon_social") or "Inventa"
+    aten = (p.get("cli_atencion") or "").split("·")[0].strip()
+    mon = "soles" if p["moneda"] == "PEN" else "dólares"
+    lineas = [f"Estimado(a) {aten}," if aten else "Estimados,", "",
+              f"Le enviamos la proforma {p['numero']} para {p['cli_razon']}, adjunta en PDF.", ""]
+    if float(p.get("mensual") or 0):
+        lineas.append(f"Pago mensual: {_monto(p, p['mensual'])} + IGV ({mon})" + (f", con permanencia de {p['permanencia']} meses." if p.get("permanencia") else "."))
+    lineas.append(f"Total: {_monto(p, p['total'])} con IGV ({mon}).")
+    if p.get("vence_el"):
+        lineas.append(f"La proforma es válida hasta el {p['vence_el'].strftime('%d/%m/%Y')}.")
+    lineas += ["", "Quedamos atentos a sus comentarios o a su orden de compra.", "", "Saludos cordiales,", p.get("responsable") or "", nom_emp]
+    return {"para": ", ".join(dest), "asunto": f"Proforma {p['numero']} - {nom_emp}"[:50], "mensaje": "\n".join(lineas)}
+
+
+def _logo_correo(emp: dict | None) -> str:
+    """En el correo real el logo va por URL pública (Gmail y otros bloquean imágenes data:). Sin URL del portal, sin logo."""
+    from urllib.parse import urlparse
+    u = urlparse((valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'") or "").strip())
+    if (emp or {}).get("logo") or not (u.scheme in ("http", "https") and u.netloc):
+        return ""
+    return f"{u.scheme}://{u.netloc}/static/images/logofactura.png"
+
+
+def cuerpo_correo(p: dict, emp: dict | None, mensaje: str, envio: bool = False) -> str:
+    from .main import plantillas
+    logo = _logo_correo(emp) if envio else _logo_data(emp)
+    return plantillas.get_template("proforma_correo.html").render(p=p, emp=emp or {}, logo=logo, sim=_sim(p),
+                                                                 parrafos=[x for x in mensaje.replace("\r", "").split("\n\n")], MONEDAS=corp.MONEDAS)
+
+
+def _destinos(txt: str) -> list[str]:
+    import re
+    return [x for x in re.split(r"[,;\s]+", txt or "") if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x)]
+
+
+@r.get(BASE + "/{pid:int}/correo", response_class=HTMLResponse)
+def correo(request: Request, pid: int):
+    tablas()
+    p, items, emp, cuentas = _cargar(pid)
+    if not _puede_ver(request, p):
+        return corp._ir(BASE, error="Proforma no encontrada")
+    from . import envio_correo
+    d = correo_defecto(p, emp)
+    return _pagina(request, "proforma_correo_form.html", titulo=f"Enviar proforma {p['numero']}", p=p, emp=emp, c=d,
+                   vista=cuerpo_correo(p, emp, d["mensaje"]), envio_real=envio_correo.activo())
+
+
+@r.post(BASE + "/{pid:int}/correo/vista", response_class=HTMLResponse)
+async def correo_vista(request: Request, pid: int):
+    tablas()
+    p, items, emp, cuentas = _cargar(pid)
+    if not _puede_ver(request, p):
+        return HTMLResponse("", status_code=404)
+    f = await request.form()
+    return HTMLResponse(cuerpo_correo(p, emp, str(f.get("mensaje") or "")[:6000]))
+
+
+@r.post(BASE + "/{pid:int}/correo")
+async def correo_enviar(request: Request, pid: int):
+    tablas()
+    p, items, emp, cuentas = _cargar(pid)
+    if not _puede_ver(request, p):
+        return corp._ir(BASE, error="Proforma no encontrada")
+    f = await request.form()
+    dest = _destinos(str(f.get("para") or ""))
+    if not dest:
+        return corp._ir(f"{BASE}/{pid}/correo", error="Escribe al menos un correo válido")
+    para = ", ".join(dest)
+    if len(para) > 150:
+        return corp._ir(f"{BASE}/{pid}/correo", error="Demasiados destinatarios (máximo 150 caracteres en total)")
+    asunto = corp._txt(f.get("asunto"), 50) or f"Proforma {p['numero']}"[:50]
+    cuerpo = cuerpo_correo(p, emp, str(f.get("mensaje") or "")[:6000], envio=True)
+    rem = ((emp or {}).get("correos") or "").split(",")[0].strip()[:150]
+    from . import envio_correo
+    op = int(_op(request).get("id") or 0)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
+                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'En cola', '', 0)"),
+                  {"u": int(p["cliente_id"] or 0), "a": asunto, "b": cuerpo, "adj": f"proforma:{pid}", "r": rem, "d": para})
+        c.execute(text("UPDATE iw_corp_proformas SET estado=IF(estado='borrador','enviada',estado), enviada=COALESCE(enviada, NOW()), "
+                       "actualizado=NOW() WHERE id=:i"), {"i": pid})
+    if p["cliente_id"]:
+        corp._log(int(p["cliente_id"]), op, f"Proforma {p['numero']} enviada por correo a {para}")
+    msg = "Correo en cola: sale en menos de un minuto" if envio_correo.activo() else \
+        "Correo guardado como PENDIENTE: el envío real de correos está apagado en Ajustes › Servidor de correo"
+    return corp._ir(f"{BASE}/{pid}", ok=msg)
 
 
 @r.post(BASE + "/{pid:int}/estado")

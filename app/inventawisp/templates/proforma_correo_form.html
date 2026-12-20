@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
+{% include "_corp_css.html" %}
+{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if not envio_real %}<div class="aviso err">El envío real de correos está apagado (Ajustes › Servidor de correo). El correo quedará en la cola como pendiente hasta que se encienda.</div>{% endif %}
+<div class="cp-g">
+<div class="cp-c"><h3><i class="fa-regular fa-envelope"></i> Correo</h3>
+<form method="post" action="/erp/proformas/{{ p.id }}/correo" id="pc" class="cp-f" style="grid-template-columns:1fr">
+<label>Para (separa con comas)<input class="f" name="para" value="{{ c.para }}" required></label>
+<label>Asunto<input class="f" name="asunto" value="{{ c.asunto }}" maxlength="50"></label>
+<label>Mensaje (una línea en blanco separa párrafos)<textarea class="f" name="mensaje" id="pc-msg" rows="14" style="min-height:280px;height:auto;resize:vertical">{{ c.mensaje }}</textarea></label>
+<p class="cp-ay" style="margin:0">Se adjunta <b>Proforma-{{ p.numero }}.pdf</b>. Monto: <b>{{ 'US$' if p.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(p.total|float) }}</b> con IGV, en {{ 'dólares' if p.moneda == 'USD' else 'soles' }}.{% if p.estado == 'borrador' %} Al enviar, la proforma pasa a «Enviada».{% endif %}</p>
+<div><button class="btn prim"><i class="fa-solid fa-paper-plane"></i> Enviar correo</button> <a class="btn" href="/erp/proformas/{{ p.id }}">Cancelar</a>
+<a class="btn" href="/erp/proformas/{{ p.id }}/pdf" target="_blank"><i class="fa-solid fa-file-pdf"></i> Ver el PDF adjunto</a></div>
+</form></div>
+<div class="cp-c"><h3><i class="fa-regular fa-eye"></i> Vista previa del correo</h3>
+<div style="font-size:12.5px;color:#556;margin-bottom:6px"><b>Asunto:</b> <span id="pc-as">{{ c.asunto }}</span> · <b>Para:</b> <span id="pc-pa">{{ c.para }}</span></div>
+<iframe id="pc-vista" style="width:100%;height:620px;border:1px solid #e3e8ef;border-radius:8px;background:#f3f5f9" srcdoc="{{ vista }}"></iframe></div>
+</div>
+<script>
+(()=>{const f=document.getElementById('pc'),fr=document.getElementById('pc-vista');let t;
+f.addEventListener('input',()=>{document.getElementById('pc-as').textContent=f.asunto.value;document.getElementById('pc-pa').textContent=f.para.value;
+ clearTimeout(t);t=setTimeout(async()=>{const r=await fetch('/erp/proformas/{{ p.id }}/correo/vista',{method:'POST',body:new URLSearchParams({mensaje:f.mensaje.value})});if(r.ok)fr.srcdoc=await r.text()},400)})})();
+</script>
+</div></div>{% endblock %}

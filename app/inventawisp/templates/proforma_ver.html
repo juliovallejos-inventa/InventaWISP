@@ -5,6 +5,7 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
 <a class="btn prim" href="/erp/proformas/{{ p.id }}/pdf" target="_blank"><i class="fa-solid fa-file-pdf"></i> Ver PDF</a>
+<a class="btn prim" href="/erp/proformas/{{ p.id }}/correo"><i class="fa-regular fa-envelope"></i> Enviar por correo</a>
 <a class="btn" href="/erp/proformas/{{ p.id }}/editar"><i class="fa-solid fa-pen"></i> Editar</a>
 <form method="post" action="/erp/proformas/{{ p.id }}/duplicar" class="inl"><button class="btn"><i class="fa-regular fa-copy"></i> Duplicar</button></form>
 <span style="margin-left:auto"></span>
@@ -18,7 +19,7 @@
 <span>RUC / DNI</span><span>{{ p.cli_ruc or '—' }}</span><span>Atención</span><span>{{ p.cli_atencion or '—' }}</span>
 <span>Correo</span><span>{{ p.cli_correo or '—' }}</span><span>Teléfono</span><span>{{ p.cli_telefono or '—' }}</span><span>Dirección</span><span>{{ p.cli_direccion or '—' }}</span></div></div>
 <div class="cp-c"><h3>Proforma</h3>
-<div class="cp-dl"><span>Tipo</span><span>{{ TIPOS[p.tipo] }}</span><span>Empresa</span><span>{{ (emp.nombre_corto or emp.razon_social) if emp else '—' }}{% if emp %} · RUC {{ emp.ruc }}{% endif %}</span>
+<div class="cp-dl"><span>Tipo</span><span>{{ TIPOS[p.tipo] }}</span><span>Moneda</span><span><b>{{ 'Dólares (US$)' if p.moneda == 'USD' else 'Soles (S/)' }}</b></span><span>Empresa</span><span>{{ (emp.nombre_corto or emp.razon_social) if emp else '—' }}{% if emp %} · RUC {{ emp.ruc }}{% endif %}</span>
 <span>Fecha</span><span>{{ p.fecha.strftime('%d/%m/%Y') if p.fecha else '' }} · válida hasta {{ p.vence_el.strftime('%d/%m/%Y') if p.vence_el else '' }}</span>
 <span>Responsable</span><span>{{ p.responsable or '' }}</span>{% if p.permanencia %}<span>Permanencia</span><span>{{ p.permanencia }} meses</span>{% endif %}
 {% if p.referencia %}<span>Referencia</span><span>{{ p.referencia }}</span>{% endif %}
@@ -33,5 +34,7 @@
 {% if p.mensual|float %}<p class="cp-ay">Pago mensual: {{ sim }} {{ '{:,.2f}'.format(p.mensual|float) }} + IGV.</p>{% endif %}</div>
 {% if not cuentas %}<p class="cp-ay"><i class="fa-solid fa-triangle-exclamation" style="color:#b97400"></i> La empresa no tiene cuentas bancarias marcadas para proformas. Agrégalas en <a href="/corporativo/empresas">Corporativo › Empresas del grupo</a>.</p>{% endif %}
 {% if p.notas %}<div class="cp-c"><h3>Notas internas</h3><div style="white-space:pre-wrap;font-size:13px">{{ p.notas }}</div></div>{% endif %}
+<div class="cp-c"><h3><i class="fa-regular fa-eye"></i> Vista previa<span class="der"><a href="/erp/proformas/{{ p.id }}/pdf" target="_blank">Abrir en otra pestaña</a></span></h3>
+<iframe src="/erp/proformas/{{ p.id }}/pdf?html=1" style="width:100%;height:1150px;border:1px solid #e3e8ef;border-radius:8px;background:#f3f5f9"></iframe></div>
 <a href="/erp/proformas">← Volver a proformas</a>
 </div></div>{% endblock %}

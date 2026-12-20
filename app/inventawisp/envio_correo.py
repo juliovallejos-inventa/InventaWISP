@@ -97,7 +97,12 @@ def _adjuntos(m) -> list[tuple[str, bytes]]:
     from . import plantillas
     pedidos = []
     fid = int(m.get("facturaid") or 0)
+    out = []
     for a in [x.strip() for x in (m.get("adjunto") or "").split(",") if x.strip()]:
+        if a.startswith("proforma:") and a[9:].isdigit():  # ERP › Proformas: el PDF de la proforma
+            from . import proformas
+            out.append(proformas.pdf_bytes(int(a[9:])))
+            continue
         nom = a.rsplit("/", 1)[-1].lower()
         num = re.search(r"(\d+)", nom)
         if nom == "recibo" and fid:
@@ -110,7 +115,6 @@ def _adjuntos(m) -> list[tuple[str, bytes]]:
                 pedidos.append(("recibo", int(f2)))
         elif num and nom.startswith(("factura", "comprobante")):
             pedidos.append(("factura", int(num.group(1))))
-    out = []
     for cual, f in pedidos:
         r = (plantillas.recibo_pdf if cual == "recibo" else plantillas.factura_pdf)(_Req(), f)
         if getattr(r, "media_type", "") != "application/pdf":
