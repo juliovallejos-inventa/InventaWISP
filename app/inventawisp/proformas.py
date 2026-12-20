@@ -208,6 +208,14 @@ def lista(request: Request, estado: str = "", q: str = "", mes: str = "", resp: 
                    f={"estado": estado, "q": q, "mes": mes, "resp": resp}, ESTADOS=ESTADOS, TIPOS=TIPOS)
 
 
+@r.get(BASE + "/doc.json")
+def doc_json(request: Request, n: str = ""):
+    """Lupa junto a RUC/DNI: razón social o nombre y dirección con el proveedor de Ajustes › General › Validación DNI/RUC."""
+    from fastapi.responses import JSONResponse
+    from . import docid
+    return JSONResponse(docid.consultar(n))
+
+
 # ---------------------------------------------------------------- nueva / editar
 def _form(request, p: dict, items: list[dict], error=""):
     emps = corp.empresas()
