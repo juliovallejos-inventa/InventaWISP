@@ -166,6 +166,7 @@ def internet_form(request: Request, pid: int = 0):
 @r.post("/planes/nuevo")
 @r.post("/planes/{pid:int}")
 async def internet_guardar(request: Request, pid: int = 0):
+    txt_olt = ""
     try:
         form = await request.form()
         d = crud.valores_form(_todos(_grupos_internet()), form)
@@ -208,6 +209,10 @@ async def internet_guardar(request: Request, pid: int = 0):
         from .db import engine as _en
         with _en.begin() as c:
             c.execute(_tx("REPLACE INTO iw_plan_extra (perfil_id, vel_en, corto) VALUES (:p,:v,:c)"), {"p": pid, "v": vel_en, "c": corto})
+        txt_olt = ""
+        if vel_en == "olt":  # Julio 19/12: el perfil de velocidad se crea en InventaOLT al guardar el plan; el técnico no toca la velocidad
+            from . import olt as _olt
+            txt_olt = _olt.asegurar_perfiles_plan(d.get("velocidad", ""))
         if es_promo:
             crud.guardar("iw_promociones", "id", 0, {"nombre": d["plan"], "idperfil": pid, "es_plan": 1, "activo": 1,
                                                     "descripcion": d.get("descripcion", ""), **promo})
@@ -231,7 +236,8 @@ async def internet_guardar(request: Request, pid: int = 0):
                 c.execute(_t("UPDATE tblservicios SET descripcion=:d WHERE idperfil=:i"), {"d": d.get("descripcion", ""), "i": pid})
     except Exception as e:  # noqa: BLE001
         return _ir(f"/planes/{pid or 'nuevo'}", error=str(e))
-    return _ir("/planes" + ("?vista=promo" if form.get("es_promo") == "1" or form.get("es_promo_edit") == "1" else ""), ok="Plan guardado")
+    return _ir("/planes" + ("?vista=promo" if form.get("es_promo") == "1" or form.get("es_promo_edit") == "1" else ""),
+               ok="Plan guardado" + (f". {txt_olt}" if txt_olt else ""))
 
 
 def provision_prefijo() -> str:

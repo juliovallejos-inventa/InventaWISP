@@ -523,3 +523,44 @@ async def guardar(request: Request):
             c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('inventaolt_key', :v)"), {"v": fm.get("key").strip()[:200]})
     _CACHE.clear()
     return RedirectResponse("/red/smartolt?ok=" + quote("Conexión con InventaOLT guardada"), status_code=303)
+
+
+# ================================================================ PERFILES DE VELOCIDAD POR PLAN (Julio 19/12)
+def _mbps(v: str) -> int:
+    v = (v or "").strip().upper()
+    try:
+        return int(float(v.rstrip("KMG") or 0) * {"K": 0.001, "M": 1, "G": 1000}.get(v[-1:], 0.000001))
+    except ValueError:
+        return 0
+
+
+def nombre_perfil(mbps: int) -> str:
+    """Igual que InventaOLT/SmartOLT: 500 → 500M, 1000 → 1G."""
+    return f"{mbps // 1000}G" if mbps >= 1000 and mbps % 1000 == 0 else f"{mbps}M"
+
+
+def asegurar_perfiles_plan(velocidad: str) -> str:
+    """Plan con velocidad en la OLT: crea en InventaOLT los perfiles de bajada y subida que falten (InventaOLT los crea en todas
+    las OLT). Nunca toca ONUs. Devuelve un texto corto para mostrar al guardar el plan."""
+    sub, _, baj = str(velocidad or "/").partition("/")
+    nec = [(nombre_perfil(m), s, m) for m, s in ((_mbps(baj), "bajada"), (_mbps(sub), "subida")) if m > 0]
+    if not nec:
+        return "InventaOLT: el plan no tiene velocidad"
+    try:
+        hay = {(str(x.get("nombre")), x.get("sentido")) for x in (_get("/api/v1/perfiles") or [])}
+    except Exception as e:  # noqa: BLE001
+        return f"InventaOLT: no se pudo revisar los perfiles ({e})"
+    faltan = [x for x in nec if (x[0], x[1]) not in hay]
+    if not faltan:
+        return "InventaOLT: perfiles " + " / ".join(f"{n} {s}" for n, s, _ in nec) + " ya existen"
+    out = []
+    for n, s, m in faltan:
+        try:
+            r = _post("/api/v1/perfiles_velocidad", {"nombre": n, "sentido": s, "kbps": m * 1024, "tipo": "internet", "aplicar": "si"})
+            out.append(f"{n} {s} creado" + (f" ({r.get('texto')})" if isinstance(r, dict) and r.get("texto") else ""))
+        except Exception as e:  # noqa: BLE001
+            if "404" in str(e) or "405" in str(e):
+                return ("InventaOLT aún no permite crear perfiles por la API: crea a mano en InventaOLT › Configuración › Perfiles de velocidad: "
+                        + ", ".join(f"{n} ({s})" for n, s, _ in faltan))
+            out.append(f"{n} {s}: {e}")
+    return "InventaOLT: " + "; ".join(out)
