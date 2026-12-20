@@ -357,6 +357,12 @@ def _carros(op):
     return out
 
 
+def _corporativo(op):
+    """Documentos corporativos vencidos, por vencer (90 días) y por firmar (corporativo.py)."""
+    from . import corporativo
+    return [_a(n, i, t, det, u, "Corporativo") for n, i, t, det, u in corporativo.alertas(op)]
+
+
 # ---------------------------------------------------------------- técnico
 def _tecnico(op, me):
     if not _p(op, "crm/campo/tecnico") or _libre(op) or _p(op, "crm/campo/admin"):
@@ -402,7 +408,7 @@ def calcular(op) -> list[dict]:
     cfg = {k: v for (k, r_), v in config().items() if r_ == rol} if rol else {}
     out = []
     for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_nuevos, (op, me)), (_equipos, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
-                    (_caja, (op,)), (_almacen, (op,)), (_carros, (op,))):
+                    (_caja, (op,)), (_almacen, (op,)), (_carros, (op,)), (_corporativo, (op,))):
         out += [x for x in _seguro(f, *args) if cfg.get(x["t"], True)]
     # alertas asignadas a mano a este rol aunque sus permisos no las den
     extra = {k for k, v in cfg.items() if v} - {x["t"] for x in out}

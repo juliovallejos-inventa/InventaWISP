@@ -1,0 +1,85 @@
+{% include "_corp_css.html" %}{% set cs = sub if sub in ('contactos', 'documentos') else 'resumen' %}{% set corp = d.corp %}
+{% if not corp or not corp.activo %}
+<div class="cp-c"><h3><i class="fa-solid fa-building"></i> Cliente corporativo</h3>
+<p class="cp-ay">Este cliente no está marcado como corporativo. Al marcarlo gana contactos múltiples y documentos (contratos, órdenes de servicio, adendas) con fechas de vencimiento y archivos.{% if corp %} Ya fue corporativo: sus contactos y documentos anteriores se conservan.{% endif %}</p>
+{% if d.corp_editar %}<form method="post" action="/corporativo/cliente/{{ c.id }}/marcar" class="cp-f">
+<label>RUC<input class="f" name="ruc" maxlength="11" value="{{ (corp.ruc if corp else '') or (c.cedula if (c.cedula or '')|length == 11 else '') }}"></label>
+<label>Razón social<input class="f" name="razon_social" value="{{ (corp.razon_social if corp else '') or c.nombre }}"></label>
+<label>Nombre comercial<input class="f" name="nombre_comercial" value="{{ corp.nombre_comercial if corp else '' }}"></label>
+<label>Rubro<input class="f" name="rubro" value="{{ corp.rubro if corp else '' }}"></label>
+<label>Responsable de la venta<select class="f" name="responsable_id"><option value="0">Yo</option>{% for o in d.operadores %}<option value="{{ o.id }}" {{ 'selected' if corp and corp.responsable_id == o.id }}>{{ o.nombre or o.username }}</option>{% endfor %}</select></label>
+<label>Empresa que factura<select class="f" name="empresa_id"><option value="0">—</option>{% for e in d.empresas %}<option value="{{ e.id }}" {{ 'selected' if corp and corp.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social or e.ruc }}</option>{% endfor %}</select></label>
+<div class="full"><button class="btn prim"><i class="fa-solid fa-building"></i> Marcar como corporativo</button></div></form>{% endif %}</div>
+{% else %}
+<div class="cp-tabs">{% for k, i, n in [('resumen', 'fa-solid fa-circle-info', 'Datos de empresa'), ('contactos', 'fa-solid fa-address-book', 'Contactos (' ~ d.contactos|length ~ ')'), ('documentos', 'fa-solid fa-file-contract', 'Documentos (' ~ d.docs|length ~ ')')] %}<a href="?tab=corporativo&sub={{ k }}" class="{{ 'on' if cs == k }}"><i class="{{ i }}"></i> {{ n }}</a>{% endfor %}<a href="/corporativo" style="margin-left:auto"><i class="fa-solid fa-arrow-up-right-from-square"></i> Panel corporativo</a></div>
+
+{% if cs == 'resumen' %}
+<div class="cp-g"><div class="cp-c"><h3><i class="fa-solid fa-building"></i> {{ corp.razon_social or c.nombre }}{% if d.corp_editar %}<span class="der"><a href="#" onclick="document.getElementById('cp-ed').open=true;return false" style="font-size:12.5px">Editar</a></span>{% endif %}</h3>
+<div class="cp-dl"><span>RUC</span><span>{{ corp.ruc or '—' }}</span><span>Nombre comercial</span><span>{{ corp.nombre_comercial or '—' }}</span>
+<span>Rubro</span><span>{{ corp.rubro or '—' }}</span>
+<span>Responsable</span><span>{% for o in d.operadores if o.id == corp.responsable_id %}{{ o.nombre or o.username }}{% else %}—{% endfor %}</span>
+<span>Empresa que factura</span><span>{% for e in d.empresas if e.id == corp.empresa_id %}{{ e.nombre_corto or e.razon_social }}{% else %}—{% endfor %}</span>
+<span>Corporativo desde</span><span>{{ corp.creado.strftime('%d/%m/%Y') if corp.creado else '' }}</span></div>
+{% if corp.notas %}<p style="white-space:pre-wrap;font-size:13px;margin:10px 0 0">{{ corp.notas }}</p>{% endif %}
+{% if d.corp_editar %}<details id="cp-ed" class="cp-d" style="margin-top:10px"><summary></summary><form method="post" action="/corporativo/cliente/{{ c.id }}/marcar" class="cp-f"><input type="hidden" name="editar" value="1">
+<label>RUC<input class="f" name="ruc" maxlength="11" value="{{ corp.ruc }}"></label><label>Razón social<input class="f" name="razon_social" value="{{ corp.razon_social }}"></label>
+<label>Nombre comercial<input class="f" name="nombre_comercial" value="{{ corp.nombre_comercial }}"></label><label>Rubro<input class="f" name="rubro" value="{{ corp.rubro }}"></label>
+<label>Responsable<select class="f" name="responsable_id">{% for o in d.operadores %}<option value="{{ o.id }}" {{ 'selected' if corp.responsable_id == o.id }}>{{ o.nombre or o.username }}</option>{% endfor %}</select></label>
+<label>Empresa que factura<select class="f" name="empresa_id"><option value="0">—</option>{% for e in d.empresas %}<option value="{{ e.id }}" {{ 'selected' if corp.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social or e.ruc }}</option>{% endfor %}</select></label>
+<label class="full">Notas<textarea class="f" name="notas" rows="3">{{ corp.notas or '' }}</textarea></label>
+<div class="full" style="display:flex;gap:8px;align-items:center"><button class="btn prim">Guardar</button></div></form>
+<form method="post" action="/corporativo/cliente/{{ c.id }}/desmarcar" onsubmit="return confirm('¿Quitar este cliente de corporativos? Sus contactos y documentos se conservan.')" style="margin-top:8px"><button class="btn" style="color:#c9372c">Quitar de corporativos</button></form></details>{% endif %}
+</div>
+<div class="cp-c"><h3><i class="fa-solid fa-file-contract"></i> Situación</h3>
+<div class="cp-dl"><span>Documentos vigentes</span><span>{{ d.corp_vigentes }}</span>
+<span>Próximo vencimiento</span><span>{% if d.corp_prox %}{{ d.corp_prox.vence.strftime('%d/%m/%Y') }} <span class="cp-tag {{ 'a' if d.corp_prox.sit == 'por_vencer' else 'v' }}">{{ d.corp_prox.sit_txt }}</span> · {{ d.corp_prox.tipo_txt }} {{ d.corp_prox.numero }}{% else %}—{% endif %}</span>
+<span>Contactos para facturas</span><span>{% for k in d.contactos if k.recibe_facturas %}{{ k.correo }}{{ ', ' if not loop.last }}{% else %}<span class="cp-tag a">ninguno</span>{% endfor %}</span>
+<span>Contacto técnico</span><span>{% for k in d.contactos if 'tecnico' in (k.roles or '') %}{{ k.nombre }} {{ k.celular or k.telefono }}{{ ', ' if not loop.last }}{% else %}—{% endfor %}</span></div>
+{% for x in d.docs if x.sit in ('vencido', 'por_firmar') %}<p style="margin:8px 0 0;font-size:13px"><span class="cp-tag {{ 'r' if x.sit == 'vencido' else 'a' }}">{{ x.sit_txt }}</span> {{ x.tipo_txt }} {{ x.numero or x.titulo }}</p>{% endfor %}
+</div></div>
+
+{% elif cs == 'contactos' %}
+{% macro cform(k) %}<label>Nombre *<input class="f" name="nombre" value="{{ k.nombre if k else '' }}" required></label>
+<label>Cargo<input class="f" name="cargo" value="{{ k.cargo if k else '' }}" placeholder="Jefe de TI, contador…"></label>
+<label>Teléfono<input class="f" name="telefono" value="{{ k.telefono if k else '' }}"></label><label>Celular<input class="f" name="celular" value="{{ k.celular if k else '' }}"></label>
+<label>Correo<input class="f" type="email" name="correo" value="{{ k.correo if k else '' }}"></label>
+<div class="full"><label>Rol</label><div class="cp-chk">{% for r_, t in d.ROLES.items() %}<label><input type="checkbox" name="roles" value="{{ r_ }}" {{ 'checked' if k and r_ in (k.roles or '').split(',') }}> {{ t }}</label>{% endfor %}
+<label style="margin-left:14px"><input type="checkbox" name="recibe_facturas" value="1" {{ 'checked' if k and k.recibe_facturas }}> Recibe facturas</label><label><input type="checkbox" name="recibe_avisos" value="1" {{ 'checked' if k and k.recibe_avisos }}> Recibe avisos (corte, vencimiento)</label></div></div>
+<label class="full">Notas<input class="f" name="notas" value="{{ k.notas if k else '' }}"></label>{% endmacro %}
+<div class="cp-c"><h3><i class="fa-solid fa-address-book"></i> Contactos de la empresa</h3>
+<div class="cp-w"><table class="cp-t no-dt"><tr><th>Nombre</th><th>Cargo</th><th>Rol</th><th>Teléfono</th><th>Correo</th><th class="c">Facturas</th><th class="c">Avisos</th>{% if d.corp_editar %}<th></th>{% endif %}</tr>
+{% for k in d.contactos %}<tr><td><b>{{ k.nombre }}</b>{% if k.notas %}<br><small>{{ k.notas }}</small>{% endif %}</td><td>{{ k.cargo }}</td>
+<td>{% for r_ in (k.roles or '').split(',') if r_ %}<span class="cp-tag">{{ d.ROLES.get(r_, r_) }}</span> {% endfor %}</td>
+<td>{{ k.celular }}{% if k.celular and k.telefono %}<br>{% endif %}{{ k.telefono }}</td><td>{% if k.correo %}<a href="mailto:{{ k.correo }}">{{ k.correo }}</a>{% endif %}</td>
+<td class="c">{{ '✓' if k.recibe_facturas }}</td><td class="c">{{ '✓' if k.recibe_avisos }}</td>
+{% if d.corp_editar %}<td style="white-space:nowrap"><details class="cp-d" style="display:inline-block"><summary>editar</summary><form method="post" action="/corporativo/cliente/{{ c.id }}/contactos/{{ k.id }}" class="cp-f" style="min-width:420px;margin-top:6px">{{ cform(k) }}<div class="full"><button class="btn prim">Guardar</button></div></form></details>
+<form class="inl" method="post" action="/corporativo/cliente/{{ c.id }}/contactos/{{ k.id }}/quitar" onsubmit="return confirm('¿Quitar este contacto?')"><button class="ib" title="Quitar"><i class="fa-regular fa-trash-can"></i></button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="8" class="cp-vacio">Aún no hay contactos. Agrega al menos uno de cobranza que reciba facturas.</td></tr>{% endfor %}</table></div>
+{% if d.corp_editar %}<details class="cp-d" style="margin-top:10px" {{ 'open' if not d.contactos }}><summary><i class="fa-solid fa-plus"></i> Agregar contacto</summary>
+<form method="post" action="/corporativo/cliente/{{ c.id }}/contactos" class="cp-f" style="margin-top:8px">{{ cform(None) }}<div class="full"><button class="btn prim">Agregar contacto</button></div></form></details>{% endif %}
+</div>
+
+{% else %}
+<div class="cp-c"><h3><i class="fa-solid fa-file-contract"></i> Documentos{% if d.corp_doc_editar %}<span class="der"><a class="btn prim" href="/corporativo/cliente/{{ c.id }}/documentos/nuevo"><i class="fa-solid fa-plus"></i> Nuevo documento</a></span>{% endif %}</h3>
+<p class="cp-ay">Contratos, órdenes de servicio, adendas y actas. Para los contratos antiguos en físico: crea el documento con sus fechas y adjunta la copia escaneada.</p>
+<div class="cp-w"><table class="cp-t no-dt"><tr><th>Tipo</th><th>Número / título</th><th>Empresa</th><th>Firma</th><th>Inicio</th><th class="c">Meses</th><th>Vence</th><th>Situación</th><th class="n">Mensual</th><th class="c">Tolera</th><th>Servicios</th><th>Archivos</th>{% if d.corp_doc_editar %}<th></th>{% endif %}</tr>
+{% for x in d.docs %}<tr>
+<td>{{ x.tipo_txt }}{% if x.padre_numero %}<br><small>de {{ x.padre_numero }}</small>{% endif %}</td><td><b>{{ x.numero }}</b>{% if x.titulo %}<br><small>{{ x.titulo }}</small>{% endif %}{% if x.notas %}<br><small title="{{ x.notas }}" style="cursor:help"><i class="fa-regular fa-note-sticky"></i> notas</small>{% endif %}</td>
+<td>{{ x.emp }}</td><td>{{ x.fecha_firma.strftime('%d/%m/%Y') if x.fecha_firma else '' }}</td><td>{{ x.inicio.strftime('%d/%m/%Y') if x.inicio else '' }}</td><td class="c">{{ x.meses or '' }}</td>
+<td>{{ x.vence.strftime('%d/%m/%Y') if x.vence else 'Indefinido' }}{% if x.renovacion == 'auto' %}<br><small>renueva solo</small>{% endif %}</td>
+<td><span class="cp-tag {{ 'r' if x.sit in ('vencido','anulado') else 'a' if x.sit in ('por_vencer','por_firmar') else 'g' if x.sit == 'terminado' else 'v' }}">{{ x.sit_txt }}</span></td>
+<td class="n">{% if x.monto|float %}{{ 'US$' if x.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(x.monto|float) }}{% endif %}</td><td class="c">{{ x.tolerancia if x.tolerancia else 'Más plazo' }}</td>
+<td style="font-size:12px">{% for s in d.servicios_corp if s.id in d.srv_doc.get(x.id, []) %}Nº {{ s.id }} {{ s.nombre or '' }}{{ '<br>'|safe if not loop.last }}{% else %}—{% endfor %}</td>
+<td><div class="cp-arch">{% for a in d.archivos.get(x.id, []) %}<span><a href="/corporativo/archivos/{{ a.id }}" target="_blank"><i class="fa-regular {{ 'fa-file-pdf' if a.nombre.lower().endswith('.pdf') else 'fa-file-image' }}"></i> {{ a.nombre[:28] }}</a> <small>{{ a.clase }}</small>{% if d.corp_doc_editar %}<form class="inl" method="post" action="/corporativo/archivos/{{ a.id }}/eliminar" onsubmit="return confirm('¿Eliminar este archivo?')"><button class="ib" title="Eliminar archivo"><i class="fa-solid fa-xmark"></i></button></form>{% endif %}</span>{% endfor %}
+{% if d.corp_doc_editar %}<details class="cp-d"><summary><i class="fa-solid fa-upload"></i> subir</summary><form method="post" action="/corporativo/documentos/{{ x.id }}/archivo" enctype="multipart/form-data" style="margin-top:4px;display:flex;flex-direction:column;gap:4px"><select class="f" name="clase"><option value="firmado">Firmado</option><option value="escaneado">Escaneado</option><option value="anexo">Anexo</option></select><input type="file" name="archivo" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" required><button class="btn prim">Subir</button></form></details>{% endif %}</div></td>
+{% if d.corp_doc_editar %}<td style="white-space:nowrap"><a href="/corporativo/documentos/{{ x.id }}/editar" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>
+<details class="cp-d" style="display:inline-block"><summary title="Más acciones"><i class="fa-solid fa-ellipsis"></i></summary><div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;min-width:170px">
+<form method="post" action="/corporativo/documentos/{{ x.id }}/estado" style="display:flex;gap:4px"><input type="hidden" name="accion" value="renovar"><input class="f" type="number" name="meses" value="{{ x.renov_meses or 12 }}" min="1" style="width:60px"><button class="btn">Renovar meses</button></form>
+{% if x.tipo in ('contrato','orden') %}<a class="btn" href="/corporativo/cliente/{{ c.id }}/documentos/nuevo?tipo=adenda&padre={{ x.id }}">Agregar adenda</a>{% endif %}
+{% if x.estado not in ('terminado', 'anulado') %}<form method="post" action="/corporativo/documentos/{{ x.id }}/estado" onsubmit="return confirm('¿Marcar como terminado?')"><input type="hidden" name="accion" value="terminado"><button class="btn" style="width:100%">Terminar</button></form>
+<form method="post" action="/corporativo/documentos/{{ x.id }}/estado" onsubmit="return confirm('¿Anular este documento? Queda en el historial.')"><input type="hidden" name="accion" value="anulado"><button class="btn" style="width:100%;color:#c9372c">Anular</button></form>
+{% else %}<form method="post" action="/corporativo/documentos/{{ x.id }}/estado"><input type="hidden" name="accion" value="vigente"><button class="btn" style="width:100%">Reactivar</button></form>{% endif %}
+{% if d.corp_doc_eliminar %}<form method="post" action="/corporativo/documentos/{{ x.id }}/eliminar" onsubmit="return confirm('¿Eliminar el documento y sus archivos? No se puede deshacer.')"><button class="btn" style="width:100%;color:#c9372c"><i class="fa-regular fa-trash-can"></i> Eliminar</button></form>{% endif %}
+</div></details></td>{% endif %}</tr>
+{% else %}<tr><td colspan="13" class="cp-vacio">Aún no hay documentos. Registra el contrato o la orden de servicio, con sus fechas y el archivo firmado o escaneado.</td></tr>{% endfor %}</table></div></div>
+{% endif %}{% endif %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">Empresas del grupo</div><div class="panel-cuerpo">
+{% include "_corp_css.html" %}{% include "_corp_nav.html" %}
+<p class="cp-ay">Es la misma lista de ERP › RRHH › Empresas (RUC). Aquí se completan los datos que salen en proformas, documentos y facturas de cada RUC: dirección, teléfonos, correos, logo, cómo factura y sus cuentas bancarias. Para registrar un RUC nuevo usa <a href="/erp/rrhh/empresas">Empresas (RUC)</a>.</p>
+{% for e in emp %}<div class="cp-c" style="{{ 'opacity:.6' if not e.activa }}">
+<h3>{% if e.logo %}<img src="/corporativo/empresas/{{ e.id }}/logo" alt="" style="height:30px;max-width:120px;object-fit:contain">{% endif %}{{ e.razon_social or ('RUC ' ~ e.ruc) }} <small style="color:#6b778a;font-weight:400">RUC {{ e.ruc }}{% if e.nombre_corto %} · {{ e.nombre_corto }}{% endif %}{% if not e.activa %} · inactiva{% endif %}</small>
+<span class="der cp-tag {{ 'a' if e.factura_modo == 'sunat' else 'v' }}">{{ FACTURA_MODO.get(e.factura_modo or 'inventa') }}</span></h3>
+<div class="cp-g"><div>
+{% if editar %}<form method="post" action="/corporativo/empresas/{{ e.id }}" enctype="multipart/form-data" class="cp-f">
+<label>Nombre corto<input class="f" name="nombre_corto" value="{{ e.nombre_corto or '' }}"></label>
+<label style="grid-column:span 2">Dirección fiscal<input class="f" name="direccion" value="{{ e.direccion or '' }}"></label>
+<label>Teléfonos<input class="f" name="telefonos" value="{{ e.telefonos or '' }}" placeholder="938 111 457, 074 123456"></label>
+<label>Correos<input class="f" name="correos" value="{{ e.correos or '' }}" placeholder="informes@…, cobranza@…"></label>
+<label>Web<input class="f" name="web" value="{{ e.web or '' }}"></label>
+<label>Cómo factura<select class="f" name="factura_modo">{% for k, t in FACTURA_MODO.items() %}<option value="{{ k }}" {{ 'selected' if (e.factura_modo or 'inventa') == k }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Serie de proformas<input class="f" name="serie_proforma" value="{{ e.serie_proforma or 'PRF' }}" maxlength="10"></label>
+<label>Logo (PNG/JPG)<input class="f" type="file" name="logo" accept=".png,.jpg,.jpeg,.webp"></label>
+<div class="full"><button class="btn prim">Guardar datos</button></div></form>
+{% else %}<div class="cp-dl"><span>Dirección</span><span>{{ e.direccion or '—' }}</span><span>Teléfonos</span><span>{{ e.telefonos or '—' }}</span><span>Correos</span><span>{{ e.correos or '—' }}</span><span>Web</span><span>{{ e.web or '—' }}</span></div>{% endif %}
+</div><div>
+<b style="font-size:13px;color:#1f3b66">Cuentas bancarias</b>
+<div class="cp-w"><table class="cp-t no-dt" style="margin-top:6px"><tr><th>Banco</th><th>Tipo</th><th>Moneda</th><th>Cuenta</th><th>CCI</th><th class="c">En proforma</th>{% if editar %}<th></th>{% endif %}</tr>
+{% for k in e.cuentas %}<tr style="{{ 'opacity:.5' if not k.activa }}"><td>{{ k.banco }}</td><td>{{ TIPOS_CUENTA.get(k.tipo, k.tipo) }}</td><td>{{ 'US$' if k.moneda == 'USD' else 'S/' }}</td><td class="nw">{{ k.numero }}</td><td class="nw" style="font-size:12px">{{ k.cci }}</td><td class="c">{{ 'Sí' if k.en_proforma else 'No' }}</td>
+{% if editar %}<td style="white-space:nowrap"><details class="cp-d" style="display:inline-block"><summary>editar</summary><form method="post" action="/corporativo/empresas/{{ e.id }}/cuentas/{{ k.id }}" class="cp-f" style="min-width:280px;margin-top:6px">{% with k=k %}{% include "_corp_cuenta_campos.html" %}{% endwith %}<label><span class="cp-chk"><label><input type="checkbox" name="inactiva" value="1" {{ 'checked' if not k.activa }}> Inactiva</label></span></label><div class="full"><button class="btn prim">Guardar</button></div></form></details>
+<form class="inl" method="post" action="/corporativo/empresas/{{ e.id }}/cuentas/{{ k.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta cuenta?')"><button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="7" class="cp-vacio">Sin cuentas registradas.</td></tr>{% endfor %}</table></div>
+{% if editar %}<details class="cp-d" style="margin-top:6px"><summary><i class="fa-solid fa-plus"></i> Agregar cuenta</summary><form method="post" action="/corporativo/empresas/{{ e.id }}/cuentas" class="cp-f" style="margin-top:6px">{% with k=None %}{% include "_corp_cuenta_campos.html" %}{% endwith %}<div class="full"><button class="btn prim">Agregar</button></div></form></details>{% endif %}
+</div></div></div>
+{% else %}<p class="cp-vacio">No hay empresas registradas. Regístralas en <a href="/erp/rrhh/empresas">ERP › RRHH › Empresas (RUC)</a>.</p>{% endfor %}
+</div></div>{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
+{% include "_corp_css.html" %}
+{% if error %}<div class="alerta error" style="margin-bottom:10px;color:#c9372c"><i class="fa-solid fa-triangle-exclamation"></i> {{ error }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="cp-f" id="cp-doc">
+<label>Tipo de documento<select class="f" name="tipo" id="cp-tipo">{% for k, t in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if doc.tipo == k }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Número<input class="f" name="numero" value="{{ doc.numero or '' }}" placeholder="CTR-2027-001, OS-045…"></label>
+<label style="grid-column:span 2">Título o descripción<input class="f" name="titulo" value="{{ doc.titulo or '' }}" placeholder="Internet dedicado 250 Mbps, sede Chiclayo"></label>
+<label>Empresa que emite<select class="f" name="empresa_id"><option value="0">—</option>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if doc.empresa_id|int == e.id }}>{{ e.nombre_corto or e.razon_social or e.ruc }}</option>{% endfor %}</select></label>
+<label id="cp-padre-l">Pertenece a (adenda u orden de un contrato)<select class="f" name="padre_id"><option value="0">—</option>{% for p in padres %}<option value="{{ p.id }}" {{ 'selected' if doc.padre_id|int == p.id }}>{{ TIPOS[p.tipo] }} {{ p.numero or p.titulo }}</option>{% endfor %}</select></label>
+<label>Estado<select class="f" name="estado">{% for k, t in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if doc.estado == k }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Fecha de firma<input class="f" type="date" name="fecha_firma" value="{{ doc.fecha_firma.isoformat() if doc.fecha_firma else '' }}"></label>
+<label>Fecha de inicio (activación)<input class="f" type="date" name="inicio" id="cp-ini" value="{{ doc.inicio.isoformat() if doc.inicio else '' }}"></label>
+<label>Permanencia (meses)<input class="f" type="number" min="0" max="240" name="meses" id="cp-meses" value="{{ doc.meses or '' }}" placeholder="24"></label>
+<label>Vence<input class="f" type="date" name="vence" id="cp-vence" value="{{ doc.vence.isoformat() if doc.vence else '' }}"><span class="cp-chk" style="margin-top:3px"><label><input type="checkbox" name="vence_manual" id="cp-vm" value="1"> Escribir la fecha a mano</label></span></label>
+<label>Renovación<select class="f" name="renovacion"><option value="manual">Manual</option><option value="auto" {{ 'selected' if doc.renovacion == 'auto' }}>Automática</option></select></label>
+<label>Renueva por (meses)<input class="f" type="number" min="1" max="120" name="renov_meses" value="{{ doc.renov_meses or 12 }}"></label>
+<label>Moneda<select class="f" name="moneda">{% for k, t in MONEDAS.items() %}<option value="{{ k }}" {{ 'selected' if doc.moneda == k }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Monto mensual pactado<input class="f" type="number" step="0.01" min="0" name="monto" value="{{ '%.2f'|format(doc.monto|float) if doc.monto else '' }}"><span class="cp-chk" style="margin-top:3px"><label><input type="checkbox" name="sin_igv" value="1" {{ 'checked' if doc.igv is defined and not doc.igv }}> Ya incluye IGV / no lleva</label></span></label>
+<label>Facturas vencidas que tolera antes del corte<input class="f" type="number" min="0" max="24" name="tolerancia" value="{{ doc.tolerancia if doc.tolerancia is not none else 2 }}"><small style="color:#6b778a">Normalmente 1 o 2. 0 = más plazo: no entra al corte hasta que alguien lo decida.</small></label>
+<label>Plazo de instalación (días)<input class="f" type="number" min="0" max="365" name="plazo_instalacion" value="{{ doc.plazo_instalacion or '' }}" placeholder="7"></label>
+<div class="full"><label>Servicios que cubre</label>{% if servicios %}<div class="cp-chk" style="margin-top:4px">{% for s in servicios %}<label><input type="checkbox" name="servicios" value="{{ s.id }}" {{ 'checked' if s.id in marcados }}> Nº {{ s.id }} · {{ s.nombre or s.tiposervicio }}{% if s.ip %} · {{ s.ip }}{% endif %} · S/ {{ '%.2f'|format(s.costo|float) }}</label>{% endfor %}</div>{% else %}<p class="cp-ay">El cliente aún no tiene servicios.</p>{% endif %}</div>
+<label class="full">Notas<textarea class="f" name="notas" rows="3" placeholder="Condiciones especiales, penalidad, SLA, número de OC…">{{ doc.notas or '' }}</textarea></label>
+<div class="full cp-c" style="margin:0"><b style="font-size:13px">Adjuntar archivos</b> <small style="color:#6b778a">(PDF o fotos; puedes elegir varios)</small>
+<div class="cp-f" style="margin-top:6px"><label>Qué es<select class="f" name="clase"><option value="firmado">Documento firmado</option><option value="escaneado">Copia escaneada (contrato antiguo en físico)</option><option value="anexo">Anexo</option></select></label>
+<label style="grid-column:span 2"><input class="f" type="file" name="archivo" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label></div></div>
+<div class="full" style="display:flex;gap:8px"><button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar documento</button><a class="btn" href="/clientes/{{ cliente.id }}?tab=corporativo&sub=documentos">Cancelar</a></div>
+</form>
+<script>{const ini=document.getElementById('cp-ini'),me=document.getElementById('cp-meses'),ve=document.getElementById('cp-vence'),vm=document.getElementById('cp-vm');
+const calc=()=>{if(vm.checked||!ini.value||!(+me.value))return;const [y,m,d]=ini.value.split('-').map(Number);const t=new Date(Date.UTC(y,m-1+(+me.value),1));
+const ult=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();t.setUTCDate(Math.min(d,ult));ve.value=t.toISOString().slice(0,10)};
+ini.addEventListener('change',calc);me.addEventListener('input',calc);ve.addEventListener('input',()=>{vm.checked=true});
+const tp=document.getElementById('cp-tipo'),pl=document.getElementById('cp-padre-l');const vp=()=>{pl.style.display=['adenda','orden','acta','otro'].includes(tp.value)?'':'none'};tp.addEventListener('change',vp);vp()}</script>
+</div></div>{% endblock %}

@@ -10,7 +10,7 @@ Origen <select class="f" name="origen"><option>Llamada del cliente</option><opti
 <div class="migas"><a href="/">Inicio</a> / <a href="/clientes?estado={{ c.estado }}">Lista usuarios ({{ c.estado|capitalize }}s)</a> / Editar usuario</div>
 <div class="ficha-cab"><div class="avatar">{{ (c.nombre or '?').split()[:2]|map('first')|join|upper }}</div><h1>{{ c.nombre }} <small>(#{{ '%06d'|format(c.id|int) }})</small></h1>
 </div>
-{% set tabs = [('resumen','fa-solid fa-circle-info','Resumen'),('servicios','fa-solid fa-cart-shopping','Servicios'),('facturacion','fa-solid fa-hand-holding-dollar','Facturación'),('tickets','fa-regular fa-life-ring','Tickets'),('mensajes','fa-regular fa-envelope','Email & SMS'),('documentos','fa-regular fa-file-lines','Documentos'),('estadisticas','fa-solid fa-chart-column','Estadisticas'),('log','fa-solid fa-list','Log')] %}
+{% set tabs = [('resumen','fa-solid fa-circle-info','Resumen'),('servicios','fa-solid fa-cart-shopping','Servicios'),('facturacion','fa-solid fa-hand-holding-dollar','Facturación'),('tickets','fa-regular fa-life-ring','Tickets'),('mensajes','fa-regular fa-envelope','Email & SMS'),('documentos','fa-regular fa-file-lines','Documentos'),] + ([('corporativo','fa-solid fa-building','Corporativo')] if puede('corporativo/clientes/menu') else []) + [('estadisticas','fa-solid fa-chart-column','Estadisticas'),('log','fa-solid fa-list','Log')] %}
 <div class="pestanas inv"><a href="javascript:;" onclick="herramientas({{ c.id|int }},'{{ (c.nombre or '')|replace("'", "")|e }}','{{ c.estado }}')" title="Herramientas (activar, suspender…)" class="pst-herr"><i class="fa-solid fa-wrench"></i></a>{% for k,i,n in tabs %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}<a href="javascript:;" onclick="herramientas({{ c.id|int }},'{{ (c.nombre or '')|replace("'", "")|e }}','{{ c.estado }}')" title="Herramientas"><i class="fa-solid fa-wrench"></i></a></div>
 {% include "_modales_cliente.html" %}
 {% include "_enviar_comp.html" %}
@@ -190,6 +190,7 @@ const s0=document.getElementById('pls');if(s0.value)cargarPl(s0.value)</script>{
 {% else %}<div class="c" style="color:#707478;padding:10px">Sin notas</div>{% endfor %}</div></div>
 <style>.nota-it{border-left:3px solid #2f6fd6;background:#f8f9fb;padding:8px 12px;margin-bottom:8px;border-radius:0 4px 4px 0}.nota-h{display:flex;gap:10px;align-items:center}.nota-h small{color:#707478}</style>
 
+{% elif tab == 'corporativo' %}{% include "_corp_ficha.html" %}
 {% elif tab == 'estadisticas' %}
 <form class="herr"><input type="hidden" name="tab" value="estadisticas"><label>Servicio <select class="f"><option>Todos los servicios</option>{% for s in servicios %}<option>{{ s.descripcion or s.plan }} ({{ s.ip }})</option>{% endfor %}</select></label>
 <span class="grupo"><input class="f" type="date" name="desde" value="{{ d.desde }}"><span class="al">al</span><input class="f" type="date" name="hasta" value="{{ d.hasta }}"></span><button class="btn prim">Ver</button></form>
