@@ -2,7 +2,7 @@
 Las rutas en None aún no existen en Inventa ISP y se muestran atenuadas."""
 MENU = [
     ("Inicio", "fa-solid fa-house", "/", None),
-    ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", "/red/routers"), ("INVENTAOLT", "/red/smartolt"), ("Redes IPv4", "/red/ipv4"),
+    ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", "/red/routers"), ("InventaOLT", "/red/smartolt"), ("Redes IPv4", "/red/ipv4"),
         ("Monitoreo", "/red/monitoreo"), ("Cajas Nap", "/red/nap"), ("Tráfico", "/red/trafico"),
         ("Ips Visitadas", None), ("Monitor BlackList", "/red/blacklist")]),
     ("Servicios", "fa-solid fa-star", None, [("Internet", "/planes"), ("Voz", "/planes/voz"), ("Personalizado", "/planes/otros")]),

@@ -28,7 +28,7 @@ SECCIONES = [
         ("Redes Ipv4", _g(("gestion_red", "ipv4"), _CRUD + [("escanear", "Escanear red")])),
         ("Monitoreo", _g(("gestion_red", "monitoreo"), _CRUD + [("antena", "Ver antena"), ("ping", "Ping Antena"), ("grafico", "Gráficos")])),
         ("Tráfico", _g(("gestion_red", "trafico"), [("lista", "Lista tráfico"), ("lista_visitadas", "Lista Ips visitadas")])),
-        ("INVENTAOLT", _g(("gestion_red", "inventaolt"), [("menu", M), ("registrar", "Registrar / vincular ONU"), ("ajustes", "Ajustes y catálogos")])),
+        ("InventaOLT", _g(("gestion_red", "inventaolt"), [("menu", M), ("registrar", "Registrar / vincular ONU"), ("ajustes", "Ajustes y catálogos")])),
         ("Cajas Nap", _g(("gestion_red", "nap"), _CRUD)),
         ("Monitor BlackList", _g(("gestion_red", "blacklist"), [("menu", M), ("editar", "Agregar bloques y revisar")])),
         ("Trapemn", _g(("gestion_red", "trapemn"), [("menu", M), ("nuevo", "Nuevo Equipo"), ("plan", "Nuevo Plan")])),
