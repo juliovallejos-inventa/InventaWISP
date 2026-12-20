@@ -837,7 +837,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
                                      int(qp.get("ga") or 0) if str(qp.get("ga") or "").isdigit() else 0)
             if gestion:
                 gestion["gente"] = filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")
-        return pagina(request, "cliente.html", c=c, gestion=gestion, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
+    return pagina(request, "cliente.html", c=c, gestion=gestion, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
                   prox=prox, tab=tab, sub=sub, d=d, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
                   opc=__import__("inventawisp.clientes", fromlist=["opciones_cobro"]).opciones_cobro() if sub == "configuracion" else {},
                   montos_cargos=__import__("inventawisp.cargos", fromlist=["montos"]).montos(cid) if sub == "configuracion" else {},
