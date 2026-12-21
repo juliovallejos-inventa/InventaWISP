@@ -34,9 +34,9 @@
 <div style="display:flex;gap:6px;flex-wrap:wrap"><input class="f" name="wa_tpl" placeholder="Nombre exacto en Meta, p. ej. aviso_mantenimiento" style="flex:2;min-width:220px">
 <input class="f" name="wa_idioma" value="es" style="width:60px" title="Idioma">
 <select class="f" name="wa_categoria"><option>UTILITY</option><option>MARKETING</option></select></div>
-<input class="f" name="wa_vars" id="wavars" placeholder="Variables en orden: primer_nombre,deuda" style="width:100%;margin-top:6px">
+<input class="f" name="wa_vars" id="wavars" placeholder="Variables en orden, separadas por coma: primer_nombre,router,hoy de 2:00 a 4:00 pm" style="width:100%;margin-top:6px">
 <div class="sm-tags" style="margin:6px 0 0"><span>Agregar variable:</span>{% for k, n in tags.items() %}<a href="javascript:;" onclick="addv('{{ k }}')">{{ n }}</a>{% endfor %}</div>
-<small class="sm-gris">El texto de abajo sigue siendo el del SMS (y el que queda en el historial).</small></div>
+<small class="sm-gris">Lo que no sea un dato del cliente se manda tal cual (p. ej. el horario). El texto de abajo sigue siendo el del SMS (y el que queda en el historial).</small></div>
 <div style="height:12px"></div>
 <div class="sm-plant"><span>Empezar con:</span>
 <a href="javascript:;" onclick="plantilla('Estimado {primer_nombre}, por trabajos de mantenimiento el servicio de internet en su zona estará interrumpido hoy de 2:00 a 4:00 pm. Disculpe las molestias. Inventa')"><i class="fa-solid fa-triangle-exclamation"></i> Aviso de caída</a>

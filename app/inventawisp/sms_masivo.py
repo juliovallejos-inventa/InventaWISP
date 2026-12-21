@@ -117,7 +117,7 @@ async def encolar(request: Request):
         nombre = "".join(ch for ch in str(form.get("wa_tpl")).strip().lower() if ch.isalnum() or ch == "_")[:120]
         tpl = {"tpl": nombre, "idioma": "".join(ch for ch in str(form.get("wa_idioma") or "es") if ch.isalnum() or ch == "_")[:10] or "es",
                "categoria": "MARKETING" if form.get("wa_categoria") == "MARKETING" else "UTILITY",
-               "vars": [v for v in [x.strip() for x in str(form.get("wa_vars") or "").split(",")] if v in TAGS]}
+               "vars": [v for v in [x.strip() for x in str(form.get("wa_vars") or "").split(",")] if v][:10]}
     lote = datetime.now().strftime("%Y%m%d%H%M%S")
     op = int((getattr(request.state, "op", None) or {}).get("id") or 0)
     ahora = datetime.now()
@@ -127,7 +127,8 @@ async def encolar(request: Request):
                 arch = ""
                 if canal == "wa" and tpl:
                     arch = json.dumps({"tpl": tpl["tpl"], "idioma": tpl["idioma"], "categoria": tpl["categoria"],
-                                       "body": {str(i): " ".join(texto_para("{" + k + "}", u).split()) or "-" for i, k in enumerate(tpl["vars"], 1)}},
+                                       "body": {str(i): " ".join((texto_para("{" + k + "}", u) if k in TAGS else k).split())[:300] or "-"
+                                                for i, k in enumerate(tpl["vars"], 1)}},  # lo que no es un dato del cliente va tal cual
                                       ensure_ascii=False)
                 c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
                                "VALUES (:u, :a, :n, 'pendiente', :m, :p, '', :l, :a, 0, :f)"),
