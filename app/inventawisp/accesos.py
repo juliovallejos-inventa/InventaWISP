@@ -30,19 +30,40 @@ _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/s
 # Julio 20/12: clientes corporativos (proformas, documentos) los manejan admin, jefe de ventas y coordinador
 _CORPORATIVO = ["corporativo/clientes/menu", "corporativo/clientes/editar", "corporativo/documentos/ver", "corporativo/documentos/editar",
                 "crm/proformas/crear"]  # Empresas del grupo: solo administradores (Julio 20/12)
+COORDINADOR_ERP = [
+    "clientes/usuarios/menu", "clientes/usuarios/nuevo", "clientes/usuarios/editar", "clientes/usuarios/editarsave",
+    "clientes/usuarios/activar", "clientes/usuarios/retirar", "clientes/usuarios/buscador",
+    "clientes/contratos/menu", "clientes/contratos/nuevo", "clientes/contratos/editar",
+    "clientes/servicios/nuevo-servicio", "clientes/servicios/editar-servicio",
+    "clientes/facturacion/pagar-factura",  # solo registrar el pago desde la ficha del cliente
+    "clientes/soporte/nuevo-soporte", "clientes/soporte/editar-soporte", "clientes/soporte/cerrar-soporte",
+    "clientes/email/nuevo-correo", "clientes/email/reenviar-correo", "clientes/email/nuevo-sms", "clientes/email/reenviar-sms",
+    "clientes/contrato/nuevo", "clientes/contrato/editar", "clientes/doc/nuevo-documento", "clientes/doc/editar-documento", "clientes/doc/nuevo-nota",
+    "clientes/mapa",
+    "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
+    "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/materiales-instalacion", "clientes/instalaciones/alta-instalacion",
+    "clientes/instalaciones/editar-instalacion",
+    "clientes/correo/menu", "clientes/correo/nuevo-correo-masivo",
+    "servicios/internet/menu",
+    "gestion_red/inventaolt/menu", "gestion_red/nap/menu",
+    "corporativo/clientes/menu", "corporativo/clientes/editar", "corporativo/documentos/ver", "corporativo/documentos/editar",
+    "tareas/nuevo", "tareas/editar",
+    "almacen/categorias/menu", "almacen/productos/menu", "almacen/trabajos/menu",
+    "soporte/menu", "soporte/nuevo", "soporte/editar", "soporte/cerrar",
+    "sms/menu", "sms/nuevo", "sms/reenviar",
+    "crm/campo/vendedor", "crm/comisiones/ver", "crm/comisiones/gestion", "crm/proformas/crear", "crm/rendimiento/menu",
+    "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/zonas/menu", "crm/zonas/editar",
+    "widget/soporte", "widget/online", "widget-not/soporte", "widget-not/general", "widget-not/telegram",
+]
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR + ["crm/comisiones/ver"],
     "jefe_ventas": _SUPERVISOR + ["crm/comisiones/config", "crm/comisiones/ver", "crm/campo/jefatura", "crm/ventas/menu", "crm/kpi/menu", "crm/personal/brevete",
                                    "crm/reportes/menu", "crm/reportes/exportar", "crm/rendimiento/exportar"] + _CORPORATIVO,
-    "coordinador": ["crm/comisiones/gestion", "crm/reportes/menu", "crm/reportes/exportar", "crm/kpi/menu", "crm/rendimiento/menu", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular", "crm/campo/ordenes", "crm/personal/menu", "crm/personal/brevete",
-                    "crm/zonas/menu", "crm/zonas/editar",  # Julio 18/12: zonas las editan coordinador, jefe de planta y admin; ventas solo las ve
-                    # Pantallas de MikroWISP que opera el coordinador (se quedan en Clientes, no se duplican en el ERP)
-                    "clientes/instalaciones/menu", "clientes/instalaciones/nuevo-instalacion", "clientes/instalaciones/editar-registro-instalacion",
-                    "clientes/instalaciones/aceptar-instalacion", "clientes/instalaciones/editar-instalacion",
-                    "clientes/instalaciones/materiales-instalacion", "clientes/instalaciones/alta-instalacion",
-                    "clientes/contratos/menu", "clientes/contratos/nuevo", "clientes/contratos/editar",
-                    "clientes/contrato/nuevo", "clientes/contrato/editar"] + _CORPORATIVO,
+    # Coordinador ERP (Julio 21/12): lo operativo (clientes, servicios, ventas, órdenes a planta, recojos, activaciones,
+    # registrar pagos desde la ficha, SMS y correos) y en el ERP lo suyo como vendedor. Sin Finanzas, cobranza, Personal,
+    # RRHH, KPI generales ni Ajustes. Almacén e InventaOLT solo para ver.
+    "coordinador": COORDINADOR_ERP,
     "administrativo": ["crm/personal/menu"],
     # Administrador ERP: todo el ERP (todas las llaves de la sección ERP de Gestión personal)
     "admin_erp": ["/".join(ruta) for nombre, grupos in permisos.SECCIONES if nombre == "ERP" for _, items in grupos for ruta, _ in items if ruta[0] == "crm"],
