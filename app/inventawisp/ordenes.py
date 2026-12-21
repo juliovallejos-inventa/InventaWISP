@@ -789,6 +789,10 @@ def avisar_orden(request, oid: int, evento: str, extra: str = ""):
         if o["prioridad"] != "normal":
             lin.append(f"<b>Prioridad:</b> {e(o['prioridad'].upper())}")
         lin.append(f"<b>{'Cliente' if o['cliente_id'] else 'Para / lugar'}:</b> {e(o['nombre'] or '')}" + (f" (Nº {o['cliente_id']})" if o["cliente_id"] else ""))
+        if o["cliente_id"]:  # Julio 21/12: DNI o RUC del cliente en el aviso
+            doc = "".join(str(valor("SELECT cedula FROM usuarios WHERE id=:i", i=o["cliente_id"]) or "").split())
+            if doc:
+                lin.append(f"<b>{'RUC' if len(doc) == 11 else 'DNI' if len(doc) == 8 else 'DNI / RUC'}:</b> {e(doc)}")
         if o["telefono"]:
             lin.append(f"<b>Teléfono:</b> {e(o['telefono'])}")
         if o["direccion"]:
