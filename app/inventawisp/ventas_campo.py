@@ -340,11 +340,14 @@ def sincronizar(forzar: bool = False):
                  "pf": int(u["idperfil"] or 0), "pr": float(u["costo"] or 0), "ins": ins}).lastrowid
             _log(c, vid, 0, "instalada", f"Traída para cuadrar con el KPI: servicio Nº {int(u['sid'])} del cliente Nº {int(u['id'])}, instalado el {ins:%d/%m/%Y}")
         # 4. ventas con cliente ya creado: lo que paga el cliente (costo de su servicio) para el monto
+        #    Julio 21/12: si la venta ya tiene su servicio, se toma ese; si no, nunca para un servicio adicional (el servicio
+        #    que ya tiene el cliente es otro y su precio no es el de la venta: salía S/ 35 en un plan de S/ 50)
         c.execute(text("UPDATE iw_erp_ventas v SET v.precio=COALESCE((SELECT s.costo FROM tblservicios s WHERE s.idcliente=v.cliente_id "
-                       "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.precio=0 AND v.cliente_id>0"))
+                       "AND (v.servicio_id=0 OR s.id=v.servicio_id) ORDER BY s.id DESC LIMIT 1), 0) "
+                       "WHERE v.precio=0 AND v.cliente_id>0 AND (v.servicio_id>0 OR v.tipo<>'adicional')"))
         #    y las que no tienen plan toman el de su servicio
         c.execute(text("UPDATE iw_erp_ventas v SET v.perfil_id=COALESCE((SELECT s.idperfil FROM tblservicios s WHERE s.idcliente=v.cliente_id "
-                       "ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0"))
+                       "AND (v.servicio_id=0 OR s.id=v.servicio_id) ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0 AND (v.servicio_id>0 OR v.tipo<>'adicional')"))
     for vid_, tit in avisos_inst:
         try:
             avisar_telegram(None, _venta(vid_), tit)
