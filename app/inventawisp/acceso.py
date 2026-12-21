@@ -53,6 +53,7 @@ _R = [
     (G, r"/erp/proformas/clientes?\.json", ["crm/proformas/crear"]),
     (P, r"/erp/proformas/cliente-nuevo", ["crm/proformas/crear"]),
     (A, rf"/erp/proformas/{N}(/editar|/pdf|/correo)?", ["crm/proformas/crear"]),
+    (G, rf"/erp/proformas/{N}/correo\.json", ["crm/proformas/crear"]),
     (P, rf"/erp/proformas/{N}/(estado|duplicar|eliminar|correo/vista)", ["crm/proformas/crear"]),
     # ---------------- Clientes corporativos (corporativo.py)
     (G, r"/corporativo", ["corporativo/clientes/menu"]),

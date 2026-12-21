@@ -1,0 +1,36 @@
+<dialog id="pe-md"><form method="post" id="pe-f">
+<input type="hidden" name="volver" id="pe-volver" value="lista">
+<header><b><i class="fa-regular fa-envelope"></i> Enviar <span id="pe-num"></span></b><small id="pe-cli"></small><button type="button" id="pe-x" title="Cerrar">&times;</button></header>
+<div class="pe-cuerpo"><div class="pe-izq">
+<label>Para <span class="req">*</span><input class="f" name="para" id="pe-para" required placeholder="cliente@empresa.pe, otro@empresa.pe"></label>
+<label>CC <small>(copia, opcional)</small><input class="f" name="cc" id="pe-cc" placeholder="gerencia@empresa.pe"></label>
+<label>Asunto<input class="f" name="asunto" id="pe-asunto" maxlength="50"></label>
+<label>Mensaje<textarea class="f" name="mensaje" id="pe-msj" rows="10"></textarea></label>
+<small class="pe-ay"><i class="fa-solid fa-paperclip"></i> Va con la cotización en PDF adjunta. Separa varios correos con comas.</small>
+<small class="pe-ay" id="pe-sim" style="display:none;color:#9a6200"><i class="fa-solid fa-triangle-exclamation"></i> El envío real de correos está apagado: quedará PENDIENTE.</small>
+</div><div class="pe-der"><iframe id="pe-fr" title="Cotización"></iframe></div></div>
+<footer><a class="btn" id="pe-full" href="#">Editor completo</a><span style="flex:1"></span><button type="button" class="btn" id="pe-c">Cancelar</button><button type="submit" class="btn prim"><i class="fa-solid fa-paper-plane"></i> Enviar</button></footer>
+</form></dialog>
+<style>
+#pe-md{border:0;border-radius:14px;padding:0;width:min(1150px,96vw);height:min(92vh,860px);box-shadow:0 24px 60px rgba(15,23,42,.35)}#pe-md::backdrop{background:rgba(15,23,42,.5)}
+#pe-f{display:flex;flex-direction:column;height:100%}
+#pe-md header{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #eef1f5}#pe-md header b{font-size:15px;color:#1f3b66}#pe-md header small{color:#6b778a}
+#pe-md header button{margin-left:auto;border:0;background:none;font-size:20px;color:#6b778a;cursor:pointer}
+.pe-cuerpo{flex:1;display:grid;grid-template-columns:400px minmax(0,1fr);min-height:0}@media(max-width:900px){.pe-cuerpo{grid-template-columns:1fr}.pe-der{display:none}}
+.pe-izq{padding:14px 18px;overflow:auto;display:flex;flex-direction:column;gap:10px}.pe-izq label{font-size:12px;color:#6b778a}.pe-izq .f{width:100%;box-sizing:border-box;margin-top:3px}.pe-izq textarea{min-height:200px;resize:vertical}
+.pe-ay{color:#6b778a}.req{color:#c9372c}.pe-der{background:#f3f5f9;border-left:1px solid #eef1f5}.pe-der iframe{width:100%;height:100%;border:0}
+#pe-md footer{display:flex;gap:8px;align-items:center;padding:10px 18px;border-top:1px solid #eef1f5;background:#fafbfc}
+</style>
+<script>(()=>{const md=document.getElementById('pe-md'),f=document.getElementById('pe-f'),$=i=>document.getElementById(i);let url=null;
+window.pfEnviar=async(id,volver)=>{f.action='/erp/proformas/'+id+'/correo';$('pe-volver').value=volver||'lista';$('pe-full').href='/erp/proformas/'+id+'/correo';
+ ['pe-para','pe-cc','pe-asunto','pe-msj'].forEach(i=>$(i).value='');$('pe-num').textContent='';$('pe-cli').textContent='Cargando…';
+ const fr=$('pe-fr');fr.removeAttribute('src');fr.srcdoc='<p style="font:14px Segoe UI,Arial;padding:20px;color:#556">Cargando la cotización…</p>';md.showModal();
+ const d=await (await fetch('/erp/proformas/'+id+'/correo.json')).json();if(!d.ok){$('pe-cli').textContent='No se pudo cargar';return}
+ $('pe-num').textContent=d.numero;$('pe-cli').textContent=d.cliente;$('pe-para').value=d.para||'';$('pe-cc').value=d.cc||'';$('pe-asunto').value=d.asunto||'';$('pe-msj').value=d.mensaje||'';$('pe-sim').style.display=d.envio_real?'none':'';
+ ($('pe-para').value?$('pe-cc'):$('pe-para')).focus();
+ try{const r=await fetch('/erp/proformas/'+id+'/pdf');const bl=await r.blob();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(bl.type.includes('pdf')?bl:new Blob([bl],{type:'text/html'}));fr.removeAttribute('srcdoc');fr.src=url}
+ catch(e){fr.srcdoc='<p style="padding:20px">No se pudo cargar la vista de la cotización.</p>'}};
+['pe-x','pe-c'].forEach(i=>$(i).addEventListener('click',()=>md.close()));
+document.querySelectorAll('[data-pf-enviar]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();pfEnviar(b.dataset.pfEnviar,b.dataset.volver)}));
+f.addEventListener('submit',e=>{const ok=/[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+/.test($('pe-para').value);if(!ok){e.preventDefault();$('pe-para').focus();$('pe-para').style.borderColor='#c9372c'}});
+})();</script>

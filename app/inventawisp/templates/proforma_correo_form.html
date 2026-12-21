@@ -7,6 +7,7 @@
 <div class="cp-c"><h3><i class="fa-regular fa-envelope"></i> Correo</h3>
 <form method="post" action="/erp/proformas/{{ p.id }}/correo" id="pc" class="cp-f" style="grid-template-columns:1fr">
 <label>Para (separa con comas)<input class="f" name="para" value="{{ c.para }}" required></label>
+<label>CC (copia, opcional)<input class="f" name="cc" value="" placeholder="gerencia@empresa.pe, compras@empresa.pe"></label>
 <label>Asunto<input class="f" name="asunto" value="{{ c.asunto }}" maxlength="50"></label>
 <label>Mensaje (una línea en blanco separa párrafos)<textarea class="f" name="mensaje" id="pc-msg" rows="14" style="min-height:280px;height:auto;resize:vertical">{{ c.mensaje }}</textarea></label>
 <p class="cp-ay" style="margin:0">Se adjunta <b>Proforma-{{ p.numero }}.pdf</b>. Monto: <b>{{ 'US$' if p.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(p.total|float) }}</b> con IGV, en {{ 'dólares' if p.moneda == 'USD' else 'soles' }}.{% if p.estado == 'borrador' %} Al enviar, la proforma pasa a «Enviada».{% endif %}</p>

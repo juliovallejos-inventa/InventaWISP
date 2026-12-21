@@ -6,7 +6,7 @@
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
 <button type="button" class="btn prim" id="pf-vp"><i class="fa-regular fa-eye"></i> Vista previa</button>
 <a class="btn" href="/erp/proformas/{{ p.id }}/pdf?descargar=1" download><i class="fa-solid fa-download"></i> Descargar PDF</a>
-<a class="btn prim" href="/erp/proformas/{{ p.id }}/correo"><i class="fa-regular fa-envelope"></i> Enviar por correo</a>
+<a class="btn prim" href="/erp/proformas/{{ p.id }}/correo" data-pf-enviar="{{ p.id }}" data-volver="ver"><i class="fa-regular fa-envelope"></i> Enviar por correo</a>
 <a class="btn" href="/erp/proformas/{{ p.id }}/editar"><i class="fa-solid fa-pen"></i> Editar</a>
 <form method="post" action="/erp/proformas/{{ p.id }}/duplicar" class="inl"><button class="btn"><i class="fa-regular fa-copy"></i> Duplicar</button></form>
 <span style="margin-left:auto"></span>
@@ -47,4 +47,5 @@ let url=null;document.getElementById('pf-vp').addEventListener('click',async()=>
 document.getElementById('pf-modal-cerrar').addEventListener('click',()=>{md.style.display='none'});
 md.addEventListener('click',e=>{if(e.target===md)md.style.display='none'});document.addEventListener('keydown',e=>{if(e.key==='Escape')md.style.display='none'})})();</script>
 <a href="/erp/proformas">← Volver a proformas</a>
+{% include "_proforma_enviar.html" %}
 </div></div>{% endblock %}
