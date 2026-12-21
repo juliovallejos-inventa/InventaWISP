@@ -215,6 +215,80 @@ def lista(request: Request, estado: str = "", q: str = "", mes: str = "", resp: 
                    f={"estado": estado, "q": q, "mes": mes, "resp": resp}, ESTADOS=ESTADOS, TIPOS=TIPOS)
 
 
+# ---------------------------------------------------------------- cliente de la proforma (Julio 20/12: toda proforma va a un cliente registrado)
+@r.get(BASE + "/clientes.json")
+def clientes_json(request: Request, q: str = ""):
+    """Buscador de clientes (todos los de Clientes; los corporativos primero)."""
+    from fastapi.responses import JSONResponse
+    q = (q or "").strip()
+    if len(q) < 2:
+        return JSONResponse([])
+    dig = "".join(ch for ch in q if ch.isdigit())
+    filtro = "u.nombre LIKE :t OR c.razon_social LIKE :t" + (" OR u.cedula LIKE :d OR u.id=:i" if dig else "")
+    rs = filas("SELECT u.id, COALESCE(NULLIF(c.razon_social,''), u.nombre) nombre, u.cedula, u.estado, (c.cliente_id IS NOT NULL AND c.activo=1) corp "
+               "FROM usuarios u LEFT JOIN iw_corp_clientes c ON c.cliente_id=u.id WHERE " + filtro +
+               " ORDER BY corp DESC, (u.estado='ACTIVO') DESC, nombre LIMIT 15", t=f"%{q}%", d=f"{dig}%", i=int(dig or 0))
+    return JSONResponse([{"id": int(x["id"]), "nombre": x["nombre"], "doc": x["cedula"] or "", "estado": x["estado"] or "",
+                         "corp": bool(x["corp"])} for x in rs])
+
+
+@r.get(BASE + "/cliente.json")
+def cliente_json(request: Request, id: int = 0):
+    from fastapi.responses import JSONResponse
+    d = _datos_cliente(id)
+    return JSONResponse({"ok": bool(d), "id": id, **d})
+
+
+def crear_cliente(doc: str, nombre: str, correo: str, telefono: str, direccion: str, op: int, origen: str = "Proformas") -> tuple[int, bool]:
+    """Registra un cliente sin servicio (o devuelve el que ya tiene ese DNI/RUC). Devuelve (id, ya_existia)."""
+    from . import crud
+    from .clientes import _azar
+    doc = "".join(ch for ch in str(doc or "") if ch.isdigit())
+    if doc:
+        cid = valor("SELECT id FROM usuarios WHERE cedula=:d ORDER BY (estado='ACTIVO') DESC, id LIMIT 1", d=doc)
+        if cid:
+            return int(cid), True
+    usuario = {"nombre": nombre[:150], "cedula": doc, "direccion_principal": (direccion or "")[:250], "telefono": "",
+               "movil": (telefono or "")[:60], "correo": (correo or "")[:150], "Vendedor": "", "Telefonos": "",
+               "origen": origen, "codigo": _azar(6), "estado": "ACTIVO", "pasarela": ""}
+    cid = crud.guardar("usuarios", "id", 0, crud.completar("usuarios", usuario))
+    crud.guardar("tblavisouser", "id", 0, crud.completar("tblavisouser", {"cliente": cid, "fecha_factura": "0000-00-00"}))
+    crud.log(cid, op, f"Cliente registrado desde {origen} ({nombre}), sin servicio")
+    return int(cid), False
+
+
+@r.post(BASE + "/cliente-nuevo")
+async def cliente_nuevo(request: Request):
+    from fastapi.responses import JSONResponse
+    f = await request.form()
+    doc = "".join(ch for ch in str(f.get("doc") or "") if ch.isdigit())
+    nombre = corp._txt(f.get("nombre"), 150)
+    correo, tel = corp._txt(f.get("correo"), 150), corp._txt(f.get("telefono"), 60)
+    if len(doc) not in (8, 11):
+        return JSONResponse({"ok": False, "error": "Escribe un DNI de 8 o un RUC de 11 dígitos"})
+    if not nombre or not correo or "@" not in correo or not tel:
+        return JSONResponse({"ok": False, "error": "Completa nombre o razón social, un correo válido y el teléfono"})
+    cid, existia = crear_cliente(doc, nombre, correo, tel, corp._txt(f.get("direccion"), 250), int(_op(request).get("id") or 0))
+    return JSONResponse({"ok": True, "id": cid, "existia": existia, "nombre": nombre, **_datos_cliente(cid)})
+
+
+def ligar_proformas_sin_cliente() -> list[int]:
+    """Una vez (Julio 20/12): las proformas guardadas sin cliente se ligan al cliente con ese DNI/RUC, o se le crea uno."""
+    tablas()
+    if valor("SELECT valor FROM iw_ajustes WHERE clave='mig_proformas_cliente'"):
+        return []
+    hechos = []
+    for p in filas("SELECT id, cli_ruc, cli_razon, cli_correo, cli_telefono, cli_direccion, creado_por FROM iw_corp_proformas "
+                   "WHERE cliente_id=0 AND cli_ruc<>'' AND cli_razon<>''"):
+        cid, _ = crear_cliente(p["cli_ruc"], p["cli_razon"], p["cli_correo"], p["cli_telefono"], p["cli_direccion"], int(p["creado_por"] or 0))
+        with engine.begin() as c:
+            c.execute(text("UPDATE iw_corp_proformas SET cliente_id=:c WHERE id=:i"), {"c": cid, "i": p["id"]})
+        hechos.append(cid)
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('mig_proformas_cliente', :v)"), {"v": ",".join(map(str, hechos)) or "-"})
+    return hechos
+
+
 @r.get(BASE + "/doc.json")
 def doc_json(request: Request, n: str = ""):
     """Lupa junto a RUC/DNI: razón social o nombre y dirección con el proveedor de Ajustes › General › Validación DNI/RUC."""
@@ -262,7 +336,7 @@ def editar(request: Request, pid: int):
 def _leer(f) -> tuple[dict, list[dict]]:
     """Datos e ítems del formulario (para guardar o para la vista previa)."""
     tipo = f.get("tipo") if f.get("tipo") in TIPOS else "servicio"
-    cid = corp._int(f.get("cliente_id")) if f.get("para") == "cliente" else 0
+    cid = corp._int(f.get("cliente_id"))
     d = {"empresa_id": corp._int(f.get("empresa_id")), "tipo": tipo, "titulo": corp._txt(f.get("titulo"), 80).upper(),
          "cliente_id": cid, "fecha": corp._fecha(f.get("fecha")) or date.today(), "validez": max(corp._int(f.get("validez"), 15), 0),
          "moneda": f.get("moneda") if f.get("moneda") in corp.MONEDAS else "PEN", "precios_igv": 1 if f.get("precios_igv") else 0,
@@ -291,8 +365,12 @@ async def _guardar(request: Request, pid: int):
     cid = d["cliente_id"]
     if not d["empresa_id"] or not fila("SELECT id FROM iw_rrhh_empresas WHERE id=:i", i=d["empresa_id"]):
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Elige la empresa del grupo que emite la proforma")
+    if not cid or not valor("SELECT id FROM usuarios WHERE id=:i", i=cid):
+        return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Elige el cliente o regístralo con «Cliente nuevo»")
     if not d["cli_razon"]:
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Falta el nombre o la razón social del cliente")
+    if "@" not in d["cli_correo"] or not d["cli_telefono"]:
+        return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Faltan el correo y el teléfono del cliente")
     if not items:
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Agrega al menos un ítem")
     d.update(calcular(items, bool(d["precios_igv"])))
