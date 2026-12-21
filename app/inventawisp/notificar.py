@@ -55,6 +55,21 @@ PLANTILLAS_NUEVAS = {
 }
 
 
+# plantillas de Meta que trae cargadas Inventa ISP (Julio 20/12: estilo de los ejemplos de CNET con datos de INVENTA;
+# textos en /mnt/project-files/mensajeria-maquetas/plantillas_whatsapp_meta.md). Solo se insertan si el aviso no tiene una.
+WA_DEFECTO = {
+    "bienvenida": ("bienvenida_inventa", "nombre_cliente,cedula_cliente,fecha_instalacion,precio_plan"),
+    "factura": ("recibo_emitido_inventa", "nombre_cliente,total,vencimiento,cedula_cliente"),
+    "recordatorio1": ("recordatorio_pago_inventa", "nombre_cliente,total,vencimiento,cedula_cliente"),
+    "recordatorio2": ("riesgo_corte_inventa", "nombre_cliente,deuda"),
+    "suspendido": ("servicio_suspendido_inventa", "nombre_cliente,deuda"),
+    "reconexion": ("servicio_reconectado_inventa", "nombre_cliente"),
+    "pago": ("pago_recibido_inventa", "nombre_cliente,total,nfactura"),
+}
+# flujo de Julio (20/12): #1 un día antes del vencimiento, #2 un día antes del corte, #3 no se envía (solo si nunca se configuró)
+REC_DEFECTO = {"notif_rec1": "v:-1", "notif_rec2": "c:1", "notif_rec3": "off"}
+
+
 # ---------------------------------------------------------------- tablas y ajustes
 _LISTO = [False]
 
@@ -76,6 +91,16 @@ def tablas():
                        "idioma VARCHAR(10) NOT NULL DEFAULT 'es', categoria VARCHAR(20) NOT NULL DEFAULT 'UTILITY', "
                        "variables VARCHAR(500) NOT NULL DEFAULT '', boton VARCHAR(200) NOT NULL DEFAULT '', por INT NOT NULL DEFAULT 0, "
                        "fecha DATETIME NULL)"))
+        # una sola vez (marca msg_defectos_v1): llena lo que siga vacío o «según ficha»; después manda lo que se guarde en pantalla
+        if not c.execute(text("SELECT COUNT(*) FROM iw_ajustes WHERE clave='msg_defectos_v1'")).scalar():
+            for tipo, (nombre, var) in WA_DEFECTO.items():
+                c.execute(text("INSERT INTO iw_msg_wa_plantillas (tipo, nombre, idioma, categoria, variables, boton, fecha) "
+                               "VALUES (:t, :n, 'es', 'UTILITY', :v, '', NOW()) ON DUPLICATE KEY UPDATE "
+                               "variables=IF(nombre='', :v, variables), nombre=IF(nombre='', :n, nombre)"), {"t": tipo, "n": nombre, "v": var})
+            for k, v in REC_DEFECTO.items():
+                c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:k, :v) ON DUPLICATE KEY UPDATE "
+                               "valor=IF(valor IN ('', 'ficha'), :v, valor)"), {"k": k, "v": v})
+            c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('msg_defectos_v1', NOW())"))
         for k, (desc, txt) in PLANTILLAS_NUEVAS.items():
             if not c.execute(text("SELECT COUNT(*) FROM formatos WHERE tipoaviso=:t"), {"t": k}).scalar():
                 c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
