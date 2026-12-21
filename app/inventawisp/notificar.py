@@ -429,7 +429,8 @@ def enviar_tg(chat: str, mensaje: str) -> tuple[bool, str]:
 def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
     n = 0
     for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
-                   "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) ORDER BY s.id LIMIT :l",
+                   "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) "
+                   "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' ORDER BY s.id LIMIT :l",
                    p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo, hor=int(en_horario())):
         ok, det = enviar(m["ndestino"], m["mensaje"], m["nombre"] or "") if proveedor == WA else enviar(m["ndestino"], m["mensaje"])
         with engine.begin() as c:
