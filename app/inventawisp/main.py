@@ -135,6 +135,11 @@ def _inicio() -> None:
     _resp.iniciar()  # monitoreo de routers cada minuto y respaldo diario (base + MikroTik) a Telegram
     from . import corporativo as _corp
     _corp.iniciar()  # una vez al día: aviso por correo de documentos corporativos que vencen a los 90, 60 y 30 días
+    try:  # una vez: a jefes de ventas y coordinadores que ya existían se les suma lo corporativo y Proformas
+        from . import accesos as _acc
+        _acc.corporativo_roles()
+    except Exception:  # noqa: BLE001
+        pass
     sunat.iniciar_reloj_estados()  # cada 30 min: marca ACEPTADO los comprobantes que SUNAT ya aceptó
 
 

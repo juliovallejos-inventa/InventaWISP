@@ -56,7 +56,8 @@ PERFILES = {
     # (Julio 12/12) también arma cuadrillas y ve/marca asistencia de su personal; rutas no
     "jefe_planta": ["clientes/usuarios/menu", "clientes/usuarios/buscador", "clientes/usuarios/editar",  # Julio 18/12: busca y ve la ficha, sin la lista
                     "crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
-                    "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete", "crm/zonas/menu", "crm/zonas/editar"],
+                    "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete", "crm/zonas/menu", "crm/zonas/editar",
+                    "corporativo/clientes/menu", "corporativo/documentos/ver"],  # Julio 20/12: ve los corporativos (soporte), sin editar ni proformas
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
     "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")] + ["almacen/trabajos/menu"]
                   + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its
@@ -410,6 +411,29 @@ def supervisores_equipos() -> list[int]:
         sumar_permisos(lid, "supervisor")
     return lids
 
+
+
+def corporativo_roles() -> list[int]:
+    """Una vez (20/12): a los jefes de ventas y coordinadores que ya existían se les suma lo corporativo (clientes,
+    documentos, empresas del grupo) y Proformas, y a los jefes de planta solo ver corporativos y documentos; los perfiles nuevos ya lo traen. Se marca en iw_ajustes para no repetirse."""
+    if valor("SELECT valor FROM iw_ajustes WHERE clave='mig_corp_roles'"):
+        return []
+    lids = [int(x["lid"]) for x in filas(
+        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
+        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol) IN ('jefe_ventas', 'coordinador')")]
+    for lid in lids:
+        sumar_permisos(lid, "", solo=_CORPORATIVO)
+    planta = [int(x["lid"]) for x in filas(
+        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
+        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol)='jefe_planta'")]
+    for lid in planta:  # jefe de planta: solo ver corporativos y sus documentos (Julio 20/12)
+        sumar_permisos(lid, "", solo=["corporativo/clientes/menu", "corporativo/documentos/ver"])
+    lids += planta
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('mig_corp_roles', :v)"), {"v": ",".join(map(str, lids)) or "-"})
+    return lids
 
 @r.get("/erp/personal/accesos")
 def accesos_pantalla(request: Request):
