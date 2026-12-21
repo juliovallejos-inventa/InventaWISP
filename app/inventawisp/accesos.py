@@ -57,7 +57,7 @@ PERFILES = {
     "jefe_planta": ["clientes/usuarios/menu", "clientes/usuarios/buscador", "clientes/usuarios/editar",  # Julio 18/12: busca y ve la ficha, sin la lista
                     "crm/campo/planta", "crm/campo/tecnico", "crm/equipos/menu", "crm/equipos/editar", "crm/personal/menu", "crm/personal/nuevo",
                     "crm/personal/editar", "crm/asistencia/menu", "crm/asistencia/marcar", "crm/personal/brevete", "crm/zonas/menu", "crm/zonas/editar",
-                    "corporativo/clientes/menu", "corporativo/documentos/ver"],  # Julio 20/12: ve los corporativos (soporte), sin editar ni proformas
+                    "corporativo/clientes/menu", "corporativo/documentos/ver", "crm/proformas/crear"],  # Julio 20/12: ve corporativos (sin editar) y hace sus proformas
     # Almacenero: Almacén completo y Carros (sin las acciones de sistema de Carros: ajustes, respaldos, actualizar, importar)
     "almacenero": ["almacen/" + g + "/" + a for g in ("categorias", "productos") for a in ("menu", "nuevo", "editar", "eliminar")] + ["almacen/trabajos/menu"]
                   + ["modulos/carros/" + k.replace(".", "_") for _, its in permisos.CARROS for k, _ in its
@@ -413,27 +413,33 @@ def supervisores_equipos() -> list[int]:
 
 
 
+_PLANTA_CORP = ["corporativo/clientes/menu", "corporativo/documentos/ver", "crm/proformas/crear"]
+
+
 def corporativo_roles() -> list[int]:
-    """Una vez (20/12): a los jefes de ventas y coordinadores que ya existían se les suma lo corporativo (clientes,
-    documentos, empresas del grupo) y Proformas, y a los jefes de planta solo ver corporativos y documentos; los perfiles nuevos ya lo traen. Se marca en iw_ajustes para no repetirse."""
-    if valor("SELECT valor FROM iw_ajustes WHERE clave='mig_corp_roles'"):
+    """Una vez por versión de la regla (marca en iw_ajustes): a los jefes de ventas y coordinadores que ya existían se les
+    suma lo corporativo (clientes, documentos, empresas del grupo) y Proformas; a los jefes de planta, ver corporativos y
+    documentos y sus Proformas (Julio 20/12). Cuenta el rol de Personal o el perfil del acceso (cualquiera de los dos)."""
+    clave = "mig_corp_roles2"
+    if valor("SELECT valor FROM iw_ajustes WHERE clave=:c", c=clave):
         return []
-    lids = [int(x["lid"]) for x in filas(
-        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
-        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
-        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol) IN ('jefe_ventas', 'coordinador')")]
-    for lid in lids:
+
+    def con_rol(roles):
+        return [int(x["lid"]) for x in filas(
+            "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+            "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id AND p.activo=1 "
+            "WHERE l.id<>1 AND (a.perfil IN :r OR p.rol IN :r)", r=tuple(roles))]
+    ventas = con_rol(("jefe_ventas", "coordinador"))
+    for lid in ventas:
         sumar_permisos(lid, "", solo=_CORPORATIVO)
-    planta = [int(x["lid"]) for x in filas(
-        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
-        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
-        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol)='jefe_planta'")]
-    for lid in planta:  # jefe de planta: solo ver corporativos y sus documentos (Julio 20/12)
-        sumar_permisos(lid, "", solo=["corporativo/clientes/menu", "corporativo/documentos/ver"])
-    lids += planta
+    planta = [x for x in con_rol(("jefe_planta",)) if x not in ventas]
+    for lid in planta:
+        sumar_permisos(lid, "", solo=_PLANTA_CORP)
     with engine.begin() as c:
-        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('mig_corp_roles', :v)"), {"v": ",".join(map(str, lids)) or "-"})
-    return lids
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:c, :v)"),
+                  {"c": clave, "v": ("ventas " + ",".join(map(str, ventas)) + " planta " + ",".join(map(str, planta)))[:250]})
+    return ventas + planta
+
 
 @r.get("/erp/personal/accesos")
 def accesos_pantalla(request: Request):
