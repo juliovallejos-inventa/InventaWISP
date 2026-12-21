@@ -1,4 +1,5 @@
 <div class="cp-tabs">{% set t = request.url.path %}
 <a href="/corporativo" class="{{ 'on' if t == '/corporativo' }}"><i class="fa-solid fa-building"></i> Clientes corporativos</a>
+<a href="/erp/proformas" class="{{ 'on' if t.startswith('/erp/proformas') }}"><i class="fa-solid fa-file-invoice-dollar"></i> Proformas</a>
 <a href="/corporativo/documentos" class="{{ 'on' if t.startswith('/corporativo/documentos') }}"><i class="fa-solid fa-file-contract"></i> Documentos</a>
 <a href="/corporativo/empresas" class="{{ 'on' if t.startswith('/corporativo/empresas') }}"><i class="fa-solid fa-landmark"></i> Empresas del grupo</a></div>
