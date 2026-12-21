@@ -7,6 +7,7 @@ Si «Enviar la cola automáticamente» (Ajustes › SMS) está apagado, el lote 
 Julio 20/12 noche: dos botones SMS | WhatsApp (los dos = sale por ambos). WhatsApp va por Chatwoot (proveedor 12) y
 siempre espera «Enviar ahora»: la cola automática de WhatsApp (notificar.tick) no toma filas «masivo:».
 """
+import json
 from datetime import datetime
 from decimal import Decimal
 
@@ -111,16 +112,27 @@ async def encolar(request: Request):
     lst = destinatarios(f["estado"], f["routers"], f["planes"], f["zonas"], f["deuda"])
     if not lst:
         return _ir(BASE, error="Ningún cliente con celular cumple el filtro")
+    tpl = None
+    if "wa" in canales and str(form.get("wa_tpl") or "").strip():
+        nombre = "".join(ch for ch in str(form.get("wa_tpl")).strip().lower() if ch.isalnum() or ch == "_")[:120]
+        tpl = {"tpl": nombre, "idioma": "".join(ch for ch in str(form.get("wa_idioma") or "es") if ch.isalnum() or ch == "_")[:10] or "es",
+               "categoria": "MARKETING" if form.get("wa_categoria") == "MARKETING" else "UTILITY",
+               "vars": [v for v in [x.strip() for x in str(form.get("wa_vars") or "").split(",")] if v in TAGS]}
     lote = datetime.now().strftime("%Y%m%d%H%M%S")
     op = int((getattr(request.state, "op", None) or {}).get("id") or 0)
     ahora = datetime.now()
     with engine.begin() as c:
         for u in lst:
             for canal in canales:
+                arch = ""
+                if canal == "wa" and tpl:
+                    arch = json.dumps({"tpl": tpl["tpl"], "idioma": tpl["idioma"], "categoria": tpl["categoria"],
+                                       "body": {str(i): " ".join(texto_para("{" + k + "}", u).split()) or "-" for i, k in enumerate(tpl["vars"], 1)}},
+                                      ensure_ascii=False)
                 c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
-                               "VALUES (:u, :a, :n, 'pendiente', :m, :p, '', :l, :a, 0, '')"),
+                               "VALUES (:u, :a, :n, 'pendiente', :m, :p, '', :l, :a, 0, :f)"),
                           {"u": u["id"], "a": ahora, "n": str(u["movil"]).split(",")[0].strip(), "m": texto_para(msg, u)[:1000],
-                           "p": CANALES[canal], "l": f"masivo:{lote}"})
+                           "p": CANALES[canal], "l": f"masivo:{lote}", "f": arch})
     nom = " y ".join({"sms": "SMS", "wa": "WhatsApp"}[c] for c in canales)
     crud.log(0, op, f"Envío masivo por {nom}: lote {lote}, {len(lst)} clientes. Texto: {msg[:200]}")
     if sms.auto() and canales == ["sms"]:
@@ -159,13 +171,13 @@ def enviar_lote(request: Request, lote: str):
 
     def _go():
         for i in ids:
-            m = fila("SELECT s.id, s.ndestino, s.mensaje, s.stado, s.proveedor, u.nombre FROM smsmensajes s "
+            m = fila("SELECT s.id, s.ndestino, s.mensaje, s.stado, s.proveedor, s.archivo, u.nombre FROM smsmensajes s "
                      "LEFT JOIN usuarios u ON u.id=s.user WHERE s.id=:i", i=i)
             if not m or m["stado"] != "pendiente":
                 continue
             es_wa = int(m["proveedor"]) == 12
             try:
-                ok, det = (notificar.enviar_wa(m["ndestino"], m["mensaje"], m["nombre"] or "") if es_wa
+                ok, det = (notificar.enviar_wa(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "") if es_wa
                            else sms.enviar(m["ndestino"], m["mensaje"], f"inventaisp-sms-{m['id']}"))
             except Exception as e:  # noqa: BLE001 - un mensaje fallido no detiene el lote
                 ok, det = False, str(e)

@@ -53,7 +53,7 @@ def configuracion(request: Request, ok: str = "", error: str = "", cliente: int 
     from .main import pagina
     return pagina(request, "mensajeria_config.html", titulo="Configuración de mensajes", filas=filas_, proximos=PROXIMOS,
                   canales=canales, aj=ajustes, ok=ok, error=error, prueba=prueba, tipos=[(t[0], t[1]) for t in nt.TIPOS],
-                  cliente=cliente or "", tipo=tipo)
+                  cliente=cliente or "", tipo=tipo, wapl=nt.wa_plantillas(), vars_wa=nt.VARS_WA)
 
 
 def _simular(cid: int, tipo: str) -> dict:
@@ -83,6 +83,13 @@ def _simular(cid: int, tipo: str) -> dict:
         else:
             p = nt._plantilla(t[4] if k != "telegram" else t[5]) or nt._plantilla(t[4]) or {}
             txt = nt._texto(nt._render(p.get("html") or "", d)) or "(sin plantilla)"
+            tpl = nt.params_wa(tipo, d) if k == "wa" else None
+            if tpl:
+                txt = (f"Plantilla de Meta «{tpl['tpl']}» ({tpl['idioma']}) con " +
+                       ", ".join(f"{{{{{i}}}}} = {v}" for i, v in tpl["body"].items()) +
+                       (f"; botón = {tpl['boton']}" if tpl.get("boton") else ""))
+            elif k == "wa":
+                txt = "(texto libre, sin plantilla de Meta) " + txt
         out.append({"canal": k, "destino": dest.strip(), "texto": txt})
     return {"cliente": cli, "campo": CAMPO[t[3]], "elegido": elegido, "nombre": t[1], "salidas": out}
 
@@ -129,3 +136,27 @@ async def general(request: Request):
     crud.log(0, _op(request), f"Mensajeria: avisos automáticos a clientes {'ENCENDIDOS' if auto else 'apagados'}"
              + (f" (modo prueba: {movil or '-'} / {correo or '-'})" if movil or correo else ""))
     return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Avisos automáticos " + ("encendidos" if auto else "apagados")), status_code=303)
+
+
+@r.post("/mensajeria/configuracion/whatsapp")
+async def whatsapp(request: Request):
+    """Plantilla de Meta (WhatsApp oficial) por aviso: nombre, idioma, categoría, variables {{1}}, {{2}}… y botón."""
+    f = await request.form()
+    nt.tablas()
+    validas = dict(nt.VARS_WA)
+    with engine.begin() as c:
+        for t in nt.TIPOS:
+            k = t[0]
+            nombre = "".join(ch for ch in (f.get(f"{k}__nombre") or "").strip().lower() if ch.isalnum() or ch == "_")[:120]
+            idioma = "".join(ch for ch in (f.get(f"{k}__idioma") or "es").strip() if ch.isalnum() or ch == "_")[:10] or "es"
+            cat = (f.get(f"{k}__categoria") or "UTILITY").strip().upper()
+            cat = cat if cat in ("UTILITY", "MARKETING") else "UTILITY"
+            var = ",".join(v for v in [x.strip() for x in (f.get(f"{k}__variables") or "").replace(" ", ",").split(",")] if v in validas)
+            boton = (f.get(f"{k}__boton") or "").strip()[:200]
+            c.execute(text("INSERT INTO iw_msg_wa_plantillas (tipo, nombre, idioma, categoria, variables, boton, por, fecha) "
+                           "VALUES (:t, :n, :i, :c, :v, :b, :p, NOW()) ON DUPLICATE KEY UPDATE nombre=:n, idioma=:i, categoria=:c, "
+                           "variables=:v, boton=:b, por=:p, fecha=NOW()"),
+                      {"t": k, "n": nombre, "i": idioma, "c": cat, "v": var, "b": boton, "p": _op(request)})
+    from . import crud
+    crud.log(0, _op(request), "Mensajeria: plantillas de WhatsApp (Meta) guardadas")
+    return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Plantillas de WhatsApp guardadas") + "#wa-plantillas", status_code=303)

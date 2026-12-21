@@ -26,10 +26,17 @@
 
 <div class="panel sm-col"><div class="panel-cab azul"><span class="sm-num">2</span> Mensaje</div><div class="panel-cuerpo">
 <div class="sm-lbl" style="margin-top:0">Enviar por <span class="sm-gris">(marca uno o los dos)</span></div>
-<div class="sm-can"><label class="s"><input type="checkbox" name="canal" value="sms" checked onchange="canal()"><span><i class="fa-solid fa-comment-sms"></i> SMS</span></label>
-<label class="w"><input type="checkbox" name="canal" value="wa" onchange="canal()"><span><i class="fa-brands fa-whatsapp"></i> WhatsApp</span></label></div>
+<div class="sm-can"><label class="s"><input type="checkbox" name="canal" value="sms" checked onchange="cambiaCanal()"><span><i class="fa-solid fa-comment-sms"></i> SMS</span></label>
+<label class="w"><input type="checkbox" name="canal" value="wa" onchange="cambiaCanal()"><span><i class="fa-brands fa-whatsapp"></i> WhatsApp</span></label></div>
 <div id="canerr" class="sm-nota" style="margin:8px 0 0" hidden>Marca SMS, WhatsApp o los dos.</div>
 {% if not wa_ok %}<div id="waerr" class="sm-nota" style="margin:8px 0 0" hidden><i class="fa-solid fa-circle-info"></i> WhatsApp aún no está activo (Ajustes › Servidores SMS › Configuración WTP). Puedes dejar el lote en cola, pero los WhatsApp no saldrán hasta activarlo.</div>{% endif %}
+<div id="watpl" class="sm-wat" hidden><div class="sm-lbl" style="margin-top:4px"><i class="fa-brands fa-whatsapp"></i> Plantilla de Meta para WhatsApp <span class="sm-gris">(opcional; sin plantilla el WhatsApp va como texto libre y solo llega a quien escribió en las últimas 24 h)</span></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><input class="f" name="wa_tpl" placeholder="Nombre exacto en Meta, p. ej. aviso_mantenimiento" style="flex:2;min-width:220px">
+<input class="f" name="wa_idioma" value="es" style="width:60px" title="Idioma">
+<select class="f" name="wa_categoria"><option>UTILITY</option><option>MARKETING</option></select></div>
+<input class="f" name="wa_vars" id="wavars" placeholder="Variables en orden: primer_nombre,deuda" style="width:100%;margin-top:6px">
+<div class="sm-tags" style="margin:6px 0 0"><span>Agregar variable:</span>{% for k, n in tags.items() %}<a href="javascript:;" onclick="addv('{{ k }}')">{{ n }}</a>{% endfor %}</div>
+<small class="sm-gris">El texto de abajo sigue siendo el del SMS (y el que queda en el historial).</small></div>
 <div style="height:12px"></div>
 <div class="sm-plant"><span>Empezar con:</span>
 <a href="javascript:;" onclick="plantilla('Estimado {primer_nombre}, por trabajos de mantenimiento el servicio de internet en su zona estará interrumpido hoy de 2:00 a 4:00 pm. Disculpe las molestias. Inventa')"><i class="fa-solid fa-triangle-exclamation"></i> Aviso de caída</a>
@@ -83,13 +90,15 @@
 .sm-can span{display:inline-flex;align-items:center;gap:7px;padding:7px 16px;border:1px solid #d1d5da;border-radius:6px;font-size:13px;color:#555;background:#fff}
 .sm-can span:hover{border-color:#999}.sm-can .s input:checked+span{background:var(--azul);border-color:var(--azul);color:#fff}
 .sm-can .w input:checked+span{background:#25a244;border-color:#25a244;color:#fff}
+.sm-wat{background:#f3fbf5;border:1px solid #cfe9d7;border-radius:8px;padding:8px 10px;margin-top:10px}
 .sm-tag{display:inline-block;font-size:11px;border-radius:10px;padding:1px 8px;margin-right:4px;color:#fff}.sm-tag.s{background:var(--azul)}.sm-tag.w{background:#25a244}
 @media(max-width:900px){.sm{grid-template-columns:1fr}}
 </style>
 <script>
 const LIM={{ limite }},F=document.getElementById('fm'),M=document.getElementById('msg');let tq;
 function canales(){return [...F.querySelectorAll('input[name=canal]:checked')].map(x=>x.value)}
-function canal(){const c=canales();document.getElementById('canerr').hidden=!!c.length;const we=document.getElementById('waerr');if(we)we.hidden=!c.includes('wa');
+function addv(k){const i=document.getElementById('wavars');const v=i.value.split(',').map(x=>x.trim()).filter(Boolean);v.push(k);i.value=v.join(',')}
+function cambiaCanal(){const c=canales();document.getElementById('watpl').hidden=!c.includes('wa');document.getElementById('canerr').hidden=!!c.length;const we=document.getElementById('waerr');if(we)we.hidden=!c.includes('wa');
  document.getElementById('ccs').hidden=!c.includes('sms');contar()}
 function confirmar(){const c=canales();if(!c.length){alert('Marca SMS, WhatsApp o los dos.');return false}
  const nom=c.map(x=>x=='sms'?'SMS':'WhatsApp').join(' y ');return confirm('¿Poner en cola el mensaje para '+(window._n??'los')+' clientes por '+nom+'? Queda pendiente hasta que pulses «Enviar ahora».')}
