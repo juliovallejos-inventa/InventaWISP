@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="panel"><div class="panel-cab azul">Proformas{% if not todas %} · mis proformas{% endif %}</div><div class="panel-cuerpo">
-{% include "_corp_css.html" %}
+{% include "_corp_css.html" %}{% include "_corp_nav.html" %}
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
 <a class="btn prim" href="/erp/proformas/nueva"><i class="fa-solid fa-plus"></i> Nueva proforma de servicio</a>
