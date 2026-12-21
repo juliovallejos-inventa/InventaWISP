@@ -69,6 +69,9 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_envios (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME NOT NULL, "
                        "tipo VARCHAR(30) NOT NULL, cliente INT NOT NULL, ref VARCHAR(40) NOT NULL DEFAULT '', canal VARCHAR(10) NOT NULL, "
                        "cola_id INT NOT NULL DEFAULT 0, UNIQUE KEY u (tipo, cliente, ref, canal), KEY f (fecha))"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_wa_estado (cola_id INT PRIMARY KEY, conv INT NOT NULL DEFAULT 0, "
+                       "msg INT NOT NULL DEFAULT 0, estado VARCHAR(12) NOT NULL DEFAULT 'sent', error VARCHAR(300) NOT NULL DEFAULT '', "
+                       "enviado DATETIME NULL, actualizado DATETIME NULL, KEY e (estado, enviado))"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_wa_plantillas (tipo VARCHAR(30) PRIMARY KEY, nombre VARCHAR(120) NOT NULL DEFAULT '', "
                        "idioma VARCHAR(10) NOT NULL DEFAULT 'es', categoria VARCHAR(20) NOT NULL DEFAULT 'UTILITY', "
                        "variables VARCHAR(500) NOT NULL DEFAULT '', boton VARCHAR(200) NOT NULL DEFAULT '', por INT NOT NULL DEFAULT 0, "
@@ -443,7 +446,7 @@ def wa_bandejas(c: dict | None = None) -> tuple[bool, list | str]:
                   for x in j.get("payload", [])]
 
 
-def enviar_wa(numero: str, mensaje: str, nombre: str = "", plantilla: str | dict = "") -> tuple[bool, str]:
+def enviar_wa(numero: str, mensaje: str, nombre: str = "", plantilla: str | dict = "", cola_id: int = 0) -> tuple[bool, str]:
     """Manda un WhatsApp por Chatwoot: busca (o crea) el contacto y su conversación en la bandeja de WhatsApp y escribe.
     Con `plantilla` ({"tpl", "idioma", "categoria", "body", "boton"}) manda la plantilla aprobada por Meta (template_params),
     que es lo único que WhatsApp oficial deja enviar fuera de la ventana de 24 h."""
@@ -513,7 +516,73 @@ def enviar_wa(numero: str, mensaje: str, nombre: str = "", plantilla: str | dict
     except Exception as e:  # noqa: BLE001
         return False, f"Sin conexión con Chatwoot: {type(e).__name__}: {str(e)[:150]}"
     ok = 200 <= cod < 300
+    if ok and cola_id and isinstance(j, dict):
+        # para seguir el estado real (entregado / leído / falló) que WhatsApp le informa a Chatwoot
+        if j.get("conversation_id"):  # respuesta = el mensaje
+            cv, mg = int(j.get("conversation_id") or 0), int(j.get("id") or 0)
+        else:  # respuesta = la conversación nueva (el id del mensaje se busca después)
+            cv, mg = int(j.get("id") or 0), 0
+        try:
+            with engine.begin() as cx:
+                cx.execute(text("REPLACE INTO iw_msg_wa_estado (cola_id, conv, msg, estado, error, enviado, actualizado) "
+                                "VALUES (:q, :c, :m, 'sent', '', NOW(), NOW())"), {"q": cola_id, "c": cv, "m": mg})
+        except Exception:  # noqa: BLE001
+            pass
     return ok, f"HTTP {cod}: {str(j)[:250]}"
+
+
+ESTADOS_WA = {"sent": "ENVIADO", "delivered": "ENTREGADO", "read": "LEÍDO", "failed": "FALLÓ"}
+# errores frecuentes de WhatsApp (Meta) explicados
+ERRORES_WA = {"131026": "No se pudo entregar: el número no tiene WhatsApp o su app está desactualizada",
+              "131047": "Fuera de la ventana de 24 h: hay que enviarlo con una plantilla aprobada",
+              "131049": "Meta no lo entregó para cuidar la experiencia del cliente (demasiados mensajes de marketing)",
+              "131050": "El cliente pidió no recibir mensajes de marketing",
+              "131042": "Problema de pago en la cuenta de WhatsApp Business",
+              "132000": "La cantidad de variables no coincide con la plantilla",
+              "132001": "La plantilla no existe o no está aprobada en ese idioma",
+              "132015": "La plantilla está pausada por baja calidad", "132016": "La plantilla está desactivada por baja calidad",
+              "131056": "Demasiados mensajes seguidos al mismo número; reintentar más tarde"}
+
+
+def _error_wa(err: str) -> str:
+    cod = re.match(r"\D*(\d{6})", err or "")
+    return f"{ERRORES_WA[cod.group(1)]} ({err})" if cod and cod.group(1) in ERRORES_WA else err
+
+
+def estados_wa(maximo: int = 200) -> int:
+    """Pregunta a Chatwoot el estado de los WhatsApp de las últimas 72 h que aún no están leídos ni fallidos."""
+    c = conf(WA_CLAVES)
+    if not (c["wa_url"] and c["wa_token"]):
+        return 0
+    pend = filas("SELECT e.cola_id, e.conv, e.msg, s.mensaje FROM iw_msg_wa_estado e JOIN smsmensajes s ON s.id=e.cola_id "
+                 "WHERE e.estado IN ('sent', 'delivered') AND e.conv>0 AND e.enviado >= :d ORDER BY e.actualizado LIMIT :l",
+                 d=datetime.now() - timedelta(hours=72), l=maximo)
+    n = 0
+    por_conv: dict = {}
+    for x in pend:
+        por_conv.setdefault(int(x["conv"]), []).append(x)
+    for conv, lst in por_conv.items():
+        try:
+            cod, j = _cw(c, "GET", f"/conversations/{conv}/messages")
+        except Exception:  # noqa: BLE001
+            continue
+        msgs = (j.get("payload") if isinstance(j, dict) else None) or []
+        salientes = [m for m in msgs if int(m.get("message_type") or 0) == 1]
+        for x in lst:
+            m = next((m for m in msgs if int(m.get("id") or 0) == int(x["msg"])), None) if x["msg"] else None
+            if not m and not x["msg"]:  # conversación nueva: su primer mensaje saliente
+                m = salientes[0] if salientes else None
+            if not m:
+                continue
+            est = str(m.get("status") or "sent")
+            err = _error_wa(str(((m.get("content_attributes") or {}).get("external_error")) or ""))[:300]
+            with engine.begin() as cx:
+                cx.execute(text("UPDATE iw_msg_wa_estado SET msg=:m, estado=:e, error=:r, actualizado=NOW() WHERE cola_id=:q"),
+                           {"m": int(m.get("id") or 0), "e": est if est in ESTADOS_WA else "sent", "r": err, "q": x["cola_id"]})
+                if est == "failed":
+                    cx.execute(text("UPDATE smsmensajes SET error=:r WHERE id=:q"), {"r": ("WhatsApp: " + (err or "no entregado"))[:500], "q": x["cola_id"]})
+            n += 1
+    return n
 
 
 def enviar_tg(chat: str, mensaje: str) -> tuple[bool, str]:
@@ -541,7 +610,7 @@ def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
                    "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) "
                    "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' ORDER BY s.id LIMIT :l",
                    p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo, hor=int(en_horario())):
-        ok, det = (enviar(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "") if proveedor == WA
+        ok, det = (enviar(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "", int(m["id"])) if proveedor == WA
                    else enviar(m["ndestino"], m["mensaje"]))
         with engine.begin() as c:
             c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),
@@ -552,12 +621,21 @@ def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
     return n
 
 
+_ULT_ESTADO = [0.0]
+
+
 def tick():
     """Cada ~30 s (hilo propio): colas de WhatsApp y Telegram y recordatorios del día."""
     tablas()
     w = conf(WA_CLAVES)
     if w["wa_activo"] == "on":
         _despachar(WA, enviar_wa, int(w["wa_pausa"] or 0))
+        if time.time() - _ULT_ESTADO[0] > 300:  # estado real de entrega cada 5 min
+            _ULT_ESTADO[0] = time.time()
+            try:
+                estados_wa()
+            except Exception:  # noqa: BLE001
+                pass
     t = conf(TG_CLAVES)
     if t["tgc_activo"] == "on":
         _despachar(TG, enviar_tg, int(t["tgc_pausa"] or 0))
