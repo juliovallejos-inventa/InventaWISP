@@ -43,6 +43,11 @@ TIPOS = [
     ("bienvenida", "Bienvenida", "Atención al cliente", "tipoaviso", "smsbienvenida", "smsbienvenida", "newuser", (0, 1, 1, 1), True),
 ]
 POR_CLAVE = {t[0]: t for t in TIPOS}
+# datos que se pueden mandar como variables {{1}}, {{2}}… de una plantilla de WhatsApp aprobada por Meta
+VARS_WA = [("nombre_cliente", "Nombre del cliente"), ("cedula_cliente", "DNI / RUC"), ("id_cliente", "Nº de cliente"),
+           ("total", "Monto de la factura"), ("deuda", "Deuda total"), ("vencimiento", "Vencimiento"), ("corte", "Fecha de corte"),
+           ("emitido", "Fecha de emisión"), ("nfactura", "Nº de factura"), ("plan", "Plan"), ("precio_plan", "Precio del plan"),
+           ("fecha_instalacion", "Fecha de instalación"), ("url_portal", "Portal del cliente")]
 # textos por defecto de plantillas que MikroWISP no tenía (se crean una vez; se editan en Ajustes › Editor plantillas)
 PLANTILLAS_NUEVAS = {
     "smsreconexion": ("SMS servicio reconectado", "Estimado(a) {nombre_cliente}, su servicio de internet fue reactivado. "
@@ -64,6 +69,10 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_envios (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME NOT NULL, "
                        "tipo VARCHAR(30) NOT NULL, cliente INT NOT NULL, ref VARCHAR(40) NOT NULL DEFAULT '', canal VARCHAR(10) NOT NULL, "
                        "cola_id INT NOT NULL DEFAULT 0, UNIQUE KEY u (tipo, cliente, ref, canal), KEY f (fecha))"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_wa_plantillas (tipo VARCHAR(30) PRIMARY KEY, nombre VARCHAR(120) NOT NULL DEFAULT '', "
+                       "idioma VARCHAR(10) NOT NULL DEFAULT 'es', categoria VARCHAR(20) NOT NULL DEFAULT 'UTILITY', "
+                       "variables VARCHAR(500) NOT NULL DEFAULT '', boton VARCHAR(200) NOT NULL DEFAULT '', por INT NOT NULL DEFAULT 0, "
+                       "fecha DATETIME NULL)"))
         for k, (desc, txt) in PLANTILLAS_NUEVAS.items():
             if not c.execute(text("SELECT COUNT(*) FROM formatos WHERE tipoaviso=:t"), {"t": k}).scalar():
                 c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
@@ -127,6 +136,27 @@ def _ultima_impaga(cid: int) -> int:
 
 
 def _datos(cid: int, fid: int) -> dict:
+    d = _datos_base(cid, fid)
+    try:
+        d.update(_datos_servicio(cid))
+    except Exception:  # noqa: BLE001
+        pass
+    if "deuda" not in d:
+        deuda = valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:c AND estado='No pagado'", c=cid) or 0
+        d["deuda"] = f"S/. {float(deuda):,.2f}"
+    return d
+
+
+def _datos_servicio(cid: int) -> dict:
+    """Datos extra para las plantillas de WhatsApp (bienvenida: plan, precio, fecha de instalación)."""
+    s = fila("SELECT p.plan, s.costo, s.instalado FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
+             "WHERE s.idcliente=:c ORDER BY s.id LIMIT 1", c=cid) or {}
+    inst = s.get("instalado")
+    return {"plan": s.get("plan") or "", "precio_plan": f"S/. {float(s.get('costo') or 0):,.2f}",
+            "fecha_instalacion": inst.strftime("%d/%m/%Y") if hasattr(inst, "strftime") else ""}
+
+
+def _datos_base(cid: int, fid: int) -> dict:
     if fid:
         from .plantillas import datos_factura
         try:
@@ -160,10 +190,31 @@ def _anotar(c, tipo: str, cid: int, ref: str, canal: str) -> bool:
                           {"t": tipo, "c": cid, "r": ref[:40], "k": canal}).rowcount)
 
 
-def _cola_movil(c, cid: int, numero: str, mensaje: str, proveedor: int, tipo: str) -> int:
+def _cola_movil(c, cid: int, numero: str, mensaje: str, proveedor: int, tipo: str, archivo: str = "") -> int:
     return c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
-                          "VALUES (:u, NOW(), :n, 'pendiente', :m, :p, '', :a, NOW(), 1, '')"),
-                     {"u": cid, "n": numero, "m": _lat1(mensaje)[:1000], "p": proveedor, "a": f"auto:{tipo}"}).lastrowid
+                          "VALUES (:u, NOW(), :n, 'pendiente', :m, :p, '', :a, NOW(), 1, :f)"),
+                     {"u": cid, "n": numero, "m": _lat1(mensaje)[:1000], "p": proveedor, "a": f"auto:{tipo}", "f": archivo}).lastrowid
+
+
+def wa_plantillas() -> dict:
+    tablas()
+    return {x["tipo"]: x for x in filas("SELECT * FROM iw_msg_wa_plantillas")}
+
+
+def params_wa(tipo: str, d: dict, pl: dict | None = None) -> dict | None:
+    """Plantilla de Meta para este aviso con sus variables ya llenas, o None si el aviso va como texto libre."""
+    pl = pl if pl is not None else wa_plantillas().get(tipo)
+    if not pl or not (pl.get("nombre") or "").strip():
+        return None
+    body = {}
+    for i, k in enumerate([x.strip() for x in (pl.get("variables") or "").split(",") if x.strip()], 1):
+        v = _html.unescape(str(d.get(k) if d.get(k) not in (None, "") else "-"))
+        body[str(i)] = " ".join(v.split())[:300]  # Meta no acepta saltos de línea ni tabulaciones en las variables
+    out = {"tpl": pl["nombre"].strip(), "idioma": pl.get("idioma") or "es", "categoria": pl.get("categoria") or "UTILITY", "body": body}
+    b = (pl.get("boton") or "").strip()
+    if b:
+        out["boton"] = _html.unescape(str(d.get(b) or "")) if b in dict(VARS_WA) else b
+    return out
 
 
 def _cola_correo(c, cid: int, destino: str, asunto: str, cuerpo: str, adjunto: str, fid: int) -> int:
@@ -236,7 +287,9 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
                     if not msj:
                         res[k] = "sin plantilla"
                         continue
-                    cola = _cola_movil(c, cid, dest, msj, {"sms": 3, "wa": WA, "telegram": TG}[k], tipo)
+                    tpl = params_wa(tipo, d) if k == "wa" else None
+                    cola = _cola_movil(c, cid, dest, msj, {"sms": 3, "wa": WA, "telegram": TG}[k], tipo,
+                                       json.dumps(tpl, ensure_ascii=False) if tpl else "")
                 else:
                     if t[6] in ("factura", "pago") and fid:
                         from .diseno import correo_html
@@ -288,22 +341,50 @@ def notificar_async(tipo: str, cid: int, fid: int = 0, ref: str = ""):
 
 
 # ---------------------------------------------------------------- recordatorios del día
+def regla_dias(i: int) -> tuple[str, int]:
+    """Cuándo sale el recordatorio #i para todos (Julio 20/12): ('ficha', 0) = días de la ficha de cada cliente (como MikroWISP),
+    ('v', n) = n días respecto al vencimiento (negativo = antes), ('c', n) = n días antes del corte, ('off', 0) = no se envía."""
+    v = ajuste(f"notif_rec{i}", "ficha")
+    if v in ("ficha", "off"):
+        return v, 0
+    try:
+        modo, n = v.split(":")
+        if modo in ("v", "c"):
+            return modo, int(n)
+    except ValueError:
+        pass
+    return "ficha", 0
+
+
+def dia_recordatorio(i: int, vencimiento, a: dict, regla: tuple[str, int] | None = None):
+    """Fecha en que toca el recordatorio #i de una factura que vence en `vencimiento` (a = fila de tblavisouser), o None."""
+    modo, n = regla or regla_dias(i)
+    if modo == "off":
+        return None
+    if modo == "v":
+        return vencimiento + timedelta(days=n)
+    if modo == "c":  # el corte llega el día siguiente a los días de gracia: 1 día antes del corte = último día de gracia
+        return vencimiento + timedelta(days=int(a.get("corteautomatico") or 0) + 1 - n)
+    try:
+        dias = int(a.get(("avisosms", "avisosms2", "avisosms3")[i - 1]) or 0)
+    except (TypeError, ValueError):
+        dias = 0
+    return vencimiento + timedelta(days=dias) if dias else None
+
+
 def recordatorios_del_dia(hoy: date) -> int:
-    """Como MikroWISP: un recordatorio por cada #1/#2/#3 que cae hoy (días antes/después del vencimiento de la factura impaga)."""
+    """Un recordatorio por cada #1/#2/#3 que cae hoy en una factura impaga (los días: regla general o la ficha del cliente)."""
     n = 0
-    clientes = {int(x["cliente"]): x for x in filas("SELECT cliente, avisosms, avisosms2, avisosms3 FROM tblavisouser")}
+    reglas_ = {i: regla_dias(i) for i in (1, 2, 3)}
+    clientes = {int(x["cliente"]): x for x in filas("SELECT cliente, avisosms, avisosms2, avisosms3, corteautomatico FROM tblavisouser")}
     for fx in filas("SELECT f.id, f.idcliente, f.vencimiento FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
                     "WHERE f.tipo=2 AND f.estado='No pagado' AND u.estado<>'RETIRADO' AND f.vencimiento BETWEEN :d AND :h",
                     d=hoy - timedelta(days=30), h=hoy + timedelta(days=15)):
         a = clientes.get(int(fx["idcliente"]))
         if not a or not fx["vencimiento"] or str(fx["vencimiento"]).startswith("0000"):
             continue
-        for i, k in enumerate(("avisosms", "avisosms2", "avisosms3"), 1):
-            try:
-                dias = int(a[k] or 0)
-            except (TypeError, ValueError):
-                dias = 0
-            if dias and fx["vencimiento"] + timedelta(days=dias) == hoy:
+        for i in (1, 2, 3):
+            if dia_recordatorio(i, fx["vencimiento"], a, reglas_[i]) == hoy:
                 res = notificar(f"recordatorio{i}", int(fx["idcliente"]), int(fx["id"]), ref=f"{fx['id']}")
                 if any(isinstance(v, int) for v in res.values()):
                     n += 1
@@ -360,8 +441,22 @@ def wa_bandejas(c: dict | None = None) -> tuple[bool, list | str]:
                   for x in j.get("payload", [])]
 
 
-def enviar_wa(numero: str, mensaje: str, nombre: str = "") -> tuple[bool, str]:
-    """Manda un WhatsApp por Chatwoot: busca (o crea) el contacto y su conversación en la bandeja de WhatsApp y escribe."""
+def enviar_wa(numero: str, mensaje: str, nombre: str = "", plantilla: str | dict = "") -> tuple[bool, str]:
+    """Manda un WhatsApp por Chatwoot: busca (o crea) el contacto y su conversación en la bandeja de WhatsApp y escribe.
+    Con `plantilla` ({"tpl", "idioma", "categoria", "body", "boton"}) manda la plantilla aprobada por Meta (template_params),
+    que es lo único que WhatsApp oficial deja enviar fuera de la ventana de 24 h."""
+    if isinstance(plantilla, str):
+        try:
+            plantilla = json.loads(plantilla) if plantilla.strip().startswith("{") else {}
+        except ValueError:
+            plantilla = {}
+    msj = {"content": mensaje, "message_type": "outgoing", "private": False}
+    if plantilla and plantilla.get("tpl"):
+        tp = {"name": plantilla["tpl"], "category": plantilla.get("categoria") or "UTILITY", "language": plantilla.get("idioma") or "es",
+              "processed_params": {"body": plantilla.get("body") or {}}}
+        if plantilla.get("boton"):
+            tp["processed_params"]["buttons"] = [{"type": "url", "parameter": str(plantilla["boton"])}]
+        msj["template_params"] = tp
     c = conf(WA_CLAVES)
     if not (c["wa_url"] and c["wa_token"] and c["wa_inbox"]):
         return False, "Falta configurar Chatwoot (URL, token y bandeja) en Ajustes › Servidores SMS › Configuración WTP"
@@ -390,8 +485,20 @@ def enviar_wa(numero: str, mensaje: str, nombre: str = "") -> tuple[bool, str]:
                 if int(x.get("inbox_id") or 0) == inbox and x.get("status") != "resolved":
                     conv = x.get("id")
                     break
+        if not conv and "template_params" in msj:  # la plantilla va como mensaje de una conversación nueva (sin texto libre)
+            fuente = ""
+            for ci in contacto.get("contact_inboxes") or []:
+                if int((ci.get("inbox") or {}).get("id") or ci.get("inbox_id") or 0) == inbox:
+                    fuente = ci.get("source_id") or ""
+            datos = {"inbox_id": inbox, "contact_id": cid}
+            if fuente:
+                datos["source_id"] = fuente
+            cod, j = _cw(c, "POST", "/conversations", datos)
+            if cod >= 300 or not isinstance(j, dict) or not j.get("id"):
+                return False, f"No se pudo abrir la conversación en Chatwoot (HTTP {cod}): {str(j)[:200]}"
+            conv = j["id"]
         if conv:
-            cod, j = _cw(c, "POST", f"/conversations/{conv}/messages", {"content": mensaje, "message_type": "outgoing", "private": False})
+            cod, j = _cw(c, "POST", f"/conversations/{conv}/messages", msj)
         else:
             fuente = ""
             for ci in contacto.get("contact_inboxes") or []:
@@ -428,10 +535,12 @@ def enviar_tg(chat: str, mensaje: str) -> tuple[bool, str]:
 
 def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
     n = 0
-    for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
-                   "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) ORDER BY s.id LIMIT :l",
+    for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, s.archivo, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
+                   "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) "
+                   "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' ORDER BY s.id LIMIT :l",
                    p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo, hor=int(en_horario())):
-        ok, det = enviar(m["ndestino"], m["mensaje"], m["nombre"] or "") if proveedor == WA else enviar(m["ndestino"], m["mensaje"])
+        ok, det = (enviar(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "") if proveedor == WA
+                   else enviar(m["ndestino"], m["mensaje"]))
         with engine.begin() as c:
             c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),
                       {"s": "enviado" if ok else "error", "e": "" if ok else det[:500], "i": m["id"]})

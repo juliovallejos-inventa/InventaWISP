@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
 <div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">Mensajería / Envío masivo</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
-{% if not gateway %}<div class="aviso err">No hay gateway de SMS activo (Ajustes › SMS): puedes dejar el lote en cola, pero no saldrá hasta activarlo.</div>{% endif %}
+{% if not gateway %}<div class="aviso err">No hay gateway de SMS activo (Ajustes › Servidores SMS): puedes dejar el lote en cola, pero los SMS no saldrán hasta activarlo.</div>{% endif %}
 {% macro multi(nombre, titulo, todos, items, campo) %}
 <div class="sm-ms" data-todos="{{ todos }}"><div class="sm-lbl">{{ titulo }}</div>
 <button type="button" class="sm-btn" onclick="abrir(this)"><span class="sm-res">{{ todos }}</span><i class="fa-solid fa-chevron-down"></i></button>
@@ -10,7 +10,7 @@
 <div class="sm-ops">{% for x in items %}<label><input type="checkbox" name="{{ nombre }}" value="{{ x.id }}" onchange="cambio(this)"> {{ x[campo] }}</label>{% endfor %}</div></div>
 <div class="sm-chips"></div></div>
 {% endmacro %}
-<form method="post" action="/mensajeria/masivo" id="fm" onsubmit="return confirm('¿Poner en cola '+(window._n??'los')+' SMS? Quedan pendientes hasta que pulses «Enviar ahora».')">
+<form method="post" action="/mensajeria/masivo" id="fm" onsubmit="return confirmar()">
 <div class="sm">
 <div class="panel sm-col"><div class="panel-cab azul"><span class="sm-num">1</span> ¿A quién se envía?</div><div class="panel-cuerpo">
 <div class="sm-lbl">Estado del cliente</div>
@@ -20,30 +20,43 @@
 {{ multi("router", "Router", "Todos los routers", routers, "nodo") }}
 {{ multi("plan", "Plan", "Todos los planes", planes, "plan") }}
 {{ multi("zona", "Ubicación", "Todas las ubicaciones", zonas, "zona") }}
-<div class="sm-total"><div><b id="tot">…</b> clientes reciben el SMS</div><small>Solo clientes con celular registrado</small></div>
+<div class="sm-total"><div><b id="tot">…</b> clientes reciben el mensaje</div><small>Solo clientes con celular registrado</small></div>
 <div id="mu" class="sm-mu"></div>
 </div></div>
 
 <div class="panel sm-col"><div class="panel-cab azul"><span class="sm-num">2</span> Mensaje</div><div class="panel-cuerpo">
+<div class="sm-lbl" style="margin-top:0">Enviar por <span class="sm-gris">(marca uno o los dos)</span></div>
+<div class="sm-can"><label class="s"><input type="checkbox" name="canal" value="sms" checked onchange="cambiaCanal()"><span><i class="fa-solid fa-comment-sms"></i> SMS</span></label>
+<label class="w"><input type="checkbox" name="canal" value="wa" onchange="cambiaCanal()"><span><i class="fa-brands fa-whatsapp"></i> WhatsApp</span></label></div>
+<div id="canerr" class="sm-nota" style="margin:8px 0 0" hidden>Marca SMS, WhatsApp o los dos.</div>
+{% if not wa_ok %}<div id="waerr" class="sm-nota" style="margin:8px 0 0" hidden><i class="fa-solid fa-circle-info"></i> WhatsApp aún no está activo (Ajustes › Servidores SMS › Configuración WTP). Puedes dejar el lote en cola, pero los WhatsApp no saldrán hasta activarlo.</div>{% endif %}
+<div id="watpl" class="sm-wat" hidden><div class="sm-lbl" style="margin-top:4px"><i class="fa-brands fa-whatsapp"></i> Plantilla de Meta para WhatsApp <span class="sm-gris">(opcional; sin plantilla el WhatsApp va como texto libre y solo llega a quien escribió en las últimas 24 h)</span></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><input class="f" name="wa_tpl" placeholder="Nombre exacto en Meta, p. ej. aviso_mantenimiento" style="flex:2;min-width:220px">
+<input class="f" name="wa_idioma" value="es" style="width:60px" title="Idioma">
+<select class="f" name="wa_categoria"><option>UTILITY</option><option>MARKETING</option></select></div>
+<input class="f" name="wa_vars" id="wavars" placeholder="Variables en orden, separadas por coma: primer_nombre,router,hoy de 2:00 a 4:00 pm" style="width:100%;margin-top:6px">
+<div class="sm-tags" style="margin:6px 0 0"><span>Agregar variable:</span>{% for k, n in tags.items() %}<a href="javascript:;" onclick="addv('{{ k }}')">{{ n }}</a>{% endfor %}</div>
+<small class="sm-gris">Lo que no sea un dato del cliente se manda tal cual (p. ej. el horario). El texto de abajo sigue siendo el del SMS (y el que queda en el historial).</small></div>
+<div style="height:12px"></div>
 <div class="sm-plant"><span>Empezar con:</span>
 <a href="javascript:;" onclick="plantilla('Estimado {primer_nombre}, por trabajos de mantenimiento el servicio de internet en su zona estará interrumpido hoy de 2:00 a 4:00 pm. Disculpe las molestias. Inventa')"><i class="fa-solid fa-triangle-exclamation"></i> Aviso de caída</a>
 <a href="javascript:;" onclick="plantilla('Estimado {primer_nombre}, el servicio en su zona ya fue restablecido. Gracias por su paciencia. Inventa')"><i class="fa-solid fa-circle-check"></i> Servicio restablecido</a>
 <a href="javascript:;" onclick="plantilla('Hola {primer_nombre}! Este mes mejora tu plan: 500 Mbps + TV por solo S/ 75. Responde SI y te llamamos. Inventa')"><i class="fa-solid fa-tag"></i> Promoción</a>
 <a href="javascript:;" onclick="plantilla('Estimado {primer_nombre}, tiene una deuda de {deuda}. Evite el corte pagando hoy. Inventa')"><i class="fa-solid fa-coins"></i> Recordatorio de deuda</a></div>
 <textarea class="f" name="mensaje" id="msg" rows="6" maxlength="1000" oninput="cc();contarT()" placeholder="Escribe aquí el mensaje…"></textarea>
-<div class="sm-cc"><span id="cc">0</span> caracteres · <b id="np">1</b> SMS por cliente <span class="sm-gris">(cada SMS hasta {{ limite }})</span></div>
+<div class="sm-cc"><span id="cc">0</span> caracteres<span id="ccs"> · <b id="np">1</b> SMS por cliente <span class="sm-gris">(cada SMS hasta {{ limite }})</span></span></div>
 <div class="sm-tags"><span>Insertar dato:</span>{% for k, n in tags.items() %}<a href="javascript:;" onclick="ins('{{ k }}')" title="{{ '{' ~ k ~ '}' }}">{{ n }}</a>{% endfor %}</div>
 <div class="sm-tel"><div class="sm-tel-cab"><i class="fa-solid fa-mobile-screen"></i> <span id="pvn">Vista previa</span></div><div id="pv" class="sm-burbuja sm-vacio">Escribe el mensaje para ver cómo le llega al cliente.</div></div>
-{% if gateway and not auto %}<div class="sm-nota"><i class="fa-solid fa-circle-info"></i> No sale nada al pulsar el botón: el lote queda <b>pendiente</b> abajo y tú decides cuándo pulsar «Enviar ahora».</div>{% endif %}
+{% if not auto %}<div class="sm-nota"><i class="fa-solid fa-circle-info"></i> No sale nada al pulsar el botón: el lote queda <b>pendiente</b> abajo y tú decides cuándo pulsar «Enviar ahora».</div>{% endif %}
 <button class="btn prim sm-go" id="btn" disabled><i class="fa-solid fa-paper-plane"></i> Poner en cola para <span id="tot2">…</span> clientes</button>
 </div></div>
 </div></form>
 
 <div class="panel"><div class="panel-cab"><i class="fa-solid fa-list"></i> Últimos envíos masivos</div><div class="panel-cuerpo">
-{% if lotes %}<table class="t"><tr><th>Fecha</th><th>Mensaje (ejemplo)</th><th class="num">Total</th><th class="num">Pendientes</th><th class="num">Enviados</th><th class="num">Errores</th><th></th></tr><tr class="filtro" hidden></tr>
-{% for l in lotes %}<tr><td style="white-space:nowrap">{{ l.fecha.strftime('%d/%m/%Y %H:%M') if l.fecha }}</td><td style="max-width:460px;white-space:normal">{{ l.muestra }}</td><td class="num">{{ l.n }}</td><td class="num">{{ l.pendientes|int }}</td><td class="num" style="color:#43a047">{{ l.enviados|int }}</td><td class="num" style="color:#e05545">{{ l.errores|int }}</td>
-<td style="white-space:nowrap">{% if l.pendientes|int %}<form method="post" action="/mensajeria/masivo/{{ l.lote }}/enviar" style="display:inline" onsubmit="return confirm('¿Enviar AHORA {{ l.pendientes|int }} SMS por el gateway? No se puede deshacer.')"><button class="btn prim" style="padding:3px 10px"><i class="fa-solid fa-paper-plane"></i> Enviar ahora</button></form>
-<form method="post" action="/mensajeria/masivo/{{ l.lote }}/cancelar" style="display:inline" onsubmit="return confirm('¿Cancelar los {{ l.pendientes|int }} SMS pendientes de este lote?')"><button class="btn" style="padding:3px 10px">Cancelar</button></form>{% endif %}
+{% if lotes %}<table class="t"><tr><th>Fecha</th><th>Canal</th><th>Mensaje (ejemplo)</th><th class="num">Total</th><th class="num">Pendientes</th><th class="num">Enviados</th><th class="num">Errores</th><th></th></tr><tr class="filtro" hidden></tr>
+{% for l in lotes %}<tr><td style="white-space:nowrap">{{ l.fecha.strftime('%d/%m/%Y %H:%M') if l.fecha }}</td><td style="white-space:nowrap">{% if l.sms|int %}<span class="sm-tag s">SMS</span>{% endif %}{% if l.wa|int %}<span class="sm-tag w">WhatsApp</span>{% endif %}</td><td style="max-width:460px;white-space:normal">{{ l.muestra }}</td><td class="num">{{ l.n }}</td><td class="num">{{ l.pendientes|int }}</td><td class="num" style="color:#43a047">{{ l.enviados|int }}</td><td class="num" style="color:#e05545">{{ l.errores|int }}</td>
+<td style="white-space:nowrap">{% if l.pendientes|int %}<form method="post" action="/mensajeria/masivo/{{ l.lote }}/enviar" style="display:inline" onsubmit="return confirm('¿Enviar AHORA {{ l.pendientes|int }} mensajes? No se puede deshacer.')"><button class="btn prim" style="padding:3px 10px"><i class="fa-solid fa-paper-plane"></i> Enviar ahora</button></form>
+<form method="post" action="/mensajeria/masivo/{{ l.lote }}/cancelar" style="display:inline" onsubmit="return confirm('¿Cancelar los {{ l.pendientes|int }} mensajes pendientes de este lote?')"><button class="btn" style="padding:3px 10px">Cancelar</button></form>{% endif %}
 <a class="btn" style="padding:3px 10px" href="/mensajeria/enviados">Ver detalle</a></td></tr>{% endfor %}</table>
 {% else %}<p style="color:#777;margin:0">Aún no hay envíos masivos.</p>{% endif %}
 </div></div>
@@ -73,10 +86,22 @@
 .sm-burbuja{background:#fff;border-radius:12px 12px 12px 3px;padding:10px 13px;box-shadow:0 1px 2px rgba(0,0,0,.12);white-space:pre-wrap;font-size:13.5px;line-height:1.45}.sm-vacio{color:#999;font-style:italic}
 .sm-nota{font-size:12px;color:#8a6d00;background:#fff8e1;border-radius:6px;padding:8px 10px;margin:14px 0 0}
 .sm-go{margin-top:14px;padding:10px 18px;font-size:14px}.sm-go:disabled{opacity:.5;cursor:not-allowed}
+.sm-can{display:flex;gap:8px}.sm-can label{margin:0;cursor:pointer}.sm-can input{display:none}
+.sm-can span{display:inline-flex;align-items:center;gap:7px;padding:7px 16px;border:1px solid #d1d5da;border-radius:6px;font-size:13px;color:#555;background:#fff}
+.sm-can span:hover{border-color:#999}.sm-can .s input:checked+span{background:var(--azul);border-color:var(--azul);color:#fff}
+.sm-can .w input:checked+span{background:#25a244;border-color:#25a244;color:#fff}
+.sm-wat{background:#f3fbf5;border:1px solid #cfe9d7;border-radius:8px;padding:8px 10px;margin-top:10px}
+.sm-tag{display:inline-block;font-size:11px;border-radius:10px;padding:1px 8px;margin-right:4px;color:#fff}.sm-tag.s{background:var(--azul)}.sm-tag.w{background:#25a244}
 @media(max-width:900px){.sm{grid-template-columns:1fr}}
 </style>
 <script>
 const LIM={{ limite }},F=document.getElementById('fm'),M=document.getElementById('msg');let tq;
+function canales(){return [...F.querySelectorAll('input[name=canal]:checked')].map(x=>x.value)}
+function addv(k){const i=document.getElementById('wavars');const v=i.value.split(',').map(x=>x.trim()).filter(Boolean);v.push(k);i.value=v.join(',')}
+function cambiaCanal(){const c=canales();document.getElementById('watpl').hidden=!c.includes('wa');document.getElementById('canerr').hidden=!!c.length;const we=document.getElementById('waerr');if(we)we.hidden=!c.includes('wa');
+ document.getElementById('ccs').hidden=!c.includes('sms');contar()}
+function confirmar(){const c=canales();if(!c.length){alert('Marca SMS, WhatsApp o los dos.');return false}
+ const nom=c.map(x=>x=='sms'?'SMS':'WhatsApp').join(' y ');return confirm('¿Poner en cola el mensaje para '+(window._n??'los')+' clientes por '+nom+'? Queda pendiente hasta que pulses «Enviar ahora».')}
 function cerrarTodo(){document.querySelectorAll('.sm-pop').forEach(x=>{x.hidden=true;x.closest('.sm-ms').classList.remove('on')})}
 function abrir(b){const ms=b.closest('.sm-ms'),p=ms.querySelector('.sm-pop'),ab=p.hidden;cerrarTodo();
  if(ab){p.style.top=(b.offsetTop+b.offsetHeight)+'px';p.hidden=false;ms.classList.add('on');p.querySelector('.sm-bus').focus()}}
@@ -95,7 +120,7 @@ function cc(){const n=M.value.length;document.getElementById('cc').textContent=n
 function contarT(){clearTimeout(tq);tq=setTimeout(contar,400)}
 async function contar(){const q=new URLSearchParams(new FormData(F));const j=await (await fetch('/mensajeria/masivo/contar?'+q)).json();window._n=j.n;
  document.getElementById('tot').textContent=j.n.toLocaleString('es-PE');document.getElementById('tot2').textContent=j.n.toLocaleString('es-PE');
- document.getElementById('btn').disabled=!j.n||!M.value.trim();
+ document.getElementById('btn').disabled=!j.n||!M.value.trim()||!canales().length;
  const pv=document.getElementById('pv');pv.textContent=j.ejemplo||'Escribe el mensaje para ver cómo le llega al cliente.';pv.classList.toggle('sm-vacio',!j.ejemplo);
  document.getElementById('pvn').textContent=j.ejemplo&&j.muestra.length?'Así le llega a '+j.muestra[0].nombre:'Vista previa';
  document.getElementById('mu').textContent=j.n?'Por ejemplo: '+j.muestra.slice(0,5).map(x=>x.nombre).join(', ')+(j.n>5?'…':''):'Ningún cliente con celular cumple el filtro.'}
