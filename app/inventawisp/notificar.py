@@ -341,22 +341,50 @@ def notificar_async(tipo: str, cid: int, fid: int = 0, ref: str = ""):
 
 
 # ---------------------------------------------------------------- recordatorios del día
+def regla_dias(i: int) -> tuple[str, int]:
+    """Cuándo sale el recordatorio #i para todos (Julio 20/12): ('ficha', 0) = días de la ficha de cada cliente (como MikroWISP),
+    ('v', n) = n días respecto al vencimiento (negativo = antes), ('c', n) = n días antes del corte, ('off', 0) = no se envía."""
+    v = ajuste(f"notif_rec{i}", "ficha")
+    if v in ("ficha", "off"):
+        return v, 0
+    try:
+        modo, n = v.split(":")
+        if modo in ("v", "c"):
+            return modo, int(n)
+    except ValueError:
+        pass
+    return "ficha", 0
+
+
+def dia_recordatorio(i: int, vencimiento, a: dict, regla: tuple[str, int] | None = None):
+    """Fecha en que toca el recordatorio #i de una factura que vence en `vencimiento` (a = fila de tblavisouser), o None."""
+    modo, n = regla or regla_dias(i)
+    if modo == "off":
+        return None
+    if modo == "v":
+        return vencimiento + timedelta(days=n)
+    if modo == "c":  # el corte llega el día siguiente a los días de gracia: 1 día antes del corte = último día de gracia
+        return vencimiento + timedelta(days=int(a.get("corteautomatico") or 0) + 1 - n)
+    try:
+        dias = int(a.get(("avisosms", "avisosms2", "avisosms3")[i - 1]) or 0)
+    except (TypeError, ValueError):
+        dias = 0
+    return vencimiento + timedelta(days=dias) if dias else None
+
+
 def recordatorios_del_dia(hoy: date) -> int:
-    """Como MikroWISP: un recordatorio por cada #1/#2/#3 que cae hoy (días antes/después del vencimiento de la factura impaga)."""
+    """Un recordatorio por cada #1/#2/#3 que cae hoy en una factura impaga (los días: regla general o la ficha del cliente)."""
     n = 0
-    clientes = {int(x["cliente"]): x for x in filas("SELECT cliente, avisosms, avisosms2, avisosms3 FROM tblavisouser")}
+    reglas_ = {i: regla_dias(i) for i in (1, 2, 3)}
+    clientes = {int(x["cliente"]): x for x in filas("SELECT cliente, avisosms, avisosms2, avisosms3, corteautomatico FROM tblavisouser")}
     for fx in filas("SELECT f.id, f.idcliente, f.vencimiento FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
                     "WHERE f.tipo=2 AND f.estado='No pagado' AND u.estado<>'RETIRADO' AND f.vencimiento BETWEEN :d AND :h",
                     d=hoy - timedelta(days=30), h=hoy + timedelta(days=15)):
         a = clientes.get(int(fx["idcliente"]))
         if not a or not fx["vencimiento"] or str(fx["vencimiento"]).startswith("0000"):
             continue
-        for i, k in enumerate(("avisosms", "avisosms2", "avisosms3"), 1):
-            try:
-                dias = int(a[k] or 0)
-            except (TypeError, ValueError):
-                dias = 0
-            if dias and fx["vencimiento"] + timedelta(days=dias) == hoy:
+        for i in (1, 2, 3):
+            if dia_recordatorio(i, fx["vencimiento"], a, reglas_[i]) == hoy:
                 res = notificar(f"recordatorio{i}", int(fx["idcliente"]), int(fx["id"]), ref=f"{fx['id']}")
                 if any(isinstance(v, int) for v in res.values()):
                     n += 1

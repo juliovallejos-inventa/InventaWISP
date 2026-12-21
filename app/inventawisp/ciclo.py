@@ -302,7 +302,7 @@ def avisos(fecha: date, historico: bool = False) -> dict:
     cada uno por el medio de la configuración del cliente. Con historico=True reconstruye un día pasado
     (facturas emitidas ese día y deuda vigente a esa fecha)."""
     clientes = {int(c["id"]): c for c in filas(
-        "SELECT u.id, u.nombre, u.movil, u.correo, u.estado, a.tipoaviso, a.tiporecordatorio, a.avisosms, a.avisosms2, a.avisosms3, "
+        "SELECT u.id, u.nombre, u.movil, u.correo, u.estado, a.tipoaviso, a.tiporecordatorio, a.avisosms, a.avisosms2, a.avisosms3, a.corteautomatico, "
         "a.id_telegram FROM usuarios u JOIN tblavisouser a ON a.cliente=u.id WHERE u.estado<>'RETIRADO'")}
     nuevas = (filas("SELECT idcliente FROM facturas WHERE tipo=2 AND emitido=:f", f=fecha) if historico
               else [{"idcliente": x["cliente"]} for x in facturas_a_crear(fecha)])
@@ -325,9 +325,9 @@ def avisos(fecha: date, historico: bool = False) -> dict:
         c = clientes.get(int(fx["idcliente"]))
         if not c or int(fx["idcliente"]) in ya:
             continue
-        for k in ("avisosms", "avisosms2", "avisosms3"):
-            n = int(c[k] or 0)
-            if n and fx["vencimiento"] + timedelta(days=n) == fecha:  # MikroWISP envía uno por cada recordatorio que cae ese día
+        from .notificar import dia_recordatorio, regla_dias
+        for i in (1, 2, 3):
+            if dia_recordatorio(i, fx["vencimiento"], c, regla_dias(i)) == fecha:  # uno por cada recordatorio que cae ese día
                 for m in _medios(c["tiporecordatorio"], c):
                     out["recordatorio"][m] += 1
                 ya.add(int(fx["idcliente"]))

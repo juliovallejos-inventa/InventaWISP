@@ -50,6 +50,7 @@ def configuracion(request: Request, ok: str = "", error: str = "", cliente: int 
         prueba = _simular(cliente, tipo)
     ajustes = {k: nt.ajuste(k) for k in ("notif_auto", "notif_prueba_movil", "notif_prueba_correo")}
     ajustes.update(desde=nt.horario()[0], hasta=nt.horario()[1], hora_rec=nt.ajuste("notif_hora_recordatorios", "09:00"))
+    ajustes["rec"] = {i: nt.regla_dias(i) for i in (1, 2, 3)}
     from .main import pagina
     return pagina(request, "mensajeria_config.html", titulo="Configuración de mensajes", filas=filas_, proximos=PROXIMOS,
                   canales=canales, aj=ajustes, ok=ok, error=error, prueba=prueba, tipos=[(t[0], t[1]) for t in nt.TIPOS],
@@ -123,6 +124,13 @@ async def general(request: Request):
     correo = (f.get("prueba_correo") or "").strip()
     if correo and "@" not in correo:
         return RedirectResponse("/mensajeria/configuracion?error=" + quote("El correo de prueba no es válido"), status_code=303)
+    for i in (1, 2, 3):
+        modo = f.get(f"rec{i}_modo") or "ficha"
+        try:
+            n = int(f.get(f"rec{i}_dias") or 0)
+        except ValueError:
+            n = 0
+        nt.guardar_ajuste(f"notif_rec{i}", f"{modo}:{max(-60, min(60, n))}" if modo in ("v", "c") else ("off" if modo == "off" else "ficha"))
     auto = "on" if f.get("auto") else ""
     antes = nt.ajuste("notif_auto")
     for k, v in (("notif_hora_desde", desde), ("notif_hora_hasta", hasta), ("notif_hora_recordatorios", rec),

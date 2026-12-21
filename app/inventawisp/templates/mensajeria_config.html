@@ -33,8 +33,18 @@ Canales hoy: SMS <span class="mc-est {{ 'mc-on' if canales.sms and canales.sms_a
 <div><label>Hora de los recordatorios</label><input class="f" name="hora_rec" value="{{ aj.hora_rec }}" style="width:70px"></div>
 <div><label>Modo prueba: celular</label><input class="f" name="prueba_movil" value="{{ aj.notif_prueba_movil }}" placeholder="vacío = al cliente" style="width:150px"></div>
 <div><label>Modo prueba: correo</label><input class="f" name="prueba_correo" value="{{ aj.notif_prueba_correo }}" placeholder="vacío = al cliente" style="width:200px"></div>
+<div class="mc-rec"><label>¿Cuándo sale cada recordatorio? <span style="font-weight:400;color:#5a6b85">(solo a quien tiene la factura sin pagar)</span></label>
+{% for i in (1, 2, 3) %}{% set r = aj.rec[i] %}<div class="mc-rec-f"><b>Recordatorio #{{ i }}</b>
+<select class="f" name="rec{{ i }}_modo" data-i="{{ i }}">{% for v, t in [('ficha', 'Según la ficha de cada cliente'), ('v', 'Días respecto al vencimiento'), ('c', 'Días antes del corte'), ('off', 'No enviar')] %}<option value="{{ v }}" {{ 'selected' if r[0] == v }}>{{ t }}</option>{% endfor %}</select>
+<input class="f" type="number" name="rec{{ i }}_dias" value="{{ r[1] }}" min="-60" max="60" style="width:70px" {{ 'hidden' if r[0] not in ('v', 'c') }}>
+<small class="mc-rec-h" style="color:#5a6b85"></small></div>{% endfor %}</div>
 <div><button class="btn azul"><i class="fa-solid fa-floppy-disk"></i> Guardar</button></div>
 </form>
+<style>.mc-rec{flex-basis:100%}.mc-rec-f{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}.mc-rec-f b{width:120px;font-size:12.5px}</style>
+<script>(()=>{const h=(s)=>{const f=s.closest('.mc-rec-f'),i=f.querySelector('input'),t=f.querySelector('.mc-rec-h'),v=s.value,n=parseInt(i.value||0);
+i.hidden=!(v=='v'||v=='c');t.textContent=v=='v'?(n<0?`${-n} día(s) antes del vencimiento`:n>0?`${n} día(s) después del vencimiento`:'el día del vencimiento'):
+v=='c'?(n>0?`${n} día(s) antes del corte (con 3 días de gracia, 1 = el último día de gracia)`:'el día del corte'):v=='ficha'?'días de la ficha (hoy están mezclados entre clientes)':'no se envía';};
+document.querySelectorAll('.mc-rec-f select').forEach(s=>{h(s);s.addEventListener('change',()=>h(s));s.closest('.mc-rec-f').querySelector('input').addEventListener('input',()=>h(s))})})();</script>
 <p style="font-size:12px;color:#5a6b85;margin:8px 0 0">Con los avisos <b>apagados</b> no se encola nada. En <b>modo prueba</b> lo que iría a los clientes llega a ese celular / correo (máximo 15 avisos al día, para no llenarlo).
 Lo que se genera de madrugada (facturas 03:30) espera al horario para salir por SMS, WhatsApp y Telegram; el correo sale a cualquier hora.</p>
 </div></div>
