@@ -138,6 +138,7 @@ def _inicio() -> None:
     try:  # una vez: a jefes de ventas y coordinadores que ya existían se les suma lo corporativo y Proformas
         from . import accesos as _acc
         _acc.corporativo_roles()
+        _acc.empresas_solo_admin()  # una vez: Empresas del grupo solo para administradores
     except Exception:  # noqa: BLE001
         pass
     try:
