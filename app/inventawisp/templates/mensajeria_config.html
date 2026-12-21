@@ -74,20 +74,22 @@ Las alertas internas al personal (router caído, respaldos) no están aquí: sig
 <div class="panel"><div class="panel-cab azul"><i class="fa-brands fa-whatsapp"></i>&nbsp; Plantillas de WhatsApp (Meta) · inventaBOT</div><div class="panel-cuerpo">
 <p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px">El SMS usa su propio texto (<a href="/ajustes/plantillas">Ajustes › Editor plantillas</a>). WhatsApp oficial solo deja escribir primero con una <b>plantilla aprobada por Meta</b>:
 crea la plantilla en Meta / Chatwoot con variables {{ '{{1}}' }}, {{ '{{2}}' }}… y aquí pon su <b>nombre exacto</b> y qué dato va en cada variable, en orden. Si dejas el nombre vacío, ese aviso va por WhatsApp como texto libre (igual que el SMS), que solo llega si el cliente escribió en las últimas 24 h.</p>
-<div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Aviso</th><th>Nombre de la plantilla en Meta</th><th>Idioma</th><th>Categoría</th><th>Variables en orden ({{ '{{1}}' }}, {{ '{{2}}' }}…)</th><th>Botón con enlace (opcional)</th></tr>
+<div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Aviso</th><th>Nombre de la plantilla en Meta</th><th>Idioma</th><th>Categoría</th><th>Variables en orden ({{ '{{1}}' }}, {{ '{{2}}' }}…)</th><th>Final del enlace del botón (opcional)</th></tr>
 {% for t in filas %}{% set w = wapl.get(t.clave, {}) %}<tr><td><b>{{ t.nombre }}</b></td>
 <td><input class="f" name="{{ t.clave }}__nombre" value="{{ w.nombre or '' }}" placeholder="p. ej. {{ t.clave }}_inventa" style="width:190px"></td>
 <td><input class="f" name="{{ t.clave }}__idioma" value="{{ w.idioma or 'es' }}" style="width:60px"></td>
 <td><select class="f" name="{{ t.clave }}__categoria">{% for c in ['UTILITY', 'MARKETING'] %}<option {{ 'selected' if (w.categoria or 'UTILITY') == c }}>{{ c }}</option>{% endfor %}</select></td>
 <td><input class="f wa-vars" name="{{ t.clave }}__variables" value="{{ w.variables or '' }}" placeholder="nombre_cliente,total,vencimiento" style="width:100%;min-width:260px"></td>
-<td><select class="f" name="{{ t.clave }}__boton"><option value="">Sin botón / enlace fijo</option>{% for k, n in vars_wa %}<option value="{{ k }}" {{ 'selected' if w.boton == k }}>{{ n }}</option>{% endfor %}</select></td></tr>{% endfor %}</table></div>
-<div style="font-size:12px;margin-top:10px;line-height:1.9"><span style="color:#5a6b85">Datos disponibles (clic para agregar a la última casilla de variables que tocaste):</span>
+<td><input class="f wa-btn" name="{{ t.clave }}__boton" value="{{ w.boton or '' }}" placeholder="p. ej. {cedula_cliente}" style="width:100%;min-width:230px"></td></tr>{% endfor %}</table></div>
+<div style="font-size:12px;margin-top:10px;line-height:1.9"><span style="color:#5a6b85">Datos disponibles (clic para agregar a la última casilla de variables o de enlace que tocaste):</span>
 {% for k, n in vars_wa %}<a href="javascript:;" class="wa-chip" data-k="{{ k }}" title="{{ k }}">{{ n }}</a>{% endfor %}</div>
+<p style="font-size:12px;color:#5a6b85;margin:8px 0 0"><b>Botón con enlace:</b> la URL del botón se escribe en Meta al crear la plantilla. Si es fija (p. ej. https://inventa.pe/como-pagar), deja esta casilla vacía.
+Si es dinámica, en Meta termina en {{ '{{1}}' }} (p. ej. https://sistema.inventa.red/pagar/{{ '{{1}}' }}) y aquí escribes lo que va en lugar de {{ '{{1}}' }}: un texto fijo o un dato del cliente entre llaves, como {cedula_cliente}.</p>
 <div style="margin-top:12px"><button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar plantillas de WhatsApp</button></div>
 </div></div></form>
 <style>.wa-chip{display:inline-block;background:#e7f6ec;color:#1f7a3d;border-radius:4px;padding:1px 8px;margin:0 4px 4px 0}.wa-chip:hover{background:#cdeed7}</style>
-<script>(()=>{let ult=document.querySelector('.wa-vars');document.querySelectorAll('.wa-vars').forEach(i=>i.addEventListener('focus',()=>ult=i));
-document.querySelectorAll('.wa-chip').forEach(a=>a.addEventListener('click',()=>{if(!ult)return;const v=ult.value.split(',').map(x=>x.trim()).filter(Boolean);v.push(a.dataset.k);ult.value=v.join(',');ult.focus()}))})();</script>
+<script>(()=>{let ult=document.querySelector('.wa-vars');document.querySelectorAll('.wa-vars,.wa-btn').forEach(i=>i.addEventListener('focus',()=>ult=i));
+document.querySelectorAll('.wa-chip').forEach(a=>a.addEventListener('click',()=>{if(!ult)return;if(ult.classList.contains('wa-btn')){ult.value+='{'+a.dataset.k+'}';ult.focus();return}const v=ult.value.split(',').map(x=>x.trim()).filter(Boolean);v.push(a.dataset.k);ult.value=v.join(',');ult.focus()}))})();</script>
 
 <div class="panel"><div class="panel-cab azul">Probar con un cliente (no envía nada)</div><div class="panel-cuerpo">
 <form method="get" action="/mensajeria/configuracion" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

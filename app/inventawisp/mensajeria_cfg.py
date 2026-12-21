@@ -160,7 +160,7 @@ async def whatsapp(request: Request):
             cat = (f.get(f"{k}__categoria") or "UTILITY").strip().upper()
             cat = cat if cat in ("UTILITY", "MARKETING") else "UTILITY"
             var = ",".join(v for v in [x.strip() for x in (f.get(f"{k}__variables") or "").replace(" ", ",").split(",")] if v in validas)
-            boton = (f.get(f"{k}__boton") or "").strip()[:200]
+            boton = "".join((f.get(f"{k}__boton") or "").split())[:200]
             c.execute(text("INSERT INTO iw_msg_wa_plantillas (tipo, nombre, idioma, categoria, variables, boton, por, fecha) "
                            "VALUES (:t, :n, :i, :c, :v, :b, :p, NOW()) ON DUPLICATE KEY UPDATE nombre=:n, idioma=:i, categoria=:c, "
                            "variables=:v, boton=:b, por=:p, fecha=NOW()"),

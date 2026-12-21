@@ -213,7 +213,9 @@ def params_wa(tipo: str, d: dict, pl: dict | None = None) -> dict | None:
     out = {"tpl": pl["nombre"].strip(), "idioma": pl.get("idioma") or "es", "categoria": pl.get("categoria") or "UTILITY", "body": body}
     b = (pl.get("boton") or "").strip()
     if b:
-        out["boton"] = _html.unescape(str(d.get(b) or "")) if b in dict(VARS_WA) else b
+        if b in dict(VARS_WA):  # compatibilidad: antes se elegía un dato de la lista
+            b = "{" + b + "}"
+        out["boton"] = re.sub(r"\{(\w+)\}", lambda m: _html.unescape(str(d.get(m.group(1)) or "")) if m.group(1) in dict(VARS_WA) else m.group(0), b)
     return out
 
 
