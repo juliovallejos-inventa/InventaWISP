@@ -17,7 +17,7 @@
 .pf-chip{display:flex;align-items:center;gap:12px;border:1px solid #bfe3d2;background:#f1fbf6;border-radius:10px;padding:10px 14px}.pf-chip b{color:#1f3b66;font-size:14.5px}.pf-chip-s{font-size:12.5px;color:#6b778a}
 .pf-preg{font-weight:600;color:#1f3b66;margin-bottom:8px}.pf-busca-f{display:flex;gap:8px;flex-wrap:wrap}.pf-lupa{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#94a3b8}#pf-q{padding-left:32px;width:100%;box-sizing:border-box;margin:0}
 .pf-res{position:absolute;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid #d9e1ec;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.15);z-index:20;max-height:320px;overflow:auto;display:none}
-.pf-res a{display:flex;gap:10px;align-items:center;padding:9px 12px;color:#24324a;text-decoration:none;border-bottom:1px solid #f0f3f7;cursor:pointer}.pf-res a:hover,.pf-res a.on{background:#f3f6fd}.pf-res small{color:#6b778a}.pf-res .vacio{padding:12px;color:#6b778a;font-size:13px}
+.pf-res a{display:flex;gap:10px;align-items:center;padding:9px 12px;color:#24324a;text-decoration:none;border-bottom:1px solid #f0f3f7;cursor:pointer}.pf-res a:hover,.pf-res a.on{background:#f3f6fd}.pf-res small{color:#6b778a}.pf-res a.ajeno{cursor:not-allowed;opacity:.6;background:#fafbfc}.pf-res .vacio{padding:12px;color:#6b778a;font-size:13px}
 #pf-cn{border:0;border-radius:14px;padding:0;width:min(560px,94vw);box-shadow:0 24px 60px rgba(15,23,42,.35)}#pf-cn::backdrop{background:rgba(15,23,42,.5)}
 #pf-cn header{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #eef1f5}#pf-cn header b{font-size:15px;color:#1f3b66}#pf-cn header button{margin-left:auto;border:0;background:none;font-size:18px;color:#6b778a;cursor:pointer}
 #pf-cn .cn-b{padding:16px 18px;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}#pf-cn .cn-b label{font-size:12px;color:#6b778a}#pf-cn .cn-b .f{width:100%;box-sizing:border-box;margin-top:3px}#pf-cn .full{grid-column:1/-1}
@@ -139,7 +139,7 @@
 <label>Correo <span class="req">*</span><input class="f" id="cn-correo" type="email" placeholder="facturas@empresa.pe"></label>
 <label>Teléfono <span class="req">*</span><input class="f" id="cn-tel" placeholder="938 111 457"></label>
 <label class="full">Dirección<input class="f" id="cn-dir"></label>
-<small class="full" style="color:#6b778a">Se registra en Clientes sin servicio. Si ya existe un cliente con ese DNI/RUC, se usa ese.</small>
+<small class="full" style="color:#6b778a">Se registra en Clientes sin servicio y como corporativo a tu cargo. Si ya existe un cliente con ese DNI/RUC, se usa ese.</small>
 </div>
 <footer><small id="cn-err" style="color:#c9372c;margin-right:auto;align-self:center"></small><button type="button" class="btn" id="cn-c">Cancelar</button><button type="button" class="btn prim" id="cn-ok"><i class="fa-solid fa-floppy-disk"></i> Registrar y usar</button></footer></dialog>
 <template id="pf-fila"><div class="pf-row"><div class="pf-r1">
@@ -215,8 +215,8 @@ $('#pf-q').addEventListener('input',()=>{clearTimeout(tq);const q=$('#pf-q').val
  tq=setTimeout(async()=>{const l=await (await fetch('/erp/proformas/clientes.json?q='+encodeURIComponent(q))).json();res.innerHTML='';
   if(!l.length){const v=document.createElement('div');v.className='vacio';v.textContent='No hay clientes con «'+q+'». Regístralo con «No → registrar cliente nuevo».';res.appendChild(v)}
   l.forEach(c=>{const a=document.createElement('a');const i=document.createElement('i');i.className='fa-solid '+(c.corp?'fa-building':'fa-user');i.style.color=c.corp?'#1e4fd1':'#94a3b8';
-   const t=document.createElement('div');t.style.flex='1';const b=document.createElement('b');b.textContent=c.nombre;const sm=document.createElement('small');sm.textContent=' · '+(c.doc||'sin doc')+' · '+c.estado+(c.corp?' · corporativo':'')+' · #'+c.id;
-   t.append(b,sm);a.append(i,t);a.addEventListener('click',async()=>{const d=await (await fetch('/erp/proformas/cliente.json?id='+c.id)).json();elegir(d)});res.appendChild(a)});
+   const t=document.createElement('div');t.style.flex='1';const b=document.createElement('b');b.textContent=c.nombre;const sm=document.createElement('small');sm.textContent=' · '+(c.doc||'sin doc')+' · '+c.estado+(c.corp?' · corporativo':'')+(c.cartera?' · cartera de '+c.cartera:'')+' · #'+c.id;
+   t.append(b,sm);a.append(i,t);if(c.ajeno){a.classList.add('ajeno');a.title='Está en la cartera de '+c.cartera+': puedes verlo, pero no hacerle proformas';const lk=document.createElement('i');lk.className='fa-solid fa-lock';lk.style.color='#b97400';a.append(lk);res.appendChild(a);return}a.addEventListener('click',async()=>{const d=await (await fetch('/erp/proformas/cliente.json?id='+c.id)).json();elegir(d)});res.appendChild(a)});
   res.style.display='block'},250)});
 document.addEventListener('click',e=>{if(!e.target.closest('#pf-busca'))res.style.display='none'});
 $('#pf-nuevo-b').addEventListener('click',()=>{['cn-doc','cn-nombre','cn-correo','cn-tel','cn-dir'].forEach(i=>$('#'+i).value='');$('#cn-m').textContent='';$('#cn-err').textContent='';
@@ -230,7 +230,7 @@ async function buscarDoc(){const n=$('#cn-doc').value.replace(/\D/g,''),m=$('#cn
    m.style.color='#0a7a50';m.textContent='Encontrado: '+d.data.nombre}else{m.style.color='#c9372c';m.textContent=d.salida||'No encontrado; escribe los datos a mano'}}
  catch(e){m.style.color='#c9372c';m.textContent='No se pudo consultar; escribe los datos a mano'}}
 $('#cn-lupa').addEventListener('click',buscarDoc);$('#cn-doc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();buscarDoc()}});
-$('#cn-ok').addEventListener('click',async()=>{const fd=new FormData();fd.append('doc',$('#cn-doc').value);fd.append('nombre',$('#cn-nombre').value);fd.append('correo',$('#cn-correo').value);fd.append('telefono',$('#cn-tel').value);fd.append('direccion',$('#cn-dir').value);
+$('#cn-ok').addEventListener('click',async()=>{const fd=new FormData();fd.append('doc',$('#cn-doc').value);fd.append('nombre',$('#cn-nombre').value);fd.append('correo',$('#cn-correo').value);fd.append('telefono',$('#cn-tel').value);fd.append('direccion',$('#cn-dir').value);fd.append('empresa_id',(document.querySelector('[name=empresa_id]')||{}).value||0);
  const e=$('#cn-err');e.textContent='';const r=await (await fetch('/erp/proformas/cliente-nuevo',{method:'POST',body:fd})).json();
  if(!r.ok){e.textContent=r.error;return}
  cn.close();elegir(r);if(r.existia){const n=$('#pf-el-d');n.textContent+=' · ya estaba registrado, se usó ese cliente'}});

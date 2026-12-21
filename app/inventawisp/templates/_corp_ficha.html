@@ -37,7 +37,7 @@
 <span>Contacto técnico</span><span>{% for k in d.contactos if 'tecnico' in (k.roles or '') %}{{ k.nombre }} {{ k.celular or k.telefono }}{{ ', ' if not loop.last }}{% else %}—{% endfor %}</span></div>
 {% for x in d.docs if x.sit in ('vencido', 'por_firmar') %}<p style="margin:8px 0 0;font-size:13px"><span class="cp-tag {{ 'r' if x.sit == 'vencido' else 'a' }}">{{ x.sit_txt }}</span> {{ x.tipo_txt }} {{ x.numero or x.titulo }}</p>{% endfor %}
 </div></div>
-{% if d.pf_puede %}<div class="cp-c"><h3><i class="fa-solid fa-file-invoice-dollar"></i> Proformas<span class="der"><a class="btn prim" href="/erp/proformas/nueva?cliente={{ c.id }}"><i class="fa-solid fa-plus"></i> Nueva proforma</a></span></h3>
+{% if d.pf_puede or d.pf_cartera %}<div class="cp-c"><h3><i class="fa-solid fa-file-invoice-dollar"></i> Proformas<span class="der">{% if d.pf_puede %}<a class="btn prim" href="/erp/proformas/nueva?cliente={{ c.id }}"><i class="fa-solid fa-plus"></i> Nueva proforma</a>{% else %}<span class="cp-tag a"><i class="fa-solid fa-lock"></i> Cartera de {{ d.pf_cartera }}</span>{% endif %}</span></h3>
 {% if d.proformas %}<div class="cp-w"><table class="cp-t no-dt"><tr><th>Número</th><th>Fecha</th><th>Responsable</th><th>Estado</th><th class="n">Total con IGV</th></tr>
 {% for x in d.proformas %}<tr><td><a href="/erp/proformas/{{ x.id }}"><b>{{ x.numero }}</b></a></td><td>{{ x.fecha.strftime('%d/%m/%Y') if x.fecha else '' }}</td><td>{{ x.responsable or '' }}</td>
 <td><span class="cp-tag {{ 'v' if x.sit == 'aceptada' else 'r' if x.sit in ('rechazada','vencida') else 'g' if x.sit in ('anulada','borrador') else '' }}">{{ x.sit_txt }}</span></td>

@@ -143,6 +143,7 @@ def _inicio() -> None:
     try:
         from . import proformas as _pf
         _pf.ligar_proformas_sin_cliente()  # una vez: proformas sin cliente quedan ligadas a uno (se crea si no existe)
+        _pf.corporativos_de_proformas()  # una vez: clientes creados desde Proformas quedan como corporativos
     except Exception:  # noqa: BLE001
         pass
     sunat.iniciar_reloj_estados()  # cada 30 min: marca ACEPTADO los comprobantes que SUNAT ya aceptó
