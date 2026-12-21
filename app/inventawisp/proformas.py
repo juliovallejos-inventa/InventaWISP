@@ -61,6 +61,18 @@ def _op(request) -> dict:
     return getattr(request.state, "op", None) or {}
 
 
+def cartera_ajena(request, cid: int) -> str:
+    """Julio 20/12: un corporativo está en la cartera de su responsable; los demás (que no son admin ni ven todas)
+    pueden verlo pero no hacerle proformas. Devuelve el nombre del dueño si es ajeno, o ''."""
+    if not cid or ve_todas(request):
+        return ""
+    r = fila("SELECT c.responsable_id, COALESCE(NULLIF(l.nombre,''), l.username) n FROM iw_corp_clientes c LEFT JOIN login l ON l.id=c.responsable_id "
+             "WHERE c.cliente_id=:c AND c.activo=1", c=cid)
+    if not r or not int(r["responsable_id"] or 0) or int(r["responsable_id"]) == int(_op(request).get("id") or 0):
+        return ""
+    return r["n"] or "otro responsable"
+
+
 def ve_todas(request) -> bool:
     from . import acceso
     op = _op(request)
@@ -225,21 +237,28 @@ def clientes_json(request: Request, q: str = ""):
         return JSONResponse([])
     dig = "".join(ch for ch in q if ch.isdigit())
     filtro = "u.nombre LIKE :t OR c.razon_social LIKE :t" + (" OR u.cedula LIKE :d OR u.id=:i" if dig else "")
-    rs = filas("SELECT u.id, COALESCE(NULLIF(c.razon_social,''), u.nombre) nombre, u.cedula, u.estado, (c.cliente_id IS NOT NULL AND c.activo=1) corp "
-               "FROM usuarios u LEFT JOIN iw_corp_clientes c ON c.cliente_id=u.id WHERE " + filtro +
+    rs = filas("SELECT u.id, COALESCE(NULLIF(c.razon_social,''), u.nombre) nombre, u.cedula, u.estado, (c.cliente_id IS NOT NULL AND c.activo=1) corp, "
+               "IF(c.activo=1, c.responsable_id, 0) resp, COALESCE(NULLIF(l.nombre,''), l.username) resp_n "
+               "FROM usuarios u LEFT JOIN iw_corp_clientes c ON c.cliente_id=u.id LEFT JOIN login l ON l.id=c.responsable_id WHERE " + filtro +
                " ORDER BY corp DESC, (u.estado='ACTIVO') DESC, nombre LIMIT 15", t=f"%{q}%", d=f"{dig}%", i=int(dig or 0))
+    yo, todas = int(_op(request).get("id") or 0), ve_todas(request)
     return JSONResponse([{"id": int(x["id"]), "nombre": x["nombre"], "doc": x["cedula"] or "", "estado": x["estado"] or "",
-                         "corp": bool(x["corp"])} for x in rs])
+                         "corp": bool(x["corp"]), "cartera": x["resp_n"] or "" if x["corp"] and x["resp"] else "",
+                         "ajeno": bool(x["corp"] and x["resp"] and int(x["resp"]) != yo and not todas)} for x in rs])
 
 
 @r.get(BASE + "/cliente.json")
 def cliente_json(request: Request, id: int = 0):
     from fastapi.responses import JSONResponse
+    dueno = cartera_ajena(request, id)
+    if dueno:
+        return JSONResponse({"ok": False, "error": f"Está en la cartera de {dueno}"})
     d = _datos_cliente(id)
     return JSONResponse({"ok": bool(d), "id": id, **d})
 
 
-def crear_cliente(doc: str, nombre: str, correo: str, telefono: str, direccion: str, op: int, origen: str = "Proformas") -> tuple[int, bool]:
+def crear_cliente(doc: str, nombre: str, correo: str, telefono: str, direccion: str, op: int, origen: str = "Proformas",
+                  empresa_id: int = 0) -> tuple[int, bool]:
     """Registra un cliente sin servicio (o devuelve el que ya tiene ese DNI/RUC). Devuelve (id, ya_existia)."""
     from . import crud
     from .clientes import _azar
@@ -254,7 +273,24 @@ def crear_cliente(doc: str, nombre: str, correo: str, telefono: str, direccion: 
     cid = crud.guardar("usuarios", "id", 0, crud.completar("usuarios", usuario))
     crud.guardar("tblavisouser", "id", 0, crud.completar("tblavisouser", {"cliente": cid, "fecha_factura": "0000-00-00"}))
     crud.log(cid, op, f"Cliente registrado desde {origen} ({nombre}), sin servicio")
+    marcar_corporativo(int(cid), op, empresa_id)
     return int(cid), False
+
+
+def marcar_corporativo(cid: int, responsable: int, empresa_id: int = 0):
+    """Julio 20/12: el cliente creado desde una proforma queda como corporativo, a cargo de quien hizo la proforma.
+    Si ya estaba en corporativos no se toca."""
+    corp.tablas()
+    u = fila("SELECT nombre, cedula FROM usuarios WHERE id=:c", c=cid)
+    if not u:
+        return
+    ruc = "".join(ch for ch in str(u["cedula"] or "") if ch.isdigit())
+    with engine.begin() as c:
+        n = c.execute(text("INSERT IGNORE INTO iw_corp_clientes (cliente_id, activo, ruc, razon_social, responsable_id, empresa_id, creado_por) "
+                           "VALUES (:c, 1, :ruc, :rs, :r, :e, :r)"),
+                      {"c": cid, "ruc": ruc if len(ruc) == 11 else "", "rs": (u["nombre"] or "")[:180], "r": responsable, "e": empresa_id or 0}).rowcount
+    if n:
+        corp._log(cid, responsable, "Marcado como cliente corporativo (creado desde Proformas)")
 
 
 @r.post(BASE + "/cliente-nuevo")
@@ -268,7 +304,12 @@ async def cliente_nuevo(request: Request):
         return JSONResponse({"ok": False, "error": "Escribe un DNI de 8 o un RUC de 11 dígitos"})
     if not nombre or not correo or "@" not in correo or not tel:
         return JSONResponse({"ok": False, "error": "Completa nombre o razón social, un correo válido y el teléfono"})
-    cid, existia = crear_cliente(doc, nombre, correo, tel, corp._txt(f.get("direccion"), 250), int(_op(request).get("id") or 0))
+    ya = valor("SELECT id FROM usuarios WHERE cedula=:d ORDER BY (estado='ACTIVO') DESC, id LIMIT 1", d=doc)
+    dueno = cartera_ajena(request, int(ya or 0))
+    if dueno:
+        return JSONResponse({"ok": False, "error": f"Ese DNI/RUC ya es cliente corporativo en la cartera de {dueno}: no puedes hacerle proformas"})
+    cid, existia = crear_cliente(doc, nombre, correo, tel, corp._txt(f.get("direccion"), 250), int(_op(request).get("id") or 0),
+                                 empresa_id=corp._int(f.get("empresa_id")))
     return JSONResponse({"ok": True, "id": cid, "existia": existia, "nombre": nombre, **_datos_cliente(cid)})
 
 
@@ -278,14 +319,33 @@ def ligar_proformas_sin_cliente() -> list[int]:
     if valor("SELECT valor FROM iw_ajustes WHERE clave='mig_proformas_cliente'"):
         return []
     hechos = []
-    for p in filas("SELECT id, cli_ruc, cli_razon, cli_correo, cli_telefono, cli_direccion, creado_por FROM iw_corp_proformas "
+    for p in filas("SELECT id, cli_ruc, cli_razon, cli_correo, cli_telefono, cli_direccion, creado_por, empresa_id FROM iw_corp_proformas "
                    "WHERE cliente_id=0 AND cli_ruc<>'' AND cli_razon<>''"):
-        cid, _ = crear_cliente(p["cli_ruc"], p["cli_razon"], p["cli_correo"], p["cli_telefono"], p["cli_direccion"], int(p["creado_por"] or 0))
+        cid, _ = crear_cliente(p["cli_ruc"], p["cli_razon"], p["cli_correo"], p["cli_telefono"], p["cli_direccion"], int(p["creado_por"] or 0),
+                               empresa_id=int(p["empresa_id"] or 0))
         with engine.begin() as c:
             c.execute(text("UPDATE iw_corp_proformas SET cliente_id=:c WHERE id=:i"), {"c": cid, "i": p["id"]})
         hechos.append(cid)
     with engine.begin() as c:
         c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('mig_proformas_cliente', :v)"), {"v": ",".join(map(str, hechos)) or "-"})
+    return hechos
+
+
+def corporativos_de_proformas() -> list[int]:
+    """Una vez: los clientes que ya se crearon desde Proformas (origen «Proformas») quedan como corporativos,
+    a cargo de quien hizo su primera proforma."""
+    tablas()
+    if valor("SELECT valor FROM iw_ajustes WHERE clave='mig_proformas_corp'"):
+        return []
+    hechos = []
+    for x in filas("SELECT p.cliente_id cid, MIN(p.id) pid FROM iw_corp_proformas p JOIN usuarios u ON u.id=p.cliente_id "
+                   "LEFT JOIN iw_corp_clientes c ON c.cliente_id=p.cliente_id WHERE u.origen='Proformas' AND c.cliente_id IS NULL "
+                   "GROUP BY p.cliente_id"):
+        p = fila("SELECT creado_por, empresa_id FROM iw_corp_proformas WHERE id=:i", i=x["pid"])
+        marcar_corporativo(int(x["cid"]), int(p["creado_por"] or 0), int(p["empresa_id"] or 0))
+        hechos.append(int(x["cid"]))
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('mig_proformas_corp', :v)"), {"v": ",".join(map(str, hechos)) or "-"})
     return hechos
 
 
@@ -313,6 +373,9 @@ def nueva(request: Request, cliente: int = 0, tipo: str = "servicio"):
          "plazo_instalacion": 7, "ancho_banda": "", "referencia": "", "notas": "", "estado": "borrador", "empresa_id": 0}
     for k in ("cli_razon", "cli_ruc", "cli_atencion", "cli_correo", "cli_telefono", "cli_direccion"):
         p[k] = ""
+    aviso = ""
+    if cliente and cartera_ajena(request, cliente):
+        aviso, cliente, p["cliente_id"] = f"Ese cliente está en la cartera de {cartera_ajena(request, cliente)}: no puedes hacerle proformas", 0, 0
     if cliente:
         p.update(_datos_cliente(cliente))
     if not p["empresa_id"]:
@@ -321,7 +384,7 @@ def nueva(request: Request, cliente: int = 0, tipo: str = "servicio"):
     p["terminos"] = terminos_defecto(p["plazo_instalacion"], p["permanencia"], p["moneda"], tipo)
     items = [{"clase": "mensual" if tipo == "servicio" else "unico", "descripcion": "", "detalle": "",
               "cantidad": p["permanencia"] or 1, "precio": ""}]
-    return _form(request, p, items)
+    return _form(request, p, items, aviso)
 
 
 @r.get(BASE + "/{pid:int}/editar", response_class=HTMLResponse)
@@ -367,6 +430,9 @@ async def _guardar(request: Request, pid: int):
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Elige la empresa del grupo que emite la proforma")
     if not cid or not valor("SELECT id FROM usuarios WHERE id=:i", i=cid):
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Elige el cliente o regístralo con «Cliente nuevo»")
+    dueno = cartera_ajena(request, cid)
+    if dueno and not (pid and int(prev["cliente_id"] or 0) == cid):
+        return _form(request, {**d, "id": pid, "estado": "borrador"}, items, f"Ese cliente está en la cartera de {dueno}: no puedes hacerle proformas")
     if not d["cli_razon"]:
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Falta el nombre o la razón social del cliente")
     if "@" not in d["cli_correo"] or not d["cli_telefono"]:

@@ -268,7 +268,8 @@ def _proformas_ficha(cid: int, request) -> dict:
     lst = proformas.de_cliente(cid)
     if not proformas.ve_todas(request):
         lst = [x for x in lst if int(x["creado_por"] or 0) == int(op.get("id") or 0)]
-    return {"pf_puede": True, "proformas": lst}
+    dueno = proformas.cartera_ajena(request, cid)
+    return {"pf_puede": not dueno, "pf_cartera": dueno, "proformas": lst}
 
 
 def resumen(hoy: date | None = None) -> dict:
