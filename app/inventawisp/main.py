@@ -140,6 +140,11 @@ def _inicio() -> None:
         _acc.corporativo_roles()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from . import proformas as _pf
+        _pf.ligar_proformas_sin_cliente()  # una vez: proformas sin cliente quedan ligadas a uno (se crea si no existe)
+    except Exception:  # noqa: BLE001
+        pass
     sunat.iniciar_reloj_estados()  # cada 30 min: marca ACEPTADO los comprobantes que SUNAT ya aceptó
 
 
