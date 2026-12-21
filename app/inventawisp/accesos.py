@@ -29,7 +29,7 @@ _SUPERVISOR = _VENTAS + ["crm/personal/menu", "crm/personal/nuevo", "crm/campo/s
                          "clientes/usuarios/menu", "clientes/usuarios/buscador", "clientes/usuarios/editar"]  # Julio 18/12: abre la ficha de los clientes; guardar pide editarsave
 # Julio 20/12: clientes corporativos (proformas, documentos) los manejan admin, jefe de ventas y coordinador
 _CORPORATIVO = ["corporativo/clientes/menu", "corporativo/clientes/editar", "corporativo/documentos/ver", "corporativo/documentos/editar",
-                "corporativo/empresas/ver", "crm/proformas/crear"]
+                "crm/proformas/crear"]  # Empresas del grupo: solo administradores (Julio 20/12)
 PERFILES = {
     "vendedor": _VENTAS,
     "supervisor": _SUPERVISOR + ["crm/comisiones/ver"],
@@ -439,6 +439,19 @@ def corporativo_roles() -> list[int]:
         c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES (:c, :v)"),
                   {"c": clave, "v": ("ventas " + ",".join(map(str, ventas)) + " planta " + ",".join(map(str, planta)))[:250]})
     return ventas + planta
+
+
+def empresas_solo_admin() -> list[int]:
+    """Una vez (Julio 20/12): Empresas del grupo solo la ven los administradores (Tipo de Operador = Administrador).
+    A los demás se les apaga corporativo/empresas/ver y /editar."""
+    if valor("SELECT valor FROM iw_ajustes WHERE clave='mig_empresas_solo_admin'"):
+        return []
+    lids = [int(x["id"]) for x in filas("SELECT id FROM login WHERE id<>1 AND COALESCE(privilege, 0)<>0")]
+    for lid in lids:
+        quitar_permisos(lid, ["corporativo/empresas/ver", "corporativo/empresas/editar"])
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('mig_empresas_solo_admin', :v)"), {"v": ",".join(map(str, lids)) or "-"})
+    return lids
 
 
 @r.get("/erp/personal/accesos")
