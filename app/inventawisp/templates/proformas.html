@@ -15,7 +15,7 @@
 <label style="font-size:12px;color:#6b778a">Mes <input class="f" type="month" name="mes" value="{{ f.mes }}" style="max-width:160px"></label>
 {% if todas %}<select class="f" name="resp" style="max-width:200px"><option value="0">Todos los responsables</option>{% for o in resps %}<option value="{{ o.id }}" {{ 'selected' if f.resp == o.id }}>{{ o.nombre }}</option>{% endfor %}</select>{% endif %}
 <button class="btn">Filtrar</button></form>
-<div class="cp-w"><table class="cp-t no-dt"><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Empresa</th>{% if todas %}<th>Responsable</th>{% endif %}<th>Estado</th><th class="n">Mensual</th><th class="n">Total con IGV</th></tr>
+<div class="cp-w"><table class="cp-t no-dt"><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Empresa</th>{% if todas %}<th>Responsable</th>{% endif %}<th>Estado</th><th class="n">Mensual</th><th class="n">Total con IGV</th><th></th></tr>
 {% for x in lista %}<tr>
 <td class="nw"><a href="/erp/proformas/{{ x.id }}"><b>{{ x.numero }}</b></a>{% if x.titulo %}<br><small>{{ x.titulo }}</small>{% endif %}</td>
 <td class="nw">{{ x.fecha.strftime('%d/%m/%Y') if x.fecha else '' }}</td>
@@ -24,7 +24,9 @@
 {% if todas %}<td>{{ x.responsable or '' }}</td>{% endif %}
 <td><span class="cp-tag {{ 'v' if x.sit == 'aceptada' else 'r' if x.sit in ('rechazada','vencida') else 'g' if x.sit in ('anulada','borrador') else '' }}">{{ x.sit_txt }}</span></td>
 <td class="n">{% if x.mensual|float %}{{ 'US$' if x.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(x.mensual|float) }}{% endif %}</td>
-<td class="n">{{ 'US$' if x.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(x.total|float) }}</td></tr>
-{% else %}<tr><td colspan="9" class="cp-vacio">No hay proformas con ese filtro.</td></tr>{% endfor %}</table></div>
+<td class="n">{{ 'US$' if x.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(x.total|float) }}</td>
+<td class="nw">{% if x.sit != 'anulada' %}<button type="button" class="btn" data-pf-enviar="{{ x.id }}" data-volver="lista" title="Enviar por correo"><i class="fa-regular fa-paper-plane"></i> Enviar</button>{% endif %}</td></tr>
+{% else %}<tr><td colspan="10" class="cp-vacio">No hay proformas con ese filtro.</td></tr>{% endfor %}</table></div>
 <p class="cp-ay">{% if todas %}Ves las proformas de todos.{% else %}Ves solo las proformas que hiciste tú.{% endif %} Quien hace la proforma queda como responsable de la venta.</p>
+{% include "_proforma_enviar.html" %}
 </div></div>{% endblock %}

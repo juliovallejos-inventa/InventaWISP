@@ -70,6 +70,8 @@ def _mensaje(c, m) -> EmailMessage:
     if rem and rem.lower() != usuario.lower():
         msg["Reply-To"] = rem
     msg["To"] = m["maildestino"]
+    if (m.get("cc") or "").strip():  # copia (CC), p. ej. proformas enviadas a varios
+        msg["Cc"] = m["cc"]
     msg.set_content("Para ver este mensaje abre el correo en un programa que muestre HTML.")
     msg.add_alternative(cuerpo, subtype="html")
     for nombre, datos in _adjuntos(m):

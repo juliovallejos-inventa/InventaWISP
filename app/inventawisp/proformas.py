@@ -54,6 +54,7 @@ def tablas():
             "detalle VARCHAR(300) NOT NULL DEFAULT '', cantidad DECIMAL(10,2) NOT NULL DEFAULT 1, precio DECIMAL(12,2) NOT NULL DEFAULT 0, "
             "KEY k_p (proforma_id)) DEFAULT CHARSET=utf8mb4"))
         c.execute(text("ALTER TABLE iw_corp_proforma_items MODIFY detalle VARCHAR(1000) NOT NULL DEFAULT ''"))  # varias líneas
+        c.execute(text("ALTER TABLE mail ADD COLUMN IF NOT EXISTS cc VARCHAR(400) NOT NULL DEFAULT ''"))  # copia (CC) del correo
 
 
 # ---------------------------------------------------------------- utilidades
@@ -601,6 +602,30 @@ def correo_defecto(p: dict, emp: dict | None) -> dict:
     return {"para": ", ".join(dest), "asunto": f"Proforma {p['numero']} - {nom_emp}"[:50], "mensaje": "\n".join(lineas)}
 
 
+def correo_corto(p: dict, emp: dict | None) -> dict:
+    """Plantilla breve para «Enviar» desde la lista o la proforma (datos mínimos de la cotización)."""
+    d = correo_defecto(p, emp)
+    nom_emp = (emp or {}).get("nombre_corto") or (emp or {}).get("razon_social") or "Inventa"
+    aten = (p.get("cli_atencion") or "").split("·")[0].strip()
+    vence = p["vence_el"].strftime("%d/%m/%Y") if p.get("vence_el") else ""
+    lineas = [f"Estimado(a) {aten}," if aten else "Estimados,", "",
+              f"Adjuntamos la cotización {p['numero']} para {p['cli_razon']} por un total de {_monto(p, p['total'])} con IGV"
+              + (f", válida hasta el {vence}" if vence else "") + ".", "",
+              "Quedamos atentos.", "", "Saludos cordiales,", p.get("responsable") or "", nom_emp]
+    return {**d, "cc": "", "mensaje": "\n".join(lineas)}
+
+
+@r.get(BASE + "/{pid:int}/correo.json")
+def correo_json(request: Request, pid: int):
+    from fastapi.responses import JSONResponse
+    from . import envio_correo
+    tablas()
+    p, items, emp, cuentas = _cargar(pid)
+    if not _puede_ver(request, p):
+        return JSONResponse({"ok": False}, status_code=404)
+    return JSONResponse({"ok": True, "numero": p["numero"], "cliente": p["cli_razon"], "envio_real": envio_correo.activo(), **correo_corto(p, emp)})
+
+
 def _logo_correo(emp: dict | None) -> str:
     """En el correo real el logo va por URL pública (Gmail y otros bloquean imágenes data:). Sin URL del portal, sin logo."""
     from urllib.parse import urlparse
@@ -651,28 +676,30 @@ async def correo_enviar(request: Request, pid: int):
     if not _puede_ver(request, p):
         return corp._ir(BASE, error="Proforma no encontrada")
     f = await request.form()
+    volver = f"{BASE}/{pid}/correo" if f.get("volver") not in ("lista", "ver") else (BASE if f.get("volver") == "lista" else f"{BASE}/{pid}")
     dest = _destinos(str(f.get("para") or ""))
+    cc = [x for x in _destinos(str(f.get("cc") or "")) if x not in dest]
     if not dest:
-        return corp._ir(f"{BASE}/{pid}/correo", error="Escribe al menos un correo válido")
-    para = ", ".join(dest)
-    if len(para) > 150:
-        return corp._ir(f"{BASE}/{pid}/correo", error="Demasiados destinatarios (máximo 150 caracteres en total)")
+        return corp._ir(volver, error="Escribe al menos un correo válido en Para")
+    para, copia = ", ".join(dest), ", ".join(cc)
+    if len(para) > 150 or len(copia) > 400:
+        return corp._ir(volver, error="Demasiados destinatarios (Para hasta 150 caracteres, CC hasta 400)")
     asunto = corp._txt(f.get("asunto"), 50) or f"Proforma {p['numero']}"[:50]
     cuerpo = cuerpo_correo(p, emp, str(f.get("mensaje") or "")[:6000], envio=True)
     rem = ((emp or {}).get("correos") or "").split(",")[0].strip()[:150]
     from . import envio_correo
     op = int(_op(request).get("id") or 0)
     with engine.begin() as c:
-        c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, log, pdfpayu, facturaid) "
-                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, 'En cola', '', 0)"),
-                  {"u": int(p["cliente_id"] or 0), "a": asunto, "b": cuerpo, "adj": f"proforma:{pid}", "r": rem, "d": para})
+        c.execute(text("INSERT INTO mail (userid, asunto, cuerpo, adjunto, enviado, estado, mailremitente, maildestino, cc, log, pdfpayu, facturaid) "
+                       "VALUES (:u, :a, :b, :adj, NOW(), 'pendiente', :r, :d, :cc, 'En cola', '', 0)"),
+                  {"u": int(p["cliente_id"] or 0), "a": asunto, "b": cuerpo, "adj": f"proforma:{pid}", "r": rem, "d": para, "cc": copia})
         c.execute(text("UPDATE iw_corp_proformas SET estado=IF(estado='borrador','enviada',estado), enviada=COALESCE(enviada, NOW()), "
                        "actualizado=NOW() WHERE id=:i"), {"i": pid})
     if p["cliente_id"]:
-        corp._log(int(p["cliente_id"]), op, f"Proforma {p['numero']} enviada por correo a {para}")
+        corp._log(int(p["cliente_id"]), op, f"Proforma {p['numero']} enviada por correo a {para}" + (f" (CC {copia})" if copia else ""))
     msg = "Correo en cola: sale en menos de un minuto" if envio_correo.activo() else \
         "Correo guardado como PENDIENTE: el envío real de correos está apagado en Ajustes › Servidor de correo"
-    return corp._ir(f"{BASE}/{pid}", ok=msg)
+    return corp._ir(BASE if f.get("volver") == "lista" else f"{BASE}/{pid}", ok=f"{p['numero']}: {msg}")
 
 
 @r.post(BASE + "/{pid:int}/estado")
