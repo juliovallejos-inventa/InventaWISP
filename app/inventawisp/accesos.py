@@ -411,6 +411,22 @@ def supervisores_equipos() -> list[int]:
     return lids
 
 
+
+def corporativo_roles() -> list[int]:
+    """Una vez (20/12): a los jefes de ventas y coordinadores que ya existían se les suma lo corporativo (clientes,
+    documentos, empresas del grupo) y Proformas; los perfiles nuevos ya lo traen. Se marca en iw_ajustes para no repetirse."""
+    if valor("SELECT valor FROM iw_ajustes WHERE clave='mig_corp_roles'"):
+        return []
+    lids = [int(x["lid"]) for x in filas(
+        "SELECT DISTINCT l.id lid FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+        "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id "
+        "WHERE l.id<>1 AND COALESCE(NULLIF(a.perfil, ''), p.rol) IN ('jefe_ventas', 'coordinador')")]
+    for lid in lids:
+        sumar_permisos(lid, "", solo=_CORPORATIVO)
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_ajustes (clave, valor) VALUES ('mig_corp_roles', :v)"), {"v": ",".join(map(str, lids)) or "-"})
+    return lids
+
 @r.get("/erp/personal/accesos")
 def accesos_pantalla(request: Request):
     from .main import pagina
