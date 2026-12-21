@@ -12,6 +12,8 @@
 @media(max-width:800px){.pf-g2,.pf-g3,.pf-g4{grid-template-columns:1fr}}
 .pf-bd label{display:block;font-size:12px;color:#5b6778;font-weight:600}.pf-bd label .f{width:100%;box-sizing:border-box;margin-top:4px}.pf-bd label small{font-weight:400}
 .pf-sub-t{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:#8a96a8;margin:14px 0 8px;font-weight:700}
+.pf-bloq .pf-lk{opacity:.45;pointer-events:none;filter:grayscale(.4)}.pf-bloq .pf-lk-side .btn{opacity:.45;pointer-events:none}
+#pf-aviso-cli{display:none;margin-top:12px;background:#fff7e6;border:1px solid #f0d58a;color:#8a5a00;border-radius:10px;padding:9px 12px;font-size:13px}.pf-bloq #pf-aviso-cli{display:block}
 .pf-chip{display:flex;align-items:center;gap:12px;border:1px solid #bfe3d2;background:#f1fbf6;border-radius:10px;padding:10px 14px}.pf-chip b{color:#1f3b66;font-size:14.5px}.pf-chip-s{font-size:12.5px;color:#6b778a}
 .pf-preg{font-weight:600;color:#1f3b66;margin-bottom:8px}.pf-busca-f{display:flex;gap:8px;flex-wrap:wrap}.pf-lupa{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#94a3b8}#pf-q{padding-left:32px;width:100%;box-sizing:border-box;margin:0}
 .pf-res{position:absolute;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid #d9e1ec;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.15);z-index:20;max-height:320px;overflow:auto;display:none}
@@ -69,9 +71,10 @@
 <label>Teléfono<input class="f" name="cli_telefono" value="{{ p.cli_telefono or '' }}"></label>
 <label>Dirección / sede<input class="f" name="cli_direccion" value="{{ p.cli_direccion or '' }}"></label>
 </div></div>
+<div id="pf-aviso-cli"><i class="fa-solid fa-lock"></i> <span id="pf-aviso-t">Primero elige o registra el cliente; luego se habilita el resto de la proforma.</span></div>
 </div></section>
 
-<section class="pf-sec"><header><span class="pf-num">2</span><b>Datos de la proforma</b></header><div class="pf-bd">
+<section class="pf-sec pf-lk"><header><span class="pf-num">2</span><b>Datos de la proforma</b></header><div class="pf-bd">
 <div class="pf-g pf-g3">
 <label>Empresa que emite<select class="f" name="empresa_id" required>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if p.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social }} · RUC {{ e.ruc }}</option>{% endfor %}</select></label>
 <label>Tipo<select class="f" name="tipo" id="pf-tipo">{% for k, tx in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if p.tipo == k }}>{{ tx }}</option>{% endfor %}</select></label>
@@ -89,7 +92,7 @@
 <label class="pf-sw"><input type="checkbox" name="precios_igv" id="pf-igv" value="1" {{ 'checked' if p.precios_igv }}> Los precios ya incluyen IGV</label>
 </div></div></section>
 
-<section class="pf-sec"><header><span class="pf-num">3</span><b>Ítems</b><span class="cp-tag" id="pf-mon-tag"></span>
+<section class="pf-sec pf-lk"><header><span class="pf-num">3</span><b>Ítems</b><span class="cp-tag" id="pf-mon-tag"></span>
 <span class="der pf-seg"><button type="button" data-m="PEN">Soles S/</button><button type="button" data-m="USD">Dólares US$</button></span></header><div class="pf-bd">
 <div id="pf-items">{% for it in items %}<div class="pf-row"><div class="pf-r1">
 <span class="pf-mv"><span class="pf-drag" title="Arrastra para mover"><i class="fa-solid fa-grip-vertical"></i></span><span class="pf-n"></span></span>
@@ -104,14 +107,14 @@
 <p class="pf-hint"><b>Mensual</b>: cantidad = meses y precio por mes. <b>Pago único</b>: cantidad × precio. Precio 0 sale como «Incluido».</p>
 </div></section>
 
-<section class="pf-sec"><header><span class="pf-num">4</span><b>Términos y condiciones</b><small>una por línea</small><span class="der"><button type="button" class="btn" id="pf-term"><i class="fa-solid fa-rotate-left"></i> Por defecto</button></span></header><div class="pf-bd">
+<section class="pf-sec pf-lk"><header><span class="pf-num">4</span><b>Términos y condiciones</b><small>una por línea</small><span class="der"><button type="button" class="btn" id="pf-term"><i class="fa-solid fa-rotate-left"></i> Por defecto</button></span></header><div class="pf-bd">
 <textarea class="f" name="terminos" id="pf-terminos" rows="7" style="width:100%;box-sizing:border-box;min-height:150px;height:auto;resize:vertical">{{ p.terminos or '' }}</textarea>
 <p class="pf-hint">Las cuentas bancarias salen de la empresa elegida (Corporativo › Empresas del grupo).</p>
 <label style="margin-top:12px">Notas internas <small>(no salen en el PDF)</small><textarea class="f" name="notas" rows="2" style="min-height:60px;height:auto;resize:vertical">{{ p.notas or '' }}</textarea></label>
 </div></section>
 </div>
 
-<aside class="pf-side"><div class="pf-card">
+<aside class="pf-side"><div class="pf-card pf-lk-side">
 <h4>Cliente</h4><div class="cli" id="s-cli"></div>
 <h4>Moneda</h4><div class="pf-seg" style="margin:4px 0 12px;display:flex"><button type="button" data-m="PEN" style="flex:1">Soles S/</button><button type="button" data-m="USD" style="flex:1">Dólares US$</button></div>
 <h4>Resumen <small id="s-n" style="text-transform:none;letter-spacing:0;font-weight:400"></small></h4>
@@ -195,13 +198,18 @@ document.getElementById('pf').addEventListener('submit',e=>{if(e.submitter&&e.su
 $('#pf-modal-cerrar').addEventListener('click',()=>{md.style.display='none'});
 md.addEventListener('click',e=>{if(e.target===md)md.style.display='none'});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')md.style.display='none'});
+function bloqueo(){const v=n=>(document.querySelector('[name='+n+']').value||'').trim();const cid=$('#pf-cid').value;
+ const falta=!cid?'Primero elige o registra el cliente; luego se habilita el resto de la proforma.':!v('cli_razon')?'Falta la razón social o nombre del cliente.':!/@/.test(v('cli_correo'))?'Falta un correo válido del cliente (arriba, en Correo).':!v('cli_telefono')?'Falta el teléfono del cliente (arriba, en Teléfono).':'';
+ document.querySelector('.pf-lay').classList.toggle('pf-bloq',!!falta);$('#pf-aviso-t').textContent=falta;return !falta}
+document.getElementById('pf').addEventListener('input',bloqueo);
+document.getElementById('pf').addEventListener('submit',e=>{if(!bloqueo()){e.preventDefault();$('#pf-aviso-cli').scrollIntoView({block:'center'})}});
 const cn=$('#pf-cn');
 function elegir(d){$('#pf-cid').value=d.id;const set=(n,v)=>{const x=document.querySelector('[name='+n+']');if(x)x.value=v||''};
  ['cli_ruc','cli_razon','cli_atencion','cli_correo','cli_telefono','cli_direccion'].forEach(k=>set(k,d[k]));
  const em=document.querySelector('[name=empresa_id]');if(d.empresa_id&&em)em.value=d.empresa_id;
  $('#pf-el-n').textContent=d.cli_razon||d.nombre||'';$('#pf-el-d').textContent=d.cli_ruc||'sin RUC/DNI';$('#pf-el-a').href='/clientes/'+d.id;
- $('#pf-elegido').style.display='';$('#pf-busca').style.display='none';$('#pf-datos').style.display='';$('#pf-res').style.display='none';calc()}
-$('#pf-cambiar').addEventListener('click',()=>{$('#pf-elegido').style.display='none';$('#pf-busca').style.display='';$('#pf-q').value='';$('#pf-q').focus()});
+ $('#pf-elegido').style.display='';$('#pf-busca').style.display='none';$('#pf-datos').style.display='';$('#pf-res').style.display='none';calc();bloqueo()}
+$('#pf-cambiar').addEventListener('click',()=>{$('#pf-elegido').style.display='none';$('#pf-busca').style.display='';$('#pf-cid').value='';$('#pf-datos').style.display='none';bloqueo();$('#pf-q').value='';$('#pf-q').focus()});
 let tq=null;const res=$('#pf-res');
 $('#pf-q').addEventListener('input',()=>{clearTimeout(tq);const q=$('#pf-q').value.trim();if(q.length<2){res.style.display='none';return}
  tq=setTimeout(async()=>{const l=await (await fetch('/erp/proformas/clientes.json?q='+encodeURIComponent(q))).json();res.innerHTML='';
@@ -226,6 +234,6 @@ $('#cn-ok').addEventListener('click',async()=>{const fd=new FormData();fd.append
  const e=$('#cn-err');e.textContent='';const r=await (await fetch('/erp/proformas/cliente-nuevo',{method:'POST',body:fd})).json();
  if(!r.ok){e.textContent=r.error;return}
  cn.close();elegir(r);if(r.existia){const n=$('#pf-el-d');n.textContent+=' · ya estaba registrado, se usó ese cliente'}});
-calc()})();
+calc();bloqueo()})();
 </script>
 </div></div>{% endblock %}

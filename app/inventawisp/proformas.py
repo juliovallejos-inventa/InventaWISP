@@ -369,6 +369,8 @@ async def _guardar(request: Request, pid: int):
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Elige el cliente o regístralo con «Cliente nuevo»")
     if not d["cli_razon"]:
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Falta el nombre o la razón social del cliente")
+    if "@" not in d["cli_correo"] or not d["cli_telefono"]:
+        return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Faltan el correo y el teléfono del cliente")
     if not items:
         return _form(request, {**d, "id": pid, "estado": "borrador"}, items, "Agrega al menos un ítem")
     d.update(calcular(items, bool(d["precios_igv"])))
