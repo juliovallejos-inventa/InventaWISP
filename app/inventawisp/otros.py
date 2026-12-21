@@ -509,20 +509,34 @@ async def ticket_crear(request: Request):
 
 # ================================================================ MENSAJERÍA
 @r.get("/mensajeria/enviados")
-def sms_enviados(request: Request):
-    lista = filas("SELECT m.id, u.nombre cliente, m.enviado fecha, m.ndestino, m.stado, m.proveedor gateway, m.mensaje, m.error log FROM smsmensajes m "
-                  "LEFT JOIN usuarios u ON u.id=m.user ORDER BY m.id DESC LIMIT 300")
+def sms_enviados(request: Request, ver: str = ""):
+    from . import notificar
+    notificar.tablas()
+    cond = "WHERE m.proveedor=12 AND e.estado='failed'" if ver == "fallidos" else ""
+    lista = filas("SELECT m.id, u.nombre cliente, m.enviado fecha, m.ndestino, m.stado, m.proveedor gateway, m.mensaje, m.error log, "
+                  "e.estado wa FROM smsmensajes m LEFT JOIN usuarios u ON u.id=m.user LEFT JOIN iw_msg_wa_estado e ON e.cola_id=m.id "
+                  f"{cond} ORDER BY m.id DESC LIMIT 300")
     for x in lista:
         st = (x["stado"] or "").lower()
-        x["stado_color"] = "#43a047" if st in ("enviado", "ok", "success", "sent") else ("#e69a28" if st == "pendiente" else "#e05545")
+        if int(x["gateway"] or 0) == 12 and st == "enviado" and x["wa"]:
+            st = {"sent": "enviado", "delivered": "entregado", "read": "leído", "failed": "falló"}.get(x["wa"], st)
+        x["stado_color"] = ("#1e88e5" if st == "leído" else "#43a047" if st in ("enviado", "entregado", "ok", "success", "sent")
+                            else "#e69a28" if st == "pendiente" else "#e05545")
         x["stado"] = st.upper()
         x["gateway"] = {12: "WhatsApp", 20: "Telegram"}.get(int(x["gateway"] or 0), "SMS")
-    return _pagina(request, "lista.html", titulo="SMS ENVIADOS", pk="id", filas=lista,
+    r30 = fila("SELECT COUNT(*) n, SUM(estado IN ('delivered','read')) ent, SUM(estado='read') leidos, SUM(estado='failed') fallos "
+               "FROM iw_msg_wa_estado WHERE enviado >= NOW() - INTERVAL 30 DAY") or {}
+    nota = "Los SMS nuevos o reenviados quedan como <b>pendiente</b> hasta activar el envío real."
+    if int(r30.get("n") or 0):
+        nota += (f"<br>WhatsApp últimos 30 días: {int(r30['n'])} enviados · <b style='color:#43a047'>{int(r30['ent'] or 0)} entregados</b> "
+                 f"(Meta cobra solo estos) · {int(r30['leidos'] or 0)} leídos · <b style='color:#e05545'>{int(r30['fallos'] or 0)} fallaron</b> "
+                 + ("— <a href='/mensajeria/enviados'>ver todos</a>" if ver == "fallidos" else "— <a href='/mensajeria/enviados?ver=fallidos'>ver los que fallaron</a> para revisar esos números"))
+    return _pagina(request, "lista.html", titulo="WHATSAPP QUE FALLARON" if ver == "fallidos" else "SMS ENVIADOS", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("ndestino", "Nº Destino", ""),
                              ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", ""), ("log", "Log", "")],
                    acciones=[{"post": "/mensajeria/enviados/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
                               "confirma": "¿Volver a enviar este SMS? Quedará en cola como pendiente."}],
-                   nota="Los SMS nuevos o reenviados quedan como <b>pendiente</b> hasta activar el envío real.")
+                   nota=nota)
 
 
 @r.post("/mensajeria/enviados/{mid:int}/reenviar")

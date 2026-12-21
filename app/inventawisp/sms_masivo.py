@@ -178,7 +178,7 @@ def enviar_lote(request: Request, lote: str):
                 continue
             es_wa = int(m["proveedor"]) == 12
             try:
-                ok, det = (notificar.enviar_wa(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "") if es_wa
+                ok, det = (notificar.enviar_wa(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "", int(m["id"])) if es_wa
                            else sms.enviar(m["ndestino"], m["mensaje"], f"inventaisp-sms-{m['id']}"))
             except Exception as e:  # noqa: BLE001 - un mensaje fallido no detiene el lote
                 ok, det = False, str(e)
