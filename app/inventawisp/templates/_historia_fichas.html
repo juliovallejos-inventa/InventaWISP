@@ -1,6 +1,0 @@
-<style>.uf-l{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid #cfe0fb}.uf-l>li{position:relative;padding:0 0 14px 6px}.uf-l>li:before{content:"";position:absolute;left:-25px;top:4px;width:12px;height:12px;border-radius:50%;background:#2f6fd6}.uf-l>li.fin:before{background:#9aa7b2}.uf-l small{color:#6b7785}.uf-l details{margin-top:3px;font-size:12px}.uf-l summary{cursor:pointer;color:#2f6fd6}</style>
-{% macro fd(x) %}{% if x %}{{ x[8:10] }}/{{ x[5:7] }}/{{ x[:4] }}{% else %}Sin fecha{% endif %}{% endmacro %}
-<ul class="uf-l" style="margin-bottom:14px">{% for e in etapas %}<li><b>{{ fd(e.alta) }}</b> · {{ 'Alta' if loop.first else 'Volvió' }}{% if e.planes %} · {{ e.planes|join(' + ') }}{% endif %} <small>({{ "antes " if e.ficha != vigente|int }}ficha Nº {{ e.ficha }}{{ ', la vigente' if e.ficha == vigente|int }})</small>
-<br><small>{{ e.facturas }} factura{{ "s" if e.facturas != 1 }}, {{ e.pagadas }} pagada{{ "s" if e.pagadas != 1 }}{% if e.suspensiones %} · {{ e.suspensiones }} suspensi{{ "ones" if e.suspensiones != 1 else "ón" }}{% endif %}</small>
-{% if e.pasos %}<details><summary>Ver suspensiones y activaciones</summary>{% for x in e.pasos %}{{ fd(x.f) }} {{ x.f[11:] }} · {{ x.t }}<br>{% endfor %}</details>{% endif %}</li>
-{% if e.retiro %}<li class="fin"><b>{{ fd(e.retiro) }}</b> · Retirado</li>{% endif %}{% endfor %}</ul>
