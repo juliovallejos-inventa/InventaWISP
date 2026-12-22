@@ -42,6 +42,7 @@ SECCIONES = [
     ("zonas", "fa-solid fa-location-dot", "Ubicaciones", "/ajustes/zonas"),
     ("personalizados", "fa-solid fa-list-check", "Campos personalizados", "/ajustes/campos"),
     ("sms", "fa-regular fa-comments", "Mensajeria", "/ajustes/sms"),
+    ("mensajescfg", "fa-solid fa-bell", "Configuración de mensajes", "/mensajeria/configuracion"),
     ("alertasventas", "fa-brands fa-telegram", "Alertas ventas", "/ajustes/alertas-ventas"),
     ("cloud", "fa-solid fa-cloud", "Cloud", "/ajustes/cloud"),
     ("google", "fa-brands fa-google", "Google", "/ajustes/google"),
@@ -60,7 +61,7 @@ GRUPOS = [
     ("Empresa y usuarios", ["general", "operadores", "aspecto"]),
     ("Facturación y cobros", ["facturacion", "automatico", "fe", "pasarela"]),
     ("Clientes y atención", ["masivos", "importar", "predeterminado", "zonas", "personalizados", "portal", "tickets", "zendesk"]),
-    ("Mensajes y avisos", ["sms", "correo", "notificafactura", "plantillas", "alertasventas"]),
+    ("Mensajes y avisos", ["sms", "mensajescfg", "correo", "notificafactura", "plantillas", "alertasventas"]),
     ("Sistema y conexiones", ["server", "sistema", "database", "cloud", "google", "freeradius", "crontab", "logs", "actualizar"]),
 ]
 
@@ -74,7 +75,7 @@ def navegacion(request, nombre: str, ctx: dict) -> dict | None:
     así una pantalla nueva ya nace con ella. Devuelve título, pasos [(texto, url)] y a dónde regresa la flecha."""
     from . import acceso
     ruta = request.url.path.rstrip("/")
-    if not ruta.startswith("/ajustes") or request.query_params.get("modal") == "1":
+    if not (ruta.startswith("/ajustes") or any(u and ruta == u for _, _, _, u in SECCIONES)) or request.query_params.get("modal") == "1":
         return None
     dentro = lambda u: ruta == u or ruta.startswith(u + "/")  # noqa: E731
     pasos = [("Inicio", "/")]
