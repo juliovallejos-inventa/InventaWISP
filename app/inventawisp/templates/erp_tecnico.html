@@ -171,7 +171,9 @@ async function tkRem(b,oid,antS){const w=b.closest('.tk-rem'),box=w.querySelecto
  const lim=x=>String(x||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
  const chk=()=>{const v=lim(ant.value);if(v.length<8){antm.textContent='';return false}const ok=v===lim(a.sn);antm.textContent=ok?'✓ Coincide con la ONU del servicio':'✗ No coincide con la ONU del servicio ('+a.sn+'). Revisa la etiqueta; si es otro equipo, avisa a coordinación.';antm.style.color=ok?'#2e7d32':'#e05545';return ok};
  ant.oninput=chk;if(antS){ant.value=antS;chk()}
- box.querySelector('.tk-esc2').onclick=()=>{iwEscaner.abrir(box.querySelector('.tk-cam2'),s=>{ant.value=s;chk()},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},{pendientes:{}})};
+ /* cliente con varios servicios: si la serie es de otra ONU suya, se carga esa (Julio 22/12) */
+ const otra=()=>{const v=lim(ant.value);if(v.length>=8&&!chk()&&v!==lim(antS))tkRem(b,oid,v)};ant.onchange=otra;
+ box.querySelector('.tk-esc2').onclick=()=>{iwEscaner.abrir(box.querySelector('.tk-cam2'),s=>{ant.value=s;otra()},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},{pendientes:{}})};
  box.querySelector('.tk-esc').onclick=()=>{const op={pendientes:{}};const L=iwEscaner.abrir(cam,s=>{sn.value=s},(x,c)=>{m.textContent=x;m.style.color=c||'#555'},op);
   fetch('/erp/tecnico/pendientes.json').then(r=>r.json()).then(p=>{Object.assign(op.pendientes,p||{});L.refrescar()}).catch(()=>{})};
  go.onclick=async()=>{const v=sn.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),mo=box.querySelector('.tk-mot').value,no=(box.querySelector('.tk-nota')||{}).value||'';

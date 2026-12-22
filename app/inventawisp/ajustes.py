@@ -36,6 +36,7 @@ SECCIONES = [
     ("tickets", "fa-regular fa-life-ring", "Tickets", "/ajustes/tickets"),
     ("zendesk", "fa-solid fa-headset", "Zendesk Support", None),
     ("importar", "fa-solid fa-file-import", "Importar clientes", "/ajustes/importar"),
+    ("unir_fichas", "fa-solid fa-object-group", "Unir fichas repetidas", "/ajustes/unir-fichas"),
     ("masivos", "fa-solid fa-layer-group", "Cambios Masivos", "/ajustes/masivos"),
     ("predeterminado", "fa-solid fa-sliders", "Plantillas Configuración", "/ajustes/plantillas"),
     ("notificafactura", "fa-regular fa-message", "Mensajes Facturas", "/ajustes/mensajes-factura"),
@@ -60,7 +61,7 @@ SECCIONES = [
 GRUPOS = [
     ("Empresa y usuarios", ["general", "operadores", "aspecto"]),
     ("Facturación y cobros", ["facturacion", "automatico", "fe", "pasarela"]),
-    ("Clientes y atención", ["masivos", "importar", "predeterminado", "zonas", "personalizados", "portal", "tickets", "zendesk"]),
+    ("Clientes y atención", ["masivos", "importar", "unir_fichas", "predeterminado", "zonas", "personalizados", "portal", "tickets", "zendesk"]),
     ("Mensajes y avisos", ["sms", "mensajescfg", "correo", "notificafactura", "plantillas", "alertasventas"]),
     ("Sistema y conexiones", ["server", "sistema", "database", "cloud", "google", "freeradius", "crontab", "logs", "actualizar"]),
 ]

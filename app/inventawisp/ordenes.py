@@ -1078,6 +1078,10 @@ def _onu_actual(o, sn_ant: str = "") -> dict | None:
             filas("SELECT id, onu_sn FROM tblservicios WHERE idcliente=:c AND onu_sn<>''", c=int(o["cliente_id"]))]
     lista = olt.datos(forzar=True)["onus"]
     onus = {(x.get("sn") or "").strip().upper().replace("-", ""): x for x in lista}
+    # cliente con varios servicios (Julio 22/12): manda la serie que escaneó el técnico, luego el servicio de la orden, luego el primero
+    ant_ = "".join(ch for ch in str(sn_ant or "").upper() if ch.isalnum())
+    limpia = lambda x: "".join(ch for ch in str(x["sn"] or "").upper() if ch.isalnum())  # noqa: E731
+    sns.sort(key=lambda x: (not (ant_ and limpia(x) == ant_), not (int(o.get("servicio_id") or 0) and int(x["servicio_id"] or 0) == int(o["servicio_id"]))))
     for x in sns:
         k = "".join(ch for ch in str(x["sn"] or "").upper() if ch.isalnum())
         if k in onus:
@@ -1358,7 +1362,7 @@ def _wifi_form(form) -> dict:
 
 
 def _servicio_orden(o) -> int:
-    """Servicio del cliente de la orden: el de la ONU nueva/vieja si hubo cambio, si no el primero."""
+    """Servicio del cliente de la orden: el de la ONU nueva/vieja si hubo cambio, si no el anotado en la orden, si no el primero."""
     if not o.get("cliente_id"):
         return 0
     for sn in (o.get("onu_nueva"), o.get("onu_vieja")):
@@ -1366,7 +1370,7 @@ def _servicio_orden(o) -> int:
             s = valor("SELECT id FROM tblservicios WHERE idcliente=:c AND onu_sn=:n LIMIT 1", c=int(o["cliente_id"]), n=sn)
             if s:
                 return int(s)
-    return int(valor("SELECT id FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=int(o["cliente_id"])) or 0)
+    return int(valor("SELECT id FROM tblservicios WHERE idcliente=:c ORDER BY id=:s DESC, id LIMIT 1", c=int(o["cliente_id"]), s=int(o.get("servicio_id") or 0)) or 0)
 
 
 def wifi_de(o) -> dict:

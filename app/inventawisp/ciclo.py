@@ -29,9 +29,14 @@ def _eventos(cid: int):
     """Eventos Suspendido/Activado del cliente; se cargan todos de una vez por cada cálculo del ciclo."""
     if "por" not in _EVS:
         por = defaultdict(list)
-        for e in filas("SELECT idcliente c, DATE(fechalog) f, IF(log LIKE 'Servicio Suspendido%%', 0, 1) activo FROM logsistema "
-                       "WHERE (log LIKE 'Servicio Suspendido%%' OR log LIKE 'Servicio Activado%%') AND idcliente>0 ORDER BY fechalog, id"):
-            por[int(e["c"])].append(e)
+        for e in filas("SELECT idcliente c, DATE(fechalog) f, IF(log LIKE 'Servicio Suspendido%%', 0, 1) activo, "
+                       "(log LIKE 'Nuevo cliente registrado%%' OR log LIKE 'Cliente reactivado%%') alta FROM logsistema "
+                       "WHERE (log LIKE 'Servicio Suspendido%%' OR log LIKE 'Servicio Activado%%' OR log LIKE 'Nuevo cliente registrado%%' "
+                       "OR log LIKE 'Cliente reactivado%%') AND idcliente>0 ORDER BY fechalog, id"):
+            if e["alta"]:  # el que volvió sobre su misma ficha empieza de cero: el corte de su período anterior no le descuenta días (Julio 22/12)
+                por[int(e["c"])].clear()
+            else:
+                por[int(e["c"])].append(e)
         _EVS["por"] = por
     return _EVS["por"].get(int(cid), [])
 

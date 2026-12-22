@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1></div>
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<style>.uf-c{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}@media(max-width:900px){.uf-c{grid-template-columns:1fr}}.uf-n{color:#6b7785;font-size:13px;line-height:1.5;margin:0 0 12px}.uf-t{width:100%}.uf-t td{padding:5px 8px;border-bottom:1px solid var(--borde)}</style>
+{% if p %}
+<div class="panel"><div class="panel-cab azul">{{ p.queda.nombre }} · {{ p.doc }}</div><div class="panel-cuerpo">
+<p style="margin-top:0">Queda solo la <a href="/clientes/{{ p.queda.id }}"><b>ficha Nº {{ p.queda.id }}</b></a> ({{ p.queda.estado }}). {{ 'Se une' if p.viejas|length == 1 else 'Se unen' }} a ella: {% for u in p.viejas %}<a href="/clientes/{{ u.id }}">Nº {{ u.id }}</a> ({{ u.estado }}){{ ', ' if not loop.last }}{% endfor %}.</p>
+{% for m in p.motivos %}<div class="aviso err">{{ m }}.</div>{% endfor %}
+<div class="uf-c"><div><h3 class="subt">Así se verá su historia</h3>{% set etapas = p.etapas %}{% set vigente = p.queda.id %}{% include "_historia_fichas.html" %}</div>
+<div><h3 class="subt">Lo que pasa a la ficha Nº {{ p.queda.id }}</h3><table class="uf-t">{% for n, c in p.cuenta %}<tr><td>{{ n }}</td><td style="text-align:right"><b>{{ c }}</b></td></tr>{% else %}<tr><td>No hay datos que mover</td></tr>{% endfor %}</table>
+{% if p.deuda %}<div class="aviso err" style="margin-top:12px">Deuda anterior: <b>{{ p.deuda_t|soles }}</b> en {{ p.deuda|length }} factura{{ 's' if p.deuda|length > 1 }}. Quedará marcada como «anterior»: no corta el servicio, no manda recordatorios y no va al archivo del BCP hasta que decidas cobrarla.</div>{% endif %}
+{% if p.saldo %}<p class="uf-n" style="margin-top:12px">Saldo pendiente de la ficha anterior: {{ p.saldo|soles }}. Queda anotado, pero no se aplica a sus próximas facturas.</p>{% endif %}</div></div>
+<p class="uf-n" style="margin-top:14px">No toca los routers ni la OLT, no envía nada a SUNAT y no avisa al cliente. Los números de factura y de comprobante no cambian.</p>
+<a class="btn" href="{{ base }}">Volver a la lista</a>
+{% if not p.motivos %}{% if abierto %}<form method="post" style="display:inline" onsubmit="return confirm('¿Unir las fichas de este cliente en la Nº {{ p.queda.id }}?')"><button class="btn prim"><i class="fa-solid fa-object-group"></i> Unir fichas</button></form>{% else %}<button class="btn" disabled>Unir fichas (desde el {{ desde.strftime('%d/%m a las %H:%M') }})</button>{% endif %}{% endif %}
+</div></div>
+{% else %}
+<div class="panel"><div class="panel-cab azul">Clientes con más de una ficha ({{ grupos|length }})</div><div class="panel-cuerpo">
+<p class="uf-n">Abre la vista previa para ver cómo quedaría cada cliente. {% if not abierto %}El botón para unir se habilita el {{ desde.strftime('%d/%m/%Y a las %H:%M') }}, después de la primera facturación automática.{% endif %}</p>
+<div style="overflow-x:auto"><table class="t" data-dt="1"><thead><tr><th>Cliente</th><th>DNI / RUC</th><th>Ficha que queda</th><th>Fichas que se unen</th><th></th></tr></thead><tbody>
+{% for g in grupos %}<tr><td>{{ g.queda.nombre }}</td><td>{{ g.doc }}</td><td><a href="/clientes/{{ g.queda.id }}">Nº {{ g.queda.id }}</a> · {{ g.queda.estado }}</td><td>{% for u in g.viejas %}<a href="/clientes/{{ u.id }}">Nº {{ u.id }}</a> · {{ u.estado }}{% if u.retiro and u.estado == 'RETIRADO' %} {{ u.retiro[8:10] }}/{{ u.retiro[5:7] }}/{{ u.retiro[:4] }}{% endif %}{{ '<br>'|safe if not loop.last }}{% endfor %}{% if g.motivo %}<br><small style="color:#b86e00">{{ g.motivo }}</small>{% endif %}</td><td><a class="btn chico" href="{{ base }}/{{ g.queda.id }}"><i class="fa-regular fa-eye"></i> Vista previa</a></td></tr>{% endfor %}</tbody></table></div></div></div>
+{% if hechas %}<div class="panel"><div class="panel-cab azul">Uniones hechas</div><div class="panel-cuerpo"><div style="overflow-x:auto"><table class="t no-dt"><thead><tr><th>Fecha</th><th>Cliente</th><th>Se unió</th><th>Por</th><th></th></tr></thead><tbody>
+{% for x in hechas %}<tr><td>{{ x.fecha.strftime('%d/%m/%Y %H:%M') }}</td><td><a href="/clientes/{{ x.ficha }}">{{ x.nombre }} (Nº {{ x.ficha }})</a></td><td>{{ x.viejas }}</td><td>{{ x.quien or '' }}</td><td>{% if x.deshecha %}Deshecha el {{ x.deshecha.strftime('%d/%m/%Y %H:%M') }}{% else %}<form method="post" action="{{ base }}/deshacer/{{ x.id }}" onsubmit="return confirm('¿Deshacer esta unión? Las fichas vuelven a quedar separadas.')"><button class="btn chico"><i class="fa-solid fa-rotate-left"></i> Deshacer</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></div></div>{% endif %}
+{% endif %}{% endblock %}

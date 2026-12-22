@@ -164,6 +164,18 @@ def al_retirar(c, cid: int):
                    "ON DUPLICATE KEY UPDATE estado='RETIRADO', desde=NOW(), orden_id=:o"), {"c": cid, "o": oid or -3})
 
 
+def _recogido_desde(c, cid: int, desde: datetime):
+    """Un recojo ya cerrado solo vale si es posterior a la última instalación: el cliente que volvió sobre su misma ficha
+    (Julio 22/12) tiene equipos nuevos, aunque se le hayan recogido los de su período anterior."""
+    import re
+    lim = desde - timedelta(days=400)
+    d = c.execute(text("SELECT data_retirado FROM tblavisouser WHERE cliente=:c"), {"c": cid}).scalar() or ""
+    if isinstance(d, bytes):
+        d = d.decode("utf-8", "ignore")
+    ins = max(re.findall(r's:9:"instalado";s:10:"(\d{4}-\d\d-\d\d)"', d), default="")
+    return max(lim, datetime.fromisoformat(ins)) if ins > "1971" else lim
+
+
 def barrido() -> dict:
     """Crea las órdenes de recojo que tocan y anula las de clientes que volvieron a ACTIVO."""
     if not _LOCK.acquire(blocking=False):
@@ -203,7 +215,7 @@ def barrido() -> dict:
                     continue
                 # ¿ya se recogió todo antes? (p. ej. retirado después de un recojo por suspensión)
                 if c.execute(text("SELECT COUNT(*) FROM iw_erp_ordenes WHERE cliente_id=:c AND tipo='recojo' AND estado='cerrada' AND cerrado>=:d"),
-                             {"c": cid, "d": s["desde"] - timedelta(days=400)}).scalar() and e == "RETIRADO" and \
+                             {"c": cid, "d": _recogido_desde(c, cid, s["desde"])}).scalar() and e == "RETIRADO" and \
                         not c.execute(text("SELECT COUNT(*) FROM iw_recojo_items i JOIN iw_erp_ordenes o ON o.id=i.orden_id WHERE o.cliente_id=:c "
                                            "AND o.tipo='recojo' AND i.estado='no_entrego'"), {"c": cid}).scalar():
                     c.execute(text("UPDATE iw_recojo_seg SET orden_id=-2 WHERE cliente_id=:c"), {"c": cid})

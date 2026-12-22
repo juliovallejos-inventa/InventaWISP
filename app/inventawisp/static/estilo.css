@@ -52,7 +52,7 @@ h1.pagina{font-size:20px;font-weight:400;margin:0 0 15px;color:#242a30}h1.pagina
 .b-teal{background:var(--teal)}.b-rojo{background:var(--rojo)}.b-verde{background:var(--verde)}.b-rosa{background:var(--rosa)}.b-azul{background:#2f6fd6}.b-gris{background:#b6c2c9}.b-naranja{background:var(--naranja)}.b-indigo{background:var(--indigo)}
 /* etiquetas de estado */
 .lbl{display:inline-block;padding:2px 6px;border-radius:3px;color:#fff;font-size:9px;font-weight:700;text-transform:uppercase}
-.lbl.ACTIVO,.lbl.pagado{background:var(--teal)}.lbl.SUSPENDIDO,.lbl.Nopagado{background:var(--naranja)}.lbl.RETIRADO,.lbl.anulado{background:#b6c2c9}.lbl.vencido{background:var(--rojo)}
+.lbl.ACTIVO,.lbl.pagado{background:var(--teal)}.lbl.SUSPENDIDO,.lbl.Nopagado{background:var(--naranja)}.lbl.RETIRADO,.lbl.anulado{background:#b6c2c9}.lbl.vencido{background:var(--rojo)}.lbl.anterior{background:#8a6d3b}
 /* tablas */
 table.t{width:100%;border-collapse:collapse;font-size:11px}
 table.t th{text-align:left;font-weight:600;text-transform:uppercase;color:#242a30;padding:8px;border-bottom:2px solid var(--borde);white-space:nowrap}

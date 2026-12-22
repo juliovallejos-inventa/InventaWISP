@@ -757,6 +757,9 @@ def clientes_buscar(request: Request, q: str = ""):
 @app.get("/clientes/{cid:int}", response_class=HTMLResponse)
 def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "facturas"):
     c = fila("SELECT * FROM usuarios WHERE id=:i", i=cid)
+    from . import unir_fichas as _uf
+    if not c and _uf.destino(cid):  # ficha vieja ya unida: el enlace lleva a la vigente
+        return RedirectResponse(f"/clientes/{_uf.destino(cid)}", status_code=303)
     if not c or not acceso.cliente_permitido(request.state.op, cid):
         return pagina(request, "error.html", mensaje="Cliente no encontrado" if not c else "Ese cliente es de un router que no tienes permitido")
     from . import corporativo as _corp
@@ -868,7 +871,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
                                      int(qp.get("ga") or 0) if str(qp.get("ga") or "").isdigit() else 0)
             if gestion:
                 gestion["gente"] = filas("SELECT id, nombre FROM login WHERE estado=1 ORDER BY nombre")
-    return pagina(request, "cliente.html", c=c, gestion=gestion, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
+    return pagina(request, "cliente.html", uf=_uf.historia(cid), uf_etapa=_uf._etapa(cid, c["estado"] != "RETIRADO") if tab == "log" and _uf.historia(cid) else None, c=c, gestion=gestion, cobro=cobro, servicios=servicios, mk_creados=mk_creados, deuda=deuda, saldo=saldo, zonas=zonas,
                   prox=prox, tab=tab, sub=sub, d=d, es_corp=es_corp, url_portal=valor("SELECT value FROM tblconfiguration WHERE setting='url_portal'"), nuevo=request.query_params.get("nuevo", ""), plantilla_sel=request.query_params.get("plantilla", ""), campos_cobro=campos_cobro_ficha() if sub == "configuracion" else [],
                   opc=__import__("inventawisp.clientes", fromlist=["opciones_cobro"]).opciones_cobro() if sub == "configuracion" else {},
                   montos_cargos=__import__("inventawisp.cargos", fromlist=["montos"]).montos(cid) if sub == "configuracion" else {},
@@ -906,7 +909,7 @@ def facturas(request: Request, estado: str = "", pop: int = 0, campo: str = "ven
     base = " AND ".join(cond)
     resumen = filas(
         f"SELECT CASE WHEN f.estado='pagado' THEN 'Pagadas' WHEN f.estado='No pagado' AND f.vencimiento < CURDATE() "
-        f"THEN 'Vencidas' WHEN f.estado='No pagado' THEN 'No pagadas' ELSE 'Anuladas' END grupo, COUNT(*) n, "
+        f"THEN 'Vencidas' WHEN f.estado='No pagado' THEN 'No pagadas' WHEN f.estado='anterior' THEN 'Deuda anterior' ELSE 'Anuladas' END grupo, COUNT(*) n, "
         f"SUM(f.iva_igv) imp, SUM(f.total) total, SUM(f.cobrado) cobrado FROM facturas f "
         f"JOIN usuarios u ON u.id=f.idcliente WHERE {base} GROUP BY grupo", **p)
     where = base
@@ -1440,3 +1443,5 @@ from . import roles_permisos as _roles_permisos  # noqa: E402
 app.include_router(_roles_permisos.r)
 from . import importar_clientes as _importar_clientes  # noqa: E402
 app.include_router(_importar_clientes.r)
+from . import unir_fichas as _unir_fichas  # noqa: E402
+app.include_router(_unir_fichas.r)
