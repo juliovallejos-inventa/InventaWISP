@@ -450,7 +450,8 @@ def _cw(c: dict, metodo: str, ruta: str, datos: dict | None = None) -> tuple[int
 
 
 def _e164(numero: str) -> str:
-    d = "".join(ch for ch in str(numero or "") if ch.isdigit())
+    from .sms import _numero
+    d = _numero(numero)  # primer celular válido si la ficha tiene dos
     if len(d) == 9:
         d = "51" + d
     return "+" + d

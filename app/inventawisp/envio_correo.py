@@ -126,6 +126,7 @@ def _adjuntos(m) -> list[tuple[str, bytes]]:
 
 
 def enviar_cola():
+    _asunto_ancho()
     c = _conf()
     if (c.get("correo_envio_real") or "") != "si":
         if c.get("correo_envio_desde"):
@@ -168,3 +169,20 @@ def enviar_cola():
                 cx.execute(text("UPDATE mail SET estado=:e, log=:l, enviado=IF(:e='enviado', NOW(), enviado) WHERE id=:i"),
                            {"e": est, "l": log[:250], "i": int(m["id"])})
     return n
+
+
+_ANCHO = [False]
+
+
+def _asunto_ancho():
+    """El asunto cabía solo en 50 letras y se cortaba: se amplía una vez (cambio en línea, no bloquea la tabla)."""
+    if _ANCHO[0]:
+        return
+    _ANCHO[0] = True
+    try:
+        if int(valor("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns WHERE table_schema=DATABASE() "
+                     "AND table_name='mail' AND column_name='asunto'") or 250) < 250:
+            with engine.begin() as cx:
+                cx.execute(text("ALTER TABLE mail MODIFY asunto VARCHAR(250) NOT NULL, ALGORITHM=INPLACE, LOCK=NONE"))
+    except Exception:  # noqa: BLE001
+        pass

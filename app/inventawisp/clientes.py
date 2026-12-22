@@ -1107,15 +1107,36 @@ def plantilla_cliente(pid: int, cid: int):
     return JSONResponse({"html": render(p["html"] or "", ctx), "asunto": render(p["asuntofactura"] or "", ctx)})
 
 
+def _canales_uno(cid: int) -> tuple[dict, list]:
+    """Datos del cliente y canales para un mensaje individual: [(clave, texto, listo)]."""
+    from . import notificar as nt
+    from . import sms
+    u = fila("SELECT u.nombre, u.movil, a.id_telegram FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE u.id=:i", i=cid) or {}
+    w, tg = nt.conf(nt.WA_CLAVES), nt.conf(nt.TG_CLAVES)
+    u["chat"] = str(int(u.get("id_telegram") or 0) or "")
+    out = [("sms", "SMS", bool(sms._gateway())), ("wa", "WhatsApp", w["wa_activo"] == "on" and bool(w["wa_url"] and w["wa_token"] and w["wa_inbox"]))]
+    if u["chat"]:
+        out.append(("telegram", "Telegram", tg["tgc_activo"] == "on" and bool(tg["tgc_token"])))
+    return u, out
+
+
 @r.get("/clientes/{cid:int}/sms/nuevo")
 def sms_form(request: Request, cid: int):
-    """Nuevo sms (ventana chica como MikroWISP)."""
-    g = [("", [Campo("mensaje", "Mensaje a enviar", "area", requerido=True)])]
-    js = ("const t=document.querySelector('[name=mensaje]');t.maxLength=160;t.style.height='120px';const c=document.createElement('div');"
-          "c.style.cssText='text-align:center;font-size:12px;margin-top:4px';c.innerHTML='Caracteres <b>0/160</b>';t.after(c);"
-          "t.addEventListener('input',()=>c.querySelector('b').textContent=t.value.length+'/160')")
-    return _pagina(request, "form.html", titulo="Nuevo sms", grupos=g, valores={}, apilado=True, sin_cerrar=True, boton_borde=True,
-                   boton="Enviar SMS", accion=f"/clientes/{cid}/sms", extra_js=js)
+    """Mensaje individual: se elige SMS, WhatsApp o Telegram y sale en el momento (Julio 21/12)."""
+    from . import sms
+    u, canales = _canales_uno(cid)
+    num = sms._numero(u.get("movil") or "")
+    destino = num if len(num) == 9 else "sin celular válido en la ficha"
+    ops = [(k, t if ok else f"{t} (sin configurar)") for k, t, ok in canales]
+    g = [("", [Campo("canal", "Enviar por", "select", ops, requerido=True),
+               Campo("mensaje", f"Mensaje a enviar ({destino})", "area", requerido=True)])]
+    js = ("const t=document.querySelector('[name=mensaje]'),k=document.querySelector('[name=canal]');t.style.height='120px';const c=document.createElement('div');"
+          "c.style.cssText='text-align:center;font-size:12px;margin-top:4px';t.after(c);const n=document.createElement('div');n.style.cssText='font-size:12px;color:#707478;margin-top:6px';c.after(n);"
+          "const p=()=>{const m=k.value=='sms'?160:1000;t.maxLength=m;if(t.value.length>m)t.value=t.value.slice(0,m);c.innerHTML='Caracteres <b>'+t.value.length+'/'+m+'</b>';"
+          "n.textContent=k.value=='wa'?'WhatsApp solo entrega este texto si el cliente escribió en las últimas 24 horas.':''};"
+          "t.addEventListener('input',p);k.addEventListener('change',p);p()")
+    return _pagina(request, "form.html", titulo="Nuevo mensaje", grupos=g, valores={"canal": next((k for k, _, ok in canales if ok), "sms")}, apilado=True,
+                   sin_cerrar=True, boton_borde=True, boton="Enviar mensaje", accion=f"/clientes/{cid}/sms", extra_js=js)
 
 
 @r.get("/clientes/{cid:int}/correo/nuevo")
@@ -1140,14 +1161,26 @@ def correo_cliente_form(request: Request, cid: int, plantilla: str = ""):
 
 @r.post("/clientes/{cid:int}/sms")
 async def nuevo_sms(request: Request, cid: int):
+    from starlette.concurrency import run_in_threadpool
+    from . import sms
     form = await request.form()
-    movil = valor("SELECT movil FROM usuarios WHERE id=:i", i=cid) or ""
-    with engine.begin() as c:
-        c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
-                       "VALUES (:u, NOW(), :n, 'pendiente', :m, '', 'Envío desactivado en Inventa ISP (copia de prueba)', '', NOW(), 0, '')"),
-                  {"u": cid, "n": movil, "m": (form.get("mensaje") or "")[:500]})
-    crud.log(cid, _op(request), f"SMS registrado (pendiente de envío) a {movil}")
-    return _ir(f"/clientes/{cid}?tab=mensajes", ok="SMS guardado como PENDIENTE. El envío real se activa al pasar a producción.")
+    volver = f"/clientes/{cid}?tab=mensajes"
+    msj, canal = (form.get("mensaje") or "").strip(), form.get("canal") or "sms"
+    u, canales = _canales_uno(cid)
+    listo = {k: ok for k, _, ok in canales}
+    if canal not in listo:
+        return _ir(volver, error="Elige por dónde enviar el mensaje")
+    nom = sms.CANALES[canal][0]
+    if not msj:
+        return _ir(volver, error="Escribe el mensaje")
+    if not listo[canal]:
+        return _ir(volver, error=f"{nom} no está configurado (Ajustes › Mensajeria): no se envió nada")
+    destino = u["chat"] if canal == "telegram" else sms._numero(u.get("movil") or "")
+    if canal != "telegram" and len(destino) != 9:
+        return _ir(volver, error="El cliente no tiene un celular válido en su ficha: no se envió nada")
+    ok, det = await run_in_threadpool(sms.enviar_uno, cid, destino, msj[:160] if canal == "sms" else msj, canal, u.get("nombre") or "")
+    crud.log(cid, _op(request), f"{nom} individual a {destino}: {'enviado' if ok else 'error'}")
+    return _ir(volver, **({"ok": f"{nom} enviado a {destino}"} if ok else {"error": f"El {nom} no salió: {det[:200]}"}))
 
 
 @r.post("/clientes/{cid:int}/correo")

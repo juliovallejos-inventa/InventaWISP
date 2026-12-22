@@ -803,7 +803,7 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         d["remitente"] = valor("SELECT value FROM tblconfiguration WHERE setting='correo_factura'")
         d["correos"] = filas("SELECT id, asunto, enviado, mailremitente, maildestino, estado, log FROM mail WHERE userid=:i "
                              "ORDER BY id DESC LIMIT 100", i=cid)
-        d["sms"] = filas("SELECT id, enviado, ndestino, stado, mensaje FROM smsmensajes WHERE user=:i ORDER BY id DESC LIMIT 100", i=cid)
+        d["sms"] = filas("SELECT id, enviado, ndestino, stado, mensaje, proveedor, error FROM smsmensajes WHERE user=:i ORDER BY id DESC LIMIT 100", i=cid)
     elif tab == "documentos":
         d["contratos"] = filas("SELECT id, numero_externo, titulo, fecha, inicio, fin, meses, firmado, estado FROM contratos WHERE idcliente=:i", i=cid)
         d["notas"] = filas("SELECT n.id, n.asunto, n.mensaje, n.fecha, n.adjuntos, n.tipo, n.portal, l.username operador FROM notas n "

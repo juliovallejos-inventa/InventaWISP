@@ -526,7 +526,7 @@ def sms_enviados(request: Request, ver: str = ""):
         x["gateway"] = {12: "WhatsApp", 20: "Telegram"}.get(int(x["gateway"] or 0), "SMS")
     r30 = fila("SELECT COUNT(*) n, SUM(estado IN ('delivered','read')) ent, SUM(estado='read') leidos, SUM(estado='failed') fallos "
                "FROM iw_msg_wa_estado WHERE enviado >= NOW() - INTERVAL 30 DAY") or {}
-    nota = "Los SMS nuevos o reenviados quedan como <b>pendiente</b> hasta activar el envío real."
+    nota = "«Volver enviar» manda el mensaje en el momento por el mismo canal."
     if int(r30.get("n") or 0):
         nota += (f"<br>WhatsApp últimos 30 días: {int(r30['n'])} enviados · <b style='color:#43a047'>{int(r30['ent'] or 0)} entregados</b> "
                  f"(Meta cobra solo estos) · {int(r30['leidos'] or 0)} leídos · <b style='color:#e05545'>{int(r30['fallos'] or 0)} fallaron</b> "
@@ -535,7 +535,7 @@ def sms_enviados(request: Request, ver: str = ""):
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("ndestino", "Nº Destino", ""),
                              ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", ""), ("log", "Log", "")],
                    acciones=[{"post": "/mensajeria/enviados/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
-                              "confirma": "¿Volver a enviar este SMS? Quedará en cola como pendiente."}],
+                              "confirma": "¿Volver a enviar este mensaje? Sale en el momento."}],
                    nota=nota)
 
 
@@ -544,10 +544,14 @@ def sms_reenviar(request: Request, mid: int):
     m = fila("SELECT * FROM smsmensajes WHERE id=:i", i=mid)
     if not m:
         return _ir("/mensajeria/enviados", error="SMS no encontrado")
-    d = {k: v for k, v in dict(m).items() if k != "id"}
-    d.update(stado="pendiente", enviado=datetime.now(), error="")
-    crud.guardar("smsmensajes", "id", 0, d)
-    return _ir(crud.volver_ficha(request, "/mensajeria/enviados"), ok="SMS en cola para reenviar (pendiente)")
+    from . import sms
+    canal = {12: "wa", 20: "telegram"}.get(int(m["proveedor"] or 0), "sms")
+    nom = sms.CANALES[canal][0]
+    cli = int(m["user"] or 0)
+    ok, det = sms.enviar_uno(cli, m["ndestino"], m["mensaje"], canal, valor("SELECT nombre FROM usuarios WHERE id=:i", i=cli) or "",
+                             m["archivo"] if canal == "wa" else "")
+    crud.log(cli, _op(request), f"{nom} reenviado a {m['ndestino']}: {'enviado' if ok else 'error'}")
+    return _ir(crud.volver_ficha(request, "/mensajeria/enviados"), **({"ok": f"{nom} enviado a {m['ndestino']}"} if ok else {"error": f"El {nom} no salió: {det[:200]}"}))
 
 
 @r.get("/mensajeria/recibidos")

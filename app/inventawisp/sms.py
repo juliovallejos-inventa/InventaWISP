@@ -8,6 +8,7 @@
   Solo se mandan los pendientes de las últimas 48 h (lo más viejo queda como estaba: no se envían avisos atrasados).
 """
 import json
+import re
 import threading
 import time
 import urllib.parse
@@ -33,10 +34,44 @@ def _gateway() -> dict | None:
 
 
 def _numero(n: str) -> str:
+    """Celular a 9 dígitos. Si la ficha tiene dos números («999888777 / 988777666») se usa el primer celular válido."""
+    sep = r"[\s\u00a0.()-]*"
+    m = re.search(rf"(?<!\d)(?:51{sep})?(9\d\d){sep}(\d{{3}}){sep}(\d{{3}})(?!\d)", str(n or ""))
+    if m:
+        return "".join(m.groups())
     d = "".join(ch for ch in str(n or "") if ch.isdigit())
     if len(d) == 11 and d.startswith("51"):  # la plantilla del gateway ya antepone 51
         d = d[2:]
     return d
+
+
+CANALES = {"sms": ("SMS", 3), "wa": ("WhatsApp", 12), "telegram": ("Telegram", 20)}
+
+
+def enviar_uno(cliente: int, numero: str, mensaje: str, canal: str = "sms", nombre: str = "", archivo: str = "") -> tuple[bool, str]:
+    """Envío individual (lo pide una persona desde la ficha o con «Volver enviar»): sale en el momento, sin depender de la cola
+    automática, y guarda el resultado real. Devuelve (ok, detalle)."""
+    from . import notificar as nt
+    msj = nt._lat1(mensaje)[:1000]
+    with engine.begin() as c:  # «enviando»: la cola automática no lo toma
+        mid = c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
+                             "VALUES (:u, NOW(), :n, 'enviando', :m, :p, '', '', NOW(), 0, :a)"),
+                        {"u": cliente, "n": (numero or "")[:150], "m": msj, "p": CANALES[canal][1], "a": archivo or ""}).lastrowid
+    try:
+        if canal == "wa":
+            ok, det = nt.enviar_wa(numero, msj, nombre, archivo or "", int(mid))
+        elif canal == "telegram":
+            ok, det = nt.enviar_tg(numero, msj)
+        else:
+            ok, det = enviar(numero, msj, f"inventaisp-sms-{mid}")
+    except Exception as e:  # noqa: BLE001
+        ok, det = False, f"No se pudo enviar: {type(e).__name__}"
+    with engine.begin() as c:
+        c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),
+                  {"s": "enviado" if ok else "error", "e": "" if ok else det[:500], "i": mid})
+    if not ok and det.startswith("HTTP 5"):
+        det = f"el proveedor respondió con una falla propia ({det[:60].rstrip(': ')})"
+    return ok, det
 
 
 def enviar(numero: str, mensaje: str, clave: str = "") -> tuple[bool, str]:
