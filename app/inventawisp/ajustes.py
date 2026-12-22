@@ -129,12 +129,15 @@ def inicio(request: Request):
     if otros:
         grupos.append(("Otros", otros))
     cuerpo = "".join(f'<section class="aj-g"><h3>{t}</h3><div class="aj-grid">{"".join(tile(*por[k]) for k in ks)}</div></section>' for t, ks in grupos if ks)
-    html = ('<style>.aj-g{margin:0 0 26px}.aj-g h3{font-size:15px;font-weight:600;color:inherit;margin:0 6px 12px;padding-bottom:8px;'
-            'border-bottom:1px solid var(--borde)}.aj-grid{display:grid;grid-template-columns:repeat(auto-fill,136px);gap:20px 32px;padding:6px}'
-            '.aj-c{width:136px;height:136px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;'
-            'justify-content:center;gap:10px;color:#1c2737;text-align:center;font-size:13px;font-weight:500;line-height:1.25;padding:0 12px;'
+    # Julio 21/12: varios grupos en la misma línea; el círculo se ajusta al ancho para que quepan (3 filas en pantalla grande)
+    html = ('<style>.aj-w{container-type:inline-size}.aj-f{--t:clamp(108px,calc((100cqw - 97px)/9),124px);display:flex;flex-wrap:wrap;gap:18px 36px}'
+            '.aj-g{max-width:100%}.aj-g h3{font-size:15px;font-weight:600;color:inherit;margin:0 0 10px;padding-bottom:6px;'
+            'border-bottom:1px solid var(--borde)}.aj-grid{display:flex;flex-wrap:wrap;gap:12px}'
+            '@container (min-width:1380px){.aj-f{--t:min(136px,calc((100cqw - 150px)/11))}.aj-g:nth-child(2){order:2}.aj-g:nth-child(3){order:1}.aj-g:nth-child(n+4){order:3}}'
+            '.aj-c{width:var(--t);height:var(--t);box-sizing:border-box;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;'
+            'justify-content:center;gap:8px;color:#1c2737;text-align:center;font-size:13px;font-weight:500;line-height:1.25;padding:0 9px;'
             'box-shadow:0 1px 2px rgba(0,0,0,.05)}.aj-c i{font-size:34px;color:#1c2737}a.aj-c:hover{text-decoration:none;'
-            'box-shadow:0 0 0 3px #2f6fd6}.aj-c.off{opacity:.35}</style>' + cuerpo)
+            'box-shadow:0 0 0 3px #2f6fd6}.aj-c.off{opacity:.35}</style><div class="aj-w"><div class="aj-f">' + cuerpo + '</div></div>')
     # con pagina() para que lleve el tema del usuario (antes salía siempre en Clásico) y las reglas de permisos
     return _pagina(request, "vacio.html", html=html, titulo="Ajustes")
 
