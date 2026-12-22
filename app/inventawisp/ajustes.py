@@ -54,7 +54,6 @@ SECCIONES = [
     ("server", "fa-solid fa-server", "Servidor", "/ajustes/servidor"),
     ("freeradius", "fa-solid fa-tower-broadcast", "Freeradius", "/ajustes/freeradius"),
     ("actualizar", "fa-solid fa-cloud-arrow-up", "Actualizar sistema", "/ajustes/actualizar"),
-    ("licencia", "fa-solid fa-key", "Licencia", None),
 ]
 
 
