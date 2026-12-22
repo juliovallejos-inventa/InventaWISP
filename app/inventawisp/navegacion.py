@@ -16,11 +16,12 @@ _ALIAS = [
     ("/almacen/a-cargo", ["/almacen/kardex"]),
     ("/almacen/consumo", ["/almacen/trabajos"]),
     ("/corporativo/cliente", ["/corporativo"]),
+    ("/corporativo/contratos", ["/corporativo/documentos"]),
 ]
 # nombre de las pantallas intermedias (las que quedan entre la opción del menú y la pantalla actual)
 _NOMBRES = [
     (r"/clientes/(\d+)", "Cliente Nº {}"), (r"/facturas/(\d+)", "Factura Nº {}"), (r"/tickets/(\d+)", "Ticket Nº {}"),
-    (r"/erp/proformas/(\d+)", "Proforma"), (r"/red/routers/(\d+)", "Router"), (r"/carros/vehiculos/(\d+)", "Vehículo"),
+    (r"/erp/proformas/(\d+)", "Proforma"), (r"/corporativo/contratos/(\d+)", "Contrato"), (r"/red/routers/(\d+)", "Router"), (r"/carros/vehiculos/(\d+)", "Vehículo"),
     (r"/carros/vehiculos", "Vehículos"), (r"/erp/rrhh/trabajador/(\d+)", "Trabajador"), (r"/erp/campo/(\d+)", "Venta Nº {}"),
     (r"/almacen/conteos/(\d+)", "Conteo"), (r"/almacen/catalogo/(\d+)", "Producto"), (r"/almacen/almacenes/(\d+)", "Almacén"),
     (r"/erp/alertas", "Mis alertas"), (r"/erp/pagos/ajustes", "Cuenta de la empresa"),

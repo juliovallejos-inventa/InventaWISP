@@ -15,7 +15,7 @@ MENU = [
         ("Proveedores por pagar", "/erp/finanzas/proveedores"), ("Pagos fijos", "/erp/finanzas/fijos"), ("Préstamos al personal", "/erp/pagos/adelantos"),
         ("Flota", "#grupo"), ("Carros", "/carros"),
         ("Indicadores y ajustes", "#grupo"), ("Reportes", "/erp/reportes/bajas"), ("KPI clientes", "/erp/kpi"), ("Rendimiento de vendedores", "/erp/rendimiento"), ("Alertas por rol", "/erp/alertas/roles"), ("Configuración ERP", "/erp/organizacion"), ("Configurar comisiones", "/erp/comisiones/config")]),
-    ("Corporativo", "fa-solid fa-building", None, [("Clientes corporativos", "/corporativo"), ("Proformas", "/erp/proformas"), ("Documentos", "/corporativo/documentos"),
+    ("Corporativo", "fa-solid fa-building", None, [("Clientes corporativos", "/corporativo"), ("Proformas", "/erp/proformas"), ("Documentos", "/corporativo/documentos"), ("Plantilla de contrato", "/corporativo/plantillas"),
         ("Empresas del grupo", "/corporativo/empresas")]),
     ("Gestión de Red", "fa-solid fa-laptop", None, [("Routers", "/red/routers"), ("InventaOLT", "/red/smartolt"), ("Redes IPv4", "/red/ipv4"),
         ("Monitoreo", "/red/monitoreo"), ("Cajas Nap", "/red/nap"), ("Tráfico", "/red/trafico"),

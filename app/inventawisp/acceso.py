@@ -66,6 +66,13 @@ _R = [
     (P, rf"/corporativo/documentos/{N}/(archivo|estado)", ["corporativo/documentos/editar"]),
     (P, rf"/corporativo/documentos/{N}/eliminar", ["corporativo/documentos/eliminar"]),
     (G, r"/corporativo/documentos", ["corporativo/documentos/ver"]),
+    # contratos (contratos.py)
+    (A, r"/corporativo/contratos/nuevo", ["corporativo/documentos/editar"]),
+    (A, rf"/corporativo/contratos/{N}/editar", ["corporativo/documentos/editar"]),
+    (G, rf"/corporativo/contratos/{N}(/pdf)?", ["corporativo/documentos/ver"]),
+    (G, rf"/corporativo/contratos/borrador/{N}/pdf", ["crm/proformas/crear"]),
+    (G, r"/corporativo/plantillas(/pdf)?", ["corporativo/documentos/ver"]),
+    (P, r"/corporativo/plantillas", ["corporativo/empresas/editar"]),
     (G, rf"/corporativo/archivos/{N}", ["corporativo/documentos/ver"]),
     (P, rf"/corporativo/archivos/{N}/eliminar", ["corporativo/documentos/editar"]),
     (G, rf"/corporativo/empresas(/{N}/logo)?", ["corporativo/empresas/ver", "corporativo/empresas/editar"]),

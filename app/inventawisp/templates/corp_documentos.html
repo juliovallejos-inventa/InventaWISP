@@ -11,7 +11,7 @@
 <div class="cp-w"><table class="cp-t no-dt"><tr><th>Cliente</th><th>Tipo</th><th>Número / título</th><th>Empresa</th><th>Inicio</th><th class="c">Meses</th><th>Vence</th><th>Situación</th><th class="n">Monto mensual</th><th class="c">Tolerancia</th><th class="c">Archivos</th></tr>
 {% for d in docs %}<tr>
 <td><a href="/clientes/{{ d.cliente_id }}?tab=corporativo&sub=documentos">{{ d.cliente }}</a></td><td>{{ d.tipo_txt }}{% if d.padre_numero %}<br><small>de {{ d.padre_numero }}</small>{% endif %}</td>
-<td><b>{{ d.numero }}</b>{% if d.titulo %}<br><small>{{ d.titulo }}</small>{% endif %}</td><td>{{ d.emp }}</td>
+<td>{% if d.hecho %}<a href="/corporativo/contratos/{{ d.id }}"><b>{{ d.numero }}</b></a>{% else %}<b>{{ d.numero }}</b>{% endif %}{% if d.titulo %}<br><small>{{ d.titulo }}</small>{% endif %}</td><td>{{ d.emp }}</td>
 <td>{{ d.inicio.strftime('%d/%m/%Y') if d.inicio else '' }}</td><td class="c">{{ d.meses or '' }}</td><td>{{ d.vence.strftime('%d/%m/%Y') if d.vence else 'Indefinido' }}</td>
 <td><span class="cp-tag {{ 'r' if d.sit in ('vencido','anulado') else 'a' if d.sit in ('por_vencer','por_firmar') else 'g' if d.sit == 'terminado' else 'v' }}">{{ d.sit_txt }}</span></td>
 <td class="n">{% if d.monto|float %}{{ 'US$' if d.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(d.monto|float) }}{% endif %}</td>

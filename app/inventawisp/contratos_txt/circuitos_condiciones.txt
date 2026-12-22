@@ -1,0 +1,27 @@
+# 2. INSTALACIÓN
+El plazo de instalación es de {{plazo_instalacion}} días {{tipo_dias}}, contado desde la firma del presente acuerdo, siempre que:
+- Existan las facilidades técnicas y/o de instalación requeridas por INVENTA.
+- EL CLIENTE colabore con el acceso a la edificación y preste las facilidades requeridas por INVENTA para que se lleve a cabo la instalación, previa coordinación con INVENTA.
+- La responsabilidad de INVENTA se encuentra limitada al cumplimiento de los requisitos indicados en los numerales precedentes.
+Si la instalación no se realiza en el plazo indicado por causas imputables a INVENTA, EL CLIENTE podrá resolver EL ACUERDO sin pago de compensación alguna e INVENTA le devolverá lo que hubiese pagado hasta ese momento, con el respectivo interés.
+
+# 3. PLAZO DEL SERVICIO
+{{plazo_casillas}}
+El cómputo del plazo forzoso inicia desde la fecha de activación efectiva de EL SERVICIO.
+
+# 4. COMPENSACIÓN POR TERMINACIÓN ANTICIPADA
+- Si EL ACUERDO es resuelto por EL CLIENTE o por causas imputables a éste, durante el proceso de instalación de EL SERVICIO, previo a la activación del mismo, EL CLIENTE tendrá la obligación de devolver a INVENTA los costos en los que haya incurrido en el proceso de instalación, costos debidamente comprobados por INVENTA.
+- Si EL ACUERDO es resuelto por EL CLIENTE o por causas imputables a éste, durante el periodo forzoso luego de activado EL SERVICIO, INVENTA podrá:
+-- Requerir el pago de una compensación equivalente a la retribución mensual de los cargos fijos vigentes multiplicada por el número de meses que falten para que venza dicho plazo forzoso; o,
+-- En caso que los precios brindados a EL CLIENTE formen parte de una promoción, requerir el pago de la diferencia existente entre la tarifa establecida y el precio promocional, en lo que resta del periodo forzoso.
+- En ningún caso la compensación será mayor a la suma de las rentas fijas periódicas restantes al vencimiento del plazo forzoso, ni se cobrará en los supuestos del numeral 4.2 de la cláusula CUARTA.
+
+# 5. SERVICIO ADICIONAL: FILTRO DE CONTENIDOS
+Se informa a EL CLIENTE que, en cumplimiento de la Ley de Promoción para el Uso Seguro y Responsable de las Tecnologías de la Información y Comunicaciones por Niños, Niñas y Adolescentes (Ley N° 30254) INVENTA ofrece la posibilidad de establecer filtros para el bloqueo en dispositivos caseros o móviles de páginas de contenido pornográfico u otras de contenido violento, a fin de proteger a los niños, niñas y adolescentes. La contratación de dicho servicio es potestativa y se formaliza en un documento aparte.
+
+# 6. NIVELES DE SERVICIO
+| ITEM | MÉTRICA | OBJETIVO DE PERFORMANCE |
+| 6.1 | Packet Transit Delay (Latencia) | < 80 ms |
+| 6.2 | Packet Delivery Loss | < 1% |
+| 6.3 | Disponibilidad del Servicio | ≥ 99.5% mensual |
+Las interrupciones de EL SERVICIO atribuibles a INVENTA darán lugar a la devolución y, cuando corresponda, a la compensación previstas en el Reglamento General de Calidad de OSIPTEL.

@@ -76,11 +76,11 @@ document.getElementById('ce-lupa').addEventListener('click',()=>{
 </div>
 
 {% else %}
-<div class="cp-c"><h3><i class="fa-solid fa-file-contract"></i> Documentos{% if d.corp_doc_editar %}<span class="der"><a class="btn prim" href="/corporativo/cliente/{{ c.id }}/documentos/nuevo"><i class="fa-solid fa-plus"></i> Nuevo documento</a></span>{% endif %}</h3>
+<div class="cp-c"><h3><i class="fa-solid fa-file-contract"></i> Documentos{% if d.corp_doc_editar %}<span class="der"><a class="btn prim" href="/corporativo/contratos/nuevo?cliente={{ c.id }}"><i class="fa-solid fa-file-signature"></i> Hacer contrato</a> <a class="btn" href="/corporativo/cliente/{{ c.id }}/documentos/nuevo"><i class="fa-solid fa-plus"></i> Nuevo documento</a></span>{% endif %}</h3>
 <p class="cp-ay">Contratos, órdenes de servicio, adendas y actas. Para los contratos antiguos en físico: crea el documento con sus fechas y adjunta la copia escaneada.</p>
 <div class="cp-w"><table class="cp-t no-dt"><tr><th>Tipo</th><th>Número / título</th><th>Empresa</th><th>Firma</th><th>Inicio</th><th class="c">Meses</th><th>Vence</th><th>Situación</th><th class="n">Mensual</th><th class="c">Tolera</th><th>Servicios</th><th>Archivos</th>{% if d.corp_doc_editar %}<th></th>{% endif %}</tr>
 {% for x in d.docs %}<tr>
-<td>{{ x.tipo_txt }}{% if x.padre_numero %}<br><small>de {{ x.padre_numero }}</small>{% endif %}</td><td><b>{{ x.numero }}</b>{% if x.titulo %}<br><small>{{ x.titulo }}</small>{% endif %}{% if x.notas %}<br><small title="{{ x.notas }}" style="cursor:help"><i class="fa-regular fa-note-sticky"></i> notas</small>{% endif %}</td>
+<td>{{ x.tipo_txt }}{% if x.padre_numero %}<br><small>de {{ x.padre_numero }}</small>{% endif %}</td><td>{% if x.hecho %}<a href="/corporativo/contratos/{{ x.id }}"><b>{{ x.numero }}</b></a>{% else %}<b>{{ x.numero }}</b>{% endif %}{% if x.titulo %}<br><small>{{ x.titulo }}</small>{% endif %}{% if x.notas %}<br><small title="{{ x.notas }}" style="cursor:help"><i class="fa-regular fa-note-sticky"></i> notas</small>{% endif %}</td>
 <td>{{ x.emp }}</td><td>{{ x.fecha_firma.strftime('%d/%m/%Y') if x.fecha_firma else '' }}</td><td>{{ x.inicio.strftime('%d/%m/%Y') if x.inicio else '' }}</td><td class="c">{{ x.meses or '' }}</td>
 <td>{{ x.vence.strftime('%d/%m/%Y') if x.vence else 'Indefinido' }}{% if x.renovacion == 'auto' %}<br><small>renueva solo</small>{% endif %}</td>
 <td><span class="cp-tag {{ 'r' if x.sit in ('vencido','anulado') else 'a' if x.sit in ('por_vencer','por_firmar') else 'g' if x.sit == 'terminado' else 'v' }}">{{ x.sit_txt }}</span></td>
@@ -91,6 +91,7 @@ document.getElementById('ce-lupa').addEventListener('click',()=>{
 {% if d.corp_doc_editar %}<td style="white-space:nowrap"><a href="/corporativo/documentos/{{ x.id }}/editar" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>
 <details class="cp-d" style="display:inline-block"><summary title="Más acciones"><i class="fa-solid fa-ellipsis"></i></summary><div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;min-width:170px">
 <form method="post" action="/corporativo/documentos/{{ x.id }}/estado" style="display:flex;gap:4px"><input type="hidden" name="accion" value="renovar"><input class="f" type="number" name="meses" value="{{ x.renov_meses or 12 }}" min="1" style="width:60px"><button class="btn">Renovar meses</button></form>
+{% if x.tipo == 'contrato' and x.estado != 'por_firmar' %}<a class="btn" href="/corporativo/contratos/nuevo?renovar={{ x.id }}">Renovar con nuevo contrato</a>{% endif %}
 {% if x.tipo in ('contrato','orden') %}<a class="btn" href="/corporativo/cliente/{{ c.id }}/documentos/nuevo?tipo=adenda&padre={{ x.id }}">Agregar adenda</a>{% endif %}
 {% if x.estado not in ('terminado', 'anulado') %}<form method="post" action="/corporativo/documentos/{{ x.id }}/estado" onsubmit="return confirm('¿Marcar como terminado?')"><input type="hidden" name="accion" value="terminado"><button class="btn" style="width:100%">Terminar</button></form>
 <form method="post" action="/corporativo/documentos/{{ x.id }}/estado" onsubmit="return confirm('¿Anular este documento? Queda en el historial.')"><input type="hidden" name="accion" value="anulado"><button class="btn" style="width:100%;color:#c9372c">Anular</button></form>

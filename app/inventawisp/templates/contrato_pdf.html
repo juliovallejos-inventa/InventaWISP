@@ -1,0 +1,62 @@
+{% macro m(x) %}{{ sim }} {{ '{:,.2f}'.format(x|float) }}{% endmacro %}{% macro c(l, v, n=1, o='') %}<div style="grid-column:span {{ n }}"><small>{{ l }}{% if o %}<i>{{ o }}</i>{% endif %}</small><b>{{ v or '' }}</b></div>{% endmacro %}
+{% macro ck(x) %}<span class="ck">{% if x %}X{% else %}&nbsp;{% endif %}</span>{% endmacro %}
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Contrato {{ d.numero }}</title><style>
+@page{size:A4;margin:19mm 16mm 17mm;@top-left{content:"Acuerdo de arrendamiento de circuitos para internet dedicado";font:8px Helvetica,Arial,sans-serif;color:#6b7280}
+@top-right{content:"CONTRATO N.° {{ (d.numero or '____________')|replace('"', '')|replace('\\', '') }}";font:bold 8.5px Helvetica,Arial,sans-serif;color:#0f2b6b}
+@bottom-left{content:"{{ (d.emp_razon or 'INVENTA')|replace('"', '')|replace('\\', '') }}{% if d.emp_ruc %} · RUC {{ d.emp_ruc|replace('"', '')|replace('\\', '') }}{% endif %}";font:8px Helvetica,Arial,sans-serif;color:#6b7280}
+@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#6b7280}}
+@page:first{@top-left{content:""}@top-right{content:""}}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:"Inter","Segoe UI",Helvetica,Arial,sans-serif;color:#1f2a37;font-size:10px;line-height:1.5}
+.top{display:flex;align-items:center;gap:18px;border-bottom:3px solid #1d4ed8;padding-bottom:10px;margin-bottom:10px}
+.top img{height:50px;max-width:150px;object-fit:contain}.top h1{margin:0;flex:1;font-size:14px;line-height:1.3;color:#0f2b6b;font-weight:800}
+.top .n{text-align:right;color:#6b7280;font-size:8.5px}.top .n b{display:block;color:#1d4ed8;font-size:14px;white-space:nowrap}
+h3{margin:10px 0 0;background:#0f2b6b;color:#fff;font-size:9px;letter-spacing:.8px;text-transform:uppercase;padding:4px 9px;border-radius:4px 4px 0 0;break-after:avoid}
+.g{display:grid;grid-template-columns:repeat(6,1fr);border:1px solid #cfd6e2;border-width:0 0 1px 1px;break-inside:avoid}
+.g>div{border:1px solid #cfd6e2;border-width:0 1px 0 0;border-top:1px solid #cfd6e2;padding:3px 8px 4px;min-height:29px}
+.g small{display:block;font-size:7.3px;letter-spacing:.4px;text-transform:uppercase;color:#6b7280}.g small i{color:#1d4ed8;font-style:normal}.g b{font-size:10px;color:#111827;font-weight:600;overflow-wrap:anywhere}
+.nota{font-size:8px;color:#6b7280;margin:4px 0 0}
+table{width:100%;border-collapse:collapse}th{background:#e8eefb;color:#0f2b6b;font-size:8px;text-transform:uppercase;letter-spacing:.3px;padding:5px 7px;text-align:left;border:1px solid #cfd6e2}
+td{border:1px solid #cfd6e2;padding:5px 7px;vertical-align:top;height:22px}.r{text-align:right;white-space:nowrap}tr{break-inside:avoid}tr.t td{background:#0f2b6b;color:#fff;font-weight:700;border-color:#0f2b6b}
+.ck{display:inline-block;width:12px;height:12px;border:1px solid #374151;border-radius:2px;text-align:center;line-height:11px;font-size:9px;font-weight:800;color:#0f2b6b;vertical-align:-1px}
+.ops{display:flex;flex-wrap:wrap;gap:4px 20px;margin:3px 0}.caja{border:1px solid #cfd6e2;border-top:0;padding:6px 9px;break-inside:avoid}.caja p{margin:0 0 2px}
+.txt p{margin:0 0 5px;text-align:justify}.txt h2{font-size:10.5px;color:#0f2b6b;margin:11px 0 4px;break-after:avoid;border-left:3px solid #1d4ed8;padding-left:7px}
+.it{display:flex;gap:7px;margin-bottom:4px}.it>span{flex:0 0 25px;color:#0f2b6b;font-weight:700}.it p{margin:0;flex:1}.it.lit{padding-left:32px}.it.lit>span{flex-basis:14px}
+.vac{display:inline-block;min-width:90px;border-bottom:1px solid #6b7280}.sla{margin:4px 0 7px}
+.fir{break-inside:avoid;margin-top:16px}.fir .q{text-align:center;font-style:italic;color:#374151;margin:10px 0 0}
+.ff{display:grid;grid-template-columns:1fr 1fr;gap:70px 50px;margin-top:78px}.ff>div{border-top:1px solid #374151;padding-top:5px;text-align:center;font-size:9.5px}.ff b{display:block;color:#111827}
+.bor{position:fixed;top:42%;left:0;right:0;text-align:center;font-size:92px;font-weight:800;color:rgba(29,78,216,.08);transform:rotate(-30deg);letter-spacing:8px}
+</style></head><body>{% if borrador %}<div class="bor">BORRADOR</div>{% endif %}
+<div class="top">{% if logo %}<img src="{{ logo }}">{% endif %}<h1>ACUERDO PARA LA PRESTACIÓN DEL SERVICIO PÚBLICO DE ARRENDAMIENTO DE CIRCUITOS PARA INTERNET DEDICADO</h1><div class="n">CONTRATO N.°<b>{{ d.numero or '____________' }}</b></div></div>
+<h3>Datos del cliente</h3><div class="g">
+{{ c('Razón social / Nombre y apellidos', d.cli_razon, 4, '*') }}{{ c('R.U.C. / D.N.I. / C.E. / Pasaporte', d.cli_ruc, 2, '*') }}
+{{ c('Nombre comercial', d.cli_comercial, 4) }}{{ c('Teléfono', d.cli_telefono, 2) }}
+{% for n in ('1', '2') if n == '1' or d.rep2_nombre or not d.cli_razon %}{{ c('Representante legal', d['rep' ~ n ~ '_nombre'], 4, '*' if n == '1') }}{{ c('D.N.I. / Otros (del rep. legal)', d['rep' ~ n ~ '_dni'], 2, '*' if n == '1') }}
+{{ c('Cargo', d['rep' ~ n ~ '_cargo'], 2, '*' if n == '1') }}{{ c('E-mail', d['rep' ~ n ~ '_correo'], 2) }}{{ c('Poder inscrito / designación', d['rep' ~ n ~ '_poder'], 2) }}{% endfor %}
+{{ c('Contacto cliente', d.con_nombre, 4) }}{{ c('Cargo', d.con_cargo, 2) }}{{ c('Teléfono / Anexo', d.con_telefono, 3) }}{{ c('E-mail', d.con_correo, 3) }}</div>
+{% for k, t in (('dom_', 'Domicilio legal *'), ('fac_', 'Domicilio de facturación **')) %}<h3>{{ t }}</h3><div class="g">{{ c('Av. / Calle / Jr.', d[k ~ 'dir'], 6) }}
+{{ c('Urbanización', d[k ~ 'urb'], 2) }}{{ c('Distrito', d[k ~ 'dist'], 2) }}{{ c('Departamento', d[k ~ 'dep'], 1) }}{{ c('Cód. postal', d[k ~ 'cp'], 1) }}</div>{% endfor %}
+<h3>Contactos autorizados</h3><div class="caja"><p>Para realizar coordinaciones comerciales y técnicas, necesarias para instalar y trasladar el servicio contratado, entre otros que no implique el ejercicio de un derecho del titular del servicio.</p></div>
+<table><tr><th>Nombres y apellidos</th><th>Relación con el titular</th><th>Número de contacto</th></tr>{% set au = d.autorizados or [] %}{% for a in au %}<tr><td>{{ a.nombre }}</td><td>{{ a.relacion }}</td><td>{{ a.numero }}</td></tr>{% endfor %}{% for _ in range([3 - au|length, 0]|max) %}<tr><td></td><td></td><td></td></tr>{% endfor %}</table>
+<p class="nota">Las referidas personas podrán indicar a su vez el nombre de otras personas con las cuales se podrán realizar las coordinaciones.<br>* Llenado obligatorio. &nbsp; ** Llenado en caso sea distinto al domicilio legal.</p>
+<h3>Servicio adicional</h3><div class="caja"><p>¿Desea o no filtros para el bloqueo de páginas de contenido pornográfico o violento según la Ley N° 30254? Revise la información al final del contrato.</p>
+<span class="ops"><span>{{ ck(d.filtro == 'si') }} Sí deseo</span><span>{{ ck(d.filtro == 'no') }} No deseo</span></span></div>
+<h3>Devolución de pagos adelantados</h3><div class="caja"><p>Los cargos fijos se facturan por adelantado. Si EL SERVICIO se suspende o se da de baja, INVENTA devolverá los días no utilizados. EL CLIENTE elige la modalidad:</p>
+<span class="ops"><span>{{ ck(d.devolucion == 'cuenta') }} Abono en cuenta bancaria (banco y CCI): {% if d.devolucion_cuenta %}<b>{{ d.devolucion_cuenta }}</b>{% else %}<span class="vac" style="min-width:210px"></span>{% endif %}</span><span>{{ ck(d.devolucion == 'recibo') }} Descuento en el siguiente recibo</span></span></div>
+<div class="txt" style="margin-top:12px"><p>Conste por el presente documento, el Acuerdo para la Prestación del Servicio Público de Arrendamiento de Circuitos para Internet Dedicado (<i>en adelante, EL ACUERDO</i>) que celebran por una parte <b>{{ d.emp_razon or '____________________' }}</b> con RUC N° {{ d.emp_ruc or '_____________' }}, domiciliada en {{ d.emp_domicilio or '______________________________' }} (<i>en adelante, INVENTA</i>); y, EL CLIENTE, cuyos datos constan en el presente documento, en los términos y condiciones siguientes:</p>
+{{ clausulas|safe }}</div>
+<h3 style="margin-top:16px">Descripción del plan de internet dedicado</h3><div class="caja"><span class="ops">{% for k, t in OPERACION.items() %}<span>{{ ck(d.operacion == k) }} {{ t|upper }}</span>{% endfor %}</span>
+<p><b>Consideraciones:</b> se garantiza el 100% de la velocidad contratada dentro de nuestra red (overbooking 1:1).</p></div>
+<div class="txt"><h2>1. PLAN CONTRATADO</h2></div>
+<table><tr><th style="width:42%">Sede y dirección</th><th>Plan</th><th>Ancho de banda (Mbps)</th><th>Garantizado</th><th class="r">Pago único (instalación)</th><th class="r">Cargo fijo mensual</th></tr>
+{% for s in sedes %}<tr><td><b>{{ s.sede }}</b>{% if s.direccion %}<br>{{ s.direccion }}{% endif %}{% if s.urb %}, {{ s.urb }}{% endif %}{% if s.dist or s.dep %}<br>{{ [s.dist, s.dep]|select|join(', ') }}{% endif %}</td><td>{{ s.plan }}</td><td>{{ s.mbps }}</td><td>{{ s.garantizado }}</td><td class="r">{% if s.plan %}{{ m(s.unico or 0) }}{% endif %}</td><td class="r">{% if s.plan %}{{ m(s.fijo or 0) }}{% endif %}</td></tr>{% endfor %}
+<tr class="t"><td colspan="4">TOTAL</td><td class="r">{% if t_fijo or t_unico %}{{ m(t_unico) }}{% endif %}</td><td class="r">{% if t_fijo or t_unico %}{{ m(t_fijo) }}{% endif %}</td></tr></table>
+<p class="nota" style="font-size:9px">Todos los precios incluyen IGV y se expresan en: &nbsp;{{ ck(d.moneda == 'PEN') }} Soles &nbsp;&nbsp;{{ ck(d.moneda == 'USD') }} Dólares americanos</p>
+{% if d.particulares %}<div class="txt" style="break-inside:avoid"><h2>CONDICIONES PARTICULARES</h2><p style="white-space:pre-line;text-align:left">{{ d.particulares }}</p></div>{% endif %}
+<div class="txt">{{ condiciones|safe }}</div>
+<div class="fir"><p>Firmado en dos ejemplares de idéntico tenor en la ciudad de {{ d.ciudad or '______________' }}, a los {{ fecha_larga or '____ días del mes de ______________ de ______' }}.</p>
+<p class="q">“He revisado el detalle de todos los planes, servicios y estoy en total acuerdo de la información brindada”</p>
+<div class="ff"><div>Firma del representante legal<b>{{ d.rep1_nombre or '' }}</b>{% if d.rep1_dni %}DNI: {{ d.rep1_dni }}<br>{% endif %}{{ d.rep1_cargo or '' }}<b>{{ d.cli_razon or 'EL CLIENTE' }}</b></div>
+<div>Por INVENTA<b>{{ d.emp_firma or '' }}</b>{% if d.emp_firma_dni %}DNI: {{ d.emp_firma_dni }}<br>{% endif %}{{ d.emp_firma_cargo or '' }}<b>{{ d.emp_razon or '' }}</b></div>
+{% if d.rep2_nombre %}<div>Firma del representante legal<b>{{ d.rep2_nombre }}</b>{% if d.rep2_dni %}DNI: {{ d.rep2_dni }}<br>{% endif %}{{ d.rep2_cargo }}</div>{% endif %}</div></div>
+</body></html>

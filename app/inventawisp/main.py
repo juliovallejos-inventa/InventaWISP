@@ -1432,6 +1432,8 @@ from . import corporativo as _corporativo  # noqa: E402
 app.include_router(_corporativo.r)
 from . import proformas as _proformas  # noqa: E402
 app.include_router(_proformas.r)
+from . import contratos as _contratos  # noqa: E402
+app.include_router(_contratos.r)
 from . import mensajeria_cfg as _mensajeria_cfg  # noqa: E402
 app.include_router(_mensajeria_cfg.r)
 from . import roles_permisos as _roles_permisos  # noqa: E402

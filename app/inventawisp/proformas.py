@@ -508,13 +508,21 @@ def _cargar(pid: int) -> tuple[dict | None, list[dict], dict | None, list[dict]]
     return p, items, (dict(emp) if emp else None), corp.cuentas_empresa(int(p["empresa_id"])) if emp else []
 
 
+def _contrato_de(pid: int) -> dict | None:
+    from . import contratos
+    contratos.tablas()
+    return fila("SELECT d.id, d.numero FROM iw_corp_contratos k JOIN iw_corp_documentos d ON d.id=k.documento_id "
+                "WHERE k.proforma_id=:p AND d.estado<>'anulado' ORDER BY d.id DESC LIMIT 1", p=pid)
+
+
 @r.get(BASE + "/{pid:int}", response_class=HTMLResponse)
 def ver(request: Request, pid: int):
     tablas()
     p, items, emp, cuentas = _cargar(pid)
     if not _puede_ver(request, p):
         return corp._ir(BASE, error="Proforma no encontrada")
-    return _pagina(request, "proforma_ver.html", titulo=f"Proforma {p['numero']}", p=p, items=items, emp=emp, cuentas=cuentas, ESTADOS=ESTADOS, TIPOS=TIPOS)
+    return _pagina(request, "proforma_ver.html", titulo=f"Proforma {p['numero']}", p=p, items=items, emp=emp, cuentas=cuentas, ESTADOS=ESTADOS, TIPOS=TIPOS,
+                   contrato=_contrato_de(pid), ct_editar=corp.puede(request, "documentos/editar"))
 
 
 def html_pdf(pid: int) -> tuple[dict | None, str]:
