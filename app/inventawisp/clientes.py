@@ -172,7 +172,9 @@ async def validar_doc(request: Request):
     form = await request.form()
     codigo = (form.get("codigo") or "").strip()
     res = _docid.consultar(codigo)
-    ya = fila("SELECT id, nombre FROM usuarios WHERE cedula=:c AND cedula<>'' ORDER BY id LIMIT 1", c=codigo)
+    propio = form.get("cliente") or "0"  # desde la ficha: el mismo cliente no cuenta como repetido
+    ya = fila("SELECT id, nombre FROM usuarios WHERE cedula=:c AND cedula<>'' AND id<>:p ORDER BY id LIMIT 1", c=codigo,
+              p=int(propio) if propio.isdigit() else 0)
     if ya:
         res["existe"] = {"id": int(ya["id"]), "nombre": ya["nombre"]}
     return JSONResponse(res)
@@ -942,11 +944,14 @@ async def guardar_datos(request: Request, cid: int):
             d["codigo"] = clave
         if "pasarela" in form:
             d["pasarela"] = (form.get("pasarela") or "").strip()
+        ant = fila("SELECT nombre, cedula, direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
         crud.guardar("usuarios", "id", cid, d)
         z = form.get("zona")
         with engine.begin() as c:
             c.execute(text("UPDATE tblavisouser SET zona=:z WHERE cliente=:i"), {"z": z or 0, "i": cid})
-        crud.log(cid, _op(request), "Datos del cliente Actualizados")
+        cambios = [f"{t}: {(ant.get(k) or '-')} → {(d[k] or '-')}" for k, t in (("cedula", "Nº Identificación"), ("nombre", "Cliente"), ("direccion_principal", "Dirección"))
+                   if k in d and str(ant.get(k) or "").strip() != str(d[k] or "").strip()]
+        crud.log(cid, _op(request), "Datos del cliente Actualizados" + (" (" + "; ".join(cambios) + ")" if cambios else ""))
     except Exception as ex:  # noqa: BLE001
         return _ir(f"/clientes/{cid}", error=str(ex))
     return _ir(f"/clientes/{cid}", ok="Datos guardados")

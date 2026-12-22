@@ -14,8 +14,21 @@ Origen <select class="f" name="origen"><option>Llamada del cliente</option><opti
 <div class="pestanas inv"><a href="javascript:;" onclick="herramientas({{ c.id|int }},'{{ (c.nombre or '')|replace("'", "")|e }}','{{ c.estado }}')" title="Herramientas (activar, suspender…)" class="pst-herr"><i class="fa-solid fa-wrench"></i></a>{% for k,i,n in tabs %}<a href="?tab={{ k }}" class="{{ 'act' if tab==k }}"><i class="{{ i }}"></i>{{ n }}</a>{% endfor %}<a href="javascript:;" onclick="herramientas({{ c.id|int }},'{{ (c.nombre or '')|replace("'", "")|e }}','{{ c.estado }}')" title="Herramientas"><i class="fa-solid fa-wrench"></i></a></div>
 {% include "_modales_cliente.html" %}
 {% include "_enviar_comp.html" %}
-<script>async function buscarDoc(){const r=document.getElementById('ced-res');r.textContent='Consultando…';r.style.color='#707478';const fd=new FormData();fd.append('codigo',document.getElementById('ced').value);
- try{const d=await (await fetch('/clientes/validar-doc',{method:'POST',body:fd})).json();if(d.estado=='ok'){r.style.color='#43a047';r.textContent='✓ '+d.data.nombre+(d.data.direccion?' — '+d.data.direccion:'');}else{r.style.color='#e05545';r.textContent=d.salida}}catch(e){r.textContent='Error de red'}}</script>
+<script>let docAntes=null;
+async function buscarDoc(){const r=document.getElementById('ced-res'),ced=document.getElementById('ced'),b=ced.parentNode.querySelector('button');
+ const cn=document.querySelector('input[name=nombre]'),cd=document.querySelector('input[name=direccion_principal]');
+ const des={t:'Deshacer',f(){cn.value=docAntes[0];cd.value=docAntes[1];docAntes=null;r.textContent='Se dejaron los datos anteriores.'}};
+ const lin=(t,c,o)=>{const x=document.createElement('div');x.textContent=t;x.style.color=c;if(o){const a=document.createElement('a');a.textContent=o.t;a.href=o.h||'javascript:;';if(o.h)a.target='_blank';if(o.f)a.onclick=e=>{e.preventDefault();o.f()};x.append(' ',a)}r.append(x)};
+ r.textContent='Consultando…';r.style.color='#707478';b.disabled=true;const fd=new FormData();fd.append('codigo',ced.value.trim());fd.append('cliente','{{ c.id|int }}');
+ try{const d=await (await fetch('/clientes/validar-doc',{method:'POST',body:fd})).json();r.textContent='';
+  if(d.estado!='ok'){lin(d.salida||'No se pudo consultar','#e05545');if(d.existe)lin('Este documento ya lo tiene '+d.existe.nombre+' (Nº '+d.existe.id+').','#b86e00',{t:'Ver cliente',h:'/clientes/'+d.existe.id});return}
+  const nom=d.data.nombre||'',dir=d.data.direccion||'';lin('✓ '+nom+(dir?' — '+dir:''),'#43a047');
+  const pone=()=>{if(!docAntes)docAntes=[cn.value,cd.value];cn.value=nom;if(dir)cd.value=dir;
+   lin('Datos cambiados en el formulario'+(dir?'':' (no trae dirección: se mantiene la actual)')+'. Presiona «Guardar datos» para actualizar al cliente.','#b86e00',des)};
+  const igual=cn.value.trim().toUpperCase()===nom.toUpperCase()&&(!dir||cd.value.trim().toUpperCase()===dir.toUpperCase());
+  if(d.existe){lin('Este documento ya lo tiene '+d.existe.nombre+' (Nº '+d.existe.id+'). No se cambió nada.','#b86e00',{t:'Ver cliente',h:'/clientes/'+d.existe.id});if(!igual)lin('Si es la misma persona con otro servicio:','#707478',{t:'usar estos datos',f(){pone()}})}
+  else if(igual)lin(docAntes?'Los datos ya están en el formulario. Presiona «Guardar datos» para actualizar al cliente.':'Los datos ya coinciden.','#707478',docAntes&&des);else pone();
+ }catch(e){r.textContent='Error de red'}finally{b.disabled=false}}</script>
 <style>.modal-fondo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding-top:80px}.modal-caja{background:#fff;border-radius:6px;width:520px;max-width:95vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .modal-cab{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--borde);font-size:15px;background:#f5f7fa;border-radius:6px 6px 0 0}.modal-cuerpo{padding:16px}
 .sw{position:relative;display:inline-block;width:46px;height:24px}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#d8dfe9;border-radius:24px;cursor:pointer}.sw span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#43a047}.sw input:checked+span:before{transform:translateX(22px)}</style>
