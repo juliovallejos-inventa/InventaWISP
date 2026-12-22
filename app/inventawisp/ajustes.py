@@ -33,7 +33,6 @@ SECCIONES = [
     ("pasarela", "fa-regular fa-credit-card", "Pasarelas de pago", "/ajustes/pasarelas-online"),
     ("plantillas", "fa-regular fa-file-code", "Editor plantillas", "/ajustes/plantillas-formatos"),
     ("portal", "fa-solid fa-globe", "Portal cliente", "/ajustes/portal"),
-    ("push", "fa-regular fa-bell", "Notificaciones Push", None),
     ("tickets", "fa-regular fa-life-ring", "Tickets", "/ajustes/tickets"),
     ("zendesk", "fa-solid fa-headset", "Zendesk Support", None),
     ("importar", "fa-solid fa-file-import", "Importar clientes", "/ajustes/importar"),
