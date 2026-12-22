@@ -64,7 +64,7 @@ const ROL_CAMPOS={{ roles_campos|tojson }};
 function rolPerm(cargar){const r=document.getElementById('rolp').value,cs=document.querySelectorAll('.perm-cuerpo input[type=checkbox]');
  if(r){const ls=ROL_CAMPOS[r]||[];cs.forEach(c=>{if(cargar)c.checked=ls.includes(c.name);c.disabled=true})}else cs.forEach(c=>c.disabled=false);
  document.querySelectorAll('.perm-todos').forEach(t=>t.style.display=r?'none':'');
- document.getElementById('rolp-ay').innerHTML=r?'Tiene los permisos de este rol. Para cambiarlos, edita el rol en <a href="/ajustes/operadores/roles/'+r+'">Roles y permisos</a>.':'Los permisos se marcan uno por uno a la derecha.'+({{ v.id|int }}?' <a href="/ajustes/operadores/roles/nuevo?copiar={{ v.id|int }}">Crear un rol con sus permisos</a>':'');
+ document.getElementById('rolp-ay').innerHTML=r?'Tiene los permisos de este rol. Para cambiarlos, edita el rol en <a href="/ajustes/operadores/roles/'+r+'">Roles y permisos</a>.':'Los permisos se marcan uno por uno a la derecha.'+({{ (v.id or 0)|int }}?' <a href="/ajustes/operadores/roles/nuevo?copiar={{ (v.id or 0)|int }}">Crear un rol con sus permisos</a>':'');
  document.querySelectorAll('.perm').forEach(p=>{const i=p.querySelector('.perm-cuerpo input');if(i)permCuenta(i)})}
 document.getElementById('rolp').addEventListener('change',()=>rolPerm(true));
 document.getElementById('priv').addEventListener('change',()=>{if(document.getElementById('rolp').value)rolPerm(true)});rolPerm(false);
