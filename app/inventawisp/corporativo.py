@@ -402,8 +402,10 @@ async def marcar(request: Request, cid: int):
     if not u:
         return _ir(BASE, error="Cliente no encontrado")
     ruc = _dig(f.get("ruc") or u["cedula"])
-    if f.get("editar") and _dig(f.get("ruc")) and len(ruc) != 11:
-        return _ir(_ficha(cid), error="El RUC debe tener 11 dígitos: no se guardó ningún cambio")
+    if f.get("editar"):  # Julio 21/12: el RUC corporativo solo se reemplaza por el que tenga la ficha del cliente
+        act = (fila("SELECT ruc FROM iw_corp_clientes WHERE cliente_id=:c", c=cid) or {}).get("ruc") or ""
+        if _dig(f.get("ruc")) not in ("", act, _dig(u["cedula"])):
+            return _ir(_ficha(cid), error="El RUC se cambia primero en la ficha del cliente (Resumen): no se guardó ningún cambio")
     d = {"c": cid, "ruc": ruc if len(ruc) == 11 else "", "rs": _txt(f.get("razon_social") or (u["nombre"] if len(ruc) == 11 else ""), 180),
          "nc": _txt(f.get("nombre_comercial"), 120), "rb": _txt(f.get("rubro"), 80), "resp": _int(f.get("responsable_id")) or _op(request),
          "emp": _int(f.get("empresa_id")), "n": str(f.get("notas") or "")[:2000], "op": _op(request)}

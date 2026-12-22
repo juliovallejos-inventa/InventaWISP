@@ -25,22 +25,20 @@
 <button class="btn"><i class="fa-solid fa-rotate"></i> Usar los datos de la ficha</button></form>{% endif %}</div>{% endif %}
 {% if corp.notas %}<p style="white-space:pre-wrap;font-size:13px;margin:10px 0 0">{{ corp.notas }}</p>{% endif %}
 {% if d.corp_editar %}<details id="cp-ed" class="cp-d" style="margin-top:10px"><summary></summary><form method="post" action="/corporativo/cliente/{{ c.id }}/marcar" class="cp-f"><input type="hidden" name="editar" value="1">
-<label>RUC<span class="ig" style="display:flex"><input class="f" name="ruc" id="ce-ruc" maxlength="11" value="{{ corp.ruc }}"><button type="button" class="ig-ad" id="ce-lupa" title="Buscar en SUNAT"><i class="fa-solid fa-magnifying-glass"></i></button></span></label><label>Razón social<input class="f" name="razon_social" id="ce-rs" value="{{ corp.razon_social }}"></label>
-<small id="ce-m" class="full" style="color:#6b778a">Las proformas nuevas salen con estos datos. Las que ya hiciste conservan los suyos.</small>
+<label>RUC<span class="ig" style="display:flex"><input class="f" name="ruc" id="ce-ruc" maxlength="11" value="{{ corp.ruc }}" readonly style="background:#f6f8fb"><button type="button" class="ig-ad" id="ce-lupa" title="Traer el RUC de la ficha del cliente"><i class="fa-solid fa-magnifying-glass"></i></button></span></label><label>Razón social<input class="f" name="razon_social" id="ce-rs" value="{{ corp.razon_social }}"></label>
+<small id="ce-m" class="full" style="color:#6b778a">El RUC se cambia en la ficha del cliente (Resumen); la lupa trae aquí el nuevo. Las proformas nuevas salen con estos datos y las ya hechas conservan los suyos.</small>
 <label>Nombre comercial<input class="f" name="nombre_comercial" value="{{ corp.nombre_comercial }}"></label><label>Rubro<input class="f" name="rubro" value="{{ corp.rubro }}"></label>
 <label>Responsable<select class="f" name="responsable_id">{% for o in d.operadores %}<option value="{{ o.id }}" {{ 'selected' if corp.responsable_id == o.id }}>{{ o.nombre or o.username }}</option>{% endfor %}</select></label>
 <label>Empresa que factura<select class="f" name="empresa_id"><option value="0">—</option>{% for e in d.empresas %}<option value="{{ e.id }}" {{ 'selected' if corp.empresa_id == e.id }}>{{ e.nombre_corto or e.razon_social or e.ruc }}</option>{% endfor %}</select></label>
 <label class="full">Notas<textarea class="f" name="notas" rows="3">{{ corp.notas or '' }}</textarea></label>
 <div class="full" style="display:flex;gap:8px;align-items:center"><button class="btn prim">Guardar</button></div></form>
 <form method="post" action="/corporativo/cliente/{{ c.id }}/desmarcar" onsubmit="return confirm('¿Quitar este cliente de corporativos? Sus contactos y documentos se conservan.')" style="margin-top:8px"><button class="btn" style="color:#c9372c">Quitar de corporativos</button></form></details>
-<script>(function(){const r=document.getElementById('ce-ruc'),m=document.getElementById('ce-m'),rs=document.getElementById('ce-rs');
-async function b(){const n=r.value.replace(/\D/g,'');if(n.length!==11){m.style.color='#c9372c';m.textContent='Escribe un RUC de 11 dígitos';return}
- m.style.color='#6b778a';m.textContent='Buscando…';try{const fd=new FormData();fd.append('codigo',n);fd.append('cliente','{{ c.id }}');
-  const d=await (await fetch('/clientes/validar-doc',{method:'POST',body:fd})).json();
-  if(d.existe){m.style.color='#c9372c';m.textContent='Ese RUC ya es del cliente Nº '+d.existe.id+' ('+d.existe.nombre+')';return}
-  if(d.estado==='ok'){rs.value=d.data.nombre;m.style.color='#0a7a50';m.textContent='Encontrado: '+d.data.nombre+'. Presiona Guardar.'}else{m.style.color='#c9372c';m.textContent=d.salida||'No encontrado; escribe la razón social a mano'}}
- catch(e){m.style.color='#c9372c';m.textContent='No se pudo consultar; escribe la razón social a mano'}}
-document.getElementById('ce-lupa').addEventListener('click',b);r.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();b()}})})()</script>{% endif %}
+<script>(function(){const r=document.getElementById('ce-ruc'),m=document.getElementById('ce-m'),rs=document.getElementById('ce-rs'),F={{ {'ruc': (c.cedula or '')|string|trim, 'nombre': (c.nombre or '')|trim}|tojson }};
+const di=(t,c)=>{m.style.color=c;m.textContent=t};
+document.getElementById('ce-lupa').addEventListener('click',()=>{
+ if(!/^\d{11}$/.test(F.ruc)){di('La ficha del cliente no tiene un RUC de 11 dígitos. Cámbialo primero en Resumen.','#c9372c');return}
+ if(r.value===F.ruc&&rs.value.trim().toUpperCase()===F.nombre.toUpperCase()){di('La ficha del cliente tiene este mismo RUC. Para usar otro, cámbialo primero en Resumen.','#6b778a');return}
+ r.value=F.ruc;rs.value=F.nombre;di('Datos de la ficha: '+F.nombre+' · RUC '+F.ruc+'. Presiona Guardar.','#0a7a50')})})()</script>{% endif %}
 </div>
 <div class="cp-c"><h3><i class="fa-solid fa-file-contract"></i> Situación</h3>
 <div class="cp-dl"><span>Documentos vigentes</span><span>{{ d.corp_vigentes }}</span>
