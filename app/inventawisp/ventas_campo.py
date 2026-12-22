@@ -249,6 +249,18 @@ def sincronizar(forzar: bool = False):
             ppp = c.execute(text("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1"), {"c": int(x["userid"])}).scalar() or ""
             c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, actualizado=NOW() WHERE id=:i"), {"c": int(x["userid"]), "i": x["id"]})
             _log(c, x["id"], 0, "", f"Recursos asignados: cliente Nº {int(x['userid'])}" + (f", usuario PPPoE {ppp}" if ppp else ""))
+        # 1a. servicio adicional aceptado en Instalaciones: la oficina creó una ficha NUEVA con su servicio, pero la venta apuntaba
+        #     a la ficha que el cliente ya tenía (venta 3365, 22/12). La venta pasa a la ficha y al servicio nuevos.
+        for x in c.execute(text("SELECT v.id, v.cliente_id, i.userid, (SELECT MAX(s.id) FROM tblservicios s WHERE s.idcliente=i.userid AND NOT EXISTS "
+                                "(SELECT 1 FROM iw_erp_ventas w WHERE w.servicio_id=s.id AND w.id<>v.id AND w.origen<>'sistema')) sid "
+                                "FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id WHERE v.tipo='adicional' AND v.servicio_id=0 "
+                                "AND v.cliente_id>0 AND i.estate='INSTALADO' AND i.userid>0 AND i.userid<>v.cliente_id "
+                                "AND v.estado IN ('preventa','asignada','en_curso','reprogramada')")).mappings().all():
+            if not x["sid"]:
+                continue
+            c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, servicio_id=:s, actualizado=NOW() WHERE id=:i"),
+                      {"c": int(x["userid"]), "s": int(x["sid"]), "i": x["id"]})
+            _log(c, x["id"], 0, "", f"Recursos asignados: cliente Nº {int(x['userid'])}, servicio Nº {int(x['sid'])} (antes apuntaba al cliente Nº {int(x['cliente_id'])})")
         # 1b. marcada INSTALADO a mano en Instalaciones (sin crear cliente): no se da por instalada,
         #     solo se anota; la venta queda Instalada cuando el técnico lo confirma.
         for x in c.execute(text("SELECT v.id FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id "
