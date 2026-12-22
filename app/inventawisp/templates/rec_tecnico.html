@@ -1,6 +1,8 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% from "_tk_tipo.html" import etq %}
 <div class="panel rc"><div class="panel-cab azul"><a href="/erp/tecnico" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a> Equipos a recoger</div><div class="panel-cuerpo">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{{ etq('recojo') }}
 <div class="rc-cab"><b>Recojo Nº {{ o.id }}</b><span>{{ o.nombre }}</span><small>{{ o.direccion }}{% if o.telefono %} · <a href="tel:{{ o.telefono }}">{{ o.telefono }}</a>{% endif %}</small><small>{{ o.detalle }}</small></div>
 <form method="post">
 {% for x in items %}<div class="rc-i" data-e="{{ x.estado }}"><div class="rc-t"><i class="fa-solid fa-hard-drive"></i><div><b>{{ x.descripcion }}</b>{% if x.serie %}<code>{{ x.serie }}</code>{% endif %}

@@ -61,13 +61,17 @@ def _servicios(cid: int):
                  "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=:c ORDER BY s.id", c=cid) if cid else []
 
 
+SIN_SERVICIO = "Aún no se creó el servicio adicional: la oficina debe agregarlo en la ficha del cliente"
+
+
 def _servicio_de(v, servicios):
-    """El servicio de esta venta: el que se anotó al trabajarla, si no el más nuevo del cliente."""
+    """El servicio de esta venta: el que se anotó al trabajarla, si no el más nuevo del cliente.
+    En un servicio adicional sin servicio creado no hay ninguno: nunca el que el cliente ya tenía (venta 3365, 22/12)."""
     sid = int(v.get("servicio_id") or 0)
     for s in servicios:
         if int(s["id"]) == sid:
             return s
-    return servicios[-1] if servicios else None
+    return servicios[-1] if servicios and v.get("tipo") != "adicional" else None
 
 
 @una_vez
@@ -218,6 +222,8 @@ def trabajo(request: Request, vid: int):
     falta = []
     if not v["cliente_id"]:
         falta.append("que el operador asigne los recursos (Aceptar instalación)")
+    elif not s and v["tipo"] == "adicional":
+        falta.append("que la oficina cree el servicio adicional en la ficha del cliente")
     if not s or "," not in (s["coordenadas"] or ""):
         falta.append("la ubicación GPS del servicio")
     return vc._pagina(request, "erp_tecnico_ver.html", titulo=f"Trabajo Nº {vid}", v=v, vid=vid, s=s, servicios=servicios, naps=naps,
@@ -294,6 +300,8 @@ async def datos(request: Request, vid: int):
             raise ValueError("Aún no hay servicio: el operador primero asigna los recursos (Aceptar instalación)")
         sid = int(form.get("servicio_id") or 0)
         s = next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
+        if not s:
+            raise ValueError(SIN_SERVICIO)
         if v["estado"] == "instalada":  # ya completada (mismo día): solo se corrige el WiFi; NAP, ONU y GPS quedan cerrados
             w = {k: (form.get(k) or "").strip()[:100] for k in ("onu_ssid_wifi", "onu_password_wifi")}
             w = {k: x for k, x in w.items() if x and x != str(s.get(k) or "")}
@@ -362,6 +370,8 @@ async def gps(request: Request, vid: int):
         return JSONResponse({"ok": False, "error": "Aún no hay servicio (falta Aceptar instalación)"})
     sid = int(form.get("servicio_id") or 0)
     s = next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
+    if not s:
+        return JSONResponse({"ok": False, "error": SIN_SERVICIO})
     try:
         coord = _coord(form.get("ubicacion"))
         prec = int(float(form.get("gps_precision") or 0)) or None
@@ -389,6 +399,8 @@ def instalada(request: Request, vid: int):
         if not v["cliente_id"]:
             raise ValueError("Falta que el operador asigne los recursos (Aceptar instalación)")
         s = _servicio_de(v, _servicios(int(v["cliente_id"])))
+        if not s and v.get("tipo") == "adicional":
+            raise ValueError(SIN_SERVICIO)
         if not s or "," not in (s["coordenadas"] or ""):
             raise ValueError("Guarda primero la ubicación GPS del servicio")
         if not v.get("gps_precision"):  # la del vendedor viene precargada: exigir que el técnico la tome en el sitio (Julio 07/12)

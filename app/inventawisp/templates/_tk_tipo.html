@@ -1,0 +1,8 @@
+{# Etiqueta con el tipo de trabajo en la vista del técnico (Julio 22/12). etq(tipo de la orden) · etq_v(venta) #}
+{% macro etq(tipo, extra='') %}{% set T = {
+ 'averia': ('Avería', 'fa-triangle-exclamation', '#c9372c'), 'instalacion': ('Instalación', 'fa-house-signal', '#00757a'),
+ 'migracion': ('Migración', 'fa-shuffle', '#a8246f'), 'mantenimiento': ('Mantenimiento', 'fa-screwdriver-wrench', '#1f5fa8'),
+ 'cambio_equipo': ('Cambio de equipo', 'fa-right-left', '#9a5200'), 'recojo': ('Recojo de equipos', 'fa-box-open', '#7a4a1e'),
+ 'planta_externa': ('Planta externa', 'fa-tower-broadcast', '#6a3fb5'), 'planta_interna': ('Planta interna', 'fa-server', '#4650a0'),
+ 'otro': ('Otro trabajo', 'fa-toolbox', '#55606c')} %}{% set t = T.get(tipo) or T['otro'] %}<span class="tk-tp" style="background:{{ t[2] }}"><i class="fa-solid {{ t[1] }}"></i> {{ t[0] }}{% if extra %} · {{ extra }}{% endif %}</span>{% endmacro %}
+{% macro etq_v(v, adicional=False) %}{% if v.tipo == 'migracion' %}{{ etq('migracion') }}{% else %}{{ etq('instalacion', 'Portabilidad' if v.tipo == 'portabilidad' else 'Servicio adicional' if v.tipo == 'adicional' or adicional else '') }}{% endif %}{% endmacro %}

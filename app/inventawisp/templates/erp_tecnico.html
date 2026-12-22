@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% from "_tk_tipo.html" import etq, etq_v %}
 <div class="tit-pag2"><h1>Mi agenda{% if ntec %} · {{ ntec }}{% endif %}{% for f in funciones %} <span class="lbl" style="background:#348fe2;font-size:11px;vertical-align:middle">{{ f }}</span>{% endfor %}</h1><div class="miga">ERP / Técnico</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% if alm_pend %}<a href="/almacen/mi-stock" class="aviso" style="display:block;background:#fff8ee;color:#b06a00;text-decoration:none;border:2px solid #f59c1a"><i class="fa-solid fa-people-carry-box"></i> <b>Tienes {{ alm_pend }} entrega{{ 's' if alm_pend != 1 }} de material por confirmar.</b> Toca aquí, revisa y pulsa «Recibí todo».</a>{% endif %}
@@ -12,7 +13,8 @@
 <form method="post" action="/erp/ordenes/{{ o.id }}/revertir" onsubmit="if(!confirm('¿Volver a poner la ONU {{ o.onu_vieja }} en lugar de {{ o.onu_nueva }}? Mantiene el mismo PPPoE.'))return false;this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='Volviendo… espera la respuesta de la OLT';window.tkOcupado=true" style="display:flex;gap:6px;margin-top:4px">
 <input class="f" name="motivo" placeholder="Por qué vuelves (obligatorio)" required style="flex:1"><button class="btn rojo"><i class="fa-solid fa-rotate-left"></i> Volver</button></form></details>{% endif %}{% endmacro %}
 {% macro orden(o) %}<div class="tk-card" id="o{{ o.id }}" style="border-left-color:{{ o.estado_color }}">
-<div class="tk-l1"><b>{% if o.codigo %}{{ o.codigo }}{% if o.titulo %} · {{ o.titulo }}{% endif %}{% else %}Nº {{ o.id }} · {{ o.tipo_txt }}{% endif %}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
+{{ etq(o.tipo) }}
+<div class="tk-l1"><b>{% if o.codigo %}{{ o.codigo }}{% if o.titulo %} · {{ o.titulo }}{% endif %}{% else %}Orden Nº {{ o.id }}{% endif %}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}</span></div>
 {% if o.prioridad != 'normal' %}<div class="tk-l2" style="color:#ff5b57;font-weight:600"><i class="fa-solid fa-triangle-exclamation"></i> Prioridad {{ o.prioridad }}</div>{% endif %}
 <div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre or '—' }}{% if o.cliente_id %} · Nº {{ o.cliente_id }}{% endif %}{% if o.telefono %} · <a href="tel:{{ o.telefono }}">{{ o.telefono }}</a>{% endif %}</div>
 <div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ o.direccion or '—' }}</div>
@@ -67,7 +69,8 @@
 {% if consulta and consulta.abierta %}<script>addEventListener('load',()=>{const c=document.getElementById('o{{ consulta.id }}');if(c){c.scrollIntoView({block:'center'});c.style.boxShadow='0 0 0 3px #348fe2'}})</script>
 {% elif consulta %}{% set o = consulta %}<h3 class="tk-h" style="border-color:#348fe2">Orden consultada <span>Nº {{ o.id }}</span></h3>
 <div class="tk-lista"><div class="tk-card" style="border-left-color:{{ o.estado_color }};box-shadow:0 0 0 2px #9dc0f2">
-<div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}{% if o.cerrado %} {{ o.cerrado.strftime('%d/%m %H:%M') }}{% endif %}</span></div>
+{{ etq(o.tipo) }}
+<div class="tk-l1"><b>Orden Nº {{ o.id }}</b><span class="lbl" style="background:{{ o.estado_color }}">{{ o.estado_txt }}{% if o.cerrado %} {{ o.cerrado.strftime('%d/%m %H:%M') }}{% endif %}</span></div>
 <div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre }}{% if o.cliente_id %} · Nº {{ o.cliente_id }}{% endif %}</div>
 {% if o.direccion %}<div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ o.direccion }}{% if o.coordenadas %} · <a target="_blank" href="https://maps.google.com/?q={{ o.coordenadas }}">mapa</a>{% endif %}</div>{% endif %}
 {% if o.detalle %}<div class="tk-l2" style="white-space:pre-line">{{ o.detalle }}</div>{% endif %}
@@ -86,7 +89,8 @@
 <div class="tk-lista">{% for o in ords_otras %}{{ orden(o) }}{% endfor %}</div>{% endif %}
 {% if ords_hoy %}<h3 class="tk-h" style="border-color:#00acac">Cerradas hoy <span>{{ ords_hoy|length }}</span></h3>
 <div class="tk-lista">{% for o in ords_hoy %}<div class="tk-card" style="border-left-color:#00acac">
-<div class="tk-l1"><b>Nº {{ o.id }} · {{ o.tipo_txt }}</b><span class="lbl" style="background:#00acac">Cerrada {{ o.cerrado.strftime('%H:%M') }}</span></div>
+{{ etq(o.tipo) }}
+<div class="tk-l1"><b>Orden Nº {{ o.id }}</b><span class="lbl" style="background:#00acac">Cerrada {{ o.cerrado.strftime('%H:%M') }}</span></div>
 <div class="tk-l2"><i class="fa-regular fa-user"></i> {{ o.nombre }}{% if o.onu_nueva %} · ONU {{ o.onu_nueva }}{% endif %}</div>
 <form method="post" action="/erp/ordenes/{{ o.id }}/wifi"><div class="tk-l2">Puedes corregir el WiFi hasta las 11:59 PM de hoy:</div>
 <div style="display:flex;flex-direction:column;gap:6px"><input class="f" name="onu_ssid_wifi" placeholder="WiFi (nombre)" value="{{ o.wifi.onu_ssid_wifi or '' }}" style="width:100%;min-width:0"><input class="f" name="onu_password_wifi" placeholder="Clave" value="{{ o.wifi.onu_password_wifi or '' }}" style="width:100%;min-width:0"><button class="btn" style="width:100%;justify-content:center"><i class="fa-regular fa-floppy-disk"></i> Guardar WiFi</button></div></form>
@@ -99,15 +103,17 @@
 <h3 class="tk-h" style="border-color:{{ col }}">{{ n }} <span>{{ grupos[k]|length }}</span></h3>
 <div class="tk-lista">{% for x in grupos[k] %}
 <a class="tk-card" href="/erp/tecnico/{{ x.id }}" style="border-left-color:{{ x.estado_color }}">
+{{ etq_v(x, x.adicional) }}
 <div class="tk-l1"><b>{{ x.nombre }}</b><span class="lbl" style="background:{{ x.estado_color }}">{{ x.estado_txt }}</span></div>
 <div class="tk-l2"><i class="fa-regular fa-clock"></i> {{ x.prog_txt or 'Sin fecha' }}{% if x.pref_txt %} · pidió {{ x.pref_txt|lower }}{% endif %}</div>
 <div class="tk-l2"><i class="fa-solid fa-location-dot"></i> {{ x.direccion or '—' }}{% if x.nzona %} · {{ x.nzona }}{% endif %}</div>
 <div class="tk-l2"><i class="fa-solid fa-map-pin"></i> {% if x.dest %}{{ x.dest }}{% else %}<span style="color:#a86b00">Sin coordenadas</span>{% endif %}</div>
-<div class="tk-l3">{{ 'Servicio adicional' if x.adicional else 'Instalación nueva' }}{% if x.nplan %} · {{ x.nplan }}{% endif %}{% if x.ncuadrilla %} · {{ x.ncuadrilla }}{% endif %}{% if not x.cliente_id %} · <span style="color:#a86b00">sin recursos aún</span>{% endif %}</div>
+<div class="tk-l3">{{ x.nplan or 'Sin plan' }}{% if x.ncuadrilla %} · {{ x.ncuadrilla }}{% endif %}{% if not x.cliente_id %} · <span style="color:#a86b00">sin recursos aún</span>{% endif %}</div>
 {% if x.dest %}<div class="tk-acc"><span class="btn" onclick="event.preventDefault();window.open('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination={{ x.dest }}')"><i class="fa-solid fa-route"></i> Cómo llegar</span></div>{% endif %}
 </a>{% endfor %}</div>{% endif %}{% endfor %}
 {% if hechas %}<h3 class="tk-h" style="border-color:#00acac">Instaladas (7 días) <span>{{ hechas|length }}</span></h3>
 <div class="tk-lista">{% for x in hechas %}<a class="tk-card" href="/erp/tecnico/{{ x.id }}" style="border-left-color:#00acac;opacity:.85">
+{{ etq_v(x) }}
 <div class="tk-l1"><b>{{ x.nombre }}</b><span class="lbl" style="background:#00acac">Instalada</span></div>
 <div class="tk-l2">{{ x.instalado.strftime('%d/%m/%Y %H:%M') if x.instalado }} · {{ x.direccion }}</div></a>{% endfor %}</div>{% endif %}
 <style>

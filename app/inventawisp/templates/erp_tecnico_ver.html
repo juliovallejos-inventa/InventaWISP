@@ -1,12 +1,14 @@
 {% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% from "_tk_tipo.html" import etq_v %}
 <div class="tit-pag2"><h1>{{ v.nombre }}</h1><div class="miga"><a href="/erp/tecnico">ERP / Técnico</a> / {{ titulo }}</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 {% set abierto = v.estado in ('asignada','en_curso','reprogramada') %}
+<div>{{ etq_v(v, adicional) }}</div>
 <div class="tk-pasos" id="tkpasos">
 <div class="{{ 'hecho' if v.estado in ('en_curso','instalada') else 'on' }}"><span>1</span>Iniciar</div>
 {% for n in ['Ubicación','Caja y ONU','WiFi','Terminar'] %}<div class="{{ 'hecho' if v.estado == 'instalada' }}" data-p="{{ loop.index }}"><span>{{ loop.index + 1 }}</span>{{ n }}</div>{% endfor %}</div>
 <div class="tk-grid"><div>
-<div class="panel"><div class="panel-cab azul">{{ 'Servicio adicional' if adicional else 'Instalación nueva' }}<span class="der"><span class="lbl" style="background:{{ v.estado_color }}">{{ v.estado_txt }}</span></span></div>
+<div class="panel"><div class="panel-cab azul">Datos del trabajo<span class="der"><span class="lbl" style="background:{{ v.estado_color }}">{{ v.estado_txt }}</span></span></div>
 <div class="panel-cuerpo tk-res">
 <div><span>Cuándo</span><b>{{ v.prog_txt or 'Sin fecha' }}</b>{% if v.pref_txt %} <small style="color:#a86b00">(pidió {{ v.pref_txt|lower }})</small>{% endif %}</div>
 <div><span>Dirección</span>{{ v.direccion or '—' }}{% if v.nzona %} · {{ v.nzona }}{% endif %}</div>
@@ -17,6 +19,7 @@
 <span style="width:auto"><code>{{ dest|replace(' ','') }}</code> <small style="color:#6b7785">{{ ('del servicio Nº ' ~ s.id) if s and s.coordenadas and ',' in s.coordenadas else 'del vendedor' }}</small></span></div>{% endif %}
 <div><span>DNI</span>{% if v.cliente_id and puede_ver(request, '/clientes/' ~ v.cliente_id) %}<a href="/clientes/{{ v.cliente_id }}" title="Abrir la ficha del cliente">{{ v.dni }} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px"></i></a>{% else %}{{ v.dni }}{% endif %}</div>
 <div><span>Venta</span>{{ v.tipo_txt or '—' }}{% if v.nplan %} · {{ v.nplan }}{% endif %}</div>
+{% if not s and v.tipo == 'adicional' and v.cliente_id %}<div><span>Servicio</span><b style="color:#a86b00">Aún no creado: la oficina debe agregarlo en la ficha del cliente</b></div>{% endif %}
 {% if s %}<div><span>Servicio</span>Nº {{ s.id }} · {{ s.plan or s.descripcion }}{% if s.nrouter %} · Router {{ s.nrouter }}{% endif %}</div>
 <div><span>PPPoE</span><b>{{ s.pppuser or '—' }}</b></div>{% endif %}
 {% if obs %}<div><span>Operador</span><span style="width:auto;white-space:pre-line">{{ obs }}</span></div>{% endif %}
@@ -33,7 +36,8 @@
 <button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar WiFi</button></form></div></div>{% endif %}
 {% if abierto and v.estado != 'en_curso' %}<p class="tk-ay" style="margin:-6px 0 14px">Cuando llegues donde el cliente pulsa <b>Iniciar instalación</b>: recién ahí se abren los pasos (ubicación, caja y ONU, WiFi y terminar).</p>{% endif %}
 {% if v.estado == 'en_curso' %}<div class="panel"><div class="panel-cab azul">Instalación paso a paso</div><div class="panel-cuerpo">
-{% if not s %}<p class="tk-ay" style="color:#a86b00">El operador aún no asigna los recursos (Aceptar instalación en Clientes › Instalaciones). Cuando lo haga, aquí anotas la ubicación y el equipo.</p>
+{% if not s and v.tipo == 'adicional' and v.cliente_id %}<p class="tk-ay" style="color:#a86b00">La oficina todavía no crea el servicio adicional en la ficha del cliente. Pídeselo y recarga esta pantalla: aquí se abrirán los pasos.</p>
+{% elif not s %}<p class="tk-ay" style="color:#a86b00">El operador aún no asigna los recursos (Aceptar instalación en Clientes › Instalaciones). Cuando lo haga, aquí anotas la ubicación y el equipo.</p>
 {% else %}<form method="post" action="/erp/tecnico/{{ vid }}/datos" class="tk-f" id="tkform">
 {% if servicios|length > 1 %}<label>Servicio<select class="f" name="servicio_id">{% for x in servicios %}<option value="{{ x.id }}" {{ 'selected' if x.id == s.id }}>Nº {{ x.id }} · {{ x.plan or x.descripcion }} · {{ x.pppuser }}</option>{% endfor %}</select></label>{% endif %}
 <div class="tk-st" data-st="1"><div class="tk-sh"><i>1</i><b>Ubicación del equipo</b><span class="tk-sr"></span><button type="button" class="tk-ed">Editar</button></div><div class="tk-bl">Se abre al pulsar Iniciar.</div><div class="tk-sb">
