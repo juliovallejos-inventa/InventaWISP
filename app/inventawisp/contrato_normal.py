@@ -14,7 +14,7 @@ from .db import engine, fila, filas, valor
 
 ALTAS = {"nuevo": "Nuevo servicio", "migracion": "Migración", "titularidad": "Cambio de titularidad", "": "Ninguno (renovación)"}
 CAMPOS = {"cli_razon": 180, "cli_ruc": 15, "cli_telefono": 60, "con_correo": 150, "rep1_nombre": 120, "rep1_dni": 20, "rep1_cargo": 80,
-          "dom_dir": 200, "direccion": 250, "plan": 120, "promo": 60, "cuotas": 3}
+          "dom_dir": 200, "direccion": 250, "plan": 120, "promo": 20, "promo_det": 160, "cuotas": 3}
 
 
 def es(d: dict | None) -> bool:
@@ -27,7 +27,7 @@ def servicios(cid: int) -> list[dict]:
     for x in filas("SELECT id FROM tblservicios WHERE idcliente=:c AND tiposervicio='internet' ORDER BY id", c=cid):
         v = {k: _h.unescape(str(t)) for k, t in ci.datos(cid, {}, int(x["id"])).items()}
         out.append({"id": int(x["id"]), "plan": v["plan_contrato"], "bajada": v["velocidad_bajada"], "subida": v["velocidad_subida"], "precio": v["costo_plan"],
-                    "promo": v["costo_promocion"], "direccion": v["direccion_instalacion"], "cable": 1 if v["marca_internet_cable"] == ci._SI else 0})
+                    "promo": v["costo_promocion"], "promo_det": v["detalle_promocion"], "direccion": v["direccion_instalacion"], "cable": 1 if v["marca_internet_cable"] == ci._SI else 0})
     return out
 
 
@@ -40,20 +40,20 @@ def base(cid: int, d: dict, proforma: bool, ren: dict | None = None) -> dict:
         d["plazo"] = 6  # la permanencia que dice el impreso
     ant = (ren or {}).get("d")
     if es(ant):
-        d.update({k: ant.get(k) for k in ("servicio_id", "plan", "bajada", "subida", "precio", "promo", "direccion", "cable", "filtro", "plazo")})
+        d.update({k: ant.get(k) for k in ("servicio_id", "plan", "bajada", "subida", "precio", "promo", "promo_det", "direccion", "cable", "filtro", "plazo")})
     elif proforma and d.get("sedes"):
         s = d["sedes"][0]
         mb = str(s.get("mbps") or "")
         n = "".join(ch for ch in mb if ch.isdigit() or ch == ".")
         n = f"{float(n) * 1000:g}" if n.replace(".", "", 1).isdigit() and "gbps" in mb.lower() else n
         d.update(plan=f"Internet {n} Mbps" if n else s.get("plan") or "", bajada=n, subida=n, precio=s.get("fijo") or 0, direccion=s.get("direccion") or d["dom_dir"],
-                 contado=s.get("unico") or 0, cable=0, promo="")
+                 contado=s.get("unico") or 0, cable=0, promo="", promo_det="")
     else:
         ss = servicios(cid)
         if ss:
             d.update({k: v for k, v in ss[0].items() if k != "id"}, servicio_id=ss[0]["id"])
         else:
-            d.update(plan="", bajada="", subida="", precio="", promo="", direccion=d.get("dom_dir") or "", cable=0)
+            d.update(plan="", bajada="", subida="", precio="", promo="", promo_det="", direccion=d.get("dom_dir") or "", cable=0)
     if ren:
         d["alta"] = ""
     return d
@@ -96,7 +96,7 @@ def render(d: dict, plantilla: str, cid: int) -> str:
     v = ci.datos(cid, {})
     v.update(nombre_cliente=e("cli_razon"), documento_cliente=_h.escape(ci._doc(d.get("cli_ruc"))), cedula_cliente=e("cli_ruc"), codigo_cliente=e("cli_ruc"), correo_cliente=e("con_correo"),
              telefono_cliente=e("cli_telefono"), direccion_instalacion=e("direccion"), direccion_facturacion=e("dom_dir"), plan_contrato=e("plan"),
-             costo_plan=plata("precio"), costo_promocion=e("promo"), marca_nuevo=si(d.get("alta") == "nuevo"), marca_migracion=si(d.get("alta") == "migracion"),
+             costo_plan=plata("precio"), costo_promocion=e("promo"), detalle_promocion=e("promo_det"), marca_nuevo=si(d.get("alta") == "nuevo"), marca_migracion=si(d.get("alta") == "migracion"),
              marca_titularidad=si(d.get("alta") == "titularidad"), marca_internet=si(not d.get("cable")), marca_internet_cable=si(d.get("cable")),
              representante_cliente=e("rep1_nombre") + (f" ({e('rep1_cargo')})" if d.get("rep1_nombre") and d.get("rep1_cargo") else ""),
              documento_representante=_h.escape(ci._doc(d.get("rep1_dni"))), marca_contado=si(d.get("contado")), marca_financiado=si(d.get("financiado")),

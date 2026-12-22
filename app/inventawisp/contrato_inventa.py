@@ -33,12 +33,13 @@ def plan_partes(nombre: str, costo=None) -> dict:
     tv = bool(re.search(r"\btv\b|tv_|duo|cable", nombre or "", re.I))
     if not m:  # «Porta Duo TV_500Mbps_75_2meses_50%», «Internet 300Mbps_50», «400 Mbps - 110 Soles»
         mb = re.search(r"(\d+)\s*mbps", nombre or "", re.I)
-        pr = re.search(r"_(\d+)\s*mes\w*_(\d+)\s*%", nombre or "", re.I)
-        promo = round(float(costo or 0) * (100 - int(pr.group(2))) / 100, 2) if pr and costo and int(pr.group(2)) <= 100 else None
-        return {"tv": tv, "mbps": mb.group(1) if mb else "", "plan": float(costo or 0), "promo": promo, "meses": int(pr.group(1)) if pr else 0}
+        return {"tv": tv, "mbps": mb.group(1) if mb else "", "plan": float(costo or 0), "promo": None}  # la promoción sale de promocion()
     promo = (m.group(1) or "").lower() == "promo"
     primero = float(m.group(4))
     despues = float(m.group(6)) if m.group(6) else None
+    hasta = re.search(r"_(20\d{4})$", nombre or "")  # «…_60_202603»: desde marzo de 2026 ya rige el precio normal
+    if promo and hasta and hasta.group(1) <= f"{datetime.now():%Y%m}":
+        return {"tv": tv or bool(m.group(2)), "mbps": m.group(3), "plan": float(costo or 0) or despues or primero, "promo": None}
     if promo:
         return {"tv": tv or bool(m.group(2)), "mbps": m.group(3), "plan": despues or primero, "promo": primero}
     return {"tv": tv or bool(m.group(2)), "mbps": m.group(3), "plan": primero, "promo": None}
@@ -66,6 +67,31 @@ def fila_velocidad(bajada, subida) -> dict:
         return (f"{n:g}", f"{n * 0.7:g}") if n > 0 else ("", "")
     (b, bm), (s, sm) = par(bajada), par(subida)
     return {"velocidad_bajada": b, "velocidad_bajada_min": bm, "velocidad_subida": s, "velocidad_subida_min": sm}
+
+
+def promocion(s: dict | None, v: dict, perfil: int, costo, de_venta: bool) -> tuple[str, str]:
+    """(precio al mes con promoción, detalle) según Servicios › Promociones, que es lo que de verdad se cobra (Julio 22/12).
+
+    Con servicio: la promoción que tiene asignada. Venta aún sin servicio: la del plan vendido, que se le asignará al instalar."""
+    from decimal import Decimal
+
+    from . import promociones as pr
+    pr.tablas()
+    costo = Decimal(str(costo or 0))
+    if s:
+        x = fila("SELECT * FROM iw_servicio_promo WHERE servicio_id=:s", s=int(s["id"]))
+        if x and not de_venta and not pr.estado(x)["vigente"]:
+            x = None  # contrato hecho desde la ficha con la promoción ya terminada
+    else:
+        dia = v["creado"].date() if isinstance(v.get("creado"), datetime) else datetime.now().date()
+        x = fila("SELECT * FROM iw_promociones WHERE idperfil=:p AND es_plan=1 AND activo=1 AND (vigente_hasta IS NULL OR vigente_hasta>=:d) "
+                 "ORDER BY id DESC LIMIT 1", p=perfil, d=dia) if perfil else None
+    d = pr.descuento(x, costo) if x else Decimal(0)
+    if d <= 0:
+        return "", ""
+    n = int(x["meses"])
+    que = f"{Decimal(x['valor']):.0f}% de descuento" if x["tipo"] == "porcentaje" else f"S/ {costo - d:.2f} al mes" if x["tipo"] == "precio" else f"S/ {d:.2f} de descuento al mes"
+    return f"{costo - d:.2f}", f"{que} {'el primer mes' if n == 1 else f'los primeros {n} meses'}; después, S/ {costo:.2f} al mes."
 
 
 def _doc(numero: str) -> str:
@@ -99,6 +125,9 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
     costo = (s or {}).get("costo") or v.get("precio") or (plan_v or {}).get("costo") or 0
     pp = plan_partes(nombre_plan, costo)
     baj, sub = velocidades((s or {}).get("velocidad") or ("" if s else (plan_v or {}).get("velocidad")) or "", pp["mbps"])
+    promo, promo_det = promocion(s, v, int(v.get("perfil_id") or 0), pp["plan"], bool(venta)) if cid or v else ("", "")
+    if not promo and pp["promo"] is not None:
+        promo = f"{pp['promo']:.2f}"
     tipo = (v.get("tipo") or "").lower()
     tv = pp["tv"] or tipo == "duo"
     tel = ", ".join(x for x in dict.fromkeys(t.strip() for t in ((u or {}).get("movil") or "", (u or {}).get("telefono") or "",
@@ -108,7 +137,7 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
         dir_inst = f"{dir_inst} (Ref.: {v['referencia']})" if dir_inst else v["referencia"]
     ahora = datetime.now()
     plan_txt = (f"{'Internet + Cable' if tv else 'Internet'} {baj} Mbps" if baj else nombre_plan)
-    if pp["promo"] is not None:
+    if promo:
         plan_txt += " (promoción)"
     return {
         "nombre_cliente": e((u or {}).get("nombre") or v.get("nombre") or ""),
@@ -121,7 +150,7 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
         "codigo_cliente": e((u or {}).get("cedula") or v.get("dni") or ""),  # Julio 22/12: el código del cliente es su DNI / RUC
         "plan_contrato": e(plan_txt),
         "costo_plan": f"{pp['plan']:.2f}" if pp["plan"] else "",
-        "costo_promocion": (f"{pp['promo']:.2f}" + (f" por {pp['meses']} meses" if pp.get("meses") else "")) if pp["promo"] is not None else "",
+        "costo_promocion": promo, "detalle_promocion": e(promo_det),
         **fila_velocidad(baj, sub),
         "contrato_empresa": EMPRESA[0], "contrato_empresa_domicilio": EMPRESA[1], "contrato_empresa_ruc": EMPRESA[2],
         "representante_cliente": "", "documento_representante": "", "marca_contado": _NO, "marca_financiado": _NO, "instalacion_contado": "",
@@ -151,6 +180,8 @@ _CAMBIOS = [
      '{marca_contado} Contado S/<span class="lin" style="min-width:70px">{instalacion_contado}</span><br>{marca_financiado} Financiado: S/<span class="lin" style="min-width:70px">{instalacion_financiado}</span> en <span class="lin" style="min-width:25px">{instalacion_cuotas}</span> cuotas.'),
     ('<b>Si</b><span class="ck"></span> &nbsp; &nbsp; <b>No</b><span class="ck"></span>',
      '<b>Si</b>{marca_filtro_si} &nbsp; &nbsp; <b>No</b>{marca_filtro_no}'),
+    ('Costo Promoción S/. <span class="lin" style="min-width:150px">{costo_promocion}</span>',
+     'Costo Promoción S/. <span class="lin" style="min-width:70px">{costo_promocion}</span> <span style="font-size:.88em">{detalle_promocion}</span>'),
 ]
 
 
@@ -229,7 +260,7 @@ PLANTILLA = r"""<style>
 <div class="cmp"><b>Nuevo servicio</b>{marca_nuevo} &nbsp;<b>Migración</b>{marca_migracion} &nbsp;<b>Cambio de titularidad</b>{marca_titularidad}</div>
 <div class="sec">4. ¿QUÉ DEBES SABER DE TU PLAN?</div>
 <div class="cmp">Plan contratado S/. <span class="lin">{costo_plan}</span> Renta fija Mensual</div>
-<div class="cmp">Costo Promoción S/. <span class="lin" style="min-width:150px">{costo_promocion}</span></div>
+<div class="cmp">Costo Promoción S/. <span class="lin" style="min-width:70px">{costo_promocion}</span> <span style="font-size:.88em">{detalle_promocion}</span></div>
 <div class="cmp">El pago se realiza por <b>mes vencido.</b></div>
 <div class="cmp"><b>INTERNET</b>{marca_internet} &nbsp; &nbsp; &nbsp; &nbsp; <b>INTERNET + CABLE</b>{marca_internet_cable}</div>
 <div class="cmp">Costo de reconexión por falta de pago: <b>S/ 10.00</b><br>Fecha de suspensión: <b>03 de cada mes</b><br>¿Existe plazo de permanencia?<br><b>Sí, 6 meses.</b></div>
