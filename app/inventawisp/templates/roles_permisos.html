@@ -6,6 +6,6 @@
 <table class="t no-dt"><thead><tr><th>Rol</th><th>Descripción</th><th>Permisos activos</th><th>Operadores</th><th></th></tr></thead><tbody>
 {% for x in roles %}<tr><td><a href="/ajustes/operadores/roles/{{ x.id }}"><b>{{ x.nombre }}</b></a></td><td>{{ x.descripcion }}</td><td>{{ x.activos }} de {{ x.total }}</td>
 <td><b>{{ x.n }}</b>{% if x.ops %} <small style="color:#707478">· {{ x.ops }}</small>{% endif %}</td>
-<td><a class="btn" style="height:26px" href="/ajustes/operadores/roles/{{ x.id }}"><i class="fa-solid fa-pen"></i> Editar permisos</a></td></tr>
+<td><a class="btn" style="height:26px;white-space:nowrap" href="/ajustes/operadores/roles/{{ x.id }}"><i class="fa-solid fa-pen"></i> Editar permisos</a></td></tr>
 {% else %}<tr><td colspan="5" style="text-align:center;color:#707478;padding:20px">Aún no hay roles. Crea el primero con «Nuevo rol».</td></tr>{% endfor %}
 </tbody></table></div></div>{% endblock %}
