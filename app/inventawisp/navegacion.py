@@ -1,12 +1,12 @@
 """Barra «← Volver · Inicio / Sección / Pantalla / Detalle» de TODAS las pantallas (Julio 21/12).
 La pone base.html sola a partir de la dirección y del menú, así una pantalla nueva ya nace con ella.
-Las de Ajustes usan la suya (ajustes.navegacion), con el título grande."""
+Estándar (Julio 21/12): Volver a la izquierda y la ruta a la derecha. En Ajustes los pasos los da ajustes.navegacion."""
 import re
 from functools import lru_cache
 
 from starlette.routing import Match
 
-SIN_BARRA = {"/", "/mapa"}  # el mapa ocupa toda la ventana
+SIN_BARRA = {"/"}
 
 # direcciones que no cuelgan de la opción del menú a la que pertenecen (se usa la primera que el usuario pueda abrir)
 _ALIAS = [

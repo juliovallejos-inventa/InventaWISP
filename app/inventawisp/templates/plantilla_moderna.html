@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/static/fuentes.css?v=1">
 <link rel="stylesheet" href="/static/fa/css/all.min.css?v=652">
-<link rel="stylesheet" href="/static/estilo.css?v=39">
+<link rel="stylesheet" href="/static/estilo.css?v=71">
 <link rel="stylesheet" href="/static/vendor/codemirror/codemirror.min.css"><script src="/static/vendor/codemirror/codemirror.min.js"></script>
 {% for x in ['xml','javascript','css','htmlmixed'] %}<script src="/static/vendor/codemirror/mode/{{ x }}.min.js"></script>{% endfor %}
 <script src="/static/vendor/codemirror/addon/xml-fold.min.js"></script><script src="/static/vendor/codemirror/addon/closetag.min.js"></script>
@@ -17,7 +17,7 @@
 .cuerpo{flex:1;display:flex;min-height:0}#cm{flex:1;min-width:0;border-right:1px solid #d1d5da}#cm .CodeMirror{height:100%;font-size:12px}
 #pv{flex:1;border:0;background:#e9edf3;min-width:0}.solo-pv #cm{display:none}.solo-cod #pv{display:none}.asunto{background:#f5f7fa;border-bottom:1px solid #d1d5da;padding:6px 10px;font-size:12px}
 @media(max-width:860px){.mw{grid-template-columns:1fr;height:auto}.de{height:80vh}}</style></head><body>
-{% if request.query_params.get('modal') != '1' %}<div style="padding:8px 18px;background:#eceef0;display:flex;justify-content:space-between;font-size:13px"><b>Editar Plantilla · {{ m.titulo|striptags }}</b><span style="font-size:13px">{% if aj_nav %}{% for t, u in aj_nav.pasos[:-1] %}{% if u %}<a href="{{ u }}">{{ t }}</a>{% else %}{{ t }}{% endif %} / {% endfor %}{% endif %}<a href="/ajustes/plantillas-formatos?tab={{ m.tab }}">Volver</a></span></div>{% endif %}
+{% if request.query_params.get('modal') != '1' %}<nav class="nav-b" style="margin:0;padding:8px 18px;background:#eceef0" aria-label="Navegación"><a class="nav-v" href="/ajustes/plantillas-formatos?tab={{ m.tab }}" title="Regresar"><i class="fa-solid fa-arrow-left"></i> Volver</a><span class="nav-p">{% if aj_nav %}{% for t, u in aj_nav.pasos[:-1] %}{% if u %}<a href="{{ u }}">{{ t }}</a>{% else %}{{ t }}{% endif %} / {% endfor %}{% endif %}<b>Editar Plantilla · {{ m.titulo|striptags }}</b></span></nav>{% endif %}
 <form method="post" id="fp" action="/ajustes/plantillas-modernas/{{ clave }}/{{ vid }}{{ '?modal=1' if request.query_params.get('modal') == '1' else '' }}"><textarea name="html" id="h" hidden>{{ fuente }}</textarea>
 <div class="mw"><div class="iz">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
