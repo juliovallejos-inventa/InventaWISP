@@ -330,3 +330,25 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[data-visor]');
  const cerrar=()=>{v.remove();document.removeEventListener('keydown',k)},k=e=>{if(e.key==='Escape')cerrar();if(e.key==='ArrowLeft')ir(-1);if(e.key==='ArrowRight')ir(1)};
  v.addEventListener('click',e=>{const b=e.target.closest('.va');if(b)ir(+b.dataset.d);else if(e.target.closest('.vc')||e.target===v||e.target.classList.contains('vi'))cerrar()});
  document.addEventListener('keydown',k);document.body.append(v);ir(0)});
+
+/* Lupa dentro de los campos DNI / RUC (Julio 22/12): <input data-doc="campo_nombre[,campo_direccion]">; data-doc-dni = solo personas.
+   Consulta RENIEC / SUNAT con el proveedor de Ajustes › General. El nombre se reemplaza al pulsar la lupa; la dirección solo si está vacía. */
+(()=>{const deco=d=>{if(d.dataset.docOk||d.readOnly||d.disabled)return;if(window.iwPuede&&!iwPuede('POST','/doc/consultar'))return;d.dataset.docOk=1;
+ const solo=d.hasAttribute('data-doc-dni'),w=document.createElement('span');w.className='doc-w';d.before(w);w.append(d);
+ const b=document.createElement('button');b.type='button';b.className='doc-b';b.title=solo?'Buscar en RENIEC':'Buscar en RENIEC / SUNAT';b.setAttribute('aria-label',b.title);b.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>';w.append(b);
+ const m=document.createElement('small');m.className='doc-m';m.setAttribute('role','status');w.after(m);
+ const di=(t,ok)=>{m.textContent=t;m.classList.toggle('mal',!ok)};let ocupado=false;
+ const buscar=async()=>{if(ocupado)return;const v=d.value.replace(/\D/g,'');
+  if(v.length!==8&&(solo||v.length!==11)){di(solo?'La búsqueda es con DNI de 8 dígitos. Con carné de extranjería escribe el nombre a mano.':'Escribe un DNI (8 dígitos) o un RUC (11 dígitos)',false);return}
+  ocupado=true;di('',true);b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';
+  try{const fd=new FormData();fd.append('codigo',v);const r=await fetch('/doc/consultar',{method:'POST',body:fd});
+   if(!r.ok){di(r.status===403?'Tu usuario no tiene permiso para consultar documentos':'No se pudo consultar',false);return}const x=await r.json();
+   if(d.value.replace(/\D/g,'')!==v)return;
+   if(x.estado!=='ok'){di(x.salida||'No se encontró',false);return}
+   const [n,dir]=d.dataset.doc.split(','),f=d.form||document,q=k=>k&&f.querySelector('[name="'+k+'"]'),nom=(x.data.nombre||'').toUpperCase(),en=q(n),ed=q(dir);
+   const pon=(e,t)=>{e.value=t;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
+   if(en&&nom)pon(en,nom);if(ed&&!ed.value.trim()&&x.data.direccion)pon(ed,x.data.direccion);di('✓ '+(v.length===8?'RENIEC':'SUNAT')+': '+nom,true)
+  }catch(e){di('No se pudo consultar (sin conexión)',false)}finally{ocupado=false;b.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>'}};
+ b.addEventListener('click',e=>{e.preventDefault();buscar()});d.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();buscar()}});d.addEventListener('input',()=>di('',true))};
+ const todo=()=>{document.querySelectorAll('form[method=post] input[name=cedula]').forEach(d=>{if(!d.dataset.doc&&d.form.querySelector('[name=cliente]')&&d.form.querySelector('[name=direccion]')&&!d.closest('.ig'))d.dataset.doc='cliente,direccion'});document.querySelectorAll('input[data-doc]').forEach(deco)};
+ document.readyState==='loading'?document.addEventListener('DOMContentLoaded',todo):todo()})();

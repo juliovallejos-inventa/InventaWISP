@@ -13,7 +13,7 @@
 <label>Desde<input class="f" type="date" name="desde" required></label><label>Régimen<select class="f" name="regimen">{% for k, v in regimenes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label><button class="btn prim">Agregar</button></form></details>{% endif %}</td>
 <td class="n">{{ e.n_personal }}</td><td>{{ 'Activa' if e.activa else 'Inactiva' }}</td>
 {% if editar %}<td><details><summary style="cursor:pointer;color:#2d5be3">Editar</summary><form method="post" action="/erp/rrhh/empresas" class="rd-f" style="margin-top:6px;min-width:260px">
-<input type="hidden" name="id" value="{{ e.id }}"><label>RUC<input class="f" name="ruc" value="{{ e.ruc }}" maxlength="11" required></label>
+<input type="hidden" name="id" value="{{ e.id }}"><label>RUC<input class="f" name="ruc" data-doc="razon_social" value="{{ e.ruc }}" maxlength="11" required></label>
 <label>Razón social<input class="f" name="razon_social" value="{{ e.razon_social }}" required></label><label>Nombre corto<input class="f" name="nombre_corto" value="{{ e.nombre_corto }}"></label>
 <label>Estado<select class="f" name="activa"><option value="1">Activa</option><option value="0" {{ 'selected' if not e.activa }}>Inactiva</option></select></label><button class="btn prim">Guardar</button></form></details></td>{% endif %}
 </tr>{% else %}<tr><td colspan="8" class="rd-vacio">Aún no hay empresas.</td></tr>{% endfor %}</table></div>

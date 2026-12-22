@@ -3,7 +3,7 @@
 <div class="cp-c"><h3><i class="fa-solid fa-building"></i> Cliente corporativo</h3>
 <p class="cp-ay">Este cliente no está marcado como corporativo. Al marcarlo gana contactos múltiples y documentos (contratos, órdenes de servicio, adendas) con fechas de vencimiento y archivos.{% if corp %} Ya fue corporativo: sus contactos y documentos anteriores se conservan.{% endif %}</p>
 {% if d.corp_editar %}<form method="post" action="/corporativo/cliente/{{ c.id }}/marcar" class="cp-f">
-<label>RUC<input class="f" name="ruc" maxlength="11" value="{{ (corp.ruc if corp else '') or (c.cedula if (c.cedula or '')|length == 11 else '') }}"></label>
+<label>RUC<input class="f" name="ruc" data-doc="razon_social" maxlength="11" value="{{ (corp.ruc if corp else '') or (c.cedula if (c.cedula or '')|length == 11 else '') }}"></label>
 <label>Razón social<input class="f" name="razon_social" value="{{ (corp.razon_social if corp else '') or c.nombre }}"></label>
 <label>Nombre comercial<input class="f" name="nombre_comercial" value="{{ corp.nombre_comercial if corp else '' }}"></label>
 <label>Rubro<input class="f" name="rubro" value="{{ corp.rubro if corp else '' }}"></label>

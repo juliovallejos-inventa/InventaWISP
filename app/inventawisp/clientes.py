@@ -106,6 +106,7 @@ import ipaddress as _ip  # noqa: E402
 import random as _rnd  # noqa: E402
 import string as _str  # noqa: E402
 
+from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 
 from . import docid as _docid, phpser as _phpser  # noqa: E402
@@ -165,6 +166,13 @@ def nuevo_ips(red: str = ""):
         return JSONResponse([])
     usadas, pref = _usadas(), ".".join(sub.split(".")[:3]) + "."
     return JSONResponse([h for h in _hosts(p) if h.startswith(pref) and h not in usadas])
+
+
+@r.post("/doc/consultar")
+async def doc_consultar(request: Request):
+    """Lupa dentro de los campos DNI / RUC de los formularios (data-doc en base.js): solo devuelve nombre y dirección."""
+    form = await request.form()
+    return JSONResponse(await run_in_threadpool(_docid.consultar, str(form.get("codigo") or "").strip()))
 
 
 @r.post("/clientes/validar-doc")

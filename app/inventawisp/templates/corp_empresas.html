@@ -48,7 +48,7 @@
 <label>Web<input class="f" name="web" value="{{ e.web or '' }}"></label>
 <label>Cómo factura<select class="f" name="factura_modo">{% for k, t in FACTURA_MODO.items() %}<option value="{{ k }}" {{ 'selected' if (e.factura_modo or 'inventa') == k }}>{{ t }}</option>{% endfor %}</select></label>
 <label class="full">Quién firma los contratos (nombres y apellidos)<input class="f" name="firma" value="{{ e.fir.emp_firma or '' }}" maxlength="150"></label>
-<label>DNI de quien firma<input class="f" name="firma_dni" value="{{ e.fir.emp_firma_dni or '' }}" maxlength="20"></label>
+<label>DNI de quien firma<input class="f" name="firma_dni" data-doc="firma" data-doc-dni value="{{ e.fir.emp_firma_dni or '' }}" maxlength="20"></label>
 <label>Cargo<input class="f" name="firma_cargo" value="{{ e.fir.emp_firma_cargo or '' }}" maxlength="100" placeholder="Gerente General"></label>
 <label class="full">Logo (PNG/JPG)<span class="eg-file"><label class="btn" style="margin:0;cursor:pointer"><i class="fa-solid fa-upload"></i> {{ 'Cambiar logo' if e.logo else 'Subir logo' }}<input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp"></label><span>{{ 'Ya tiene logo' if e.logo else 'Sin logo' }}</span></span></label>
 </div>
