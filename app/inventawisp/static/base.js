@@ -162,8 +162,9 @@ window.iniciarTablas=function(raiz){
   cab.after(fr);
   /* Barra tipo DataTables de MikroWISP (por página, columnas, exportar, buscar y paginación) en las listas */
   let pag=1,por=15,gq='';const dt=tb.dataset.dt==='1';
-  function aplicar(){const fs=[...fr.cells].map(c=>(c.querySelector('input')||{}).value?.toLowerCase().trim()||'');
-   const pasa=tb._pasa=datos().filter(r=>{const ok=fs.every((f,i)=>!f||((r.cells[i]||{}).innerText||'').toLowerCase().includes(f))&&(!gq||r.innerText.toLowerCase().includes(gq));grupo(r).forEach(x=>x.style.display='none');return ok});
+  const sinT=t=>(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); /* «si» encuentra «Sí» */
+  function aplicar(){const fs=[...fr.cells].map(c=>sinT((c.querySelector('input')||{}).value));
+   const pasa=tb._pasa=datos().filter(r=>{const ok=fs.every((f,i)=>!f||sinT((r.cells[i]||{}).innerText).includes(f))&&(!gq||sinT(r.innerText).includes(gq));grupo(r).forEach(x=>x.style.display='none');return ok});
    const ini=dt?(pag-1)*por:0,fin=dt?ini+por:pasa.length;pasa.forEach((r,k)=>{if(k>=ini&&k<fin)r.style.display=''});if(dt){pie(pasa.length);let v=tb.querySelector('tr.dt-vacio');if(!pasa.length&&!v&&!tb.querySelector('td[colspan]')){v=document.createElement('tr');v.className='dt-vacio';v.innerHTML='<td colspan="'+ths.length+'" class="c" style="color:#707478">Ningún registro disponible</td>';(tb.tBodies[tb.tBodies.length-1]||tb).append(v)}if(v)v.style.display=pasa.length?'none':''}tb.dispatchEvent(new Event('iw:dt'))}
   tb._aplicar=aplicar;
   if(dt){const bar=document.createElement('div');bar.className='dt-bar';
@@ -171,7 +172,7 @@ window.iniciarTablas=function(raiz){
    const envu=tb.closest('div[style*="overflow"]')||tb;envu.before(bar);
    const nb=document.querySelector('#cont .panel-cab .der a.btn');if(nb&&nb.textContent.includes('Nuevo')){nb.classList.add('prim');nb.style.height='';bar.querySelector('.dt-extra').append(nb)};const ex=document.querySelector('#cont .dt-barra-extra');if(ex&&!tb.closest('.dt-sin-extra')){[...ex.children].forEach(c=>bar.querySelector('.dt-extra').append(c));ex.remove()}
    bar.querySelector('.dt-por').onchange=e=>{por=+e.target.value;pag=1;aplicar()};
-   bar.querySelector('.dt-q').oninput=e=>{gq=e.target.value.toLowerCase().trim();pag=1;aplicar()};
+   bar.querySelector('.dt-q').oninput=e=>{gq=sinT(e.target.value);pag=1;aplicar()};
    const cc=bar.querySelector('.dt-cols');ths.forEach((th,i)=>{if(!th.textContent.trim())return;const l=document.createElement('label');l.innerHTML='<input type="checkbox" checked> ';l.append(th.textContent.trim());
     const ver=on=>[...tb.rows].forEach(r=>{if(r.cells[i])r.cells[i].style.display=on?'':'none'});l.querySelector('input').onchange=e=>ver(e.target.checked);
     if(th.dataset.oculta){l.querySelector('input').checked=false;ver(false)}cc.append(l)});

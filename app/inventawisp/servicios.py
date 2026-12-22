@@ -93,6 +93,13 @@ def internet(request: Request, vista: str = "", estado: str = "activos"):
     promociones.tablas()
     estado = estado if estado in ("activos", "desactivados", "todos") else "activos"  # Julio 19/12: Activos por defecto
     w_est = {"activos": " AND COALESCE(p.is_disabled,0)=0", "desactivados": " AND COALESCE(p.is_disabled,0)=1"}.get(estado, "")
+    from . import provision
+    from .contrato_inventa import plan_partes
+    provision.tabla_plan()
+    tvs = {int(x["perfil_id"]): int(x["con_tv"]) for x in filas("SELECT perfil_id, con_tv FROM iw_plan_extra WHERE con_tv IS NOT NULL")}
+
+    def tv(x):  # columna TV: el interruptor «Incluye TV» del plan
+        return ("Sí", "#2d7ff9") if tvs.get(int(x["id"]), plan_partes(x["plan"])["tv"]) else ("No", "#7b8794")
     if vista == "promo":
         lst = filas("SELECT p.id, p.plan, p.velocidad, p.costo, p.is_disabled, pr.id promo_id, pr.tipo, pr.valor, pr.meses, pr.permanencia, "
                     "pr.vigente_hasta, (SELECT COUNT(*) FROM tblservicios s WHERE s.idperfil=p.id) servicios FROM iw_promociones pr "
@@ -100,12 +107,13 @@ def internet(request: Request, vista: str = "", estado: str = "activos"):
         for x in lst:
             sub, _, baj = (x["velocidad"] or "/").partition("/")
             x["descarga"] = baj.replace("K", "")
+            x["tv"], x["tv_color"] = tv(x)
             x["cond"] = promociones.texto_condicion(x)
             x["perm"] = f"{x['permanencia']} meses" if int(x["permanencia"] or 0) else "Sin permanencia"
             x["terminos"] = f'<a href="/planes/promociones/{x["promo_id"]}" data-modal="md" title="Editar condiciones de la promoción"><i class="fa-solid fa-tags"></i></a>'
         return _pagina(request, "lista.html", titulo="Planes promocionales", pk="id", filas=lst, pestanas=PESTANAS, pestana="internet",
                        arriba=_subtabs("promo", estado),
-                       columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"), ("costo", "Precio normal", "soles"),
+                       columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("tv", "TV", "lbl"), ("descarga", "Descarga Kbps", "num"), ("costo", "Precio normal", "soles"),
                                  ("cond", "Promoción", ""), ("perm", "Contrato", ""), ("vigente_hasta", "Se vende hasta", "fecha"),
                                  ("servicios", "Servicios", "badge"), ("terminos", "", "html")],
                        url_nuevo="/planes/nuevo?promo=1", url_editar="/planes/{id}", modal_tam="lg", sin_modal_editar=True,
@@ -118,10 +126,6 @@ def internet(request: Request, vista: str = "", estado: str = "activos"):
         "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE 1=1" + w_est
         + (" AND p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1)" if vista == "importados" else "")
         + " GROUP BY p.id ORDER BY p.plan")
-    from . import provision
-    from .contrato_inventa import plan_partes
-    provision.tabla_plan()
-    tvs = {int(x["perfil_id"]): int(x["con_tv"]) for x in filas("SELECT perfil_id, con_tv FROM iw_plan_extra WHERE con_tv IS NOT NULL")}
     promo_ids = {int(x["idperfil"]) for x in filas("SELECT idperfil FROM iw_promociones WHERE es_plan=1")}
     for x in lista:
         sub, _, baj = (x["velocidad"] or "/").partition("/")
@@ -129,13 +133,12 @@ def internet(request: Request, vista: str = "", estado: str = "activos"):
         x["activos"], x["suspendidos"] = int(x["activos"] or 0), int(x["suspendidos"] or 0)
         x["plan_extra"] = (' <span class="lbl" style="background:#8753de;font-size:9px"><i class="fa-solid fa-tags"></i> PROMOCIÓN</span>'
                            if int(x["id"]) in promo_ids else "")
-        if tvs.get(int(x["id"]), plan_partes(x["plan"])["tv"]):
-            x["plan_extra"] += ' <span class="lbl" style="background:#2d7ff9;font-size:9px"><i class="fa-solid fa-tv"></i> TV</span>'
+        x["tv"], x["tv_color"] = tv(x)
         if int(x["is_disabled"] or 0):  # como MikroWISP: etiqueta naranja junto al nombre
             x["plan_extra"] += ' <span class="lbl" style="background:#f59c1a;font-size:9px">DESACTIVADO</span>'
     return _pagina(request, "lista.html", titulo="Servicios de internet", pk="id", filas=lista, pestanas=PESTANAS,
                    pestana="internet", arriba=_subtabs("imp" if vista == "importados" else "todos", estado),
-                   columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("descarga", "Descarga Kbps", "num"),
+                   columnas=[("id", "ID", ""), ("plan", "Nombre", "link"), ("tv", "TV", "lbl"), ("descarga", "Descarga Kbps", "num"),
                              ("subida", "Subida Kbps", "num"), ("costo", "Precio", "soles"), ("activos", "Activos", "badge"),
                              ("suspendidos", "Suspendidos", "badge2")],
                    url_nuevo="/planes/nuevo", url_editar="/planes/{id}", modal_tam="lg", sin_modal_editar=True,
