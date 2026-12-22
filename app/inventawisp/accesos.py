@@ -197,6 +197,10 @@ def menu_de(op, menu: list) -> list:
 
 # ---------------------------------------------------------------- crear accesos
 def _acceso_php(rol: str) -> str:
+    from . import roles_permisos
+    del_rol = roles_permisos.acceso_de_perfil(rol or "")  # rol editado en Gestión personal › Roles y permisos
+    if del_rol:
+        return del_rol
     return permisos.guardar("", {permisos.campo(tuple(p.split("/"))): "on" for p in PERFILES.get(rol or "", [])})
 
 
@@ -234,6 +238,8 @@ def crear(pid: int, por: int) -> tuple[bool, str]:
         c.execute(text("UPDATE iw_crm_personal SET operador_id=:i WHERE id=:p"), {"i": lid, "p": pid})
     crud.log(0, por, f"Acceso al sistema creado para {p['nombre']} (usuario {dni}, solo ERP)")
     olvidar(lid)
+    from . import roles_permisos
+    roles_permisos.revisar(lid, enlazar=True)
     return True, f"{p['nombre']}: usuario {dni}"
 
 
@@ -375,8 +381,9 @@ def sumar_permisos(lid: int, rol: str, solo: list[str] | None = None):
         cur[ks[-1]] = "1"
     with engine.begin() as c:
         c.execute(text("UPDATE login SET acceso=:a WHERE id=:i"), {"a": phpser.dumps(d), "i": lid})
-    from . import acceso
+    from . import acceso, roles_permisos
     acceso.olvidar(lid)
+    roles_permisos.revisar(lid)  # si ya no coincide con su rol de permisos, queda «Personalizado»
 
 
 def quitar_permisos(lid: int, perms: list[str]):
@@ -396,8 +403,9 @@ def quitar_permisos(lid: int, perms: list[str]):
             cur[ks[-1]] = ""
     with engine.begin() as c:
         c.execute(text("UPDATE login SET acceso=:a WHERE id=:i"), {"a": phpser.dumps(d), "i": lid})
-    from . import acceso
+    from . import acceso, roles_permisos
     acceso.olvidar(lid)
+    roles_permisos.revisar(lid)  # si ya no coincide con su rol de permisos, queda «Personalizado»
 
 
 def limpiar_personal_vendedores() -> list[int]:

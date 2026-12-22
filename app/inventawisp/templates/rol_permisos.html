@@ -4,6 +4,10 @@
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 <form method="post"><div class="op-grid"><div>
 <h3 class="subt">Datos del rol</h3><div class="form-h">
+{% if not rol.id %}<label>Empezar desde</label><div><select class="f" style="width:100%" onchange="location='/ajustes/operadores/roles/nuevo'+this.value"><option value="">Vacío (sin permisos)</option>
+<optgroup label="Copiar un rol">{% for x in todos_roles %}<option value="?de_rol={{ x.id }}" {{ 'selected' if x.id == de_rol }}>{{ x.nombre }}</option>{% endfor %}</optgroup>
+<optgroup label="Copiar los permisos de un operador">{% for o in operadores %}<option value="?copiar={{ o.id }}" {{ 'selected' if o.id == copiar and not de_rol }}>{{ o.nombre }}</option>{% endfor %}</optgroup></select>
+<small style="color:#707478">{% if base %}Permisos copiados de {{ base }}. Ajústalos y guarda: el original no cambia.{% else %}Elígelo primero: al cambiarlo se recarga la página.{% endif %}</small></div>{% endif %}
 <label>Nombre *</label><div><input class="f" name="nombre" value="{{ rol.nombre or '' }}" required maxlength="80" style="width:100%" placeholder="Ej. Vendedor-Coordinador-ERP"></div>
 <label>Descripción</label><div><input class="f" name="descripcion" value="{{ rol.descripcion or '' }}" maxlength="250" style="width:100%" placeholder="Para qué es este rol"></div>
 <label>Asignar a</label><div><select class="f" name="asignar" multiple data-tagsel style="width:100%">{% set ya = ops|map(attribute='id')|list %}{% for o in operadores %}{% if o.id not in ya %}<option value="{{ o.id }}">{{ o.nombre }}</option>{% endif %}{% endfor %}</select><small style="color:#707478">Los operadores que elijas pasan a este rol al guardar.</small></div></div>
@@ -14,7 +18,7 @@
 <p style="color:#b86e00;margin-top:12px"><i class="fa-solid fa-circle-info"></i> Al guardar, los permisos de la derecha se aplican a todos los operadores de este rol. Deben cerrar sesión y volver a entrar para verlos.</p>
 </div>
 <div><h3 class="subt">Permisos del rol</h3>{% include "_permisos_arbol.html" %}</div></div>
-<div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar rol</button> <a class="btn" href="/ajustes/operadores/roles">Volver</a>
+<div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar rol</button> {% if rol.id %}<a class="btn" href="/ajustes/operadores/roles/nuevo?de_rol={{ rol.id }}"><i class="fa-regular fa-copy"></i> Copiar rol</a> {% endif %}<a class="btn" href="/ajustes/operadores/roles">Volver</a>
 {% if rol.id and not ops %} <button class="btn" style="color:#c0392b" formaction="/ajustes/operadores/roles/{{ rol.id }}/eliminar" formnovalidate onclick="return confirm('¿Eliminar este rol?')"><i class="fa-solid fa-trash"></i> Eliminar rol</button>{% endif %}</div></form>
 </div></div>
 <style>.op-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px}@media(max-width:1100px){.op-grid{grid-template-columns:1fr}}</style>{% endblock %}

@@ -307,7 +307,8 @@ def operador_form(request: Request, oid: int = 0):
     erp = accesos.de_operador(oid)
     return _pagina(request, "operador.html", titulo="Editar Operador" if oid else "Nuevo Operador", valores=v, roles=ROLES,
                    routers=routers, permisos=permisos.vista(v.pop("acceso", "")), erp=erp, roles_erp=ROLES_ERP,
-                   tipos_erp=accesos.TIPOS_ERP, perfiles_erp={k: ["p:" + x for x in accesos.PERFILES.get(k, [])] for k, _ in accesos.TIPOS_ERP},
+                   tipos_erp=accesos.TIPOS_ERP, perfiles_erp={k: (sorted(roles_permisos._activos(roles_permisos.acceso_de_perfil(k))) or ["p:" + x for x in accesos.PERFILES.get(k, [])])
+                                                            for k, _ in accesos.TIPOS_ERP},
                    roles_perm=roles_permisos.roles(), rol_actual=roles_permisos.de_operador(oid),
                    roles_campos={str(x["id"]): roles_permisos.campos_de(x["id"]) for x in roles_permisos.roles()})
 

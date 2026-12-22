@@ -166,6 +166,8 @@ async def poner_rol(request: Request):
                     c.execute(text("UPDATE login SET acceso=:a WHERE id=:i"), {"a": accesos._acceso_php(rol), "i": lid})
                 from . import acceso
                 acceso.olvidar(lid)
+                from . import roles_permisos
+                roles_permisos.revisar(lid, enlazar=True)
             else:  # operador de MikroWISP: se agregan los del ERP sin quitarle nada
                 accesos.sumar_permisos(lid, rol)
             accesos.olvidar(int(p["operador_id"]))
