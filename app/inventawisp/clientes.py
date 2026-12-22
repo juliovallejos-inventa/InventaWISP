@@ -952,6 +952,9 @@ async def guardar_datos(request: Request, cid: int):
         cambios = [f"{t}: {(ant.get(k) or '-')} → {(d[k] or '-')}" for k, t in (("cedula", "Nº Identificación"), ("nombre", "Cliente"), ("direccion_principal", "Dirección"))
                    if k in d and str(ant.get(k) or "").strip() != str(d[k] or "").strip()]
         crud.log(cid, _op(request), "Datos del cliente Actualizados" + (" (" + "; ".join(cambios) + ")" if cambios else ""))
+        if "cedula" in d or "nombre" in d:  # el corporativo y sus próximas proformas siguen a la ficha
+            from . import corporativo
+            corporativo.seguir_ficha(cid, ant, d, _op(request))
     except Exception as ex:  # noqa: BLE001
         return _ir(f"/clientes/{cid}", error=str(ex))
     return _ir(f"/clientes/{cid}", ok="Datos guardados")

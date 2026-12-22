@@ -61,6 +61,8 @@
 <button type="button" class="btn prim" id="pf-nuevo-b"><i class="fa-solid fa-user-plus"></i> No → registrar cliente nuevo</button></div>
 </div>
 <div id="pf-datos" style="{{ '' if p.cliente_id else 'display:none' }}">
+{% if cambio %}<div class="aviso" id="pf-cambio" style="margin-top:12px;font-size:13px">El cliente ahora es <b>{{ cambio.cli_razon }}</b>{% if cambio.cli_ruc %} · RUC {{ cambio.cli_ruc }}{% endif %}. Esta proforma conserva los datos con los que se hizo.
+<div style="margin-top:6px"><button type="button" class="btn" id="pf-actual"><i class="fa-solid fa-rotate"></i> Usar los datos actuales</button></div></div>{% endif %}
 <div class="pf-g pf-g3" style="margin-top:14px">
 <label>RUC o DNI<input class="f" name="cli_ruc" id="pf-ruc" value="{{ p.cli_ruc or '' }}" maxlength="11" readonly style="background:#f6f8fb"></label>
 <label style="grid-column:span 2">Razón social o nombre (como sale en la proforma)<input class="f" name="cli_razon" value="{{ p.cli_razon or '' }}"></label>
@@ -234,6 +236,8 @@ $('#cn-ok').addEventListener('click',async()=>{const fd=new FormData();fd.append
  const e=$('#cn-err');e.textContent='';const r=await (await fetch('/erp/proformas/cliente-nuevo',{method:'POST',body:fd})).json();
  if(!r.ok){e.textContent=r.error;return}
  cn.close();elegir(r);if(r.existia){const n=$('#pf-el-d');n.textContent+=' · ya estaba registrado, se usó ese cliente'}});
-calc();bloqueo()})();
+{% if cambio %}$('#pf-actual').addEventListener('click',()=>{const n={{ cambio|tojson }};Object.keys(n).forEach(k=>{const x=document.querySelector('[name='+k+']');if(x&&n[k])x.value=n[k]});
+ $('#pf-el-n').textContent=n.cli_razon;$('#pf-el-d').textContent=n.cli_ruc||'sin RUC/DNI';$('#pf-cambio').textContent='Datos actualizados en el formulario. Presiona Guardar para que queden en la proforma.';calc();bloqueo()});
+{% endif %}calc();bloqueo()})();
 </script>
 </div></div>{% endblock %}

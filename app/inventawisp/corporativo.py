@@ -368,6 +368,31 @@ def buscar_cliente(request: Request, q: str = ""):
     return JSONResponse([{"id": x["id"], "nombre": x["nombre"], "doc": x["cedula"] or "", "estado": x["estado"]} for x in xs])
 
 
+def _dig(v) -> str:
+    return "".join(ch for ch in str(v or "") if ch.isdigit())
+
+
+def seguir_ficha(cid: int, antes: dict, ahora: dict, op: int):
+    """Cambió el RUC o el nombre en la ficha: los datos de empresa lo siguen si venían de la ficha (si se escribieron aparte, no se tocan).
+    Las proformas ya hechas conservan sus datos; las nuevas salen con los actuales."""
+    tablas()
+    c = fila("SELECT ruc, razon_social FROM iw_corp_clientes WHERE cliente_id=:c", c=cid)
+    if not c:
+        return
+    va, vn = _dig(antes.get("cedula")), _dig(ahora.get("cedula", antes.get("cedula")))
+    na, nn = (" ".join(str(x or "").split()) for x in (antes.get("nombre"), ahora.get("nombre", antes.get("nombre"))))
+    d = {}
+    if va != vn and len(vn) == 11 and c["ruc"] in ("", va):
+        d["ruc"] = vn
+    if nn and na != nn and ("ruc" in d or " ".join((c["razon_social"] or "").split()).upper() in ("", na.upper())):
+        d["razon_social"] = nn[:180]
+    if not d:
+        return
+    with engine.begin() as x:
+        x.execute(text("UPDATE iw_corp_clientes SET " + ", ".join(f"{k}=:{k}" for k in d) + ", actualizado=NOW() WHERE cliente_id=:c"), {**d, "c": cid})
+    _log(cid, op, "Datos de empresa (Corporativo) actualizados desde la ficha: " + "; ".join(f"{c[k] or '-'} -> {v}" for k, v in d.items()))
+
+
 # ---------------------------------------------------------------- marcar / datos de empresa
 @r.post(BASE + "/cliente/{cid:int}/marcar")
 async def marcar(request: Request, cid: int):
@@ -376,7 +401,9 @@ async def marcar(request: Request, cid: int):
     u = fila("SELECT id, nombre, cedula FROM usuarios WHERE id=:c", c=cid)
     if not u:
         return _ir(BASE, error="Cliente no encontrado")
-    ruc = "".join(ch for ch in str(f.get("ruc") or u["cedula"] or "") if ch.isdigit())
+    ruc = _dig(f.get("ruc") or u["cedula"])
+    if f.get("editar") and _dig(f.get("ruc")) and len(ruc) != 11:
+        return _ir(_ficha(cid), error="El RUC debe tener 11 dígitos: no se guardó ningún cambio")
     d = {"c": cid, "ruc": ruc if len(ruc) == 11 else "", "rs": _txt(f.get("razon_social") or (u["nombre"] if len(ruc) == 11 else ""), 180),
          "nc": _txt(f.get("nombre_comercial"), 120), "rb": _txt(f.get("rubro"), 80), "resp": _int(f.get("responsable_id")) or _op(request),
          "emp": _int(f.get("empresa_id")), "n": str(f.get("notas") or "")[:2000], "op": _op(request)}

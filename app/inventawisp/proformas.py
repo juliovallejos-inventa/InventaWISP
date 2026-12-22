@@ -359,9 +359,20 @@ def doc_json(request: Request, n: str = ""):
 
 
 # ---------------------------------------------------------------- nueva / editar
+def _cambio_cliente(p: dict) -> dict | None:
+    """Datos actuales del cliente si el RUC o la razón social ya no son los de la proforma guardada."""
+    if not p.get("id") or not p.get("cliente_id"):
+        return None
+    d = _datos_cliente(int(p["cliente_id"]))
+    if not d:
+        return None
+    igual = lambda k: " ".join(str(d[k] or "").split()).upper() == " ".join(str(p.get(k) or "").split()).upper()  # noqa: E731
+    return None if (igual("cli_ruc") or not d["cli_ruc"]) and igual("cli_razon") else {k: d[k] for k in ("cli_ruc", "cli_razon", "cli_direccion")}
+
+
 def _form(request, p: dict, items: list[dict], error=""):
     emps = corp.empresas()
-    return _pagina(request, "proforma_form.html", titulo=(f"Editar proforma {p.get('numero', '')}" if p.get("id") else "Nueva proforma"), p=p, items=items, empresas=emps, clientes=_lista_clientes(), TIPOS=TIPOS,
+    return _pagina(request, "proforma_form.html", titulo=(f"Editar proforma {p.get('numero', '')}" if p.get("id") else "Nueva proforma"), p=p, items=items, cambio=_cambio_cliente(p), empresas=emps, clientes=_lista_clientes(), TIPOS=TIPOS,
                    CLASES=CLASES, MONEDAS=corp.MONEDAS, ESTADOS=ESTADOS, err=error, hoy=date.today().isoformat())
 
 
@@ -728,6 +739,7 @@ def duplicar(request: Request, pid: int):
         return corp._ir(BASE, error="Proforma no encontrada")
     d = {k: v for k, v in dict(p).items() if k not in ("id", "numero", "anio", "correlativo", "creado", "actualizado", "enviada", "respondida", "creado_por")}
     d.update(estado="borrador", fecha=date.today())
+    d.update(_cambio_cliente(p) or {})  # la copia es una proforma nueva: sale con el RUC y la razón social actuales
     with engine.begin() as c:
         d.update(_numerar(c, int(d["empresa_id"]), d["fecha"].year))
         nid = c.execute(text(f"INSERT INTO iw_corp_proformas ({', '.join(d)}, creado_por) VALUES ({', '.join(':' + k for k in d)}, :op)"),

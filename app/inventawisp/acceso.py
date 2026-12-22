@@ -244,7 +244,7 @@ _R = [
     (G, rf"/clientes/{N}/portal", ["clientes/usuarios/menu"]),
     (G, r"/clientes/buscar\.json", ["clientes/usuarios/buscador", "clientes/usuarios/menu"]),
     (A, r"/clientes/nuevo(/.*)?", ["clientes/usuarios/nuevo"]),
-    (P, r"/clientes/validar-doc", ["clientes/usuarios/nuevo", "clientes/usuarios/editarsave"]),
+    (P, r"/clientes/validar-doc", ["clientes/usuarios/nuevo", "clientes/usuarios/editarsave", "corporativo/clientes/editar"]),
     (P, r"/clientes/masivo", ["clientes/usuarios/activar"]),
     (P, rf"/clientes/{N}/eliminar", ["clientes/usuarios/eliminar"]),
     (P, rf"/clientes/{N}/estado/(suspender|activar)", ["clientes/usuarios/activar"]),
