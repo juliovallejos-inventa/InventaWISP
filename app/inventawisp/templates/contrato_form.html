@@ -6,7 +6,7 @@
 <label>Plan<input class="f" name="s_plan" value="{{ s.plan or 'INTERNET DEDICADO' }}"></label><label>Ancho de banda (Mbps)<input class="f" name="s_mbps" value="{{ s.mbps or '' }}"></label><label>Garantizado<input class="f" name="s_garantizado" value="{{ s.garantizado or '100%' }}"></label>
 <label>Pago único con IGV<input class="f" type="number" step="0.01" min="0" name="s_unico" value="{{ '%.2f'|format(s.unico|float) if s.unico else '0.00' }}"></label><label>Cargo fijo mensual con IGV<input class="f" type="number" step="0.01" min="0" name="s_fijo" value="{{ '%.2f'|format(s.fijo|float) if s.fijo else '' }}"></label></div></div>{% endmacro %}
 <div class="panel"><div class="panel-cab azul">{{ titulo }} · {{ d.cli_razon }}</div><div class="panel-cuerpo">{% include "_corp_css.html" %}
-{% if err %}<div class="aviso err">{{ err }}</div>{% endif %}
+{% set formato = 'marco' %}{% include "_contrato_formato.html" %}{% if err %}<div class="aviso err">{{ err }}</div>{% endif %}
 {% if proforma %}<div class="aviso ok">Datos traídos de la proforma <b>{{ proforma.numero }}</b>. Los precios ya van con IGV. Completa lo que falta.</div>{% endif %}
 {% if faltan %}<div class="aviso">Falta completar: {{ faltan|join(', ') }}.</div>{% endif %}
 <form method="post" id="ct"><input type="hidden" name="cliente" value="{{ cid }}"><input type="hidden" name="proforma" value="{{ proforma.id if proforma else '' }}"><input type="hidden" name="renovar" value="{{ renovar.id if renovar else '' }}">

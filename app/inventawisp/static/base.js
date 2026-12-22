@@ -352,3 +352,13 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[data-visor]');
  b.addEventListener('click',e=>{e.preventDefault();buscar()});d.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();buscar()}});d.addEventListener('input',()=>di('',true))};
  const todo=()=>{document.querySelectorAll('form[method=post] input[name=cedula]').forEach(d=>{if(!d.dataset.doc&&d.form.querySelector('[name=cliente]')&&d.form.querySelector('[name=direccion]')&&!d.closest('.ig'))d.dataset.doc='cliente,direccion'});document.querySelectorAll('input[data-doc]').forEach(deco)};
  document.readyState==='loading'?document.addEventListener('DOMContentLoaded',todo):todo()})();
+
+/* Vista previa de un PDF en ventana, con Descargar (Julio 22/12, como en Proformas): <a href="…/pdf" data-vista="Título"> */
+document.addEventListener('click',async e=>{const a=e.target.closest&&e.target.closest('a[data-vista]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();
+ const u=new URL(a.href,location.href),dl=new URL(u);dl.searchParams.set('descargar','1');
+ const d=document.createElement('dialog');d.className='iw-vp';d.innerHTML='<div class="vp-h"><b></b><a class="btn vp-d" download><i class="fa-solid fa-download"></i> Descargar</a><a class="btn vp-a" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i> Abrir para imprimir</a><button type="button" class="btn vp-x" aria-label="Cerrar" title="Cerrar"><i class="fa-solid fa-xmark"></i></button></div><div class="vp-c"><p><i class="fa-solid fa-spinner fa-spin"></i> Preparando el documento…</p></div>';
+ d.querySelector('b').textContent=a.dataset.vista||'Vista previa';d.querySelector('.vp-d').href=dl;d.querySelector('.vp-a').href=u;let url='';
+ d.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url);d.remove()});d.addEventListener('click',x=>{if(x.target===d||x.target.closest('.vp-x'))d.close()});
+ document.body.append(d);d.showModal();const c=d.querySelector('.vp-c');
+ try{const r=await fetch(u);if(!r.ok||r.redirected)throw 0;const b=await r.blob();if(!d.isConnected)return;url=URL.createObjectURL(b);const f=document.createElement('iframe');f.title=a.dataset.vista||'Vista previa';f.src=url;c.replaceChildren(f)}
+ catch(_){c.innerHTML='<p>No se pudo armar la vista previa. Prueba con Descargar.</p>'}});

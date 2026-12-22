@@ -1513,7 +1513,8 @@ async def contrato_guardar(request: Request, cid: int):
         p = fila("SELECT html FROM formatos WHERE id=:i", i=int(f.get("plantilla") or 0)) or {}
         from . import contrato_inventa
         datos = _contexto_cliente(cid)
-        datos.update(contrato_inventa.datos(cid))
+        marcados = [int(x) for x in f.getlist("srv") if str(x).isdigit()]
+        datos.update(contrato_inventa.datos(cid, servicio_id=marcados[0] if marcados else 0))  # la velocidad y el precio salen del servicio marcado
         emp = crud.ajustes_leer(["nombre_empresa", "direccion_empresa", "telefono_empresa", "ruc_empresa"])
         u = fila("SELECT nombre, cedula, direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
         e = html.escape

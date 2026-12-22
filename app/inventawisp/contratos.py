@@ -14,13 +14,14 @@ import html as _h
 import json
 import os
 import re
+import sys
 from datetime import date
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 
-from . import corporativo as corp, proformas as pf
+from . import contrato_normal as cn, corporativo as corp, proformas as pf
 from .db import engine, fila, filas, una_vez, valor
 
 r = APIRouter()
@@ -333,7 +334,7 @@ def _origen(request, pid: int, rid: int, cid: int):
 
 
 @r.get(BASE + "/nuevo", response_class=HTMLResponse)
-def nuevo(request: Request, proforma: int = 0, cliente: int = 0, renovar: int = 0):
+def nuevo(request: Request, proforma: int = 0, cliente: int = 0, renovar: int = 0, formato: str = ""):
     tablas()
     try:
         cid, p, ren = _origen(request, proforma, renovar, cliente)
@@ -349,9 +350,11 @@ def nuevo(request: Request, proforma: int = 0, cliente: int = 0, renovar: int = 
         d = de_proforma(p)
     else:
         d = base_cliente(cid)
+        k = contrato(int(ren["id"])) if ren else None
+        if not formato and k and cn.es(k["d"]):  # se renueva en el mismo formato, salvo que elijan el otro
+            formato = "normal"
         if ren:
-            k = contrato(int(ren["id"]))
-            if k:
+            if k and not cn.es(k["d"]):
                 d.update({x: k["d"].get(x) for x in ("sedes", "particulares", "moneda", "plazo", "tipo_dias") if k["d"].get(x) is not None})
             else:  # contrato antiguo registrado a mano: se conoce el monto y el plazo
                 d.update(moneda=ren["moneda"], plazo=int(ren["meses"] or 0),
@@ -365,6 +368,8 @@ def nuevo(request: Request, proforma: int = 0, cliente: int = 0, renovar: int = 
     d["sedes"] = d["sedes"] or [{"sede": "SEDE PRINCIPAL", "direccion": d["dom_dir"], "dist": d["dom_dist"], "dep": d["dom_dep"],
                                  "plan": "INTERNET DEDICADO", "garantizado": "100%"}]
     d["numero"] = _numero(date.today())
+    if formato == "normal":
+        return cn.formulario(request, cn.base(cid, d, bool(p), {"d": k["d"]} if ren and k else ren), cid, proforma=p, renovar=ren)
     return _form(request, d, cid, proforma=p, renovar=ren)
 
 
@@ -385,6 +390,9 @@ async def _guardar(request: Request, did: int):
                 raise ValueError("La proforma debe estar aceptada")
     except ValueError as e:
         return corp._ir(corp.BASE + "/documentos", error=str(e))
+    if cn.es(k["d"]) if k else f.get("formato") == "normal":
+        did, malo = cn.guardar(request, f, cid, did, p, ren)
+        return malo or corp._ir(f"{BASE}/{did}", ok="Contrato guardado")
     d["numero"] = d["numero"] or _numero(corp._fecha(d["fecha"]))
     err = ""
     if not d["cli_razon"] or not d["cli_ruc"]:
@@ -433,7 +441,7 @@ def editar(request: Request, did: int):
         return corp._ir(corp.BASE + "/documentos", error="Contrato no encontrado")
     if k["estado"] != "por_firmar":
         return corp._ir(f"{BASE}/{did}", error="El contrato ya está firmado: para cambiarlo agrega una adenda o renuévalo")
-    return _form(request, {**k["d"], "numero": k["numero"]}, int(k["cliente_id"]), did)
+    return (cn.formulario if cn.es(k["d"]) else _form)(request, {**k["d"], "numero": k["numero"]}, int(k["cliente_id"]), did)
 
 
 @r.post(BASE + "/{did:int}/editar")
@@ -450,7 +458,7 @@ def ver(request: Request, did: int):
     doc = next((x for x in corp.documentos(int(k["cliente_id"])) if int(x["id"]) == did), {})
     arch = filas("SELECT * FROM iw_corp_doc_archivos WHERE documento_id=:d ORDER BY id", d=did)
     p = fila("SELECT id, numero FROM iw_corp_proformas WHERE id=:p", p=k["proforma_id"]) if k["proforma_id"] else None
-    return _pagina(request, "contrato_ver.html", titulo=f"Contrato {k['numero']}", k=k, d=k["d"], doc=doc, archivos=arch, proforma=p, faltan=faltan(k["d"]),
+    return _pagina(request, "contrato_ver.html", titulo=f"Contrato {k['numero']}", k=k, d=k["d"], doc=doc, archivos=arch, proforma=p, faltan=(cn if cn.es(k["d"]) else sys.modules[__name__]).faltan(k["d"]), normal=cn.es(k["d"]),
                    ed=corp.puede(request, "documentos/editar"), sim="US$" if k["d"].get("moneda") == "USD" else "S/", OPERACION=OPERACION)
 
 
@@ -460,6 +468,8 @@ def pdf(request: Request, did: int):
     if not k:
         return HTMLResponse("Contrato no encontrado", status_code=404)
     from .pdf import como_pdf
+    if cn.es(k["d"]):
+        return como_pdf(request, HTMLResponse(cn.render({**k["d"], "numero": k["numero"]}, k["clausulas"], int(k["cliente_id"]))), f"Contrato {k['numero']}")
     return como_pdf(request, HTMLResponse(render({**k["d"], "numero": k["numero"]}, k["clausulas"], k["condiciones"])), f"Contrato {k['numero']}")
 
 

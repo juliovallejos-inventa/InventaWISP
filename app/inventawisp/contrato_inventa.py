@@ -22,6 +22,7 @@ from .db import engine, fila, valor
 
 NOMBRE = "CONTRATO INVENTA FIJO POSTPAGO"
 _PLAN = re.compile(r"^\s*(promo|fijo)?\s*(tv)?[_ ]*(\d+)\s*mbps_(\d+(?:\.\d+)?)(?:_(\d{6}))?(?:_(\d+(?:\.\d+)?)_(\d{6}))?", re.I)
+EMPRESA = ("Inventa Telecomunicaciones E.I.R.L.", "Av. Antenor Orrego Nº 637 La Victoria - Chiclayo", "20538955061")
 _SI = '<span class="ck on">X</span>'
 _NO = '<span class="ck"></span>'
 
@@ -30,14 +31,41 @@ def plan_partes(nombre: str, costo=None) -> dict:
     """«Promo TV_500Mbps_45_202509_60_202603» → TV, 500 Mbps, promoción S/ 45 y precio del plan S/ 60."""
     m = _PLAN.match(nombre or "")
     tv = bool(re.search(r"\btv\b|tv_|duo|cable", nombre or "", re.I))
-    if not m:
-        return {"tv": tv, "mbps": "", "plan": float(costo or 0), "promo": None}
+    if not m:  # «Porta Duo TV_500Mbps_75_2meses_50%», «Internet 300Mbps_50», «400 Mbps - 110 Soles»
+        mb = re.search(r"(\d+)\s*mbps", nombre or "", re.I)
+        pr = re.search(r"_(\d+)\s*mes\w*_(\d+)\s*%", nombre or "", re.I)
+        promo = round(float(costo or 0) * (100 - int(pr.group(2))) / 100, 2) if pr and costo and int(pr.group(2)) <= 100 else None
+        return {"tv": tv, "mbps": mb.group(1) if mb else "", "plan": float(costo or 0), "promo": promo, "meses": int(pr.group(1)) if pr else 0}
     promo = (m.group(1) or "").lower() == "promo"
     primero = float(m.group(4))
     despues = float(m.group(6)) if m.group(6) else None
     if promo:
         return {"tv": tv or bool(m.group(2)), "mbps": m.group(3), "plan": despues or primero, "promo": primero}
     return {"tv": tv or bool(m.group(2)), "mbps": m.group(3), "plan": primero, "promo": None}
+
+
+def velocidades(velocidad: str, mbps: str = "") -> tuple[str, str]:
+    """(bajada, subida) en Mbps. perfiles.velocidad viene como «subida/bajada» en K; si falta, la del nombre del plan."""
+    v = []
+    for x in (velocidad or "").split("/")[:2]:
+        m = re.match(r"\s*(\d+(?:\.\d+)?)\s*([kKmMgG]?)", x)
+        n = float(m.group(1)) * {"k": 0.001, "m": 1, "g": 1000}.get(m.group(2).lower(), 0.000001) if m else 0
+        v.append(f"{n:g}" if n else "")
+    if len(v) == 2 and all(v):
+        return v[1], v[0]
+    return mbps or "", mbps or ""
+
+
+def fila_velocidad(bajada, subida) -> dict:
+    """Única fila de la tabla «¿Qué incluye tu plan?»: la del servicio contratado, con el 70 % garantizado."""
+    def par(x):
+        try:
+            n = float(str(x).replace(",", "."))
+        except ValueError:
+            return "", ""
+        return (f"{n:g}", f"{n * 0.7:g}") if n > 0 else ("", "")
+    (b, bm), (s, sm) = par(bajada), par(subida)
+    return {"velocidad_bajada": b, "velocidad_bajada_min": bm, "velocidad_subida": s, "velocidad_subida_min": sm}
 
 
 def _doc(numero: str) -> str:
@@ -47,19 +75,20 @@ def _doc(numero: str) -> str:
     return f"RUC {n}" if len(n) == 11 and n.isdigit() else (f"DNI {n}" if len(n) == 8 and n.isdigit() else f"C.E. {n}")
 
 
-def datos(cid: int = 0, venta: dict | None = None) -> dict:
+def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict:
     """Variables de la plantilla: del cliente si existe, si no de la venta."""
     e = html.escape
     u = fila("SELECT id, nombre, cedula, correo, telefono, movil, direccion_principal FROM usuarios WHERE id=:i", i=cid) if cid else None
-    s = fila("SELECT s.costo, s.direccion, COALESCE(p.plan, s.descripcion) plan FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
-             "WHERE s.idcliente=:c AND s.tiposervicio='internet' ORDER BY s.id LIMIT 1", c=cid) if cid else None
+    s = fila("SELECT s.costo, s.direccion, COALESCE(p.plan, s.descripcion) plan, p.velocidad FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
+             "WHERE s.idcliente=:c AND s.tiposervicio='internet' ORDER BY s.id=:s DESC, s.id LIMIT 1", c=cid, s=servicio_id) if cid else None
     if venta is None and cid:
         venta = fila("SELECT * FROM iw_erp_ventas WHERE cliente_id=:c ORDER BY id DESC LIMIT 1", c=cid)
     v = venta or {}
-    plan_v = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=int(v.get("perfil_id") or 0)) if v.get("perfil_id") else None
+    plan_v = fila("SELECT plan, costo, velocidad FROM perfiles WHERE id=:i", i=int(v.get("perfil_id") or 0)) if v.get("perfil_id") else None
     nombre_plan = (s or {}).get("plan") or (plan_v or {}).get("plan") or ""
     costo = (s or {}).get("costo") or v.get("precio") or (plan_v or {}).get("costo") or 0
     pp = plan_partes(nombre_plan, costo)
+    baj, sub = velocidades((s or {}).get("velocidad") or ("" if s else (plan_v or {}).get("velocidad")) or "", pp["mbps"])
     tipo = (v.get("tipo") or "").lower()
     tv = pp["tv"] or tipo == "duo"
     tel = ", ".join(x for x in dict.fromkeys(t.strip() for t in ((u or {}).get("movil") or "", (u or {}).get("telefono") or "",
@@ -68,7 +97,7 @@ def datos(cid: int = 0, venta: dict | None = None) -> dict:
     if v.get("referencia") and v["referencia"] not in dir_inst:
         dir_inst = f"{dir_inst} (Ref.: {v['referencia']})" if dir_inst else v["referencia"]
     ahora = datetime.now()
-    plan_txt = (f"{'Internet + Cable' if tv else 'Internet'} {pp['mbps']} Mbps" if pp["mbps"] else nombre_plan)
+    plan_txt = (f"{'Internet + Cable' if tv else 'Internet'} {baj} Mbps" if baj else nombre_plan)
     if pp["promo"] is not None:
         plan_txt += " (promoción)"
     return {
@@ -82,7 +111,11 @@ def datos(cid: int = 0, venta: dict | None = None) -> dict:
         "codigo_cliente": str(cid) if cid else "",
         "plan_contrato": e(plan_txt),
         "costo_plan": f"{pp['plan']:.2f}" if pp["plan"] else "",
-        "costo_promocion": f"{pp['promo']:.2f}" if pp["promo"] is not None else "",
+        "costo_promocion": (f"{pp['promo']:.2f}" + (f" por {pp['meses']} meses" if pp.get("meses") else "")) if pp["promo"] is not None else "",
+        **fila_velocidad(baj, sub),
+        "contrato_empresa": EMPRESA[0], "contrato_empresa_domicilio": EMPRESA[1], "contrato_empresa_ruc": EMPRESA[2],
+        "representante_cliente": "", "documento_representante": "", "marca_contado": _NO, "marca_financiado": _NO, "instalacion_contado": "",
+        "instalacion_financiado": "", "instalacion_cuotas": "", "marca_filtro_si": _NO, "marca_filtro_no": _NO,
         "marca_nuevo": _SI if tipo not in ("migracion", "titularidad") else _NO,
         "marca_migracion": _SI if tipo == "migracion" else _NO,
         "marca_titularidad": _SI if tipo == "titularidad" else _NO,
@@ -94,10 +127,33 @@ def datos(cid: int = 0, venta: dict | None = None) -> dict:
     }
 
 
+# Lo que cambió en la plantilla (Julio 22/12): se aplica también a la guardada en Ajustes › Plantillas, tramo por tramo, sin tocar lo que ustedes editaron.
+_CAMBIOS = [
+    ('<tr><td>400</td><td>280</td><td>400</td><td>280</td></tr><tr><td>500</td><td>350</td><td>500</td><td>350</td></tr>\n<tr><td>800</td><td>560</td><td>800</td><td>560</td></tr><tr><td>1000</td><td>700</td><td>1000</td><td>700</td></tr></table>',
+     '<tr><td>{velocidad_bajada}&nbsp;</td><td>{velocidad_bajada_min}</td><td>{velocidad_subida}</td><td>{velocidad_subida_min}</td></tr></table>'),
+    ('<b>INVENTA</b> (Inventa Telecomunicaciones E.I.R.L.) con domicilio en Av. Antenor Orrego Nº 637 La Victoria - Chiclayo y RUC N° 20538955061 se',
+     '<b>INVENTA</b> ({contrato_empresa}) con domicilio en {contrato_empresa_domicilio} y RUC N° {contrato_empresa_ruc} se'),
+    ('Representante legal o apoderado:<span class="v"></span>',
+     'Representante legal o apoderado:<span class="v">{representante_cliente}</span>'),
+    ('del representante legal o apoderado:<span class="v"></span>',
+     'del representante legal o apoderado:<span class="v">{documento_representante}</span>'),
+    ('<span class="ck"></span> Contado S/<span class="lin" style="min-width:70px"></span><br><span class="ck"></span> Financiado: S/<span class="lin" style="min-width:70px"></span> en <span class="lin" style="min-width:25px"></span> cuotas.',
+     '{marca_contado} Contado S/<span class="lin" style="min-width:70px">{instalacion_contado}</span><br>{marca_financiado} Financiado: S/<span class="lin" style="min-width:70px">{instalacion_financiado}</span> en <span class="lin" style="min-width:25px">{instalacion_cuotas}</span> cuotas.'),
+    ('<b>Si</b><span class="ck"></span> &nbsp; &nbsp; <b>No</b><span class="ck"></span>',
+     '<b>Si</b>{marca_filtro_si} &nbsp; &nbsp; <b>No</b>{marca_filtro_no}'),
+]
+
+
 def asegurar_plantilla() -> int:
     """Crea la plantilla una sola vez (si alguien la edita en Ajustes › Plantillas, se respeta lo editado)."""
     pid = valor("SELECT id FROM formatos WHERE tipoaviso='contrato' AND asuntofactura=:n ORDER BY id LIMIT 1", n=NOMBRE)
     if pid:
+        h = h0 = valor("SELECT html FROM formatos WHERE id=:i", i=pid) or ""
+        for a, b in _CAMBIOS:
+            h = h.replace(a, b)
+        if h != h0:
+            with engine.begin() as c:
+                c.execute(text("UPDATE formatos SET html=:h WHERE id=:i"), {"h": h, "i": pid})
         return int(pid)
     d = crud.completar("formatos", {"html": PLANTILLA, "tipoaviso": "contrato", "asuntofactura": NOMBRE, "tamano": "A4",
                                     "posicion": "", "descripcion": "Contrato de Internet fijo postpago (hojas 1 y 2), como el impreso"})
@@ -147,12 +203,12 @@ PLANTILLA = r"""<style>
 <div class="cab"><div class="ban">&#10095; CONTRATO DE PRESTACIÓN DEL SERVICIO<br>DE ACCESO A INTERNET FIJO POSTPAGO</div><img class="logo" src="/logo/factura" alt="inventa"></div>
 <div class="fila"><div class="col">
 <div class="sec">1. ¿QUÉ ESTÁS CONTRATANDO?</div>
-<p style="font-size:12.5px"><b>INVENTA</b> (Inventa Telecomunicaciones E.I.R.L.) con domicilio en Av. Antenor Orrego Nº 637 La Victoria - Chiclayo y RUC N° 20538955061 se compromete a prestarte el servicio de acceso a Internet fijo postpago (en adelante <b>EL SERVICIO</b>).</p>
+<p style="font-size:12.5px"><b>INVENTA</b> ({contrato_empresa}) con domicilio en {contrato_empresa_domicilio} y RUC N° {contrato_empresa_ruc} se compromete a prestarte el servicio de acceso a Internet fijo postpago (en adelante <b>EL SERVICIO</b>).</p>
 <div class="sec">2. DATOS DEL ABONADO</div>
 <div class="cmp">Nombre / Razón social:<span class="v">{nombre_cliente}</span></div>
 <div class="cmp">Tipo y número de documento de identificación:<span class="v">{documento_cliente}</span></div>
-<div class="cmp">Representante legal o apoderado:<span class="v"></span></div>
-<div class="cmp">Tipo y número de documento de identificación del representante legal o apoderado:<span class="v"></span></div>
+<div class="cmp">Representante legal o apoderado:<span class="v">{representante_cliente}</span></div>
+<div class="cmp">Tipo y número de documento de identificación del representante legal o apoderado:<span class="v">{documento_representante}</span></div>
 <div class="cmp">Correo para recibir comunicaciones y recibos:<span class="v">{correo_cliente}</span></div>
 <div class="cmp">Número de contacto:<span class="v">{telefono_cliente}</span></div>
 <div class="cmp">Dirección de instalación:<span class="v">{direccion_instalacion}</span></div>
@@ -167,7 +223,7 @@ PLANTILLA = r"""<style>
 <div class="cmp">El pago se realiza por <b>mes vencido.</b></div>
 <div class="cmp"><b>INTERNET</b>{marca_internet} &nbsp; &nbsp; &nbsp; &nbsp; <b>INTERNET + CABLE</b>{marca_internet_cable}</div>
 <div class="cmp">Costo de reconexión por falta de pago: <b>S/ 10.00</b><br>Fecha de suspensión: <b>03 de cada mes</b><br>¿Existe plazo de permanencia?<br><b>Sí, 6 meses.</b></div>
-<div class="cmp"><b>Costo de instalación:</b><br><span class="ck"></span> Contado S/<span class="lin" style="min-width:70px"></span><br><span class="ck"></span> Financiado: S/<span class="lin" style="min-width:70px"></span> en <span class="lin" style="min-width:25px"></span> cuotas.</div>
+<div class="cmp"><b>Costo de instalación:</b><br>{marca_contado} Contado S/<span class="lin" style="min-width:70px">{instalacion_contado}</span><br>{marca_financiado} Financiado: S/<span class="lin" style="min-width:70px">{instalacion_financiado}</span> en <span class="lin" style="min-width:25px">{instalacion_cuotas}</span> cuotas.</div>
 <p>Todos los precios incluyen IGV.</p>
 </div><div class="col">
 <p><b>Detalle de la instalación:</b></p>
@@ -176,8 +232,7 @@ PLANTILLA = r"""<style>
 <p>La velocidad mínima es el 70% de la velocidad máxima, deberás medir tu velocidad con cable Ethernet.</p>
 <table class="vel"><tr><th colspan="2">Bajada<br>(Descarga) Mbps</th><th colspan="2">Subida<br>(Carga) Mbps</th></tr>
 <tr><th class="s">Máxima</th><th class="s">Mínima Garantizada</th><th class="s">Máxima</th><th class="s">Mínima Garantizada</th></tr>
-<tr><td>400</td><td>280</td><td>400</td><td>280</td></tr><tr><td>500</td><td>350</td><td>500</td><td>350</td></tr>
-<tr><td>800</td><td>560</td><td>800</td><td>560</td></tr><tr><td>1000</td><td>700</td><td>1000</td><td>700</td></tr></table>
+<tr><td>{velocidad_bajada}&nbsp;</td><td>{velocidad_bajada_min}</td><td>{velocidad_subida}</td><td>{velocidad_subida_min}</td></tr></table>
 <ul><li>Velocidad contratada es simétrica (la misma para la subida y la bajada).</li>
 <li>El Ancho de banda mínimo asegurado debe ser medida mediante cable Ethernet.</li>
 <li>La velocidad de transmisión y acceso estará en función a la capacidad, correcta configuración y funcionalidades del equipo terminal del cliente, así como a la capacidad y contingencias de los proveedores de las redes nacional e internacionales (para el acceso a Internet). INVENTA no se responsabiliza por el no funcionamiento o retraso propio de los accesos a los servidores WEB, WAP o Internet.</li>
@@ -203,7 +258,7 @@ PLANTILLA = r"""<style>
 <p>Si deseas dar por terminado este contrato, puedes solicitarlo a <b>INVENTA</b> y la baja se ejecutará en un plazo máximo de 5 días hábiles. También podrás indicar la fecha en la cual requieres la ejecución de la baja, con un mes de anticipación.</p>
 <div class="sec">9. BLOQUEO DE PÁGINAS WEB</div>
 <p>¿Deseas contar con un filtro para bloquear páginas web con contenido pornográfico u otras de contenido violento?</p>
-<p><b>Si</b><span class="ck"></span> &nbsp; &nbsp; <b>No</b><span class="ck"></span></p>
+<p><b>Si</b>{marca_filtro_si} &nbsp; &nbsp; <b>No</b>{marca_filtro_no}</p>
 <p>Tarifa adicional: S/ <span class="lin" style="min-width:120px"></span></p>
 <div class="sec">10.- USO DE DATOS PERSONALES</div>
 <p><b>INVENTA</b> realiza el tratamiento de tus datos personales para la ejecución y prestación de <b>EL SERVICIO.</b></p>
