@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="tit-pag2"><h1>{{ titulo }}</h1><div class="miga">Clientes / Instalaciones / Migración</div></div>
+<div class="panel" style="max-width:860px"><div class="panel-cab azul">Venta Nº {{ venta.id }} · Migración</div><div class="panel-cuerpo">
+<p style="margin-top:0"><a href="/clientes/{{ ficha.id }}">{{ ficha.nombre }} (ficha Nº {{ ficha.id }})</a> tiene {{ servs|length }} servicios. ¿Cuál pasa al plan <b>{{ plan or 'nuevo' }}</b>?</p>
+{% for s in servs %}<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--borde);border-radius:4px;padding:10px 12px;margin-bottom:8px">
+<div style="flex:1;min-width:200px"><b>Nº {{ s.id }} · {{ s.plan or s.descripcion }}</b> · S/ {{ '%.2f'|format(s.costo|float) }}<br><small>{{ s.pppuser }}{% if s.direccion %} · {{ s.direccion }}{% endif %}</small></div>
+<a class="btn prim" href="/clientes/{{ ficha.id }}/servicios/{{ s.id }}?inst={{ iid }}">Migrar este</a></div>{% endfor %}
+</div></div>{% endblock %}

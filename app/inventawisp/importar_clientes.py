@@ -353,13 +353,14 @@ def _fecha(v: str) -> str:
 
 def revisar(lista: list[dict], repetidos: bool = False) -> list[dict]:
     """Valida cada fila contra el sistema y contra el mismo archivo. Devuelve [{fila, nombre, estado: ok|aviso|error, nota, datos}]."""
+    from . import ficha_unica
     from .clientes import _usadas
     norm = lambda s: " ".join(str(s or "").lower().split())  # noqa: E731
     ids = {int(x["id"]) for x in filas("SELECT id FROM usuarios")}
     docs, nombres = {}, {}
     for x in filas("SELECT id, nombre, cedula FROM usuarios"):
         if (x["cedula"] or "").strip():
-            docs.setdefault(x["cedula"].strip(), int(x["id"]))
+            docs.setdefault(ficha_unica.limpio(x["cedula"]), int(x["id"]))
         nombres.setdefault(norm(x["nombre"]), int(x["id"]))
     ppp = {str(x["pppuser"]).strip().lower() for x in filas("SELECT pppuser FROM tblservicios WHERE pppuser<>''")}
     ips = _usadas()
@@ -469,12 +470,13 @@ def revisar(lista: list[dict], repetidos: bool = False) -> list[dict]:
         if x["impuesto"] not in ("NO", "SI", "NADA"):
             err.append("Impuesto debe ser NO, SI o NADA")
         doc = x["cedula"]
+        doc = ficha_unica.limpio(doc)
         ya = docs.get(doc) if doc else nombres.get(norm(x["nombre"]))
         if ya:
             t = f"ya hay un cliente con ese {'documento' if doc else 'nombre'} (Nº {ya})"
-            (avi if repetidos else err).append(t)
+            (err if doc and ficha_unica.es_doc(doc) else avi if repetidos else err).append(t)  # una sola ficha por documento (Julio 22/12)
         elif doc and doc in v_doc:
-            (avi if repetidos else err).append(f"el documento se repite en la fila {v_doc[doc]}")
+            (err if ficha_unica.es_doc(doc) else avi if repetidos else err).append(f"el documento se repite en la fila {v_doc[doc]}")
         elif not doc:
             avi.append("sin DNI/RUC")
         x.update(id=idc, nodo=nodo, idperfil=plan, tipoipv4=tipo, redipv4=red, antena=antena, emisor=emisor)
@@ -582,6 +584,8 @@ def crear_cliente(x: dict, opciones: dict, op: int) -> tuple[int, int]:
     datos = [(t, crud.completar(t, d)) for t, d in (("usuarios", usuario), ("tblavisouser", {**cobro, "cliente": 0}), ("tblservicios", {**serv, "idcliente": 0}))]
     with engine.begin() as c:
         # se vuelve a mirar al momento de crear: pudo registrarse otro cliente después de la revisión
+        from . import ficha_unica
+        ficha_unica.verificar(x["cedula"])
         if x["pppuser"] and c.execute(text("SELECT COUNT(*) FROM tblservicios WHERE pppuser=:u"), {"u": x["pppuser"]}).scalar():
             raise ValueError("el usuario PPP ya existe en el sistema")
         if x["ip"] and c.execute(text("SELECT COUNT(*) FROM tblservicios WHERE FIND_IN_SET(:i, REPLACE(ip, ' ', ''))"), {"i": x["ip"]}).scalar():

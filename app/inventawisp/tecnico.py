@@ -61,7 +61,7 @@ def _servicios(cid: int):
                  "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=:c ORDER BY s.id", c=cid) if cid else []
 
 
-SIN_SERVICIO = "Aún no se creó el servicio adicional: la oficina debe agregarlo en la ficha del cliente"
+SIN_SERVICIO = "Falta que la oficina asigne los recursos de esta venta (el servicio adicional, o cuál servicio se migra) en la ficha del cliente"
 
 
 def _servicio_de(v, servicios):
@@ -71,7 +71,16 @@ def _servicio_de(v, servicios):
     for s in servicios:
         if int(s["id"]) == sid:
             return s
-    return servicios[-1] if servicios and v.get("tipo") != "adicional" else None
+    if v.get("tipo") == "adicional" or (v.get("tipo") == "migracion" and len(servicios) > 1):  # migración: el que eligió la oficina
+        return None
+    return servicios[-1] if servicios else None
+
+
+def _elegido(v, servicios, sid: int):
+    """El servicio que el técnico marcó en su pantalla; en adicional y migración, siempre el de la venta (nunca otro del cliente)."""
+    if v.get("tipo") in vc.PARA_CLIENTES:
+        return _servicio_de(v, servicios)
+    return next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
 
 
 @una_vez
@@ -224,6 +233,8 @@ def trabajo(request: Request, vid: int):
         falta.append("que el operador asigne los recursos (Aceptar instalación)")
     elif not s and v["tipo"] == "adicional":
         falta.append("que la oficina cree el servicio adicional en la ficha del cliente")
+    elif not s and v["tipo"] == "migracion":
+        falta.append("que la oficina elija qué servicio se migra")
     if not s or "," not in (s["coordenadas"] or ""):
         falta.append("la ubicación GPS del servicio")
     return vc._pagina(request, "erp_tecnico_ver.html", titulo=f"Trabajo Nº {vid}", v=v, vid=vid, s=s, servicios=servicios, naps=naps,
@@ -299,7 +310,7 @@ async def datos(request: Request, vid: int):
         if not servicios:
             raise ValueError("Aún no hay servicio: el operador primero asigna los recursos (Aceptar instalación)")
         sid = int(form.get("servicio_id") or 0)
-        s = next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
+        s = _elegido(v, servicios, sid)
         if not s:
             raise ValueError(SIN_SERVICIO)
         if v["estado"] == "instalada":  # ya completada (mismo día): solo se corrige el WiFi; NAP, ONU y GPS quedan cerrados
@@ -369,7 +380,7 @@ async def gps(request: Request, vid: int):
     if not servicios:
         return JSONResponse({"ok": False, "error": "Aún no hay servicio (falta Aceptar instalación)"})
     sid = int(form.get("servicio_id") or 0)
-    s = next((x for x in servicios if int(x["id"]) == sid), None) or _servicio_de(v, servicios)
+    s = _elegido(v, servicios, sid)
     if not s:
         return JSONResponse({"ok": False, "error": SIN_SERVICIO})
     try:
@@ -399,7 +410,7 @@ def instalada(request: Request, vid: int):
         if not v["cliente_id"]:
             raise ValueError("Falta que el operador asigne los recursos (Aceptar instalación)")
         s = _servicio_de(v, _servicios(int(v["cliente_id"])))
-        if not s and v.get("tipo") == "adicional":
+        if not s and v.get("tipo") in vc.PARA_CLIENTES:
             raise ValueError(SIN_SERVICIO)
         if not s or "," not in (s["coordenadas"] or ""):
             raise ValueError("Guarda primero la ubicación GPS del servicio")

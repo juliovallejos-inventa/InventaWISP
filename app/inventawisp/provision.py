@@ -156,6 +156,27 @@ def _registro(sid: int):
     return fila("SELECT * FROM iw_mk_objetos WHERE servicio_id=:i", i=sid)
 
 
+def cruce(nodo, usuario: str, ip: str = "") -> str:
+    """Antes de crear un servicio (Julio 22/12, venta 3365): si ese usuario PPPoE ya existe en el router con OTRA IP, al conectar tomaría
+    los datos anteriores. Devuelve el motivo, o "" si está libre, si es el mismo o si el router no se pudo consultar. Solo lee."""
+    usuario = (usuario or "").strip()
+    if not usuario or not habilitado(nodo):
+        return ""
+    ip = (ip or "").split(",")[0].strip()
+    try:
+        api = mk.conectar(int(nodo))
+        try:
+            hay = api.leer("/ppp/secret/print", f"?name={usuario}")
+        finally:
+            api.cerrar()
+    except Exception:  # noqa: BLE001
+        return ""
+    if not hay or not ip or (hay[0].get("remote-address") or "") == ip:
+        return ""
+    return (f"El usuario PPPoE {usuario} ya existe en el router con la IP {hay[0].get('remote-address') or 'del perfil'}, de un servicio anterior: "
+            f"al conectar no tomaría la IP {ip}. Usa otro usuario")
+
+
 def alta(sid: int) -> str:
     _tabla()
     s = _servicio(sid)

@@ -2,7 +2,7 @@
 <div class="form-v2{{ ' solo-lectura' if solo }}" style="max-width:860px">{% if solo %}<div class="sl-aviso"><i class="fa-solid fa-lock"></i> Solo lectura: esta venta ya no se edita desde aquí.</div>{% endif %}
 {% if vendedores %}<div class="fv2-c"><label>Vendedor *</label><div><select class="f" name="vendedor_id" data-buscar style="width:100%" {{ 'disabled' if solo }}>{% if not v.vendedor_id %}<option value="">Elegir…</option>{% endif %}{% for x in vendedores %}<option value="{{ x.id }}" {{ 'selected' if x.id|string == v.vendedor_id|string }}>{{ x.nombre }}</option>{% endfor %}</select></div></div>
 {% elif yo %}<div class="fv2-c"><label>Vendedor</label><div><input class="f" value="{{ v.nvendedor or yo.nombre }}" readonly style="width:100%;background:#f6f7f9"></div></div>{% endif %}
-<div class="fv2-c"><label>DNI del cliente *</label><div><div class="ig"><input class="f" name="dni" id="ec-dni" value="{{ v.dni or '' }}" required maxlength="20" inputmode="numeric" style="width:100%" {{ 'readonly' if solo }}>{% if not solo %}<button type="button" class="btn" id="ec-bdni" title="Consultar RENIEC"><i class="fa-solid fa-magnifying-glass"></i></button>{% endif %}</div><div id="ec-mdni" style="font-size:11.5px;margin-top:3px"></div></div></div>
+<div class="fv2-c"><label>DNI o RUC del cliente *</label><div><div class="ig"><input class="f" name="dni" id="ec-dni" value="{{ v.dni or '' }}" required maxlength="20" inputmode="numeric" style="width:100%" {{ 'readonly' if solo }}>{% if not solo %}<button type="button" class="btn" id="ec-bdni" title="Consultar RENIEC / SUNAT y si ya es cliente"><i class="fa-solid fa-magnifying-glass"></i></button>{% endif %}</div><div id="ec-mdni" style="font-size:11.5px;margin-top:3px"></div></div></div>
 <div class="fv2-c ancho"><label>Nombres y apellidos *</label><div><input class="f" name="nombre" id="ec-nom" value="{{ v.nombre or '' }}" required style="width:100%" {{ 'readonly' if solo }}></div></div>
 <div class="fv2-c"><label>Celular *</label><div><input class="f" name="celular" value="{{ v.celular or '' }}" required inputmode="tel" style="width:100%" {{ 'readonly' if solo }}></div></div>
 <div class="fv2-c"><label>Otro teléfono</label><div><input class="f" name="celular2" value="{{ v.celular2 or '' }}" inputmode="tel" style="width:100%" {{ 'readonly' if solo }}></div></div>
@@ -14,7 +14,7 @@
 <div class="fv2-c"><label>Horario que pide el cliente</label><div style="display:flex;gap:6px"><select class="f" name="pref_franja" id="ec-pf" style="flex:1" {{ 'disabled' if solo }} onchange="document.getElementById('ec-ph').style.display=this.value==='hora'?'':'none'"><option value="">Sin preferencia</option>{% for k, n in franjas.items() %}<option value="{{ k }}" {{ 'selected' if k == v.pref_franja }}>{{ n }}</option>{% endfor %}</select>
 <input class="f" type="time" name="pref_hora" id="ec-ph" value="{{ v.pref_hora or '' }}" style="width:110px;{{ '' if v.pref_franja == 'hora' else 'display:none' }}" {{ 'readonly' if solo }}></div></div>
 <div class="fv2-c"><label>Origen</label><div><select class="f" name="origen" style="width:100%" {{ 'disabled' if solo }}>{% for o in ['campo','referido','oficina','redes','llamada'] %}<option {{ 'selected' if o == (v.origen or 'campo') }}>{{ o }}</option>{% endfor %}{% if v.origen and v.origen not in ['campo','referido','oficina','redes','llamada'] %}<option selected>{{ v.origen }}</option>{% endif %}</select></div></div>
-<div class="fv2-c"><label>Tipo de venta</label><div><select class="f" name="tipo" style="width:100%" {{ 'disabled' if solo }}><option value="">Elegir…</option>{% for k, n in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == v.tipo }}>{{ n }}</option>{% endfor %}</select></div></div>
+<div class="fv2-c"><label>Tipo de venta</label><div><select class="f" name="tipo" id="ec-tipo" style="width:100%" {{ 'disabled' if solo }}><option value="">Elegir…</option>{% for k, n in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == v.tipo }}>{{ n }}</option>{% endfor %}</select><div id="ec-mtipo" style="font-size:11.5px;margin-top:3px;color:#6b7785"></div></div></div>
 <div class="fv2-c"><label>Plan</label><div><select class="f" name="perfil_id" data-buscar style="width:100%" {{ 'disabled' if solo }}><option value="">Elegir…</option>{% for x in perfiles %}<option value="{{ x.id }}" {{ 'selected' if x.id|string == v.perfil_id|string }}>{{ x.plan }} · S/ {{ '%.2f'|format(x.costo|float) }}</option>{% endfor %}</select></div></div>
 <div class="fv2-c" id="com-box" hidden><label>Comisión</label><div><b id="com-v" style="color:#2e7d32">{% if v.com_monto is not none and v.com_monto != '' and v.com_monto is defined %}S/ {{ '%.2f'|format(v.com_monto|float) }}{% endif %}</b> <small style="color:#6b7785">· se paga al quedar instalada</small></div></div>
 <script>(function(){var f=document.currentScript.closest('form')||document,t=f.querySelector('[name=tipo]'),p=f.querySelector('[name=perfil_id]'),d=f.querySelector('[name=dni]'),b=document.getElementById('com-box'),o=document.getElementById('com-v');
@@ -26,14 +26,24 @@ o.textContent='S/ '+j.monto+' ('+j.modo_txt+')';b.hidden=false}).catch(function(
 </div>
 {% if not solo %}<script>(function(){
 const d=document.getElementById('ec-dni'),n=document.getElementById('ec-nom'),b=document.getElementById('ec-bdni'),m=document.getElementById('ec-mdni');
-async function consultar(auto){const x=d.value.replace(/\D/g,'');if(x.length!==8){if(!auto){m.style.color='#e05545';m.textContent='El DNI debe tener 8 dígitos'}return}
+/* Julio 22/12: servicio adicional y migración solo si el documento ya es cliente; y si lo es, solo esos dos */
+const ts=document.getElementById('ec-tipo'),mt=document.getElementById('ec-mtipo'),FIJO={{ 'true' if v.id and v.cliente_id and (v.servicio_id or v.tipo not in ('adicional', 'migracion')) else 'false' }};
+function tipos(r){if(FIJO||!ts)return;const si=!!(r&&r.cliente);let cambio=false;
+ [...ts.options].forEach(o=>{if(!o.value)return;const p=o.value==='adicional'||o.value==='migracion';o.disabled=p!==si;if(o.disabled&&o.selected){ts.value='';cambio=true}});
+ mt.textContent=si?'Ya es cliente: solo Servicio adicional o Migración.':'Servicio adicional y Migración se activan cuando el documento ya es cliente.';if(cambio)ts.dispatchEvent(new Event('change'))}
+async function esCliente(){const x=d.value.trim();if(FIJO)return;if(x.length<8)return tipos(null);const fd=new FormData();fd.append('dni',x);fd.append('id','{{ vid or 0 }}');fd.append('solo','1');
+ try{tipos(await (await fetch('/erp/campo/dni',{method:'POST',body:fd})).json())}catch(e){}}
+async function consultar(auto){const x=d.value.replace(/\D/g,'');if(x.length!==8&&x.length!==11){if(!auto){m.style.color='#e05545';m.textContent='Escribe un DNI (8 dígitos) o un RUC (11 dígitos)'}return esCliente()}
  b.disabled=true;const fd=new FormData();fd.append('dni',x);fd.append('id','{{ vid or 0 }}');
  try{const r=await (await fetch('/erp/campo/dni',{method:'POST',body:fd})).json();const avisos=[];
-  if(r.estado==='ok'){const nom=(r.data.nombre||'').toUpperCase();if(!n.value.trim()||!auto)n.value=nom;m.style.color='#2e7d32';m.textContent='✓ RENIEC: '+nom}
-  else{m.style.color='#8a96a3';m.textContent=r.salida||'No se pudo consultar RENIEC'}
-  if(r.cliente)avisos.push('Ya es cliente: '+r.cliente.nombre+' (Nº '+r.cliente.id+'). Regístralo como Servicio adicional o como Migración si cambia de plan.');
+  if(r.estado==='ok'){const nom=(r.data.nombre||'').toUpperCase();if(!n.value.trim()||!auto)n.value=nom;m.style.color='#2e7d32';m.textContent='✓ '+(x.length===11?'SUNAT':'RENIEC')+': '+nom}
+  else{m.style.color='#8a96a3';m.textContent=r.salida||'No se pudo consultar'}
+  tipos(r);
+  if(r.cliente)avisos.push('Ya es cliente: '+r.cliente.nombre+' (Nº '+r.cliente.id+'). Elige Servicio adicional, o Migración si cambia de plan.');
+  if(r.retirado)avisos.push('Fue cliente (ficha Nº '+r.retirado.id+', retirado): se reabrirá su ficha con su historial.');
   if(r.venta)avisos.push('Ya tiene la venta Nº '+r.venta.id+' ('+r.venta.estado+').');
   if(avisos.length){m.style.color='#e05545';m.textContent=avisos.join(' ')}
  }catch(e){m.style.color='#8a96a3';m.textContent='Sin conexión para consultar'}finally{b.disabled=false}}
 b.onclick=()=>consultar(false);d.addEventListener('change',()=>consultar(true));d.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();consultar(false)}});
+esCliente();
 })();</script>{% endif %}

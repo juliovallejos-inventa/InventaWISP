@@ -1,5 +1,11 @@
 {% extends "base.html" %}{% block titulo %}{{ 'Editar Servicio' if sid else 'Nuevo servicio internet' }}{% endblock %}{% block cuerpo %}
 {% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% set vuelve = not sid and ficha.estado == 'RETIRADO' %}
+{% if vt %}<div class="sv-vt"><b>{% if vt.venta_id %}Venta Nº {{ vt.venta_id }}{% else %}Pre registro Nº {{ vt.inst }}{% endif %} · {{ vt.tipo_txt }}</b> para <a href="/clientes/{{ ficha.id }}" target="_blank">{{ ficha.nombre }} (ficha Nº {{ ficha.id }})</a><br>
+{% if sid %}Cambia el plan de este servicio{% if vt.antes %}: de <b>{{ vt.antes }}</b>{% endif %} a <b>{{ vt.plan or 'elegir plan' }}</b>. Ya está puesto abajo: revisa y guarda.{% else %}Agrega un servicio nuevo en su misma ficha{% if vt.plan %} con el plan <b>{{ vt.plan }}</b>{% endif %}. No se crea otra ficha ni se toca lo que ya tiene.{% endif %}{% if vt.notas %}<br><span style="white-space:pre-line">{{ vt.notas }}</span>{% endif %}</div>{% endif %}
+{% if vuelve %}<div class="sv-vt"><i class="fa-solid fa-rotate-left"></i> <b>Este cliente está retirado y vuelve.</b> Al guardar, su ficha queda ACTIVA y conserva sus facturas, pagos e historial.</div>{% endif %}
+{% if not sid and ficha.estado == 'SUSPENDIDO' %}<div class="aviso err">La ficha está SUSPENDIDA: el servicio nuevo nacería cortado. Actívala antes en <a href="/clientes/{{ ficha.id }}" target="_blank">su ficha</a> › Herramientas.</div>{% endif %}
+{% if (vt or vuelve) and ficha.deuda.n %}<div class="aviso err">Tiene {{ ficha.deuda.n }} factura{{ 's' if ficha.deuda.n > 1 }} sin pagar por S/ {{ '%.2f'|format(ficha.deuda.total) }}. <a href="/clientes/{{ ficha.id }}?tab=facturacion" target="_blank">Ver facturación</a></div>{% endif %}
 <form method="post" id="fsv" autocomplete="off"><div class="sv2">
 <div class="form-h sv-col">
 <label>Router</label><div><select class="f" name="nodo" id="sv-nodo" style="width:100%" onchange="cargarRedes();filtrarPlanes()">{% for x in pops %}<option value="{{ x.id }}" {{ 'selected' if x.id|string == v.nodo|string }}>{{ x.nodo }}</option>{% endfor %}</select></div>
@@ -31,6 +37,7 @@
 <label>Coordenadas</label><div><input class="f" name="coordenadas" value="{{ v.coordenadas or '' }}" style="width:100%"><small style="color:#707478;font-size:11px">* Latitud,longitud</small></div>
 <label>Fecha Instalación</label><div><input class="f" type="date" name="instalado" value="{{ v.instalado or '' }}" style="width:100%"></div>
 <h4 class="sv-h">OTROS DATOS</h4>
+{% if vuelve %}<label>Factura prorrateada <i class="fa-regular fa-circle-question tip" title="Crea la primera factura desde la instalación hasta su próximo día de pago (costo × días / 30)"></i></label><div><label class="sw az"><input type="checkbox" name="prorrateo" checked><span></span></label></div>{% endif %}
 <label>Serie ONU</label><div><input class="f" name="onu_sn" value="{{ v.onu_sn or '' }}" style="width:100%"></div>
 <h4 class="sv-h">EQUIPO RECEPTOR</h4>
 <label>Conectado A</label><div><select class="f" name="emisor" style="width:100%"><option value="0">Ninguno</option>{% for e in emisores %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == v.emisor|string }}>{{ e.nombre }}</option>{% endfor %}</select></div>
@@ -43,7 +50,7 @@
 {% if request.query_params.get('modal') == '1' %}<div class="modal-pie"><button type="button" class="btn" onclick="parent.iwModalCerrar&&parent.iwModalCerrar()">Cerrar</button><button class="btn prim">{{ 'Guardar cambios' if sid else 'Registrar' }}</button></div>
 {% else %}<div class="pie-c"><a class="btn" href="/clientes/{{ cid }}?tab=servicios">Cerrar</a> <button class="btn prim">{{ 'Guardar cambios' if sid else 'Registrar' }}</button></div>{% endif %}
 </form>
-<style>.sv2{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}.sv-col{grid-template-columns:minmax(95px,130px) minmax(0,1fr)!important;max-width:none!important;align-content:start}.sv-h{grid-column:1/-1;font-weight:400;font-size:15px;margin:14px 0 4px}.ib2{color:#333;margin-left:4px}.sv-col>label{text-align:right}
+<style>.sv-vt{background:#eef6ff;border:1px solid #cfe0fb;border-radius:4px;padding:9px 12px;font-size:13px;line-height:1.5;margin-bottom:12px}.sv2{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}.sv-col{grid-template-columns:minmax(95px,130px) minmax(0,1fr)!important;max-width:none!important;align-content:start}.sv-h{grid-column:1/-1;font-weight:400;font-size:15px;margin:14px 0 4px}.ib2{color:#333;margin-left:4px}.sv-col>label{text-align:right}
 @media(max-width:640px){.sv2{grid-template-columns:1fr}.sv-col{grid-template-columns:1fr!important}.sv-col>label{text-align:left}}</style>
 <script>
 const $=id=>document.getElementById(id);

@@ -181,15 +181,20 @@ async def validar_doc(request: Request):
     codigo = (form.get("codigo") or "").strip()
     res = _docid.consultar(codigo)
     propio = form.get("cliente") or "0"  # desde la ficha: el mismo cliente no cuenta como repetido
-    ya = fila("SELECT id, nombre FROM usuarios WHERE cedula=:c AND cedula<>'' AND id<>:p ORDER BY id LIMIT 1", c=codigo,
-              p=int(propio) if propio.isdigit() else 0)
+    from . import ficha_unica
+    ya = ficha_unica.principal(codigo, int(propio) if propio.isdigit() else 0)
     if ya:
-        res["existe"] = {"id": int(ya["id"]), "nombre": ya["nombre"]}
+        res["existe"] = {"id": int(ya["id"]), "nombre": ya["nombre"], "estado": ya["estado"]}
     return JSONResponse(res)
 
 
 @r.get("/clientes/nuevo")
 def nuevo(request: Request, desde_instalacion: int = 0):
+    if desde_instalacion:  # ese documento ya tiene ficha: se trabaja sobre ella, nunca se crea otra (Julio 22/12)
+        from . import ficha_unica
+        i_ = fila("SELECT cedula, estate FROM instalaciones WHERE id=:i", i=desde_instalacion) or {}
+        if i_.get("estate") == "PENDIENTE" and ficha_unica.principal(i_.get("cedula")):
+            return RedirectResponse(f"/instalaciones/{desde_instalacion}/aceptar", status_code=303)
     sig = _siguiente_id()
     v = {"tipopago": "0", "diapago": "1", "diafactura": "5", "impuesto": "NO", "corteautomatico": "5", "meses": "1",
          "mora": "", "reconexion": "", "invoice_electronic": "1", "tipoaviso": "0", "avisopantalla": "0", "tiporecordatorio": "1",
@@ -229,6 +234,13 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
         nombre = g("nombre")
         if not nombre:
             raise ValueError("El Nombre Completo es obligatorio")
+        from . import ficha_unica, provision
+        ficha_unica.verificar(g("cedula"))
+        if desde_instalacion:
+            from . import ventas_campo as _vc
+            vt_ = _vc.de_instalacion(desde_instalacion)
+            if vt_ and vt_["tipo"] in _vc.PARA_CLIENTES:
+                raise ValueError(f"Esta venta es «{_vc.TIPOS[vt_['tipo']]}»: se trabaja en la ficha que el cliente ya tiene, no se crea otra")
         cid_manual = int(g("id") or 0)
         if cid_manual and valor("SELECT COUNT(*) FROM usuarios WHERE id=:i", i=cid_manual):
             raise ValueError(f"El ID de cliente {cid_manual} ya existe")
@@ -247,6 +259,9 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
             ocupadas = _usadas() & set(ips)
             if ocupadas:
                 raise ValueError("Esa IP ya está asignada: " + ", ".join(sorted(ocupadas)))
+        cruce = provision.cruce(nodo, pppuser, ips[0] if ips else "")
+        if cruce:
+            raise ValueError(f"{cruce}, por ejemplo {ficha_unica.usuario_libre(g('cedula'), desde=2) if g('cedula') else 'otro nombre'}")
         plan = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=perfil)
         usuario = {"nombre": nombre, "cedula": g("cedula"), "direccion_principal": g("direccion_principal"), "telefono": g("telefono"),
                    "movil": g("movil"), "correo": g("correo"), "Vendedor": g("Vendedor"), "Telefonos": g("Telefonos"),
@@ -279,7 +294,7 @@ async def nuevo_guardar(request: Request, desde_instalacion: int = 0):
                 with engine.begin() as c:
                     c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i"),
                               {"c": cid, "i": desde_instalacion})
-        from . import cargos, promociones, provision
+        from . import cargos, promociones
         cargos.guardar(cid, g("monto_mora", "0"), g("monto_reconexion", "0"))
         _ins = str(serv.get("instalado") or "")
         promociones.al_guardar_servicio(int(nsid), cid, int(serv.get("idperfil") or 0),
@@ -398,41 +413,84 @@ def servicios_json(cid: int):
 
 
 # ---------------------------------------------------------------- servicios
+def _venta_inst(iid: int, cid: int, sid: int = 0) -> dict:
+    """El pre registro (y su venta) que se atiende sobre la ficha `cid`; ValueError si ya se atendió o no es de ese cliente."""
+    from . import ficha_unica, ventas_campo as _vc
+    i = fila("SELECT * FROM instalaciones WHERE id=:i", i=int(iid))
+    if not i or i["estate"] != "PENDIENTE":
+        raise ValueError("Ese pre registro ya se atendió o no existe")
+    v = _vc.de_instalacion(int(iid)) or {}
+    doc = valor("SELECT cedula FROM usuarios WHERE id=:c", c=int(cid))
+    if int(v.get("cliente_id") or 0) != int(cid) and ficha_unica.limpio(doc) != ficha_unica.limpio(i["cedula"]):
+        raise ValueError("Ese pre registro es de otro cliente")
+    if v.get("servicio_id"):
+        raise ValueError(f"La venta Nº {v['id']} ya tiene su servicio")
+    if sid and v.get("tipo") != "migracion":
+        raise ValueError("Solo una migración cambia un servicio que ya existe: para esta venta agrega un servicio nuevo")
+    return {"inst": int(iid), "venta_id": int(v.get("id") or 0), "tipo": v.get("tipo") or "", "tipo_txt": _vc.TIPOS.get(v.get("tipo") or "", "Instalación"),
+            "perfil_id": int(v.get("perfil_id") or 0), "direccion": i["direccion"] or "", "coordenadas": v.get("coordenadas") or "", "notas": _vc.obs_operador(i["notas"])}
+
+
 @r.get("/clientes/{cid:int}/servicios/nuevo")
 @r.get("/clientes/{cid}/servicios/{sid:int}")
-def servicio_form(request: Request, cid: int, sid: int = 0):
+def servicio_form(request: Request, cid: int, sid: int = 0, inst: int = 0, puesto: dict | None = None, error: str = ""):
+    from . import ficha_unica
     v = fila("SELECT * FROM tblservicios WHERE id=:i AND idcliente=:c", i=sid, c=cid) if sid else {
         "tipoipv4": "1", "instalado": date.today().isoformat()}
     if v and v.get("instalado") and not isinstance(v["instalado"], str):
         v["instalado"] = v["instalado"].isoformat() if str(v["instalado"]) > "1900" else ""
     v = dict(v or {})
-    cli = fila("SELECT cedula, direccion_principal FROM usuarios WHERE id=:i", i=cid) or {}
+    cli = fila("SELECT cedula, direccion_principal, nombre, estado FROM usuarios WHERE id=:i", i=cid) or {}
+    libre = ficha_unica.usuario_libre(cli.get("cedula"), cid)
     if not sid:
-        v.update({"pppuser": f"{cli.get('cedula') or cid}@ftth", "ppppass": cli.get("cedula") or _azar(6), "costo": "",
+        v.update({"pppuser": libre, "ppppass": cli.get("cedula") or _azar(6), "costo": "",
                   "direccion": cli.get("direccion_principal") or "", "antena": 0, "snmp_comunidad": "public"})
+    # viene de una venta (Instalaciones › Aceptar): plan, dirección y ubicación de la venta sobre la ficha que ya existe
+    try:
+        vt = _venta_inst(inst, cid, sid) if inst else None
+    except ValueError as e:
+        return _ir(f"/clientes/{cid}?tab=servicios", error=str(e))
+    ctx_v = None
+    if vt:
+        plan_v = fila("SELECT id, plan, costo, descripcion FROM perfiles WHERE id=:i", i=vt["perfil_id"] or 0) or {}
+        ctx_v = {**vt, "plan": plan_v.get("plan") or "", "plan_costo": plan_v.get("costo") or 0,
+                 "antes": valor("SELECT plan FROM perfiles WHERE id=:i", i=v.get("idperfil") or 0) if sid else ""}
+        if plan_v:
+            v.update(idperfil=plan_v["id"], costo=plan_v["costo"], descripcion=plan_v["descripcion"] or plan_v["plan"])
+        if not sid:
+            v.update(tipoipv4="0", direccion=vt["direccion"] or v["direccion"], coordenadas=vt["coordenadas"] or "",
+                     nodo=valor("SELECT nodo FROM tblservicios WHERE idcliente=:c ORDER BY id DESC LIMIT 1", c=cid) or 0)
+    if puesto:
+        v.update(puesto)
     from . import promociones
     promo = promociones.de_servicios([sid]).get(sid) if sid else None
     planes_promo = {int(x["idperfil"]): promociones.texto_condicion(x) + (f" · contrato {x['permanencia']} meses" if int(x["permanencia"] or 0) else "")
                     for x in filas("SELECT * FROM iw_promociones WHERE es_plan=1 AND activo=1")}
-    return _pagina(request, "servicio.html", v=v, sid=sid, cid=cid, promo=promo, planes_promo=planes_promo,
+    from .main import pagina
+    return pagina(request, "servicio.html", ok=request.query_params.get("ok", ""), error=error or request.query_params.get("error", ""),
+                   vt=ctx_v, ficha={**cli, "id": cid, "deuda": ficha_unica.deuda(cid)}, v=v, sid=sid, cid=cid, promo=promo, planes_promo=planes_promo,
                    promo_txt=promociones.texto_condicion(promo) if promo else "", promo_est=promociones.estado(promo) if promo else {},
                    pops=filas("SELECT id, nodo FROM server ORDER BY id"),
                    planes=filas("SELECT id, plan, costo, descripcion, id_mikrotik FROM perfiles WHERE is_disabled=0 OR id=:p ORDER BY plan",
                                 p=v.get("idperfil") or 0),
                    naps=filas("SELECT id, descripcion, puertos, puertoinicio FROM nap ORDER BY descripcion"),
                    emisores=filas("SELECT id, nombre FROM emisores ORDER BY nombre"),
-                   sug_user=f"{cli.get('cedula') or cid}@ftth", dir_cliente=cli.get("direccion_principal") or "")
+                   sug_user=libre, dir_cliente=cli.get("direccion_principal") or "")
 
 
 @r.post("/clientes/{cid:int}/servicios/nuevo")
 @r.post("/clientes/{cid}/servicios/{sid:int}")
-async def servicio_guardar(request: Request, cid: int, sid: int = 0):
+async def servicio_guardar(request: Request, cid: int, sid: int = 0, inst: int = 0):
+    from . import ficha_unica
+    form, sid0, vt = await request.form(), sid, None
     try:
-        form = await request.form()
         serv = crud.valores_form(_campos_servicio(), form)
+        vt = _venta_inst(inst, cid, sid) if inst else None
         if valor("SELECT COUNT(*) FROM tblservicios WHERE pppuser=:u AND id<>:i", u=serv["pppuser"], i=sid):
-            raise ValueError("Ese usuario PPP ya existe")
+            raise ValueError("Ese usuario PPP ya existe" + ("" if sid else f". Está libre {ficha_unica.usuario_libre(valor('SELECT cedula FROM usuarios WHERE id=:i', i=cid), cid)}"))
         plan = fila("SELECT plan, costo FROM perfiles WHERE id=:i", i=serv["idperfil"])
+        if not plan:
+            raise ValueError("Selecciona el Perfil de Internet")
         if serv.get("costo") in ("", "0"):
             serv["costo"] = plan["costo"]
         serv["descripcion"] = serv.get("descripcion") or plan["plan"]
@@ -455,7 +513,15 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
             mk_txt = provision.seguro(provision.actualizar, sid, antes)
             crud.log(cid, _op(request), "Servicio Editado" + (" - " + "; ".join(cambios) if cambios else "") + (f" | {mk_txt}" if mk_txt else ""))
         else:
+            cruce = provision.cruce(serv.get("nodo"), serv.get("pppuser"), serv.get("ip"))
+            if cruce:
+                raise ValueError(f"{cruce}, por ejemplo {ficha_unica.usuario_libre(valor('SELECT cedula FROM usuarios WHERE id=:i', i=cid), cid, 2)}")
             recupera = _cm.es_recuperacion(cliente_id=cid)
+            # el cliente retirado que vuelve: se reabre SU ficha, con sus facturas, pagos e historial (Julio 22/12)
+            with engine.begin() as c:
+                vuelve = ficha_unica.reabrir(c, cid, fila("SELECT * FROM instalaciones WHERE id=:i", i=inst) if inst else None)
+            if vuelve:
+                crud.log(cid, _op(request), "Cliente reactivado: vuelve con un servicio nuevo sobre su misma ficha (conserva facturas, pagos e historial)")
             nsid = crud.guardar("tblservicios", "id", 0, crud.completar("tblservicios", {
                 **serv, "idcliente": cid, "tiposervicio": "internet", "status_user": "OFFLINE"}))
             sid = int(nsid)
@@ -469,10 +535,27 @@ async def servicio_guardar(request: Request, cid: int, sid: int = 0):
         ini = str(serv.get("instalado") or "")
         promociones.al_guardar_servicio(int(sid), cid, int(serv["idperfil"]),
                                         date.fromisoformat(ini[:10]) if ini > "1900" else date.today(), _op(request))
+        if not sid0 and vuelve and form.get("prorrateo"):  # igual que un cliente nuevo: los días hasta su próximo pago
+            pf = factura_prorrateada(cid)
+            if pf == "pendiente":
+                crud.log(cid, _op(request), "Instalado después de la facturación del mes: los días de instalación se suman a la siguiente factura")
+            elif pf:
+                crud.log(cid, _op(request), f"Factura prorrateada creada - Nº: {pf}")
+        if vt:
+            from . import ventas_campo as _vc
+            _vc.vincular_servicio(vt, inst, cid, int(sid), _op(request))
+            gc = ""  # la comisión de esta venta ya la lleva la venta
     except Exception as e:  # noqa: BLE001
-        return _ir(f"/clientes/{cid}/servicios/{sid or 'nuevo'}", error=str(e))
+        if sid != sid0:  # el servicio ya quedó creado: se avisa en la ficha, no se repite el formulario
+            return _ir(f"/clientes/{cid}?tab=servicios", error=f"El servicio Nº {sid} quedó guardado, pero falló un paso: {e}")
+        return servicio_form(request, cid, sid0, inst, puesto={k: x for k, x in form.items() if isinstance(x, str) and k != "prorrateo"}, error=str(e))
     if not _cm._puede(request, "gestion"):
         gc = ""
+    if vt and vt.get("venta_id"):
+        from . import acceso as _ac
+        if _ac.puede(request.state.op, "GET", f"/erp/campo/{vt['venta_id']}"):
+            t_ = "Recursos asignados a la venta en la ficha del cliente" + (f". {mk_txt}" if mk_txt else "")
+            return _ir(f"/erp/campo/{vt['venta_id']}", **({"error": t_} if provision.fallo(mk_txt) else {"ok": t_}))
     if provision.fallo(mk_txt):
         return _ir(f"/clientes/{cid}?tab=servicios{gc}", error=f"Servicio guardado, PERO {mk_txt}")
     return _ir(f"/clientes/{cid}?tab=servicios{gc}", ok="Servicio guardado" + (f". {mk_txt}" if mk_txt else ""))
@@ -584,7 +667,7 @@ def instalaciones(request: Request, tab: str = "registro", desde: str = "", hast
                    acciones=[{"post": "/instalaciones/{id}/eliminar", "titulo": "Eliminar", "icono": "fa-regular fa-trash-can",
                               "confirma": "¿Eliminar este pre registro de instalación?"},
                              {"url": "/instalaciones/{id}", "titulo": "Editar", "icono": "fa-regular fa-pen-to-square", "modal": "md"},
-                             {"url": "/instalaciones/{id}/aceptar", "titulo": "Aceptar instalación (crear cliente)",
+                             {"url": "/instalaciones/{id}/aceptar", "titulo": "Aceptar instalación (asignar recursos)",
                               "icono": "fa-regular fa-circle-check"}])
 
 
@@ -654,10 +737,33 @@ async def instalacion_guardar(request: Request, iid: int = 0):
 
 
 @r.get("/instalaciones/{iid:int}/aceptar")
-def instalacion_aceptar(iid: int):
-    i = fila("SELECT estate, userid FROM instalaciones WHERE id=:i", i=iid)
+def instalacion_aceptar(request: Request, iid: int):
+    """Asignar recursos. Julio 22/12: si el documento ya tiene ficha no se crea otra: el servicio adicional (o el cliente que
+    vuelve) agrega un servicio en su ficha, y la migración cambia el servicio que ya tiene."""
+    from . import ficha_unica, ventas_campo as _vc
+    i = fila("SELECT estate, userid, cedula FROM instalaciones WHERE id=:i", i=iid)
     if i and int(i["userid"] or 0):
         return _ir(f"/clientes/{int(i['userid'])}", ok="Esta instalación ya tiene cliente")
+    if not i or i["estate"] != "PENDIENTE":
+        return _ir("/instalaciones", error="Ese pre registro ya no está pendiente")
+    v = _vc.de_instalacion(iid) or {}
+    ficha = fila("SELECT id, nombre, estado FROM usuarios WHERE id=:c", c=int(v.get("cliente_id") or 0)) or ficha_unica.principal(i["cedula"])
+    para = v.get("tipo") in _vc.PARA_CLIENTES
+    if para and (not ficha or ficha["estado"] == "RETIRADO"):
+        return _ir(f"/erp/campo/{v['id']}", error=f"«{_vc.TIPOS[v['tipo']]}» es solo para quien ya es cliente, y este documento "
+                   + ("está retirado" if ficha else "no tiene ficha") + ": corrige el tipo de venta")
+    if ficha:
+        cid = int(ficha["id"])
+        servs = filas("SELECT s.id, s.descripcion, s.costo, s.pppuser, s.direccion, p.plan FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
+                      "WHERE s.idcliente=:c ORDER BY s.id", c=cid)
+        if v.get("tipo") == "migracion" and servs:
+            if len(servs) == 1:
+                return RedirectResponse(f"/clientes/{cid}/servicios/{int(servs[0]['id'])}?inst={iid}", status_code=303)
+            return _pagina(request, "inst_migrar.html", titulo="Elegir el servicio a migrar", ficha=ficha, servs=servs, iid=iid, venta=v,
+                           plan=valor("SELECT plan FROM perfiles WHERE id=:i", i=v.get("perfil_id") or 0) or "")
+        if v.get("tipo") == "migracion":
+            return _ir(f"/erp/campo/{v['id']}", error="El cliente no tiene ningún servicio que migrar: cambia el tipo de venta a Servicio adicional")
+        return RedirectResponse(f"/clientes/{cid}/servicios/nuevo?inst={iid}", status_code=303)
     return RedirectResponse(f"/clientes/nuevo?desde_instalacion={iid}", status_code=303)
 
 

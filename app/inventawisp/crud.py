@@ -51,6 +51,9 @@ def valores_form(campos: list[Campo], form) -> dict:
 
 
 def guardar(tabla: str, pk: str, ident, datos: dict) -> int:
+    if tabla == "usuarios" and "cedula" in datos:  # una sola ficha por DNI / RUC, venga de donde venga (Julio 22/12)
+        from . import ficha_unica
+        ficha_unica.verificar(datos["cedula"], int(ident or 0))
     with engine.begin() as c:
         if ident:
             sets = ", ".join(f"`{k}`=:{k}" for k in datos)

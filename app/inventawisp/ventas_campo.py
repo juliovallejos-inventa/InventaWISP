@@ -33,6 +33,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
@@ -249,18 +250,6 @@ def sincronizar(forzar: bool = False):
             ppp = c.execute(text("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1"), {"c": int(x["userid"])}).scalar() or ""
             c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, actualizado=NOW() WHERE id=:i"), {"c": int(x["userid"]), "i": x["id"]})
             _log(c, x["id"], 0, "", f"Recursos asignados: cliente Nº {int(x['userid'])}" + (f", usuario PPPoE {ppp}" if ppp else ""))
-        # 1a. servicio adicional aceptado en Instalaciones: la oficina creó una ficha NUEVA con su servicio, pero la venta apuntaba
-        #     a la ficha que el cliente ya tenía (venta 3365, 22/12). La venta pasa a la ficha y al servicio nuevos.
-        for x in c.execute(text("SELECT v.id, v.cliente_id, i.userid, (SELECT MAX(s.id) FROM tblservicios s WHERE s.idcliente=i.userid AND NOT EXISTS "
-                                "(SELECT 1 FROM iw_erp_ventas w WHERE w.servicio_id=s.id AND w.id<>v.id AND w.origen<>'sistema')) sid "
-                                "FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id WHERE v.tipo='adicional' AND v.servicio_id=0 "
-                                "AND v.cliente_id>0 AND i.estate='INSTALADO' AND i.userid>0 AND i.userid<>v.cliente_id "
-                                "AND v.estado IN ('preventa','asignada','en_curso','reprogramada')")).mappings().all():
-            if not x["sid"]:
-                continue
-            c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, servicio_id=:s, actualizado=NOW() WHERE id=:i"),
-                      {"c": int(x["userid"]), "s": int(x["sid"]), "i": x["id"]})
-            _log(c, x["id"], 0, "", f"Recursos asignados: cliente Nº {int(x['userid'])}, servicio Nº {int(x['sid'])} (antes apuntaba al cliente Nº {int(x['cliente_id'])})")
         # 1b. marcada INSTALADO a mano en Instalaciones (sin crear cliente): no se da por instalada,
         #     solo se anota; la venta queda Instalada cuando el técnico lo confirma.
         for x in c.execute(text("SELECT v.id FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id "
@@ -321,11 +310,19 @@ def sincronizar(forzar: bool = False):
             _log(c, vid, int(i["idvendedor"] or 0), est, f"Traída de Clientes › Instalaciones (pre registro Nº {int(i['id'])})")
         # 3b. cuadre con el KPI de clientes, POR SERVICIO (un cliente con 2 servicios = 2 instalaciones).
         #     a) la venta que ya tiene cliente pero no servicio toma el primer servicio libre de ese cliente
-        for x in c.execute(text("SELECT v.id, v.cliente_id FROM iw_erp_ventas v WHERE v.cliente_id>0 AND v.servicio_id=0")).mappings().all():
-            sid = c.execute(text("SELECT MIN(s.id) FROM tblservicios s WHERE s.idcliente=:c AND NOT EXISTS "
-                                 "(SELECT 1 FROM iw_erp_ventas w WHERE w.servicio_id=s.id)"), {"c": int(x["cliente_id"])}).scalar()
+        #        (un servicio adicional solo toma uno creado desde el día de la venta, nunca el que el cliente ya tenía; en una
+        #        migración el servicio lo elige el coordinador: aquí no se adivina)
+        for x in c.execute(text("SELECT v.id, v.cliente_id, v.tipo, v.creado, v.instalacion_id FROM iw_erp_ventas v WHERE v.cliente_id>0 AND v.servicio_id=0 "
+                                "AND v.tipo<>'migracion' AND v.estado<>'anulada'")).mappings().all():
+            sid = c.execute(text("SELECT MIN(s.id) FROM tblservicios s WHERE s.idcliente=:c AND (:a=0 OR s.instalado>=DATE(:f)) AND NOT EXISTS "
+                                 "(SELECT 1 FROM iw_erp_ventas w WHERE w.servicio_id=s.id)"),
+                            {"c": int(x["cliente_id"]), "a": int(x["tipo"] == "adicional"), "f": x["creado"]}).scalar()
             if sid:
                 c.execute(text("UPDATE iw_erp_ventas SET servicio_id=:s WHERE id=:i"), {"s": int(sid), "i": x["id"]})
+                if x["tipo"] == "adicional" and x["instalacion_id"]:  # la oficina lo agregó directo en la ficha: el pre registro queda atendido
+                    c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i AND estate='PENDIENTE'"),
+                              {"c": int(x["cliente_id"]), "i": int(x["instalacion_id"])})
+                    _log(c, x["id"], 0, "", f"Recursos asignados: servicio Nº {int(sid)} agregado en la ficha Nº {int(x['cliente_id'])}")
         #     b) todo servicio instalado desde erp_cuadre_desde (por defecto todo el historial) sin venta entra como instalada,
         #        con el vendedor escrito en el cliente (DNI o su equivalencia) y el costo de ESE servicio
         cdesde = c.execute(text("SELECT valor FROM iw_ajustes WHERE clave='erp_cuadre_desde'")).scalar() or "2000-01-01"
@@ -356,10 +353,10 @@ def sincronizar(forzar: bool = False):
         #    que ya tiene el cliente es otro y su precio no es el de la venta: salía S/ 35 en un plan de S/ 50)
         c.execute(text("UPDATE iw_erp_ventas v SET v.precio=COALESCE((SELECT s.costo FROM tblservicios s WHERE s.idcliente=v.cliente_id "
                        "AND (v.servicio_id=0 OR s.id=v.servicio_id) ORDER BY s.id DESC LIMIT 1), 0) "
-                       "WHERE v.precio=0 AND v.cliente_id>0 AND (v.servicio_id>0 OR v.tipo<>'adicional')"))
+                       "WHERE v.precio=0 AND v.cliente_id>0 AND (v.servicio_id>0 OR v.tipo NOT IN ('adicional','migracion'))"))
         #    y las que no tienen plan toman el de su servicio
         c.execute(text("UPDATE iw_erp_ventas v SET v.perfil_id=COALESCE((SELECT s.idperfil FROM tblservicios s WHERE s.idcliente=v.cliente_id "
-                       "AND (v.servicio_id=0 OR s.id=v.servicio_id) ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0 AND (v.servicio_id>0 OR v.tipo<>'adicional')"))
+                       "AND (v.servicio_id=0 OR s.id=v.servicio_id) ORDER BY s.id DESC LIMIT 1), 0) WHERE v.perfil_id=0 AND v.cliente_id>0 AND (v.servicio_id>0 OR v.tipo NOT IN ('adicional','migracion'))"))
     for vid_, tit in avisos_inst:
         try:
             avisar_telegram(None, _venta(vid_), tit)
@@ -378,8 +375,10 @@ def instaladas_por_conexion(forzar: bool = False) -> int:
         return 0
     _ULTIMA_PPP = time.time()
     from . import mikrotik as mk
-    pend = filas("SELECT v.id, s.pppuser, s.nodo FROM iw_erp_ventas v JOIN tblservicios s ON s.idcliente=v.cliente_id "
-                 "WHERE v.cliente_id>0 AND v.estado IN ('preventa','asignada','en_curso','reprogramada') AND COALESCE(s.pppuser,'')<>''")
+    # la conexión que cuenta es la del servicio DE LA VENTA: en un adicional el servicio anterior ya está conectado, y en una migración
+    # también el mismo, así que esa la confirma el técnico o la oficina (Julio 22/12)
+    pend = filas("SELECT v.id, s.pppuser, s.nodo FROM iw_erp_ventas v JOIN tblservicios s ON s.idcliente=v.cliente_id AND (s.id=v.servicio_id "
+                 "OR (v.servicio_id=0 AND v.tipo<>'adicional')) WHERE v.tipo<>'migracion' AND v.cliente_id>0 AND v.estado IN ('preventa','asignada','en_curso','reprogramada') AND COALESCE(s.pppuser,'')<>''")
     por_router = defaultdict(list)
     for x in pend:
         por_router[int(x["nodo"] or 0)].append(x)
@@ -638,6 +637,29 @@ def _datos_form(form) -> dict:
     return d
 
 
+def _recursos(v) -> bool:
+    """¿La oficina ya asignó los recursos? En adicional y migración el cliente existe desde antes: cuenta el servicio de la venta."""
+    return bool(int((v.get("servicio_id") if v.get("tipo") in PARA_CLIENTES else v.get("cliente_id")) or 0))
+
+
+def _cliente_del_tipo(d) -> int:
+    """Julio 22/12: servicio adicional y migración solo si el documento YA ES cliente; y si ya es cliente, solo esos dos.
+    Devuelve la ficha sobre la que se trabajará (0 = cliente nuevo o retirado que vuelve)."""
+    from . import ficha_unica
+    f = ficha_unica.principal(d["dni"])
+    vive = f if f and f["estado"] != "RETIRADO" else None
+    if d["tipo"] in PARA_CLIENTES:
+        if not vive:
+            raise ValueError(f"«{TIPOS[d['tipo']]}» es solo para quien ya es cliente. El documento {d['dni']} " +
+                             (f"fue cliente y está retirado (ficha Nº {f['id']}): regístralo como venta normal y se reabrirá su ficha con su historial"
+                              if f else "no tiene ficha: revisa el número o elige otro tipo de venta"))
+        return int(vive["id"])
+    if vive:
+        raise ValueError(f"El documento {d['dni']} ya es cliente ({vive['nombre']}, Nº {vive['id']}). Regístralo como Servicio adicional "
+                         "(otro servicio o punto) o como Migración (cambio de plan o tecnología)")
+    return 0
+
+
 def _ctx_form(request, v, vid=0):
     me = yo(request)
     puede_elegir = _puede(request, "jefatura") or _puede(request, "validar") or (_puede(request, "supervisor") and me)
@@ -690,12 +712,7 @@ async def nuevo_guardar(request: Request):
         abierta = fila("SELECT id, estado FROM iw_erp_ventas WHERE dni=:d AND estado IN ('" + "','".join(ABIERTOS) + "') LIMIT 1", d=d["dni"])
         if abierta:
             raise ValueError(f"El DNI {d['dni']} ya tiene una venta en curso (Nº {abierta['id']}, {ESTADOS[abierta['estado']][0]})")
-        cli = fila("SELECT id, nombre, estado FROM usuarios WHERE cedula=:d AND estado<>'RETIRADO' LIMIT 1", d=d["dni"])
-        if cli and d["tipo"] not in PARA_CLIENTES:
-            raise ValueError(f"El DNI {d['dni']} ya es cliente ({cli['nombre']}, Nº {cli['id']}). Regístralo como Servicio adicional "
-                             "(otro servicio o punto) o como Migración (cambio de plan o tecnología)")
-        if cli:  # servicio adicional / migración: la venta ya queda con su cliente; el operador agrega o cambia el servicio en su ficha
-            d["cliente_id"] = int(cli["id"])
+        d["cliente_id"] = _cliente_del_tipo(d)  # adicional / migración: queda con su ficha; el operador agrega o cambia el servicio allí
         d.update(estado="prospecto", registrado_por=_op(request), actualizado=datetime.now())
         from . import comisiones
         d.update(comisiones.para_venta(d))  # Julio 19/12: la venta guarda la comisión vigente al registrarla
@@ -736,14 +753,14 @@ def _puede_editar(request, v) -> bool:
         return False
     if _puede(request, "validar"):
         return True
-    return not int(v["cliente_id"] or 0) and _de_mi_lado(request, v)
+    return not _recursos(v) and _de_mi_lado(request, v)
 
 
 def puede_eliminar_dia(request, v) -> bool:
     """Julio 17/12: el mismo día en que se registró, su vendedor o su mando la pueden eliminar (se equivocó o se canceló),
     mientras no tenga cliente creado. Queda como anulada con el motivo, para que no se pierda el rastro."""
     creado = v["creado"].date() if isinstance(v["creado"], datetime) else None
-    return (v["estado"] in ABIERTOS and not int(v["cliente_id"] or 0) and creado == date.today() and _de_mi_lado(request, v))
+    return (v["estado"] in ABIERTOS and not _recursos(v) and creado == date.today() and _de_mi_lado(request, v))
 
 
 @r.get(BASE + "/{vid:int}/contrato")
@@ -774,10 +791,20 @@ def ver(request: Request, vid: int):
     if inst:
         inst["obs"] = obs_operador(inst["notas"])
     cliente = fila("SELECT id, nombre, estado FROM usuarios WHERE id=:i", i=v["cliente_id"]) if v["cliente_id"] else None
-    ppp = valor("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id LIMIT 1", c=v["cliente_id"]) if cliente else ""
+    recursos = _recursos(v)
+    ppp = (valor("SELECT pppuser FROM tblservicios WHERE idcliente=:c ORDER BY id=:s DESC, id LIMIT 1", c=v["cliente_id"], s=int(v["servicio_id"] or 0))
+           if cliente and recursos else "")
+    from . import ficha_unica
+    previa = fila("SELECT id, nombre, estado FROM usuarios WHERE id=:i", i=v["cliente_id"]) if cliente else None
+    if v["estado"] in ABIERTOS and not recursos:  # la ficha que ya tiene ese documento: ahí se asignan los recursos
+        previa = previa or ficha_unica.principal(v["dni"])
+        if previa:
+            previa = {**previa, "deuda": ficha_unica.deuda(previa["id"]),
+                      "servs": filas("SELECT s.id, s.costo, s.pppuser, COALESCE(p.plan, s.descripcion) plan FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
+                                     "WHERE s.idcliente=:c ORDER BY s.id LIMIT 12", c=previa["id"])}
     from . import acceso, fotos
     onu_olt = _onu_para_eliminar(v) if v["estado"] == "anulada" and _puede(request, "anular") else None
-    return _pagina(request, "erp_campo_ver.html", onu_olt=onu_olt, fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS,
+    return _pagina(request, "erp_campo_ver.html", recursos=recursos, previa=previa, para=v["tipo"] in PARA_CLIENTES, onu_olt=onu_olt, fs=fotos.de("venta", [vid]).get(vid, []), f_cats=fotos.CATEGORIAS,
                    f_subir=fotos.permitido(request, "venta", vid, subir=True), ppp=ppp, titulo=f"Venta Nº {vid}", inst=inst, cliente=cliente, log=log,
                    editar=_puede_editar(request, v), p_validar=_puede(request, "validar"), p_asignar=_puede(request, "asignar"),
                    p_anular=_puede(request, "anular") or puede_eliminar_dia(request, v), p_anular_dia=not _puede(request, "anular") and puede_eliminar_dia(request, v), p_aceptar=acceso.puede_permiso(request.state.op, "clientes/instalaciones/aceptar-instalacion"),
@@ -798,6 +825,10 @@ async def editar(request: Request, vid: int):
         if elegido and elegido in {int(x["id"]) for x in ctx["vendedores"]}:
             d["vendedor_id"] = elegido
             d["vendedor_dni"] = valor("SELECT dni FROM iw_crm_personal WHERE id=:i", i=elegido) or ""
+        if not _recursos(v):
+            d["cliente_id"] = _cliente_del_tipo(d)
+        elif (d["tipo"] != (v["tipo"] or "") and (d["tipo"] in PARA_CLIENTES or v["tipo"] in PARA_CLIENTES)) or (v["tipo"] in PARA_CLIENTES and d["dni"] != v["dni"]):
+            raise ValueError("Esta venta ya tiene su servicio asignado: no se puede cambiar el DNI ni el tipo de venta")
         d["actualizado"] = datetime.now()
         if v["estado"] != "instalada":  # si corrigen plan o tipo antes de instalar, se recalcula su comisión
             from . import comisiones
@@ -968,6 +999,8 @@ def marcar_instalada(request: Request, vid: int):
         v = _venta(vid)
         if v and not v["cliente_id"] and valor("SELECT estate FROM instalaciones WHERE id=:i", i=v["instalacion_id"] or 0) != "INSTALADO":
             raise ValueError("Primero el operador asigna los recursos (crear cliente con su PPPoE)")
+        if v and v["tipo"] in PARA_CLIENTES and not _recursos(v):
+            raise ValueError("Primero el operador asigna los recursos: " + ("agregar el servicio" if v["tipo"] == "adicional" else "cambiar el plan") + " en la ficha del cliente")
         _paso(vid, AGENDA, _op(request), "instalada", "Instalación terminada", {"instalado": datetime.now(), "motivo": ""})
     except ValueError as e:
         return _ir(f"{BASE}/{vid}", error=str(e))
@@ -1032,7 +1065,7 @@ async def anular(request: Request, vid: int):
 def _onu_para_eliminar(v, forzar: bool = False):
     """ONU del servicio de una venta anulada que sigue autorizada en InventaOLT (para «Eliminar ONU en la OLT»)."""
     from . import olt
-    if not v["cliente_id"]:
+    if not v["cliente_id"] or v.get("tipo") == "migracion" or not _recursos(v):  # nunca la ONU del servicio que el cliente ya tenía
         return None
     sv = fila("SELECT id, onu_sn FROM tblservicios WHERE id=:s", s=int(v["servicio_id"] or 0)) if v.get("servicio_id") else None
     sv = sv or fila("SELECT id, onu_sn FROM tblservicios WHERE idcliente=:c AND onu_sn<>'' ORDER BY id LIMIT 1", c=int(v["cliente_id"]))
@@ -1448,9 +1481,22 @@ def de_instalacion(iid: int):
     """La venta enlazada a un pre registro de Instalaciones (para completar el Nuevo cliente con usuario DNI@ftth y el plan)."""
     try:
         tablas()
-        return fila("SELECT id, perfil_id, coordenadas, tipo FROM iw_erp_ventas WHERE instalacion_id=:i", i=iid)
+        return fila("SELECT id, perfil_id, coordenadas, tipo, cliente_id, servicio_id, estado FROM iw_erp_ventas WHERE instalacion_id=:i", i=iid)
     except Exception:  # noqa: BLE001
         return None
+
+
+def vincular_servicio(vt: dict, iid: int, cid: int, sid: int, op: int):
+    """La oficina asignó los recursos sobre la ficha que ya existía: el pre registro queda atendido y la venta con ese servicio."""
+    with engine.begin() as c:
+        c.execute(text("UPDATE instalaciones SET estate='INSTALADO', userid=:c, fecha_salida=CURDATE() WHERE id=:i AND estate='PENDIENTE'"), {"c": cid, "i": iid})
+        if not vt.get("venta_id"):
+            return
+        s = c.execute(text("SELECT pppuser, costo FROM tblservicios WHERE id=:s"), {"s": sid}).mappings().first() or {}
+        c.execute(text("UPDATE iw_erp_ventas SET cliente_id=:c, servicio_id=:s, precio=:p, actualizado=NOW() WHERE id=:i AND servicio_id=0"),
+                  {"c": cid, "s": sid, "p": s.get("costo") or 0, "i": vt["venta_id"]})
+        _log(c, vt["venta_id"], op, "", f"Recursos asignados en la ficha Nº {cid}: " + ("plan cambiado en el" if vt["tipo"] == "migracion" else "agregado el")
+             + f" servicio Nº {sid}, usuario PPPoE {s.get('pppuser') or '-'}")
 
 
 @r.post(BASE + "/dni")
@@ -1462,10 +1508,11 @@ async def consultar_dni(request: Request):
     f = await request.form()
     dni = "".join(ch for ch in (f.get("dni") or "") if ch.isdigit())
     vid = int(f.get("id") or 0) if str(f.get("id") or "").isdigit() else 0
-    res = docid.consultar(dni)
-    cli = fila("SELECT id, nombre FROM usuarios WHERE cedula=:c AND cedula<>'' AND estado<>'RETIRADO' ORDER BY id LIMIT 1", c=dni)
+    res = {} if f.get("solo") else await run_in_threadpool(docid.consultar, dni)  # solo=1: nada más si es cliente (no gasta consulta de RENIEC)
+    from . import ficha_unica
+    cli = ficha_unica.principal(f.get("dni"))
     if cli:
-        res["cliente"] = {"id": int(cli["id"]), "nombre": cli["nombre"]}
+        res["retirado" if cli["estado"] == "RETIRADO" else "cliente"] = {"id": int(cli["id"]), "nombre": cli["nombre"], "estado": cli["estado"]}
     abierta = fila("SELECT id, estado FROM iw_erp_ventas WHERE dni=:d AND id<>:i AND estado IN ('" + "','".join(ABIERTOS) + "') LIMIT 1", d=dni, i=vid)
     if abierta:
         res["venta"] = {"id": int(abierta["id"]), "estado": ESTADOS[abierta["estado"]][0]}

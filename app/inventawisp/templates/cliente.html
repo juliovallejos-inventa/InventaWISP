@@ -26,7 +26,7 @@ async function buscarDoc(){const r=document.getElementById('ced-res'),ced=docume
   const pone=()=>{if(!docAntes)docAntes=[cn.value,cd.value];cn.value=nom;if(dir)cd.value=dir;
    lin('Datos cambiados en el formulario'+(dir?'':' (no trae dirección: se mantiene la actual)')+'. Presiona «Guardar datos» para actualizar al cliente.','#b86e00',des)};
   const igual=cn.value.trim().toUpperCase()===nom.toUpperCase()&&(!dir||cd.value.trim().toUpperCase()===dir.toUpperCase());
-  if(d.existe){lin('Este documento ya lo tiene '+d.existe.nombre+' (Nº '+d.existe.id+'). No se cambió nada.','#b86e00',{t:'Ver cliente',h:'/clientes/'+d.existe.id});if(!igual)lin('Si es la misma persona con otro servicio:','#707478',{t:'usar estos datos',f(){pone()}})}
+  if(d.existe){lin('Este documento ya lo tiene '+d.existe.nombre+' (Nº '+d.existe.id+'). No se cambió nada.','#b86e00',{t:'Ver cliente',h:'/clientes/'+d.existe.id});lin('Un documento solo puede estar en una ficha.','#707478')}
   else if(igual)lin(docAntes?'Los datos ya están en el formulario. Presiona «Guardar datos» para actualizar al cliente.':'Los datos ya coinciden.','#707478',docAntes&&des);else pone();
  }catch(e){r.textContent='Error de red'}finally{b.disabled=false}}</script>
 <style>.modal-fondo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding-top:80px}.modal-caja{background:#fff;border-radius:6px;width:520px;max-width:95vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}

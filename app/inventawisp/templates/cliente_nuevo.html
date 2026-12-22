@@ -109,7 +109,7 @@ document.getElementById('b-doc').onclick=async()=>{const b=document.getElementBy
  try{const r=await (await fetch('/clientes/validar-doc',{method:'POST',body:fd})).json();
   if(r.estado=='ok'){toast('Operación Exitosa!','Nº Identificación correcto');document.getElementById('nom').value=r.data.nombre;if(r.data.direccion)document.getElementById('dirp').value=r.data.direccion}
   else toast('Error',r.salida,1);
-  const y=document.getElementById('doc-ya');y.innerHTML='';if(r.existe){y.innerHTML='<div class="aviso err" style="margin-top:6px">Ya existe un cliente con este documento: <a target="_blank"></a></div>';const l=y.querySelector('a');l.href='/clientes/'+r.existe.id;l.textContent='#'+r.existe.id+' '+r.existe.nombre}
+  const y=document.getElementById('doc-ya');y.innerHTML='';if(r.existe){y.innerHTML='<div class="aviso err" style="margin-top:6px">Ya hay una ficha con este documento y no se puede crear otra: abre esa ficha y agrega el servicio. <a target="_blank"></a></div>';const l=y.querySelector('a');l.href='/clientes/'+r.existe.id;l.textContent='#'+r.existe.id+' '+r.existe.nombre+(r.existe.estado?' ('+r.existe.estado+')':'')}
  }catch(e){toast('Error','No se pudo validar',1)}finally{b.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>';b.disabled=false}};
 document.getElementById('ced').addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();document.getElementById('b-doc').click()}});
 /* Plantilla de configuración */
