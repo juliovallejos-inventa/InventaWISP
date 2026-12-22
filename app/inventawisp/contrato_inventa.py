@@ -79,11 +79,21 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
     """Variables de la plantilla: del cliente si existe, si no de la venta."""
     e = html.escape
     u = fila("SELECT id, nombre, cedula, correo, telefono, movil, direccion_principal FROM usuarios WHERE id=:i", i=cid) if cid else None
-    s = fila("SELECT s.costo, s.direccion, COALESCE(p.plan, s.descripcion) plan, p.velocidad FROM tblservicios s LEFT JOIN perfiles p ON p.id=s.idperfil "
-             "WHERE s.idcliente=:c AND s.tiposervicio='internet' ORDER BY s.id=:s DESC, s.id LIMIT 1", c=cid, s=servicio_id) if cid else None
-    if venta is None and cid:
-        venta = fila("SELECT * FROM iw_erp_ventas WHERE cliente_id=:c ORDER BY id DESC LIMIT 1", c=cid)
-    v = venta or {}
+    q = ("SELECT s.id, s.idperfil, s.costo, s.direccion, COALESCE(p.plan, s.descripcion) plan, p.velocidad FROM tblservicios s "
+         "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.idcliente=:c AND s.tiposervicio='internet' ")
+    if venta:
+        # Julio 22/12 (venta 3365): el contrato de una venta lleva el plan y el precio de ESA venta. Se toma su propio servicio si ya se creó;
+        # nunca otro que el cliente ya tenía. Solo las ventas antiguas, sin plan ni servicio guardados, usan el del cliente.
+        v, vs, vp = venta, int(venta.get("servicio_id") or 0), int(venta.get("perfil_id") or 0)
+        s = fila(q + "AND s.id=:s", c=cid, s=vs) if cid and vs else None
+        if s and vp and venta.get("tipo") == "migracion" and venta.get("estado") != "instalada" and int(s["idperfil"] or 0) != vp:
+            s = None  # migración aún sin aplicar: manda el plan nuevo
+        if not s and not vp and cid:
+            s = fila(q + "ORDER BY s.id LIMIT 1", c=cid)
+    else:
+        s = fila(q + "ORDER BY s.id=:s DESC, s.id LIMIT 1", c=cid, s=servicio_id) if cid else None
+        v = (fila("SELECT * FROM iw_erp_ventas WHERE cliente_id=:c AND (servicio_id=:s OR (servicio_id=0 AND tipo<>'adicional')) "
+                  "ORDER BY servicio_id=:s DESC, id DESC LIMIT 1", c=cid, s=int((s or {}).get("id") or 0)) if venta is None and cid else None) or {}
     plan_v = fila("SELECT plan, costo, velocidad FROM perfiles WHERE id=:i", i=int(v.get("perfil_id") or 0)) if v.get("perfil_id") else None
     nombre_plan = (s or {}).get("plan") or (plan_v or {}).get("plan") or ""
     costo = (s or {}).get("costo") or v.get("precio") or (plan_v or {}).get("costo") or 0
@@ -93,7 +103,7 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
     tv = pp["tv"] or tipo == "duo"
     tel = ", ".join(x for x in dict.fromkeys(t.strip() for t in ((u or {}).get("movil") or "", (u or {}).get("telefono") or "",
                                                                   v.get("celular") or "", v.get("celular2") or "") if t and t.strip()))
-    dir_inst = ((s or {}).get("direccion") or (u or {}).get("direccion_principal") or v.get("direccion") or "").strip()
+    dir_inst = ((s or {}).get("direccion") or v.get("direccion") or (u or {}).get("direccion_principal") or "").strip()
     if v.get("referencia") and v["referencia"] not in dir_inst:
         dir_inst = f"{dir_inst} (Ref.: {v['referencia']})" if dir_inst else v["referencia"]
     ahora = datetime.now()
@@ -108,7 +118,7 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
         "telefono_cliente": e(tel),
         "direccion_instalacion": e(dir_inst),
         "direccion_facturacion": e(((u or {}).get("direccion_principal") or v.get("direccion") or "").strip()),
-        "codigo_cliente": str(cid) if cid else "",
+        "codigo_cliente": e((u or {}).get("cedula") or v.get("dni") or ""),  # Julio 22/12: el código del cliente es su DNI / RUC
         "plan_contrato": e(plan_txt),
         "costo_plan": f"{pp['plan']:.2f}" if pp["plan"] else "",
         "costo_promocion": (f"{pp['promo']:.2f}" + (f" por {pp['meses']} meses" if pp.get("meses") else "")) if pp["promo"] is not None else "",

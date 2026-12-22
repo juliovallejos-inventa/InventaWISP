@@ -94,7 +94,7 @@ def render(d: dict, plantilla: str, cid: int) -> str:
     plata = lambda k: f"{float(d[k]):.2f}" if d.get(k) else ""  # noqa: E731
     f = corp._fecha(d.get("fecha"))
     v = ci.datos(cid, {})
-    v.update(nombre_cliente=e("cli_razon"), documento_cliente=_h.escape(ci._doc(d.get("cli_ruc"))), cedula_cliente=e("cli_ruc"), correo_cliente=e("con_correo"),
+    v.update(nombre_cliente=e("cli_razon"), documento_cliente=_h.escape(ci._doc(d.get("cli_ruc"))), cedula_cliente=e("cli_ruc"), codigo_cliente=e("cli_ruc"), correo_cliente=e("con_correo"),
              telefono_cliente=e("cli_telefono"), direccion_instalacion=e("direccion"), direccion_facturacion=e("dom_dir"), plan_contrato=e("plan"),
              costo_plan=plata("precio"), costo_promocion=e("promo"), marca_nuevo=si(d.get("alta") == "nuevo"), marca_migracion=si(d.get("alta") == "migracion"),
              marca_titularidad=si(d.get("alta") == "titularidad"), marca_internet=si(not d.get("cable")), marca_internet_cable=si(d.get("cable")),
