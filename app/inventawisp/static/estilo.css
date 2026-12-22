@@ -406,3 +406,6 @@ div.leaflet-container{z-index:0;isolation:isolate}
  body.bq-movil #cab .buscar input{width:100%!important;height:40px;font-size:16px;border-radius:20px;background:#fff!important;color:#222!important;padding-left:16px;box-sizing:border-box}
  body.bq-movil #cab .buscar>i{top:20px;right:24px;color:#555}
  body.bq-movil #bq-dd{width:auto;left:6px;right:6px;top:58px}body.bq-movil #bq-dd a{padding:10px 12px}}
+/* interruptores: encendido siempre verde, en todos los aspectos (el tema Tabler los dejaba grises) */
+.sw input:checked+span,.sw.az input:checked+span,.pf-sw input:checked{background:#2e9e4f!important}
+.sw input:focus-visible+span{outline:2px solid var(--azul,#2f6fd6);outline-offset:2px}.sw input:disabled+span{opacity:.55;cursor:not-allowed}
