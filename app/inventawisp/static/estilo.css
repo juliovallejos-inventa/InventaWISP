@@ -414,4 +414,6 @@ div.leaflet-container{z-index:0;isolation:isolate}
 .nav-b .nav-v{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border:1px solid var(--borde,#d5dbe4);border-radius:5px;background:var(--sup,#fff);font-weight:600}.nav-b .nav-v:hover{text-decoration:none;border-color:var(--azul)}
 .nav-b .nav-p{margin-left:auto;text-align:right}.nav-b .nav-p b{font-weight:600;color:var(--texto,#24324a)}.nav-b~* .miga,.nav-b~.miga,.nav-b~.migas,.nav-b~* .migas{display:none}
 .nav-t{font-size:22px;font-weight:600;margin:0 0 12px;color:var(--texto)}body.tm-tabler .nav-t{font-size:20px;letter-spacing:-.01em}
+@media(max-width:700px){.nav-b{flex-wrap:nowrap}.nav-b .nav-v{flex:none;padding:9px 14px}.nav-b .nav-p{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nav-b .nav-p a{padding:9px 0}}
 @media print{.nav-b{display:none}}
+.ficha-cab>:first-child{flex-shrink:0}
