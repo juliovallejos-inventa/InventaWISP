@@ -36,7 +36,7 @@ SECCIONES = [
     ("push", "fa-regular fa-bell", "Notificaciones Push", None),
     ("tickets", "fa-regular fa-life-ring", "Tickets", "/ajustes/tickets"),
     ("zendesk", "fa-solid fa-headset", "Zendesk Support", None),
-    ("importar", "fa-solid fa-file-import", "Importar clientes", None),
+    ("importar", "fa-solid fa-file-import", "Importar clientes", "/ajustes/importar"),
     ("masivos", "fa-solid fa-layer-group", "Cambios Masivos", "/ajustes/masivos"),
     ("predeterminado", "fa-solid fa-sliders", "Plantillas Configuración", "/ajustes/plantillas"),
     ("notificafactura", "fa-regular fa-message", "Mensajes Facturas", "/ajustes/mensajes-factura"),

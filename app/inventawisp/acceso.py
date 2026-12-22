@@ -394,6 +394,7 @@ _R = [
     (A, r"/ajustes/cloud(/.*)?", ["ajustes/cloud"]),
     (A, r"/ajustes/base-datos(/descargar)?", ["ajustes/base-datos"]),
     (A, r"/ajustes/masivos(/contar)?", ["ajustes/cambiomasivo"]),
+    (A, r"/ajustes/importar(/.*)?", ["ajustes/importar"]),
     (A, r"/ajustes/crontab", ["ajustes/crontab"]),
     (A, r"/ajustes/facturacion-automatica(/.*)?", ["ajustes/crontab"]),
     (A, r"/ajustes/logs", ["ajustes/log"]),

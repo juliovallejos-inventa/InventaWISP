@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block titulo %}Importar clientes{% endblock %}{% block cuerpo %}
+{% macro campos(cs) %}<div class="im-g">{% for c in cs %}<label>{{ c.etiqueta }}</label><select class="f" name="{{ c.nombre }}">{% for a,b in c.opciones %}<option value="{{ a }}" {{ 'selected' if a|string == defecto[c.nombre] }}>{{ b }}</option>{% endfor %}</select>{% endfor %}</div>{% endmacro %}
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<div class="im-cols">
+<div class="panel"><div class="panel-cab azul">Generar formato</div><div class="panel-cuerpo">
+<p class="im-nota">Antes de iniciar la importación necesitas tener registrado tu router y creados los planes en Servicios › Internet.</p>
+<form method="post" action="{{ base }}/formato" id="fgen">
+<div class="im-p"><i>1</i><div><b>Router</b><select class="f" name="nodo" required><option value="">Seleccionar router</option>{% for x in routers %}<option value="{{ x.id }}">{{ x.nodo }}</option>{% endfor %}</select></div></div>
+<div class="im-p"><i>2</i><div><b>Seguridad</b><select class="f" name="seguridad">{% for a,b in seguridad %}<option value="{{ a }}">{{ b }}</option>{% endfor %}</select><small>De dónde se leen los clientes en el MikroTik. Con «Ninguna» y velocidad «Ninguno» sale la plantilla vacía.</small></div></div>
+<div class="im-p"><i>3</i><div><b>Control de Velocidad</b><select class="f" name="velocidad">{% for a,b in velocidad %}<option value="{{ a }}">{{ b }}</option>{% endfor %}</select><small>Sirve para reconocer el plan de cada cliente.</small></div></div>
+<div class="im-p"><i>4</i><div><b>Facturación</b> <button type="button" class="btn im-mas" data-de="im-fact"><i class="fa-regular fa-square-plus"></i></button><div id="im-fact" hidden>
+{% if plantillas %}<div class="im-g"><label>Plantilla</label><select class="f" id="im-pl"><option value="">Configuración predefinida…</option>{% for x in plantillas %}<option value="{{ x.id }}">{{ x.nombre }}</option>{% endfor %}</select></div>{% endif %}{{ campos(fact) }}</div></div></div>
+<div class="im-p"><i>5</i><div><b>Notificaciones</b> <button type="button" class="btn im-mas" data-de="im-noti"><i class="fa-regular fa-square-plus"></i></button><div id="im-noti" hidden>{{ campos(noti) }}</div></div></div>
+<div class="im-p"><i>6</i><div><b>Descargar</b><label class="im-ck"><input type="checkbox" name="solo_nuevos" value="1" checked> Solo los que todavía no están en el sistema</label>
+<button class="btn" id="bgen"><i class="fa-solid fa-download"></i> Generar plantilla</button><div id="mgen" role="status"></div></div></div></form></div></div>
+
+<div class="panel"><div class="panel-cab azul">Importar clientes</div><div class="panel-cuerpo">
+<p class="im-nota">Antes de importar, genera un respaldo en <a href="/ajustes/base-datos">Base de datos</a> y de tu MikroTik, para poder revertir algún cambio no deseado.</p>
+<form method="post" action="{{ base }}/revisar" enctype="multipart/form-data" id="fsub">
+<div class="im-p"><i>1</i><div><b>Plantilla</b><label class="btn im-arch"><i class="fa-solid fa-upload"></i> <span id="narch">Seleccionar plantilla</span><input type="file" name="archivo" accept=".xlsx" required></label><small>Archivo .xlsx con las columnas de la plantilla. También sirve la de MikroWISP.</small></div></div>
+<div class="im-p"><i>2</i><div><b>Revisar</b><label class="im-ck"><input type="checkbox" name="repetidos" value="1"> Aceptar clientes cuyo DNI/RUC ya está registrado</label>
+<button class="btn prim" id="bsub"><i class="fa-solid fa-magnifying-glass"></i> Revisar plantilla</button><small>Todavía no se guarda nada: primero ves qué filas están bien y cuáles tienen error.</small></div></div></form>
+{% if lotes %}<h4 style="margin:22px 0 8px">Últimas importaciones</h4><div style="overflow-x:auto"><table class="t no-dt"><thead><tr><th>Nº</th><th>Fecha</th><th>Archivo</th><th>Filas</th><th>Creados</th><th>Con error</th><th>Estado</th></tr></thead><tbody>
+{% for x in lotes %}<tr><td><a href="{{ base }}/{{ x.id }}">{{ x.id }}</a></td><td>{{ x.fecha.strftime('%d/%m/%Y %H:%M') }}<br><small style="color:#707478">{{ x.quien or '' }}</small></td><td><a href="{{ base }}/{{ x.id }}">{{ x.archivo }}</a></td><td>{{ x.total }}</td><td>{{ x.creados }}</td><td>{{ x.errores }}</td><td>{{ {'revision':'Por confirmar','importando':'Importando','terminado':'Terminada','cortado':'Interrumpida','descartado':'Descartada'}.get(x.estado, x.estado) }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</div></div></div>
+<style>.im-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}@media(max-width:1000px){.im-cols{grid-template-columns:1fr}}
+.im-nota{color:#00797a;margin:0 0 16px}.im-p{display:flex;gap:16px;position:relative;padding-bottom:20px}.im-p>i{flex:0 0 30px;height:30px;border:2px solid #2f6fd6;color:#2f6fd6;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:600;z-index:1}
+.im-p:not(:last-child):before{content:"";position:absolute;left:14px;top:30px;bottom:0;width:2px;background:#2f6fd6}.im-p>div{flex:1;min-width:0}.im-p>div>b{color:#2f6fd6;display:inline-block;margin:5px 0}
+.im-p>div>.f{display:block;width:100%;max-width:340px}.im-p small{display:block;color:#707478;margin-top:4px}.im-mas{height:26px;padding:0 8px;margin-left:4px}.im-ck{display:block;font-weight:400;margin:2px 0 10px}
+.im-g{display:grid;grid-template-columns:150px minmax(0,240px);gap:8px 12px;align-items:center;margin-top:10px}.im-g label{font-weight:400;margin:0}.im-g .f{width:100%}.im-arch{display:table;position:relative;cursor:pointer;margin:0}.im-arch input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+#mgen{margin-top:8px}</style>
+<script>
+const CFG={{ cfgs|tojson }};
+document.querySelectorAll('.im-mas').forEach(b=>b.addEventListener('click',()=>{const d=document.getElementById(b.dataset.de);d.hidden=!d.hidden;b.firstElementChild.className='fa-regular fa-square-'+(d.hidden?'plus':'minus')}));
+document.getElementById('im-pl')?.addEventListener('change',e=>{for(const[k,v]of Object.entries(CFG[e.target.value]||{})){const s=document.querySelector('#fgen [name="'+k+'"]');if(s&&[...s.options].some(o=>o.value===v))s.value=v}});
+document.querySelector('.im-arch input').addEventListener('change',e=>{document.getElementById('narch').textContent=e.target.files[0]?.name||'Seleccionar plantilla'});
+document.getElementById('fsub').addEventListener('submit',()=>{const b=document.getElementById('bsub');b.disabled=true;b.textContent='Revisando…'});
+document.getElementById('fgen').addEventListener('submit',async e=>{e.preventDefault();const b=document.getElementById('bgen'),m=document.getElementById('mgen'),h=b.innerHTML;b.disabled=true;b.textContent='Leyendo el router…';m.textContent='';
+ try{const r=await fetch(e.target.action,{method:'POST',body:new FormData(e.target)});
+  if(!r.ok||!(r.headers.get('content-type')||'').includes('spreadsheet')){let t='No se pudo generar la plantilla';try{t=(await r.json()).error||t}catch(_){}throw new Error(t)}
+  const n=r.headers.get('x-registros'),a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=(r.headers.get('content-disposition')||'').match(/filename="([^"]+)"/)?.[1]||'clientes.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  m.style.color='#00797a';m.textContent=+n?'Plantilla descargada con '+n+' clientes del router.':'Plantilla descargada sin clientes: no hay registros nuevos en el router o elegiste la plantilla vacía.'}
+ catch(x){m.style.color='#c0392b';m.textContent=x.message}b.disabled=false;b.innerHTML=h});
+</script>{% endblock %}
