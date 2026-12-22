@@ -2,12 +2,14 @@
 según lo que el cliente tiene elegido en su ficha. El motor está en notificar.py."""
 from __future__ import annotations
 
+import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
+from . import envio_correo
 from . import notificar as nt
 from .db import engine, fila
 
@@ -51,8 +53,14 @@ def configuracion(request: Request, ok: str = "", error: str = "", cliente: int 
     ajustes = {k: nt.ajuste(k) for k in ("notif_auto", "notif_prueba_movil", "notif_prueba_correo")}
     ajustes.update(desde=nt.horario()[0], hasta=nt.horario()[1], hora_rec=nt.ajuste("notif_hora_recordatorios", "09:00"))
     ajustes["rec"] = {i: nt.regla_dias(i) for i in (1, 2, 3)}
+    from . import respaldo
+    ra, (cel, cor), cf = nt.reglas_alertas(), nt.destinos_alertas(), respaldo.conf()
+    alertas = {"filas": [{"clave": t[0], "nombre": t[1], **ra[t[0]], "enviados": env.get(t[0], {})} for t in nt.ALERTAS],
+               "celulares": ", ".join(cel), "correos": ", ".join(cor), "correo_activo": envio_correo.activo(),
+               "tg": cf["activo"] and cf["alertas"] and bool(cf["token"]) and bool(respaldo.grupos("alertas")),
+               "grupos": ", ".join(str(g.get("titulo") or g.get("nombre") or "") for g in respaldo.grupos("alertas"))}
     from .main import pagina
-    return pagina(request, "mensajeria_config.html", titulo="Configuración de mensajes", filas=filas_, proximos=PROXIMOS,
+    return pagina(request, "mensajeria_config.html", titulo="Configuración de mensajes", filas=filas_, proximos=PROXIMOS, al=alertas,
                   canales=canales, aj=ajustes, ok=ok, error=error, prueba=prueba, tipos=[(t[0], t[1]) for t in nt.TIPOS],
                   cliente=cliente or "", tipo=tipo, wapl=nt.wa_plantillas(), vars_wa=nt.VARS_WA)
 
@@ -110,6 +118,49 @@ async def guardar(request: Request):
     from . import crud
     crud.log(0, _op(request), "Mensajeria: configuración de mensajes guardada")
     return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Configuración guardada"), status_code=303)
+
+
+@r.post("/mensajeria/configuracion/alertas")
+async def alertas_guardar(request: Request):
+    """Alertas internas (router / nodo caído): canales, celulares y correos del personal, y plantilla de Meta."""
+    f = await request.form()
+    nt.tablas()
+    volver = lambda **k: RedirectResponse("/mensajeria/configuracion?" + "&".join(f"{a}={quote(b)}" for a, b in k.items()) + "#alertas", status_code=303)  # noqa: E731
+    cel, cor = [], nt.partir(f.get("correos"))
+    for x in [y for y in re.split(r"[,;\n]+", f.get("celulares") or "") if y.strip()]:
+        n = re.sub(r"[\s+()-]", "", x)
+        n = n[2:] if len(n) == 11 and n.startswith("51") else n
+        if not re.fullmatch(r"9\d{8}", n):
+            return volver(error=f"Celular no válido: {x.strip()} (9 dígitos, separados por coma)")
+        cel.append(n)
+    malo = next((x for x in cor if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x)), None)
+    if malo:
+        return volver(error=f"Correo no válido: {malo}")
+    from . import crud
+    with engine.begin() as c:
+        for t in nt.ALERTAS:
+            v = {k: int(f.get(f"{t[0]}__{k}") == "1") for k in ("sms", "wa", "correo", "telegram")}
+            c.execute(text("INSERT INTO iw_msg_reglas (tipo, sms, wa, correo, telegram, por, fecha) VALUES (:t, :sms, :wa, :correo, :telegram, :p, NOW()) "
+                           "ON DUPLICATE KEY UPDATE sms=:sms, wa=:wa, correo=:correo, telegram=:telegram, por=:p, fecha=NOW()"),
+                      {"t": t[0], "p": _op(request), **v})
+            nombre = "".join(ch for ch in (f.get(f"{t[0]}__nombre") or "").strip().lower() if ch.isalnum() or ch == "_")[:120]
+            c.execute(text("INSERT INTO iw_msg_wa_plantillas (tipo, nombre, idioma, categoria, variables, boton, por, fecha) "
+                           "VALUES (:t, :n, 'es', 'UTILITY', 'nombre_nodo,fecha', '', :p, NOW()) ON DUPLICATE KEY UPDATE nombre=:n, por=:p, fecha=NOW()"),
+                      {"t": t[0], "n": nombre, "p": _op(request)})
+    crud.ajustes_guardar({"sms_numero": ",".join(dict.fromkeys(cel)), "correo_notificacion": ",".join(dict.fromkeys(cor))})
+    crud.log(0, _op(request), "Alertas internas de router caído: canales y destinos guardados")
+    return volver(ok="Alertas internas guardadas")
+
+
+@r.post("/mensajeria/configuracion/alertas/probar")
+def alertas_probar(request: Request):
+    from . import crud, respaldo
+    res = respaldo.alertar(True, "NODO DE PRUEBA", "0.0.0.0", prueba=True)
+    n = [f"{t}: {res[k]}" for k, t in (("telegram", "Telegram (grupos)"), ("sms", "SMS en cola"), ("wa", "WhatsApp en cola"), ("correo", "correos en cola")) if res.get(k)]
+    crud.log(0, _op(request), "Alerta de prueba de router caído: " + (", ".join(n) or "sin destino"))
+    if not n:
+        return RedirectResponse("/mensajeria/configuracion?error=" + quote("La prueba no salió por ningún canal: revisa los canales marcados y los destinos") + "#alertas", status_code=303)
+    return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Alerta de prueba: " + ", ".join(n)) + "#alertas", status_code=303)
 
 
 @r.post("/mensajeria/configuracion/general")

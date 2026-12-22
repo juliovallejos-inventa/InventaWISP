@@ -696,3 +696,79 @@ def _bucle():
 def iniciar():
     import threading
     threading.Thread(target=_bucle, daemon=True, name="avisos-clientes").start()
+
+
+# ---------------------------------------------------------------- alertas internas (al personal, no a clientes)
+# Julio 21/12: elegir en Configuración de mensajes por dónde sale el aviso de router/nodo caído y de vuelta en línea.
+# clave, nombre, plantilla SMS/WhatsApp, plantilla correo, por defecto (sms, wa, correo, telegram) = como salía antes
+ALERTAS = [("router_caido", "Router / nodo caído", "sms_nodo_caido", "downnodo", (1, 0, 0, 1)),
+           ("router_conectado", "Router / nodo conectado otra vez", "sms_nodo_conectado", "upnodo", (1, 0, 0, 1))]
+
+
+def reglas_alertas() -> dict:
+    tablas()
+    g = {x["tipo"]: x for x in filas("SELECT * FROM iw_msg_reglas WHERE tipo LIKE 'router\\_%'")}
+    return {t[0]: ({k: int(g[t[0]][k]) for k in ("sms", "wa", "correo", "telegram")} if t[0] in g
+                   else dict(zip(("sms", "wa", "correo", "telegram"), t[4]))) for t in ALERTAS}
+
+
+def partir(v: str) -> list[str]:
+    return [x for x in re.split(r"[,;\s]+", v or "") if x]
+
+
+def destinos_alertas() -> tuple[list[str], list[str]]:
+    """Celulares y correos del personal (los mismos de Ajustes › General: Emisor/Router Caído)."""
+    v = {x["setting"]: x["value"] for x in filas("SELECT setting, value FROM tblconfiguration WHERE setting IN ('sms_numero', 'correo_notificacion')")}
+    return ([x for x in partir(v.get("sms_numero")) if x.lstrip("+").isdigit()], [x for x in partir(v.get("correo_notificacion")) if "@" in x])
+
+
+def alerta_router(caido: bool, nodo: str, ip: str, prueba: bool = False) -> dict:
+    """Pone en cola la alerta por SMS, WhatsApp y correo según Configuración de mensajes. Devuelve {canal: cantidad} y
+    'telegram': si toca mandarla a los grupos (lo hace respaldo.py). Un canal con problemas no frena a los demás."""
+    t = ALERTAS[0 if caido else 1]
+    regla = reglas_alertas()[t[0]]
+    ahora = datetime.now()
+    d = {"nombre_nodo": nodo, "ip_nodo": ip, "fecha": f"{ahora:%d/%m/%Y %H:%M}"}
+    pre = "PRUEBA - " if prueba else ""
+    cel, cor = destinos_alertas()
+    res = {"telegram": bool(regla["telegram"])}
+
+    def anotar(c, canal):
+        if not prueba:
+            _anotar(c, t[0], 0, ahora.strftime("%Y%m%d%H%M%S ") + nodo, canal)
+
+    if (regla["sms"] or regla["wa"]) and cel:
+        msj = pre + (_texto(_render((_plantilla(t[2]) or {}).get("html") or "", d))
+                     or f"Router {'desconectado' if caido else 'conectado'}: {nodo} ({ip}) {d['fecha']}")
+        for canal, prov in (("sms", 3), ("wa", WA)):
+            if not regla[canal]:
+                continue
+            try:
+                tpl = None
+                if canal == "wa":
+                    pl = wa_plantillas().get(t[0])
+                    tpl = params_wa(t[0], {"nombre_nodo": pre + nodo, "fecha": d["fecha"]}, {**pl, "variables": "nombre_nodo,fecha", "boton": ""}) if pl else None
+                with engine.begin() as c:
+                    for n in cel:
+                        c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
+                                       "VALUES (0, NOW(), :n, 'pendiente', :m, :p, '', '', NOW(), 0, :f)"),  # w=0: a cualquier hora
+                                  {"n": n, "m": _lat1(msj)[:1000], "p": prov, "f": json.dumps(tpl, ensure_ascii=False) if tpl else ""})
+                    anotar(c, canal)
+                res[canal] = len(cel)
+            except Exception:  # noqa: BLE001
+                res[canal] = 0
+    if regla["correo"] and cor:
+        try:
+            p = _plantilla(t[3]) or {}
+            from .diseno import ajustes as _aj
+            cuerpo = _render(p.get("html") or "", {**{k: _html.escape(str(v)) for k, v in d.items()}, "url_logo": _aj()["url_logo_correo"]})
+            if not cuerpo.strip():
+                cuerpo = f"<p>Router {'desconectado' if caido else 'conectado'}: <b>{_html.escape(nodo)}</b> ({_html.escape(ip)}) {d['fecha']}</p>"
+            with engine.begin() as c:
+                for m in cor:
+                    _cola_correo(c, 0, m, (pre + ("Nodo caído: " if caido else "Nodo en línea: ") + nodo)[:50], cuerpo, "", 0)
+                anotar(c, "correo")
+            res["correo"] = len(cor)
+        except Exception:  # noqa: BLE001
+            res["correo"] = 0
+    return res

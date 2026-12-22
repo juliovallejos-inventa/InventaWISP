@@ -234,16 +234,24 @@ def _avisar_router(sv: dict, caido: bool):
                   {"d": f"{sv['nodo']} {'no responde' if caido else 'volvió a responder'} ({datetime.now():%d/%m/%Y %H:%M})",
                    "t": 0 if caido else 4, "ti": titulo})
     crud.log(0, 0, titulo)
+    alertar(caido, sv["nodo"], ip)
+
+
+def alertar(caido: bool, nodo: str, ip: str, prueba: bool = False) -> dict:
+    """Alerta al personal por los canales de Ajustes › Configuración de mensajes (SMS, WhatsApp, correo y Telegram)."""
+    from . import notificar
+    try:
+        res = notificar.alerta_router(caido, nodo, ip, prueba)
+    except Exception:  # noqa: BLE001  (si falla la cola, Telegram igual sale)
+        res = {"telegram": True}
+    toca, res["telegram"] = res["telegram"], 0
     cf = conf()
-    if cf["activo"] and cf["alertas"] and cf["token"]:
+    if toca and cf["activo"] and cf["alertas"] and cf["token"]:
         for g in grupos("alertas"):
-            tg_texto(("🔴 " if caido else "🟢 ") + f"<b>{titulo}</b>\n{datetime.now():%d/%m/%Y %H:%M}", cf, g["chat_id"])
-    nums = [n for n in (valor("SELECT value FROM tblconfiguration WHERE setting='sms_numero'") or "").replace(";", ",").replace(" ", ",").split(",")
-            if n.strip().isdigit()]
-    if nums:
-        from . import sms
-        for n in nums:
-            sms.encolar(0, n.strip(), f"Inventa ISP: {titulo} {datetime.now():%d/%m %H:%M}")
+            tit = f"Router {'desconectado' if caido else 'conectado'} - {ip} ({nodo})"
+            if not tg_texto(("🧪 PRUEBA · " if prueba else "") + ("🔴 " if caido else "🟢 ") + f"<b>{tit}</b>\n{datetime.now():%d/%m/%Y %H:%M}", cf, g["chat_id"]):
+                res["telegram"] += 1
+    return res
 
 
 def _avisar_respaldo(r: dict, caido: bool):

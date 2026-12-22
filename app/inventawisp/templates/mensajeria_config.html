@@ -49,6 +49,31 @@ document.querySelectorAll('.mc-rec-f select').forEach(s=>{h(s);s.addEventListene
 Lo que se genera de madrugada (facturas 03:30) espera al horario para salir por SMS, WhatsApp y Telegram; el correo sale a cualquier hora.</p>
 </div></div>
 
+<form method="post" action="/mensajeria/configuracion/alertas" id="alertas">
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-tower-broadcast"></i>&nbsp; Alertas internas: caída de nodo (para el personal)</div><div class="panel-cuerpo">
+<p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px">El sistema revisa los routers cada minuto y avisa si uno falla 3 veces seguidas, y otra vez cuando vuelve. Elige por dónde llega. Sale a cualquier hora y no depende de los avisos a clientes.</p>
+<div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:13px;min-width:760px"><thead><tr><th style="text-align:left">Alerta</th><th style="text-align:left">Al celular, por</th>
+<th style="text-align:center"><i class="fa-solid fa-envelope" style="color:#e8710a"></i> Correo</th><th style="text-align:center"><i class="fa-brands fa-telegram" style="color:#229ed9"></i> Telegram</th><th style="text-align:left">Plantilla de Meta para WhatsApp</th><th style="text-align:right">30 días</th></tr></thead><tbody>
+{% for f in al.filas %}<tr><td><b>{{ f.nombre }}</b></td>
+<td><span class="mc-tog"><label class="s"><input type="checkbox" name="{{ f.clave }}__sms" value="1" {{ 'checked' if f.sms }}><i class="fa-solid fa-comment-sms"></i> SMS</label><label class="w"><input type="checkbox" name="{{ f.clave }}__wa" value="1" {{ 'checked' if f.wa }}><i class="fa-brands fa-whatsapp"></i> WhatsApp</label></span></td>
+<td style="text-align:center"><input type="checkbox" name="{{ f.clave }}__correo" value="1" {{ 'checked' if f.correo }}></td>
+<td style="text-align:center"><input type="checkbox" name="{{ f.clave }}__telegram" value="1" {{ 'checked' if f.telegram }}></td>
+<td><input class="f" name="{{ f.clave }}__nombre" value="{{ (wapl.get(f.clave) or {}).nombre or '' }}" placeholder="p. ej. {{ f.clave }}_inventa" style="width:210px"></td>
+<td style="text-align:right;font-size:12px;white-space:nowrap">{% for k, n in f.enviados.items() %}{{ {'sms': 'SMS', 'wa': 'WhatsApp', 'correo': 'Correo'}.get(k, k) }} {{ n }}{{ ' · ' if not loop.last }}{% else %}<span style="color:#98a2b3">—</span>{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="mc-gen" style="margin-top:12px">
+<div style="flex:1;min-width:260px"><label>Celulares del personal (separados por coma)</label><input class="f" name="celulares" value="{{ al.celulares }}" placeholder="999888777, 988777666" style="width:100%"></div>
+<div style="flex:1;min-width:260px"><label>Correos del personal (separados por coma)</label><input class="f" name="correos" value="{{ al.correos }}" placeholder="soporte@empresa.com" style="width:100%"></div></div>
+<p style="font-size:12px;color:#5a6b85;margin:10px 0">Estado de los canales: SMS <span class="mc-est {{ 'mc-on' if canales.sms and canales.sms_auto else 'mc-off' }}">{{ 'activo' if canales.sms and canales.sms_auto else 'envío automático apagado: no llega' }}</span>
+· WhatsApp <span class="mc-est {{ 'mc-on' if canales.wa else 'mc-off' }}">{{ 'activo' if canales.wa else 'sin configurar: no llega' }}</span>
+· Correo <span class="mc-est {{ 'mc-on' if al.correo_activo else 'mc-off' }}">{{ 'activo' if al.correo_activo else 'apagado: no llega' }}</span>
+· Telegram <span class="mc-est {{ 'mc-on' if al.tg else 'mc-off' }}">{{ ('activo: ' ~ al.grupos) if al.tg else 'apagado: no llega' }}</span><br>
+WhatsApp y SMS se configuran en <a href="/ajustes/sms">Ajustes › Mensajeria</a>; los grupos de Telegram, en <a href="/ajustes/cloud">Ajustes › Cloud</a>. La plantilla de Meta lleva {{ '{{1}}' }} = nodo y {{ '{{2}}' }} = fecha y hora; sin plantilla, WhatsApp solo llega si ese celular escribió en las últimas 24 h.</p>
+<button class="btn azul"><i class="fa-solid fa-floppy-disk"></i> Guardar alertas</button>
+<button class="btn" type="submit" form="al-probar"><i class="fa-solid fa-flask"></i> Enviar alerta de prueba</button>
+</div></div></form>
+<form method="post" action="/mensajeria/configuracion/alertas/probar" id="al-probar" onsubmit="return confirm('Se enviará una alerta marcada como PRUEBA por los canales guardados. ¿Continuar?')"></form>
+
 <form method="post" action="/mensajeria/configuracion">
 <div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn azul"><i class="fa-solid fa-floppy-disk"></i> Guardar</button></div>
 <div class="panel"><div class="panel-cuerpo" style="padding:0;overflow-x:auto">
@@ -66,8 +91,7 @@ Lo que se genera de madrugada (facturas 03:30) espera al horario para salir por 
 <tr class="mc-g"><td colspan="5">PRÓXIMAMENTE</td></tr>
 {% for g, n in proximos %}<tr style="color:#98a2b3"><td>{{ n }}<br><small>{{ g }}</small></td><td colspan="4"><small>Aún no se envía solo: se agrega en una siguiente etapa.</small></td></tr>{% endfor %}
 </tbody></table></div></div>
-<p style="font-size:12px;color:#5a6b85">Los textos se editan en <a href="/ajustes/plantillas">Ajustes › Editor plantillas</a> (SMS nueva factura, SMS recordatorio, SMS de corte, SMS confirmación de pago, SMS bienvenida, SMS servicio reconectado; WhatsApp usa el mismo texto que el SMS salvo que le pongas una plantilla de Meta más abajo).
-Las alertas internas al personal (router caído, respaldos) no están aquí: siguen saliendo por SMS a los números de Ajustes › General y por los grupos de Telegram.</p>
+<p style="font-size:12px;color:#5a6b85">Los textos se editan en <a href="/ajustes/plantillas">Ajustes › Editor plantillas</a> (SMS nueva factura, SMS recordatorio, SMS de corte, SMS confirmación de pago, SMS bienvenida, SMS servicio reconectado; WhatsApp usa el mismo texto que el SMS salvo que le pongas una plantilla de Meta más abajo).</p>
 </form>
 
 <form method="post" action="/mensajeria/configuracion/whatsapp" id="wa-plantillas">
