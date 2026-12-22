@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% include "_pestanas.html" %}
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<form method="post"><div class="op-grid"><div>
+<h3 class="subt">Datos del rol</h3><div class="form-h">
+<label>Nombre *</label><div><input class="f" name="nombre" value="{{ rol.nombre or '' }}" required maxlength="80" style="width:100%" placeholder="Ej. Vendedor-Coordinador-ERP"></div>
+<label>Descripción</label><div><input class="f" name="descripcion" value="{{ rol.descripcion or '' }}" maxlength="250" style="width:100%" placeholder="Para qué es este rol"></div>
+<label>Asignar a</label><div><select class="f" name="asignar" multiple data-tagsel style="width:100%">{% set ya = ops|map(attribute='id')|list %}{% for o in operadores %}{% if o.id not in ya %}<option value="{{ o.id }}">{{ o.nombre }}</option>{% endif %}{% endfor %}</select><small style="color:#707478">Los operadores que elijas pasan a este rol al guardar.</small></div></div>
+<h3 class="subt">Operadores con este rol ({{ ops|length }})</h3>
+{% for o in ops %}<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--borde);padding:6px 0"><span><a href="/ajustes/operadores/{{ o.id }}">{{ o.nombre }}</a> <small style="color:#707478">{{ o.username }}</small></span>
+<button class="btn" style="height:24px" formaction="/ajustes/operadores/roles/{{ rol.id }}/quitar/{{ o.id }}" formnovalidate onclick="return confirm('¿Quitar a {{ o.nombre|e }} de este rol? Conserva los permisos que tiene y queda como Personalizado.')"><i class="fa-solid fa-user-minus"></i> Quitar del rol</button></div>
+{% else %}<p style="color:#707478">Nadie tiene este rol todavía.</p>{% endfor %}
+<p style="color:#b86e00;margin-top:12px"><i class="fa-solid fa-circle-info"></i> Al guardar, los permisos de la derecha se aplican a todos los operadores de este rol. Deben cerrar sesión y volver a entrar para verlos.</p>
+</div>
+<div><h3 class="subt">Permisos del rol</h3>{% include "_permisos_arbol.html" %}</div></div>
+<div style="text-align:center;margin-top:16px"><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar rol</button> <a class="btn" href="/ajustes/operadores/roles">Volver</a>
+{% if rol.id and not ops %} <button class="btn" style="color:#c0392b" formaction="/ajustes/operadores/roles/{{ rol.id }}/eliminar" formnovalidate onclick="return confirm('¿Eliminar este rol?')"><i class="fa-solid fa-trash"></i> Eliminar rol</button>{% endif %}</div></form>
+</div></div>
+<style>.op-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px}@media(max-width:1100px){.op-grid{grid-template-columns:1fr}}</style>{% endblock %}

@@ -1428,3 +1428,5 @@ from . import proformas as _proformas  # noqa: E402
 app.include_router(_proformas.r)
 from . import mensajeria_cfg as _mensajeria_cfg  # noqa: E402
 app.include_router(_mensajeria_cfg.r)
+from . import roles_permisos as _roles_permisos  # noqa: E402
+app.include_router(_roles_permisos.r)

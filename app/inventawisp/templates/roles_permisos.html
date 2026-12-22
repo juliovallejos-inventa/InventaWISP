@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% include "_pestanas.html" %}
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cab azul">Roles y permisos<span class="der"><a class="btn" style="height:24px" href="/ajustes/operadores/roles/nuevo"><i class="fa-solid fa-plus"></i> Nuevo rol</a></span></div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<p style="color:#707478;margin:0 0 12px">Aquí se editan los permisos de cada rol. Al guardar un rol, sus permisos se aplican a todos los operadores que lo tienen. El rol de cada operador se elige en su ficha (pestaña Operadores).</p>
+<table class="t no-dt"><thead><tr><th>Rol</th><th>Descripción</th><th>Permisos activos</th><th>Operadores</th><th></th></tr></thead><tbody>
+{% for x in roles %}<tr><td><a href="/ajustes/operadores/roles/{{ x.id }}"><b>{{ x.nombre }}</b></a></td><td>{{ x.descripcion }}</td><td>{{ x.activos }} de {{ x.total }}</td>
+<td><b>{{ x.n }}</b>{% if x.ops %} <small style="color:#707478">· {{ x.ops }}</small>{% endif %}</td>
+<td><a class="btn" style="height:26px" href="/ajustes/operadores/roles/{{ x.id }}"><i class="fa-solid fa-pen"></i> Editar permisos</a></td></tr>
+{% else %}<tr><td colspan="5" style="text-align:center;color:#707478;padding:20px">Aún no hay roles. Crea el primero con «Nuevo rol».</td></tr>{% endfor %}
+</tbody></table></div></div>{% endblock %}

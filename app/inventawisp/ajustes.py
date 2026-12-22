@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 
-from . import crud, mensajes_factura, permisos
+from . import crud, mensajes_factura, permisos, roles_permisos
 from .crud import Campo
 from .db import engine, fila, filas, valor
 
@@ -269,8 +269,11 @@ def operadores(request: Request, ver: str = "activos"):
     accesos.tablas()
     ver = ver if ver in ("activos", "desactivados", "todos") else "activos"
     cond = {"activos": "l.estado=1", "desactivados": "l.estado<>1", "todos": "1=1"}[ver]
-    lista = filas("SELECT l.id, l.nombre, l.username, l.correo, l.privilege, l.estado, COALESCE(a.dni, '') dni, COALESCE(a.solo_erp, 0) solo_erp, COALESCE(a.perfil, '') perfil "
-                  f"FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id WHERE {cond} ORDER BY l.id")
+    roles_permisos.tablas()
+    lista = filas("SELECT l.id, l.nombre, l.username, l.correo, l.privilege, l.estado, COALESCE(a.dni, '') dni, COALESCE(a.solo_erp, 0) solo_erp, COALESCE(a.perfil, '') perfil, "
+                  "COALESCE(rp.nombre, IF(l.id=1, 'Todo (principal)', 'Personalizado')) rol_perm "
+                  f"FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id LEFT JOIN iw_operador_rol orl ON orl.login_id=l.id "
+                  f"LEFT JOIN iw_roles_permisos rp ON rp.id=orl.rol_id WHERE {cond} ORDER BY l.id")
     n = {k: valor(f"SELECT COUNT(*) FROM login l WHERE {c}") for k, c in (("activos", "l.estado=1"), ("desactivados", "l.estado<>1"), ("todos", "1=1"))}
     filtros = ('<select class="f" name="ver" onchange="this.form.submit()">' + "".join(
         f'<option value="{k}" {"selected" if k == ver else ""}>{t} ({n[k]})</option>'
@@ -282,8 +285,9 @@ def operadores(request: Request, ver: str = "activos"):
         x["est"] = "HABILITADO" if int(x["estado"] or 0) == 1 else "DESHABILITADO"
         x["est_color"] = "#00acac" if x["est"] == "HABILITADO" else "#b6c2c9"
     return _pagina(request, "lista.html", titulo="Gestión personal", pk="id", filas=lista, filtros=filtros,
+                   pestanas=roles_permisos.PESTANAS, pestana="operadores",
                    columnas=[("id", "ID", ""), ("nombre", "Nombre", "link"), ("username", "Usuario", ""), ("dni", "DNI", ""),
-                             ("correo", "Correo", ""), ("rol", "Rol", ""), ("alcance", "Tipo ERP / acceso", "lbl"), ("est", "Estado", "lbl")],
+                             ("correo", "Correo", ""), ("rol", "Rol", ""), ("rol_perm", "Rol de permisos", ""), ("alcance", "Tipo ERP / acceso", "lbl"), ("est", "Estado", "lbl")],
                    url_nuevo="/ajustes/operadores/nuevo", url_editar="/ajustes/operadores/{id}", sin_modal_nuevo=True, sin_modal_editar=True,
                    # Un operador creado no se elimina (pedido de Julio, 07/12/2026): solo se activa o desactiva y conserva su historial
                    acciones=[{"post": "/ajustes/operadores/{id}/estado", "titulo": "Activar / desactivar", "icono": "fa-solid fa-power-off",
@@ -303,7 +307,9 @@ def operador_form(request: Request, oid: int = 0):
     erp = accesos.de_operador(oid)
     return _pagina(request, "operador.html", titulo="Editar Operador" if oid else "Nuevo Operador", valores=v, roles=ROLES,
                    routers=routers, permisos=permisos.vista(v.pop("acceso", "")), erp=erp, roles_erp=ROLES_ERP,
-                   tipos_erp=accesos.TIPOS_ERP, perfiles_erp={k: ["p:" + x for x in accesos.PERFILES.get(k, [])] for k, _ in accesos.TIPOS_ERP})
+                   tipos_erp=accesos.TIPOS_ERP, perfiles_erp={k: ["p:" + x for x in accesos.PERFILES.get(k, [])] for k, _ in accesos.TIPOS_ERP},
+                   roles_perm=roles_permisos.roles(), rol_actual=roles_permisos.de_operador(oid),
+                   roles_campos={str(x["id"]): roles_permisos.campos_de(x["id"]) for x in roles_permisos.roles()})
 
 
 @r.post("/ajustes/operadores/{oid:int}")
@@ -328,7 +334,13 @@ async def operador_guardar(request: Request, oid: int = 0):
         if valor("SELECT COUNT(*) FROM login WHERE username=:u AND id<>:i", u=datos["username"], i=oid):
             raise ValueError("Ese usuario ya existe")
         actual = valor("SELECT acceso FROM login WHERE id=:i", i=oid) if oid else ""
-        datos["acceso"] = permisos.guardar(actual or "", form)
+        rol_perm = int(form.get("rol_perm") or 0) if str(form.get("rol_perm") or "").isdigit() else 0
+        if rol_perm and oid == 1:
+            raise ValueError("El administrador principal no lleva rol de permisos")
+        if rol_perm:  # con rol: los permisos son los del rol (los interruptores van deshabilitados y no llegan)
+            datos["acceso"] = permisos.guardar(actual or "", {c: "1" for c in roles_permisos.campos_de(rol_perm)})
+        else:
+            datos["acceso"] = permisos.guardar(actual or "", form)
         from . import accesos
         perfil = datos["privilege"][4:] if datos["privilege"].startswith("erp:") else ""
         if perfil and perfil not in dict(accesos.TIPOS_ERP):
@@ -346,6 +358,7 @@ async def operador_guardar(request: Request, oid: int = 0):
                          new_password="", twofactor="")
         oid = crud.guardar("login", "id", oid, datos)
         accesos.guardar_operador(oid, dni, solo_erp, int(request.state.op["id"]), perfil)
+        roles_permisos.asignar(oid, rol_perm)
         from . import acceso as _acceso
         _acceso.olvidar(oid)  # los permisos nuevos rigen de inmediato
         if clave:
