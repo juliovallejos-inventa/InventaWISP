@@ -180,7 +180,7 @@ def ultimo(cid: int, sin: int = 0) -> dict | None:
 
 
 def _empresa(eid: int) -> dict:
-    """Datos de la empresa del grupo; quién firma sale del último contrato de esa misma empresa."""
+    """Datos de la empresa del grupo; quién firma sale de Empresas del grupo y, si está vacío, del último contrato de esa empresa."""
     e = fila("SELECT * FROM iw_rrhh_empresas WHERE id=:e", e=eid)
     if not e:
         return {}
@@ -189,9 +189,12 @@ def _empresa(eid: int) -> dict:
     ant = fila("SELECT k.datos FROM iw_corp_contratos k JOIN iw_corp_documentos d ON d.id=k.documento_id WHERE d.empresa_id=:e ORDER BY d.id DESC LIMIT 1", e=eid)
     if ant:
         a = json.loads(ant["datos"] or "{}")
-        d.update({k: a.get(k) or d.get(k, "") for k in ("emp_firma", "emp_firma_dni", "emp_firma_cargo", "emp_domicilio", "ciudad")})
+        d.update({k: a.get(k) or d.get(k, "") for k in ("emp_firma", "emp_firma_dni", "emp_firma_cargo", "ciudad")})
+        d["emp_domicilio"] = d["emp_domicilio"] or a.get("emp_domicilio") or ""
     elif e["ruc"] == "20538955061":  # como en el modelo de contrato de Julio
         d.update(emp_firma="Julio Arnulfo Vallejos Torres", emp_firma_cargo="Gerente General")
+    if e.get("firma"):
+        d.update(emp_firma=e["firma"], emp_firma_dni=e.get("firma_dni") or "", emp_firma_cargo=e.get("firma_cargo") or "")
     return d
 
 

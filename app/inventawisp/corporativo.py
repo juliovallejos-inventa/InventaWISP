@@ -79,6 +79,7 @@ def tablas():
         for col, tipo in (("direccion", "VARCHAR(200) NOT NULL DEFAULT ''"), ("telefonos", "VARCHAR(150) NOT NULL DEFAULT ''"),
                           ("correos", "VARCHAR(250) NOT NULL DEFAULT ''"), ("web", "VARCHAR(120) NOT NULL DEFAULT ''"),
                           ("logo", "VARCHAR(255) NOT NULL DEFAULT ''"), ("factura_modo", "VARCHAR(10) NOT NULL DEFAULT 'inventa'"),
+                          ("firma", "VARCHAR(150) NOT NULL DEFAULT ''"), ("firma_dni", "VARCHAR(20) NOT NULL DEFAULT ''"), ("firma_cargo", "VARCHAR(100) NOT NULL DEFAULT ''"),
                           ("serie_proforma", "VARCHAR(10) NOT NULL DEFAULT 'PRF'")):
             c.execute(text(f"ALTER TABLE iw_rrhh_empresas ADD COLUMN IF NOT EXISTS {col} {tipo}"))
         c.execute(text(
@@ -683,8 +684,10 @@ def empresas_pag(request: Request):
     cuentas = {}
     for x in filas("SELECT * FROM iw_rrhh_empresa_cuentas ORDER BY orden, id"):
         cuentas.setdefault(int(x["empresa_id"]), []).append(x)
+    from . import contratos as ct
     for e in emp:
         e["cuentas"] = cuentas.get(int(e["id"]), [])
+        e["fir"] = ct._empresa(int(e["id"]))
     return _pagina(request, "corp_empresas.html", titulo="Empresas del grupo", emp=emp, editar=puede(request, "empresas/editar"),
                    TIPOS_CUENTA=TIPOS_CUENTA, MONEDAS=MONEDAS, FACTURA_MODO=FACTURA_MODO)
 
@@ -706,6 +709,9 @@ async def empresa_datos(request: Request, eid: int):
          "serie_proforma": "".join(ch for ch in str(f.get("serie_proforma") or "PRF").upper() if ch.isalnum())[:10] or "PRF"}
     if f.get("nombre_corto") is not None:
         d["nombre_corto"] = _txt(f.get("nombre_corto"), 60)
+    for k, n in (("firma", 150), ("firma_dni", 20), ("firma_cargo", 100)):
+        if f.get(k) is not None:
+            d[k] = _txt(f.get(k), n)
     try:
         up = f.get("logo")
         if getattr(up, "filename", ""):
