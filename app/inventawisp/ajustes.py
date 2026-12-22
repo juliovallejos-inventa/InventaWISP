@@ -55,6 +55,15 @@ SECCIONES = [
     ("actualizar", "fa-solid fa-cloud-arrow-up", "Actualizar sistema", "/ajustes/actualizar"),
 ]
 
+# Julio 21/12: la pantalla de Ajustes va agrupada por uso
+GRUPOS = [
+    ("Empresa y usuarios", ["general", "operadores", "aspecto"]),
+    ("Facturación y cobros", ["facturacion", "automatico", "fe", "pasarela"]),
+    ("Clientes y atención", ["masivos", "importar", "predeterminado", "zonas", "personalizados", "portal", "tickets", "zendesk"]),
+    ("Mensajes y avisos", ["sms", "correo", "notificafactura", "plantillas", "alertasventas"]),
+    ("Sistema y conexiones", ["server", "sistema", "database", "cloud", "google", "freeradius", "crontab", "logs", "actualizar"]),
+]
+
 
 def _pagina(request, nombre, **ctx):
     from .main import pagina
@@ -74,16 +83,21 @@ def _todos(grupos):
 
 @r.get("/ajustes")
 def inicio(request: Request):
-    tiles = "".join(
-        (f'<a href="{u}" class="aj-c"><i class="{i}"></i><span>{n}</span></a>' if u else
-         f'<span class="aj-c off" title="Inventa no lo usa"><i class="{i}"></i><span>{n}</span></span>')
-        for _, i, n, u in SECCIONES)
-    html = ('<style>.aj-grid{display:grid;grid-template-columns:repeat(auto-fill,136px);gap:24px 32px;padding:6px}'
+    def tile(i, n, u):
+        return (f'<a href="{u}" class="aj-c"><i class="{i}"></i><span>{n}</span></a>' if u else
+                f'<span class="aj-c off" title="Inventa no lo usa"><i class="{i}"></i><span>{n}</span></span>')
+    por = {k: (i, n, u) for k, i, n, u in SECCIONES}
+    grupos = [(t, [k for k in ks if k in por]) for t, ks in GRUPOS]
+    otros = [k for k in por if not any(k in ks for _, ks in grupos)]  # uno nuevo sin grupo nunca queda escondido
+    if otros:
+        grupos.append(("Otros", otros))
+    cuerpo = "".join(f'<section class="aj-g"><h3>{t}</h3><div class="aj-grid">{"".join(tile(*por[k]) for k in ks)}</div></section>' for t, ks in grupos if ks)
+    html = ('<style>.aj-g{margin:0 0 26px}.aj-g h3{font-size:15px;font-weight:600;color:inherit;margin:0 6px 12px;padding-bottom:8px;'
+            'border-bottom:1px solid var(--borde)}.aj-grid{display:grid;grid-template-columns:repeat(auto-fill,136px);gap:20px 32px;padding:6px}'
             '.aj-c{width:136px;height:136px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;'
             'justify-content:center;gap:10px;color:#1c2737;text-align:center;font-size:13px;font-weight:500;line-height:1.25;padding:0 12px;'
             'box-shadow:0 1px 2px rgba(0,0,0,.05)}.aj-c i{font-size:34px;color:#1c2737}a.aj-c:hover{text-decoration:none;'
-            'box-shadow:0 0 0 3px #2f6fd6}.aj-c.off{opacity:.35}</style>'
-            f'<div class="aj-grid">{tiles}</div>')
+            'box-shadow:0 0 0 3px #2f6fd6}.aj-c.off{opacity:.35}</style>' + cuerpo)
     # con pagina() para que lleve el tema del usuario (antes salía siempre en Clásico) y las reglas de permisos
     return _pagina(request, "vacio.html", html=html, titulo="Ajustes")
 
