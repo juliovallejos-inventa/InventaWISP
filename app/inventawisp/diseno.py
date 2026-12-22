@@ -78,7 +78,16 @@ def contexto(fid: int) -> dict:
     return {"f": f, "a": ajustes(), "mes": MESES[periodo.month - 1], "anio": periodo.year, "emitido": emit, "venc": venc, "corte": corte,
             "ini": ini, "fin": fin, "items": items, "plan": (plan or {}).get("plan") or "", "total": total, "sub": sub, "igv": total - sub,
             "deuda": deuda, "pagos": cobrado, "a_pagar": (total - cobrado if f["estado"] == "No pagado" else Decimal(0)) + deuda,
-            "hist": hist, "pagado": f["estado"] == "pagado", "mensaje_personalizado": _msj(cid), "nombre_corto": (f["nombre"] or "").split()[0].title() if f["nombre"] else ""}
+            "hist": hist, "pagado": f["estado"] == "pagado", "mensaje_personalizado": _msj(cid), "nombre_corto": _saludo(f["nombre"], f["cedula"])}
+
+
+def _saludo(nombre, doc) -> str:
+    """«Hola Zoila» a una persona; a una empresa (RUC 20…) se le saluda con su razón social completa, no con la primera palabra."""
+    n = " ".join((nombre or "").split())
+    if not n:
+        return ""
+    d = "".join(ch for ch in str(doc or "") if ch.isdigit())
+    return n if len(d) == 11 and d.startswith("20") else n.split()[0].title()
 
 
 def _msj(cid: int) -> str:
