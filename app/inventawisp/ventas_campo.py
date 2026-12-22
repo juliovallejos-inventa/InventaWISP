@@ -636,6 +636,12 @@ def _ctx_form(request, v, vid=0):
         todo = _puede(request, "validar") or (_puede(request, "jefatura") and ve_todo(request))
         vend = [x for x in _vendedores(None if todo or not me else equipo_de(int(me["id"])))
                 if (x["rol"] or "") in ("vendedor", "supervisor", "jefe_ventas", "")]
+        if not vid and me and (me.get("rol") or "") == "coordinador":
+            vend = []  # Julio 22/12: el coordinador registra la preventa a su propio nombre, sin elegir vendedor
+        else:  # el vendedor actual siempre está en la lista: si faltara, el navegador marcaría al primero y cambiaría la venta de dueño
+            act = int(v.get("vendedor_id") or 0) if str(v.get("vendedor_id") or "").isdigit() else 0
+            if act and act not in {int(x["id"]) for x in vend}:
+                vend = [dict(x) for x in filas("SELECT id, nombre, dni, rol FROM iw_crm_personal WHERE id=:i", i=act)] + vend
     return dict(v=v, vid=vid, zonas=_zonas(), perfiles=_perfiles(), tipos=TIPOS, franjas=FRANJAS, vendedores=vend, yo=me)
 
 
