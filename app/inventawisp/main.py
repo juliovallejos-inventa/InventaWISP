@@ -318,6 +318,9 @@ def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     from . import acceso
     status = ctx.pop("status_code", 200)
     from .accesos import menu_de
+    if op and request.url.path.startswith("/ajustes"):
+        from .ajustes import navegacion
+        ctx["aj_nav"] = navegacion(request, nombre, ctx)
     return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": _contadores(filtrar(menu_de(op, marcar(request.url.path, request.url.query)), op), op),
                                                          "tema": tema_de(op) if op else TEMA_DEF, "temas_ok": temas_permitidos(), "acceso_js": acceso.reglas_js(op),
                                                          "puede": lambda p: acceso.puede_permiso(op, p),

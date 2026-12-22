@@ -64,6 +64,42 @@ GRUPOS = [
     ("Sistema y conexiones", ["server", "sistema", "database", "cloud", "google", "freeradius", "crontab", "logs", "actualizar"]),
 ]
 
+# rutas que pertenecen a una sección pero no cuelgan de su dirección, y pantallas intermedias con enlace propio
+_ALIAS = {"/ajustes/pasarelas": "pasarela", "/ajustes/plantillas-modernas": "plantillas", "/ajustes/plantillas-copias": "plantillas"}
+_INTERMEDIAS = {"/ajustes/operadores/roles": "Roles y permisos", "/ajustes/pasarelas": "Pasarelas manuales"}
+
+
+def navegacion(request, nombre: str, ctx: dict) -> dict | None:
+    """Barra «Inicio / Ajustes / Sección / Pantalla» de TODAS las pantallas de Ajustes (Julio 21/12). La pone base.html sola,
+    así una pantalla nueva ya nace con ella. Devuelve título, pasos [(texto, url)] y a dónde regresa la flecha."""
+    from . import acceso
+    ruta = request.url.path.rstrip("/")
+    if not ruta.startswith("/ajustes") or request.query_params.get("modal") == "1":
+        return None
+    dentro = lambda u: ruta == u or ruta.startswith(u + "/")  # noqa: E731
+    pasos = [("Inicio", "/")]
+    if ruta == "/ajustes":
+        return {"titulo": "Ajustes", "pasos": pasos + [("Ajustes", "")], "atras": "/"}
+    cand = [(len(u), n, u) for _, _, n, u in SECCIONES if u and dentro(u)]
+    for a, clave in _ALIAS.items():
+        if dentro(a):
+            cand += [(len(a), n, u) for k, _, n, u in SECCIONES if k == clave]
+    pasos.append(("Ajustes", "/ajustes"))
+    titulo = str(ctx.get("titulo") or "")
+    if cand:
+        _, n, u = max(cand)
+        pasos.append((n, u))
+        for i, t in _INTERMEDIAS.items():
+            if dentro(i):
+                pasos.append((t, i))
+        if pasos[-1][1] != ruta:
+            pasos.append((titulo or "Detalle", ruta))
+        titulo = (titulo if nombre == "paneles.html" else "") or pasos[-1][0]
+    else:
+        pasos.append((titulo or "Detalle", ruta))
+    pasos = [(t, "" if j == len(pasos) - 1 else u if acceso.puede(request.state.op, "GET", u) else "") for j, (t, u) in enumerate(pasos)]
+    return {"titulo": titulo or pasos[-1][0], "pasos": pasos, "atras": next((u for _, u in reversed(pasos) if u), "/")}
+
 
 def _pagina(request, nombre, **ctx):
     from .main import pagina

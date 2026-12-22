@@ -80,7 +80,7 @@ def ver(request: Request, sid: int, editar: str = "", nuevo: int = 0, clientes: 
         except Exception as e:  # noqa: BLE001
             err = f"No se pudieron leer los secrets: {e}"
     from . import radius
-    return pagina(request, "radius_router.html", sv=sv, d=datos, err=err, puede=mikrotik.escritura_autorizada(sid), esp=radius.espejo_resumen(sid), clientes=clientes, sec=sec, prog=_progreso(sid),
+    return pagina(request, "radius_router.html", titulo=f"RADIUS · {sv['nodo']}", sv=sv, d=datos, err=err, puede=mikrotik.escritura_autorizada(sid), esp=radius.espejo_resumen(sid), clientes=clientes, sec=sec, prog=_progreso(sid),
                   prot=(datos.get("prot") or {}),
                   actual=actual, nuevo=nuevo, servicios=SERVICIOS, ip_iw=_ip_servidor(request),
                   hay_secreto=bool(os.environ.get("RADIUS_SECRET")), ok=request.query_params.get("ok", ""),

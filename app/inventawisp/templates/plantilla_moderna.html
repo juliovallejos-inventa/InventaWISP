@@ -17,7 +17,7 @@
 .cuerpo{flex:1;display:flex;min-height:0}#cm{flex:1;min-width:0;border-right:1px solid #d1d5da}#cm .CodeMirror{height:100%;font-size:12px}
 #pv{flex:1;border:0;background:#e9edf3;min-width:0}.solo-pv #cm{display:none}.solo-cod #pv{display:none}.asunto{background:#f5f7fa;border-bottom:1px solid #d1d5da;padding:6px 10px;font-size:12px}
 @media(max-width:860px){.mw{grid-template-columns:1fr;height:auto}.de{height:80vh}}</style></head><body>
-{% if request.query_params.get('modal') != '1' %}<div style="padding:8px 18px;background:#eceef0;display:flex;justify-content:space-between;font-size:13px"><b>Editar Plantilla · {{ m.titulo|striptags }}</b><a href="/ajustes/plantillas-formatos?tab={{ m.tab }}">Volver</a></div>{% endif %}
+{% if request.query_params.get('modal') != '1' %}<div style="padding:8px 18px;background:#eceef0;display:flex;justify-content:space-between;font-size:13px"><b>Editar Plantilla · {{ m.titulo|striptags }}</b><span style="font-size:13px">{% if aj_nav %}{% for t, u in aj_nav.pasos[:-1] %}{% if u %}<a href="{{ u }}">{{ t }}</a>{% else %}{{ t }}{% endif %} / {% endfor %}{% endif %}<a href="/ajustes/plantillas-formatos?tab={{ m.tab }}">Volver</a></span></div>{% endif %}
 <form method="post" id="fp" action="/ajustes/plantillas-modernas/{{ clave }}/{{ vid }}{{ '?modal=1' if request.query_params.get('modal') == '1' else '' }}"><textarea name="html" id="h" hidden>{{ fuente }}</textarea>
 <div class="mw"><div class="iz">
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
