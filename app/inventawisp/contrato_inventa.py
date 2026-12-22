@@ -45,6 +45,14 @@ def plan_partes(nombre: str, costo=None) -> dict:
     return {"tv": tv or bool(m.group(2)), "mbps": m.group(3), "plan": primero, "promo": None}
 
 
+def plan_tv(perfil: int, nombre: str) -> bool:
+    """«Incluye TV» del plan (Servicios › Internet, Julio 22/12). Si el plan aún no se guardó con ese interruptor, se reconoce por el nombre."""
+    from . import provision
+    provision.tabla_plan()
+    x = valor("SELECT con_tv FROM iw_plan_extra WHERE perfil_id=:p", p=perfil) if perfil else None
+    return bool(plan_partes(nombre)["tv"]) if x is None else bool(int(x))
+
+
 def velocidades(velocidad: str, mbps: str = "") -> tuple[str, str]:
     """(bajada, subida) en Mbps. perfiles.velocidad viene como «subida/bajada» en K; si falta, la del nombre del plan."""
     v = []
@@ -129,7 +137,8 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
     if not promo and pp["promo"] is not None:
         promo = f"{pp['promo']:.2f}"
     tipo = (v.get("tipo") or "").lower()
-    tv = pp["tv"] or tipo == "duo"
+    pid = int((s or {}).get("idperfil") or (0 if s else v.get("perfil_id")) or 0)
+    tv = plan_tv(pid, nombre_plan) if nombre_plan else tipo == "duo"
     tel = ", ".join(x for x in dict.fromkeys(t.strip() for t in ((u or {}).get("movil") or "", (u or {}).get("telefono") or "",
                                                                   v.get("celular") or "", v.get("celular2") or "") if t and t.strip()))
     dir_inst = ((s or {}).get("direccion") or v.get("direccion") or (u or {}).get("direccion_principal") or "").strip()

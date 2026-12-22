@@ -12,7 +12,7 @@ Cada función devuelve un texto corto para el log del cliente.
 from sqlalchemy import text
 
 from . import mikrotik as mk
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, una_vez, valor
 
 LISTA_CORTE = "morosos"
 _TABLA = False
@@ -43,11 +43,13 @@ def _cmd(api, palabras):
 PREFIJO = "invISP_profile_"
 
 
+@una_vez
 def tabla_plan():
     """Julio 19/12: dónde se limita la velocidad del plan (MikroTik u OLT) y su nombre corto para el perfil invISP_profile_<corto>."""
     with engine.begin() as c:
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_plan_extra (perfil_id INT PRIMARY KEY, vel_en VARCHAR(10) NOT NULL DEFAULT 'mikrotik', "
                        "corto VARCHAR(40) NOT NULL DEFAULT '')"))
+        c.execute(text("ALTER TABLE iw_plan_extra ADD COLUMN IF NOT EXISTS con_tv TINYINT NULL"))  # «Incluye TV» (Julio 22/12); NULL = aún no guardado, se mira el nombre
 
 
 def _servicio(sid: int):

@@ -118,6 +118,10 @@ def internet(request: Request, vista: str = "", estado: str = "activos"):
         "LEFT JOIN usuarios u ON u.id=s.idcliente WHERE 1=1" + w_est
         + (" AND p.id NOT IN (SELECT idperfil FROM iw_promociones WHERE es_plan=1)" if vista == "importados" else "")
         + " GROUP BY p.id ORDER BY p.plan")
+    from . import provision
+    from .contrato_inventa import plan_partes
+    provision.tabla_plan()
+    tvs = {int(x["perfil_id"]): int(x["con_tv"]) for x in filas("SELECT perfil_id, con_tv FROM iw_plan_extra WHERE con_tv IS NOT NULL")}
     promo_ids = {int(x["idperfil"]) for x in filas("SELECT idperfil FROM iw_promociones WHERE es_plan=1")}
     for x in lista:
         sub, _, baj = (x["velocidad"] or "/").partition("/")
@@ -125,6 +129,8 @@ def internet(request: Request, vista: str = "", estado: str = "activos"):
         x["activos"], x["suspendidos"] = int(x["activos"] or 0), int(x["suspendidos"] or 0)
         x["plan_extra"] = (' <span class="lbl" style="background:#8753de;font-size:9px"><i class="fa-solid fa-tags"></i> PROMOCIÓN</span>'
                            if int(x["id"]) in promo_ids else "")
+        if tvs.get(int(x["id"]), plan_partes(x["plan"])["tv"]):
+            x["plan_extra"] += ' <span class="lbl" style="background:#2d7ff9;font-size:9px"><i class="fa-solid fa-tv"></i> TV</span>'
         if int(x["is_disabled"] or 0):  # como MikroWISP: etiqueta naranja junto al nombre
             x["plan_extra"] += ' <span class="lbl" style="background:#f59c1a;font-size:9px">DESACTIVADO</span>'
     return _pagina(request, "lista.html", titulo="Servicios de internet", pk="id", filas=lista, pestanas=PESTANAS,
@@ -143,8 +149,10 @@ def internet_form(request: Request, pid: int = 0):
         "impuesto": "18", "prioridad": "8", "limitat": "10", "reuso": "1", "api": "1", "is_disabled": "0", "id_mikrotik": "0"}
     from . import provision as _pv
     _pv.tabla_plan()
-    ex = fila("SELECT vel_en, corto FROM iw_plan_extra WHERE perfil_id=:i", i=pid) if pid else None
+    ex = fila("SELECT vel_en, corto, con_tv FROM iw_plan_extra WHERE perfil_id=:i", i=pid) if pid else None
     v["vel_en"], v["corto"] = (ex or {}).get("vel_en") or "mikrotik", (ex or {}).get("corto") or ""
+    from .contrato_inventa import plan_tv
+    v["con_tv"] = plan_tv(pid, v.get("plan") or "") if pid else False
     if pid and v:
         sub, _, baj = (v.get("velocidad") or "/").partition("/")
         v["descarga"], v["subida"] = baj.replace("K", ""), sub.replace("K", "")
@@ -208,7 +216,10 @@ async def internet_guardar(request: Request, pid: int = 0):
         from sqlalchemy import text as _tx
         from .db import engine as _en
         with _en.begin() as c:
-            c.execute(_tx("REPLACE INTO iw_plan_extra (perfil_id, vel_en, corto) VALUES (:p,:v,:c)"), {"p": pid, "v": vel_en, "c": corto})
+            c.execute(_tx("INSERT INTO iw_plan_extra (perfil_id, vel_en, corto) VALUES (:p,:v,:c) ON DUPLICATE KEY UPDATE vel_en=VALUES(vel_en), corto=VALUES(corto)"),
+                      {"p": pid, "v": vel_en, "c": corto})
+            if form.get("con_tv_x"):
+                c.execute(_tx("UPDATE iw_plan_extra SET con_tv=:t WHERE perfil_id=:p"), {"t": 1 if form.get("con_tv") else 0, "p": pid})
         txt_olt = ""
         if vel_en == "olt":  # Julio 19/12: el perfil de velocidad se crea en InventaOLT al guardar el plan; el técnico no toca la velocidad
             from . import olt as _olt
