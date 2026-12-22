@@ -321,6 +321,9 @@ def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     if op:  # solo devuelve algo en las pantallas de Ajustes
         from .ajustes import navegacion
         ctx["aj_nav"] = navegacion(request, nombre, ctx)
+        if not ctx["aj_nav"]:
+            from .navegacion import barra
+            ctx["nav_b"] = barra(request, ctx)
     return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": _contadores(filtrar(menu_de(op, marcar(request.url.path, request.url.query)), op), op),
                                                          "tema": tema_de(op) if op else TEMA_DEF, "temas_ok": temas_permitidos(), "acceso_js": acceso.reglas_js(op),
                                                          "puede": lambda p: acceso.puede_permiso(op, p),
