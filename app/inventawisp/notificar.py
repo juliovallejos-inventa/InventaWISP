@@ -254,13 +254,25 @@ def _cola_correo(c, cid: int, destino: str, asunto: str, cuerpo: str, adjunto: s
                      {"u": cid, "a": asunto[:250], "b": cuerpo, "adj": adjunto, "r": remitente, "d": destino, "f": fid}).lastrowid
 
 
+CAMPOS_FICHA = {"tipoaviso": "Aviso nueva factura", "tiporecordatorio": "Recordatorios de pago"}
+# Julio 23/12: la confirmación de pago se guía por «Aviso nueva factura», como en MikroWISP (se puede cambiar por aviso)
+CAMPO_DEFECTO = {"pago": "tipoaviso"}
+
+
+def campo_de(tipo: str) -> str:
+    """Qué campo de la ficha decide los canales de este aviso (elegible en Configuración de mensajes)."""
+    v = ajuste(f"notif_campo_{tipo}")
+    return v if v in CAMPOS_FICHA else CAMPO_DEFECTO.get(tipo, POR_CLAVE[tipo][3])
+
+
 def canales_para(tipo: str, cli: dict, regla: dict | None = None) -> list[str]:
     """Canales por los que sale `tipo` a este cliente: lo elegido en su ficha cruzado con la regla."""
     from .ciclo import MEDIOS
     t = POR_CLAVE[tipo]
     r = regla or reglas()[tipo]
-    v = int(cli.get(t[3]) or 0)
-    if t[3] == "tipoaviso" and ajuste("aviso_factura_ambos") == "on" and tipo == "factura":
+    campo = campo_de(tipo)
+    v = int(cli.get(campo) or 0)
+    if campo == "tipoaviso" and ajuste("aviso_factura_ambos") == "on" and tipo == "factura":
         v = {0: 3, 1: 3, 2: 3, 4: 5, 6: 6}.get(v, v)  # Ajustes › Facturación automática: aviso de factura siempre por correo y SMS
     medios = MEDIOS.get(v, ())
     out = []

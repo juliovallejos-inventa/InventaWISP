@@ -9,7 +9,7 @@
 .mc-est{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:600}.mc-on{background:#e1f6ea;color:#14804a}.mc-off{background:#eef1f5;color:#5a6b85}
 .mc-gen{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}.mc-gen label{font-size:12px;display:block;margin-bottom:3px}
 @media(max-width:900px){.mc-info{grid-template-columns:1fr}}
-</style>
+.mc-campo{font-size:11.5px;padding:1px 4px;border:1px solid #d1d5da;border-radius:4px;color:#33415c;background:#fff}</style>
 <div class="tit-pag2"><h1>Configuración de mensajes</h1><div class="miga">Ajustes / Configuración de mensajes</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 
@@ -82,7 +82,7 @@ WhatsApp y SMS se configuran en <a href="/ajustes/sms">Ajustes › Mensajeria</a
 <th style="text-align:center"><i class="fa-solid fa-envelope" style="color:#e8710a"></i> Correo</th><th style="text-align:center"><i class="fa-brands fa-telegram" style="color:#229ed9"></i> Telegram</th>
 <th style="text-align:right">Enviados 30 días</th></tr></thead><tbody>
 {% set ns = namespace(g='') %}{% for f in filas %}{% if f.grupo != ns.g %}{% set ns.g = f.grupo %}<tr class="mc-g"><td colspan="5">{{ f.grupo|upper }}</td></tr>{% endif %}
-<tr><td><b>{{ f.nombre }}</b><br><small style="color:#5a6b85">lo decide «{{ f.campo }}» de la ficha</small></td>
+<tr><td><b>{{ f.nombre }}</b><br><small style="color:#5a6b85">se guía por la ficha: <select name="{{ f.clave }}__campo" class="mc-campo">{% for k, n in [('tipoaviso', 'Aviso nueva factura'), ('tiporecordatorio', 'Recordatorios de pago')] %}<option value="{{ k }}" {{ 'selected' if f.campo_k == k }}>{{ n }}</option>{% endfor %}</select></small></td>
 <td><span class="mc-tog"><label class="s"><input type="checkbox" name="{{ f.clave }}__sms" value="1" {{ 'checked' if f.sms }}><i class="fa-solid fa-comment-sms"></i> SMS</label><label class="w"><input type="checkbox" name="{{ f.clave }}__wa" value="1" {{ 'checked' if f.wa }}><i class="fa-brands fa-whatsapp"></i> WhatsApp</label></span></td>
 <td style="text-align:center">{% if f.correo_ok %}<input type="checkbox" name="{{ f.clave }}__correo" value="1" {{ 'checked' if f.correo }}>{% else %}<small style="color:#98a2b3">sin plantilla</small>{% endif %}</td>
 <td style="text-align:center"><input type="checkbox" name="{{ f.clave }}__telegram" value="1" {{ 'checked' if f.telegram }}></td>
