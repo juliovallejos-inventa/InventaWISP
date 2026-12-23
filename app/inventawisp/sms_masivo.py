@@ -168,15 +168,30 @@ def enviar_lote(request: Request, lote: str):
     op = int((getattr(request.state, "op", None) or {}).get("id") or 0)
     crud.log(0, op, f"Envío masivo: lote {lote} enviado ahora ({n_sms} SMS, {n_wa} WhatsApp pendientes)")
     p_sms = max(0, int((g or {}).get("pausa") or 0))
-    p_wa = max(0, int(w["wa_pausa"] or 0))
+    p_wa = max(1, int(w["wa_pausa"] or 0))  # pausa mínima de 1 s en WhatsApp
 
     def _go():
+        sin_cupo = False
         for i in ids:
             m = fila("SELECT s.id, s.ndestino, s.mensaje, s.stado, s.proveedor, s.archivo, u.nombre FROM smsmensajes s "
                      "LEFT JOIN usuarios u ON u.id=s.user WHERE s.id=:i", i=i)
             if not m or m["stado"] != "pendiente":
                 continue
             es_wa = int(m["proveedor"]) == 12
+            if es_wa:
+                if sin_cupo:
+                    continue
+                espera = 0
+                while notificar.wa_auto_pendientes() and espera < 3600:  # primero salen los avisos de cobro del día
+                    time.sleep(10)
+                    espera += 10
+                if not notificar.wa_permitido(m["ndestino"], reserva=notificar.wa_auto_pendientes()):
+                    sin_cupo = True
+                    with engine.begin() as c:
+                        c.execute(text("UPDATE smsmensajes SET error=:e WHERE adjunto=:l AND proveedor=12 AND stado='pendiente'"),
+                                  {"e": f"Sin cupo: tope diario de {notificar.wa_tope_dia()} números de WhatsApp. Vuelve a enviar el lote mañana.",
+                                   "l": f"masivo:{lote}"})
+                    continue
             try:
                 ok, det = (notificar.enviar_wa(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "", int(m["id"])) if es_wa
                            else sms.enviar(m["ndestino"], m["mensaje"], f"inventaisp-sms-{m['id']}"))
