@@ -8,10 +8,12 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
+from markupsafe import Markup
+from sqlalchemy import text
 
 from . import crud
 from .crud import Campo
-from .db import fila, filas, valor
+from .db import engine, fila, filas, valor
 
 r = APIRouter()
 
@@ -323,8 +325,12 @@ def _probar_respaldo(rid: int) -> str:
         return f"ERROR: {type(e).__name__}: {str(e)[:150]}"
 
 
+PESTANAS_RESPALDO = [("datos", "fa-solid fa-desktop", "Datos & Configuración"), ("mikrotik", "fa-solid fa-circle-info", "Mikrotik"),
+                     ("log", "fa-solid fa-gear", "Log")]
+
+
 @r.get("/red/routers/respaldo/{rid:int}")
-def router_resp_form(request: Request, rid: int):
+def router_resp_form(request: Request, rid: int, tab: str = "datos"):
     from . import mikrotik as _mk
     _mk.tabla_respaldo()
     v = fila("SELECT * FROM iw_routers_respaldo WHERE id=:i", i=rid)
@@ -332,7 +338,11 @@ def router_resp_form(request: Request, rid: int):
         return _msg("/red/routers", error="Router no encontrado")
     secretos = {"clave": f"respaldo:{rid}"} if v["clave"] else {}
     v = dict(v, clave="")
-    return _pagina(request, "form.html", titulo=f"Router de respaldo: {v['nombre']}", grupos=CAMPOS_RESPALDO, valores=v, volver="/red/routers", secretos=secretos,
+    pest = {"pestanas": [(k, f"?tab={k}", Markup('<i class="{}"></i>{}').format(i, n)) for k, i, n in PESTANAS_RESPALDO],
+            "pestana": tab if tab in ("mikrotik", "log") else "datos", "pestanas_inv": True}
+    if pest["pestana"] != "datos":
+        return _pagina(request, "router_respaldo.html", v=v, tab=tab, registros=_log_sistema(v["nombre"], v["ip"]) if tab == "log" else [], **pest)
+    return _pagina(request, "form.html", titulo=f"Router de respaldo: {v['nombre']}", grupos=CAMPOS_RESPALDO, valores=v, volver="/red/routers", secretos=secretos, **pest,
                    nota="Se respalda cada día junto con los demás routers (Ajustes › Cloud › Telegram): export con contraseñas (.rsc) y backup sin clave (.backup).")
 
 
@@ -348,6 +358,18 @@ async def router_resp_guardar(request: Request, rid: int):
         return _msg(f"/red/routers/respaldo/{rid}", error=str(e))
     crud.log(0, int(request.state.op["id"]), f"Router de respaldo editado: {d['nombre']}")
     return _msg("/red/routers", ok=f"Router de respaldo guardado · {_probar_respaldo(rid)}")
+
+
+@r.get("/red/routers/respaldo/{rid:int}/vivo.json")
+def router_resp_vivo(rid: int):
+    from . import mikrotik as _mk
+    return _json_router(lambda: _mk.resumen_respaldo(rid))
+
+
+@r.get("/red/routers/respaldo/{rid:int}/log.json")
+def router_resp_log(rid: int):
+    from . import mikrotik as _mk
+    return _json_router(lambda: _mk.log_respaldo(rid))
 
 
 @r.post("/red/routers/respaldo/{rid:int}/probar")
@@ -389,6 +411,13 @@ async def router_nuevo_guardar(request: Request):
     return _msg(f"/red/routers/{nid}", ok="Router registrado")
 
 
+def _log_sistema(nombre: str, ip: str) -> list:
+    """Últimos registros de Inventa ISP que mencionan un router por su nombre o su IP."""
+    return filas("SELECT id, fechalog, log FROM logsistema WHERE id > (SELECT MAX(id) - 150000 FROM logsistema) "
+                 "AND (log LIKE :n OR log LIKE :ip) ORDER BY id DESC LIMIT 300",
+                 n=f"%{nombre}%", ip=f"%{(ip or '').split(':')[0]}%")
+
+
 @r.get("/red/routers/{rid:int}")
 def router_ver(request: Request, rid: int, tab: str = "datos"):
     v = fila("SELECT * FROM server WHERE id=:i", i=rid)
@@ -398,9 +427,7 @@ def router_ver(request: Request, rid: int, tab: str = "datos"):
     if tab == "bloqueo":
         d["reglas"] = filas("SELECT id, ip, valor, estado, tipo FROM firewall WHERE nodo=:i ORDER BY id DESC", i=rid)
     elif tab == "log":
-        d["log"] = filas("SELECT id, fechalog, log FROM logsistema WHERE id > (SELECT MAX(id) - 150000 FROM logsistema) "
-                         "AND (log LIKE :n OR log LIKE :ip) ORDER BY id DESC LIMIT 300",
-                         n=f"%{v['nodo']}%", ip=f"%{(v['ip'] or '').split(':')[0]}%")
+        d["log"] = _log_sistema(v["nodo"], v["ip"])
     ipv = valor("SELECT valor FROM iw_ajustes WHERE clave=:k", k=f"router_{rid}_ipvisitadas") if tab == "datos" else ""
     from . import mikrotik as _mk
     _mk.preparar()
@@ -814,15 +841,20 @@ async def router_api_guardar(request: Request, rid: int):
     return _msg(f"/red/routers/{rid}?tab=mikrotik", ok="Conexión API guardada")
 
 
-@r.get("/red/routers/{rid:int}/vivo.json")
-def router_vivo(rid: int):
+def _json_router(leer):
+    """Respuesta JSON de una lectura en vivo del MikroTik, con el error explicado si no conecta."""
     from fastapi.responses import JSONResponse
-    from . import mikrotik as _mk
     try:
-        return JSONResponse({"ok": True, "datos": _mk.resumen(rid)})
+        return JSONResponse({"ok": True, "datos": leer()})
     except LookupError as e:
         return JSONResponse({"ok": False, "error": str(e)})
     except PermissionError as e:
         return JSONResponse({"ok": False, "error": f"Acceso denegado: {e}"})
     except (OSError, ConnectionError, RuntimeError) as e:
         return JSONResponse({"ok": False, "error": f"No se pudo conectar: {type(e).__name__}: {str(e)[:120]}"})
+
+
+@r.get("/red/routers/{rid:int}/vivo.json")
+def router_vivo(rid: int):
+    from . import mikrotik as _mk
+    return _json_router(lambda: _mk.resumen(rid))
