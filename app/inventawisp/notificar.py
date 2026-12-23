@@ -352,6 +352,24 @@ def wa_meta_dict() -> dict:
         return {}
 
 
+def wa_tpl_espera(archivo: str | dict) -> str:
+    """Motivo para no mandar todavía un WhatsApp cuya plantilla de Meta no está aprobada según Chatwoot ('' = se puede mandar).
+    Si la plantilla no figura en la copia de Chatwoot no se frena (Meta decide al enviarla)."""
+    if isinstance(archivo, str):
+        try:
+            archivo = json.loads(archivo) if archivo.strip().startswith("{") else {}
+        except ValueError:
+            archivo = {}
+    nombre = (archivo or {}).get("tpl") or ""
+    if not nombre:
+        return ""
+    wa_meta()  # copia de Chatwoot de hace 10 minutos como mucho
+    t = wa_meta_dict().get(nombre)
+    if t and t["estado"] != "APPROVED":
+        return f"Esperando aprobación de Meta: la plantilla «{nombre}» está «{t['estado_txt']}»"
+    return ""
+
+
 def boton_meta_fijo(nombre: str) -> bool | None:
     """True si la plantilla de Meta tiene botón con enlace fijo (no se manda parámetro), False si su enlace lleva {{1}},
     None si no se sabe (no está en la copia de Chatwoot o no tiene botón URL)."""
@@ -670,7 +688,8 @@ def wa_permitido(numero: str, reserva: int = 0) -> bool:
 def wa_auto_pendientes() -> int:
     """WhatsApp de avisos automáticos (cobro) esperando en la cola y que pueden salir ahora."""
     return int(valor("SELECT COUNT(*) FROM smsmensajes WHERE proveedor=12 AND stado='pendiente' AND adjunto LIKE 'auto:%' "
-                     "AND creado >= NOW() - INTERVAL 48 HOUR AND (w<>1 OR :h=1)", h=int(en_horario())) or 0)
+                     "AND creado >= NOW() - INTERVAL 48 HOUR AND (w<>1 OR :h=1) AND error NOT LIKE 'Esperando aprobación de Meta%'",
+                     h=int(en_horario())) or 0)
 
 
 def enviar_wa(numero: str, mensaje: str, nombre: str = "", plantilla: str | dict = "", cola_id: int = 0) -> tuple[bool, str]:
@@ -857,7 +876,14 @@ def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
     for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, s.archivo, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
                    "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) "
                    "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' ORDER BY s.id LIMIT :l",
-                   p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo, hor=int(en_horario())):
+                   p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo * 10, hor=int(en_horario())):
+        if n >= maximo:
+            break
+        espera = wa_tpl_espera(m["archivo"] or "") if proveedor == WA else ""
+        if espera:  # plantilla en revisión, pausada o rechazada: queda pendiente con el motivo (no falla ni sale por otro canal)
+            with engine.begin() as c:
+                c.execute(text("UPDATE smsmensajes SET error=:e WHERE id=:i AND error<>:e"), {"e": espera[:500], "i": m["id"]})
+            continue
         if proveedor == WA and not wa_permitido(m["ndestino"]):
             with engine.begin() as c:  # queda pendiente: sale cuando se libere cupo (o vence a las 48 h)
                 c.execute(text("UPDATE smsmensajes SET error=:e WHERE id=:i"),
