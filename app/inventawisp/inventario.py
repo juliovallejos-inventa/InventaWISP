@@ -810,13 +810,28 @@ def conteo_ver(request: Request, cid: int):
              "LEFT JOIN iw_alm_movs m ON m.id=c.mov_id WHERE c.id=:i", i=cid)
     if not x:
         return _ir("/almacen/conteos", error="Ese conteo no existe")
-    items = filas("SELECT i.*, p.producto, l.nombre quien FROM iw_alm_conteo_items i JOIN productos p ON p.id=i.producto_id "
-                  "LEFT JOIN login l ON l.id=i.op WHERE i.conteo_id=:c ORDER BY i.id DESC LIMIT 300", c=cid)
+    res = _resumen(cid)
     ubic = [u["nombre"] for u in filas("SELECT nombre FROM iw_alm_ubicaciones WHERE almacen_id=:a ORDER BY orden, id", a=x["almacen_id"])]
     car = filas("SELECT c.etiqueta, c.metros, p.producto FROM iw_alm_carretes c JOIN productos p ON p.id=c.producto_id "
                 "WHERE c.almacen_id=:a AND c.estado IN ('disponible','en_uso') ORDER BY p.producto, c.etiqueta", a=x["almacen_id"])
-    alms = filas("SELECT id, nombre FROM iw_almacenes WHERE activo=1 ORDER BY nombre") if x["estado"] == "abierto" and not items else []
-    return _pagina(request, "alm_conteo.html", paso="conteo", titulo=x["nombre"], c=x, items=items, res=_resumen(cid), prods=_prod_cat(), ubic=ubic, car=car, alms=alms)
+    alms = filas("SELECT id, nombre FROM iw_almacenes WHERE activo=1 ORDER BY nombre") if x["estado"] == "abierto" and not res else []
+    return _pagina(request, "alm_conteo.html", paso="conteo", titulo=x["nombre"], c=x, res=res, prods=_prod_cat(), ubic=ubic, car=car, alms=alms)
+
+
+def _cant(v) -> str:
+    return f"{float(v or 0):.2f}".rstrip("0").rstrip(".")
+
+
+@r.get("/almacen/conteos/{cid:int}/items.json")
+def conteo_items(cid: int):
+    """Todos los registros del conteo, del más nuevo al más viejo. La pantalla los pide aparte para abrir rápido en el celular."""
+    tablas_conteo()
+    return {"items": [
+        {"id": i["id"], "pid": i["producto_id"], "producto": i["producto"], "serie": i["serie"], "cantidad": _cant(i["cantidad"]),
+         "ubicacion": i["ubicacion"], "quien": i["quien"] or "", "fecha": i["creado"].strftime("%d/%m/%Y %H:%M") if i["creado"] else ""}
+        for i in filas("SELECT i.id, i.producto_id, i.serie, i.cantidad, i.ubicacion, i.creado, p.producto, l.nombre quien "
+                       "FROM iw_alm_conteo_items i JOIN productos p ON p.id=i.producto_id LEFT JOIN login l ON l.id=i.op "
+                       "WHERE i.conteo_id=:c ORDER BY i.id DESC", c=cid)]}
 
 
 @r.post("/almacen/conteos/{cid:int}/almacen")
@@ -864,18 +879,22 @@ async def conteo_item(request: Request, cid: int):
                                  "VALUES (:c,:p,:s,:q,:u,:n,:o)"),
                             {"c": cid, "p": pid, "s": serie, "q": cant, "u": _txt(f.get("ubicacion"), 80), "n": _txt(f.get("nota"), 150),
                              "o": _op(request)}).lastrowid)
-    tot = valor("SELECT SUM(cantidad) FROM iw_alm_conteo_items WHERE conteo_id=:c AND producto_id=:p", c=cid, p=pid) or 0
+    t = fila("SELECT SUM(cantidad) total, MAX(creado) ult FROM iw_alm_conteo_items WHERE conteo_id=:c AND producto_id=:p", c=cid, p=pid) or {}
     return {"ok": True, "id": iid, "producto": p["producto"], "serie": serie, "cantidad": cant, "unidad": p["unidad"],
-            "total": float(tot), "ubicacion": _txt(f.get("ubicacion"), 80)}
+            "total": float(t.get("total") or 0), "ubicacion": _txt(f.get("ubicacion"), 80), "pid": pid,
+            "quien": (getattr(request.state, "op", None) or {}).get("nombre") or "",
+            "fecha": t["ult"].strftime("%d/%m/%Y %H:%M") if t.get("ult") else ""}
 
 
 @r.post("/almacen/conteos/{cid:int}/item/{iid:int}/eliminar")
 def conteo_item_eliminar(cid: int, iid: int):
     if (fila("SELECT estado FROM iw_alm_conteos WHERE id=:i", i=cid) or {}).get("estado") != "abierto":
         return {"ok": False, "error": "El conteo ya está cerrado"}
+    pid = valor("SELECT producto_id FROM iw_alm_conteo_items WHERE id=:i AND conteo_id=:c", i=iid, c=cid) or 0
     with engine.begin() as c:
         c.execute(text("DELETE FROM iw_alm_conteo_items WHERE id=:i AND conteo_id=:c"), {"i": iid, "c": cid})
-    return {"ok": True}
+    tot = valor("SELECT SUM(cantidad) FROM iw_alm_conteo_items WHERE conteo_id=:c AND producto_id=:p", c=cid, p=pid)
+    return {"ok": True, "pid": pid, "total": float(tot or 0)}
 
 
 @r.post("/almacen/conteos/{cid:int}/estado")
