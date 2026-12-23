@@ -40,7 +40,8 @@ def configuracion(request: Request, ok: str = "", error: str = "", cliente: int 
     env = nt.enviados(30)
     filas_ = []
     for t in nt.TIPOS:
-        filas_.append({"clave": t[0], "nombre": t[1], "grupo": t[2], "campo": CAMPO[t[3]], "correo_ok": bool(t[6]), **rg[t[0]],
+        filas_.append({"clave": t[0], "nombre": t[1], "grupo": t[2], "campo": CAMPO[nt.campo_de(t[0])], "campo_k": nt.campo_de(t[0]),
+                       "correo_ok": bool(t[6]), **rg[t[0]],
                        "enviados": env.get(t[0], {})})
     w, tg = nt.conf(nt.WA_CLAVES), nt.conf(nt.TG_CLAVES)
     from . import sms
@@ -72,7 +73,7 @@ def _simular(cid: int, tipo: str) -> dict:
         return {"error": f"No existe el cliente {cid}"}
     from .clientes import AVISOS
     t = nt.POR_CLAVE[tipo]
-    elegido = dict(AVISOS).get(str(int(cli.get(t[3]) or 0)), "Desactivado")
+    elegido = dict(AVISOS).get(str(int(cli.get(nt.campo_de(tipo)) or 0)), "Desactivado")
     canales = nt.canales_para(tipo, cli)
     fid = nt._ultima_impaga(cid) if tipo != "pago" else int(nt.valor(
         "SELECT id FROM facturas WHERE idcliente=:c AND estado='pagado' ORDER BY pago DESC, id DESC LIMIT 1", c=cid) or 0)
@@ -100,7 +101,7 @@ def _simular(cid: int, tipo: str) -> dict:
             elif k == "wa":
                 txt = "(texto libre, sin plantilla de Meta) " + txt
         out.append({"canal": k, "destino": dest.strip(), "texto": txt})
-    return {"cliente": cli, "campo": CAMPO[t[3]], "elegido": elegido, "nombre": t[1], "salidas": out}
+    return {"cliente": cli, "campo": CAMPO[nt.campo_de(tipo)], "elegido": elegido, "nombre": t[1], "salidas": out}
 
 
 @r.post("/mensajeria/configuracion")
@@ -112,6 +113,10 @@ async def guardar(request: Request):
             v = {k: int(f.get(f"{t[0]}__{k}") == "1") for k in ("sms", "wa", "correo", "telegram")}
             if not t[6]:
                 v["correo"] = 0
+            campo = f.get(f"{t[0]}__campo")
+            if campo in nt.CAMPOS_FICHA:
+                c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:k, :v) ON DUPLICATE KEY UPDATE valor=:v"),
+                          {"k": f"notif_campo_{t[0]}", "v": campo})
             c.execute(text("INSERT INTO iw_msg_reglas (tipo, sms, wa, correo, telegram, por, fecha) VALUES (:t, :s, :w, :c, :g, :p, NOW()) "
                            "ON DUPLICATE KEY UPDATE sms=:s, wa=:w, correo=:c, telegram=:g, por=:p, fecha=NOW()"),
                       {"t": t[0], "s": v["sms"], "w": v["wa"], "c": v["correo"], "g": v["telegram"], "p": _op(request)})
