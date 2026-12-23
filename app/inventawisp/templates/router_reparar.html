@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo" id="rr">
+<p>Compara los clientes de este router en Inventa ISP con lo que tiene el MikroTik y pone lo que falta o no coincide. Nada cambia en el router hasta que confirmes.</p>
+<p class="rr-n"><b>Lo que nunca hace:</b> no borra usuarios ni perfiles, no cambia claves, no cierra sesiones y no reconecta a nadie (no quita IP de «morosos»). No toca WinBox, la API, rutas ni reglas de firewall.</p>
+<div id="rr-est" class="aviso">Leyendo el router…</div>
+<div id="rr-con" hidden>
+<div id="rr-g" aria-live="polite"></div>
+<div id="rr-l" hidden><h4>Líneas que se ejecutarán en el router</h4><p class="rr-n">Las claves PPPoE no se muestran.</p><pre id="rr-pre"></pre></div>
+<div class="rr-bt"><button type="button" class="btn prim" id="rr-ok" disabled><i class="fa-solid fa-wrench"></i> Aplicar estas líneas</button>
+<button type="button" class="btn" id="rr-otra"><i class="fa-solid fa-rotate"></i> Volver a leer</button></div>
+</div>
+{% if request.query_params.get('modal') != '1' %}<p><a class="btn" href="/red/routers">Volver</a></p>{% endif %}
+</div></div>
+<style>#rr h4{margin:16px 0 6px;font-size:13px}#rr .rr-n{font-size:12px;margin:0 0 8px}#rr-est{white-space:pre-line}#rr pre{margin:0;padding:12px;background:#10203a;color:#e8eef7;border-radius:4px;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+#rr .rr-c{border:1px solid var(--borde);border-left:4px solid #2f7fd1;border-radius:4px;padding:10px 12px;margin-top:10px;font-size:12px;line-height:1.55}#rr .rr-c.urg{border-left-color:#e05545}#rr .rr-c>b{font-size:13px}#rr .rr-c p{margin:4px 0 0}
+#rr .rr-c details{margin-top:6px}#rr summary{cursor:pointer}#rr ul{margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.55;max-height:220px;overflow:auto}#rr .rr-bt{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}</style>
+<script>(function(){
+const $=i=>document.getElementById(i),U='/red/routers/{{ sv.id }}/reparar',NOMBRE={{ sv.nodo|tojson }};let huella='',cortes=0,total=0,ocupado=false;
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const estado=(t,c)=>{const e=$('rr-est');e.textContent=t;e.className='aviso '+(c||'');e.hidden=!t};
+async function pedir(d){try{const r=await fetch(U,{method:'POST',body:d});if(!r.ok)throw 0;return await r.json()}catch(e){return{ok:false,salida:'No se recibió respuesta del sistema. Pulsa «Volver a leer» para ver cómo quedó el router.'}}}
+function plegable(titulo,items,abierto){const d=el('details');d.open=abierto;d.append(el('summary',titulo));const u=el('ul');items.forEach(x=>u.append(el('li',x)));d.append(u);return d}
+function pintar(r){const z=$('rr-g');z.innerHTML='';huella='';cortes=r.cortes;total=r.lineas.length;
+ r.grupos.forEach(g=>{const c=el('div',null,'rr-c'+(g.urgente?' urg':'')),n=g.items.length;c.append(el('b',g.titulo+' ('+n+')'),el('p',g.que));
+  const p=el('p');p.append(el('b','Efecto: '),g.efecto+(g.por_cliente?' Conectados ahora: '+g.conectados+' de '+n+'.':''));c.append(p);
+  c.append(plegable('Ver detalle',g.items.map(x=>x.que+(x.conectado?' · conectado ahora':'')),n<=8));z.append(c)});
+ if(r.avisos.length){const c=el('div',null,'rr-c');c.append(el('b','Para revisar a mano ('+r.avisos.length+')'),el('p','Reparar no resuelve estos casos.'),plegable('Ver detalle',r.avisos,r.avisos.length<=8));z.append(c)}
+ $('rr-l').hidden=!total;$('rr-pre').textContent=r.lineas.join('\n');
+ if(total&&r.puede)huella=r.huella;$('rr-ok').disabled=!huella;$('rr-ok').hidden=!total||!r.puede;$('rr-con').hidden=false;
+ return 'Se revisaron '+r.servicios+' servicios. '+(total?'Cambios por aplicar: '+total+'.'+(r.puede?'':' Este router no tiene activada el alta automática PPPoE: aquí solo se muestra lo que falta, no se puede aplicar.'):'El router ya está igual que Inventa ISP: no hay nada que aplicar.')}
+function bloquear(v){ocupado=v;$('rr-otra').disabled=v;$('rr-ok').disabled=v||!huella}
+async function cargar(){bloquear(true);const r=await pedir(new FormData());let t=r.salida;if(r.ok)t=pintar(r);else{huella='';$('rr-g').innerHTML='';$('rr-l').hidden=true;$('rr-ok').hidden=true;$('rr-con').hidden=false}
+ bloquear(false);return[r.ok,t]}
+async function leer(){estado('Leyendo el router…');const[ok,t]=await cargar();estado(t,ok?'':'err')}
+$('rr-otra').onclick=()=>{if(!ocupado)leer()};
+$('rr-ok').onclick=async()=>{if(ocupado||!huella||!confirm('¿Aplicar en '+NOMBRE+' los cambios que se muestran? Son '+total+'.'+(cortes?'\n\nOJO: '+'clientes suspendidos que se quedarán sin navegar: '+cortes+'.':'')))return;
+ const d=new FormData();d.append('huella',huella);bloquear(true);estado('Aplicando los cambios. Puede tardar, no cierres esta ventana…');const r=await pedir(d);
+ if(r.previa){pintar(r.previa);bloquear(false);estado(r.salida,'err')}else{const[ok,t]=await cargar();estado(r.salida+(ok?'\n'+t:''),r.aplicado?'ok':'err')}
+ $('rr-est').scrollIntoView({block:'nearest'})};
+new ResizeObserver(()=>{if(window.iwAjustar)iwAjustar()}).observe($('rr'));leer();
+})()</script>{% endblock %}

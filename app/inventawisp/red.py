@@ -93,7 +93,8 @@ def routers(request: Request):
                    columnas=[("id", "ID", ""), ("nombre_html", "Nombre", "html"), ("ip", "IP", ""), ("port_web", "Puerto web", ""), ("modelo", "Modelo", ""),
                              ("version", "Versión", ""), ("clientes", "Clientes", "badge"), ("estado", "Estado", "lbl")],
                    url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}", sin_modal_editar=True, url_eliminar="/red/routers/{id}/eliminar",
-                   acciones=[{"js": "accionRouter('reparar',{id})", "titulo": "Reparar Router", "icono": "fa-solid fa-wrench"},
+                   acciones=[{"url": "/red/routers/{id}/reparar", "titulo": "Reparar Router (Compara los clientes con el MikroTik y muestra lo que falta)",
+                              "icono": "fa-solid fa-wrench", "modal": "lg"},
                              {"url": "/red/routers/{id}/proteger", "titulo": "Proteger Router (Bloquea el acceso externo del webproxy y DNS caché)",
                               "icono": "fa-solid fa-shield-halved", "modal": "lg"},
                              {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
@@ -102,11 +103,11 @@ def routers(request: Request):
                               "icono": "fa-solid fa-terminal", "modal": "lg"}],
                    barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>',
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
-                        "Versión y modelo: se leen del router cada hora. <b>Reparar</b> primero muestra lo que haría y solo escribe al confirmar. "
+                        "Versión y modelo: se leen del router cada hora. <b>Reparar</b> compara los clientes con el MikroTik: explica qué falta, a quién afecta y las líneas exactas, y solo escribe al confirmar. "
                         "<b>Proteger</b> bloquea el web-proxy y el DNS en los enlaces que elijas: muestra las líneas exactas y solo escribe al confirmar. "
                         "Corazón: verde, protegido; naranja partido, incompleto; rojo, sin proteger; morado, no se puede proteger; gris, sin comprobar. Se revisa cada hora; "
                         "pasa el cursor por encima para ver el detalle y la fecha.",
-                   pie=_tabla_respaldo() + _DIALOGO_ROUTER)
+                   pie=_tabla_respaldo())
 
 
 def _tabla_respaldo() -> str:
@@ -136,68 +137,6 @@ def _tabla_respaldo() -> str:
             f'<th>Alerta si cae</th><th>Estado</th><th></th></tr>{cuerpo}</table>'
             '<p style="font-size:12px;color:#707478;margin:8px 0 0">No tienen clientes: solo se respaldan cada día (.rsc con contraseñas y .backup sin clave, '
             'en el mismo .zip de todos los routers) y se vigilan para avisar si se caen.</p>')
-
-
-_DIALOGO_ROUTER = """
-<div id="dlg-rt" class="dlg-osc" hidden><div class="dlg-c"><a class="dlg-x" href="javascript:;" onclick="document.getElementById('dlg-rt').hidden=true">&times;</a>
-<h2 id="dlg-t"></h2><div id="dlg-m"></div><div id="dlg-r"></div><div class="dlg-b"><button class="btn" id="dlg-ok"></button></div></div></div>
-<style>.dlg-osc{position:fixed;inset:0;background:rgba(16,32,58,.96);z-index:120;display:flex;align-items:center;justify-content:center}.dlg-osc[hidden]{display:none}
-.dlg-c{color:#fff;max-width:620px;text-align:center;padding:20px;position:relative}.dlg-c h2{font-weight:400;font-size:22px}.dlg-x{position:absolute;right:0;top:0;color:#fff;font-size:26px}
-.dlg-b .btn{background:transparent;color:#fff;border:1px solid #fff;margin-top:16px}#dlg-r{margin-top:12px;text-align:left;font-size:12px;max-height:40vh;overflow:auto;background:rgba(255,255,255,.08);border-radius:4px}#dlg-r:empty{display:none}#dlg-r div{padding:3px 10px}</style>
-<script>
-const TXT_RT={reparar:['<i class="fa-solid fa-circle-question"></i> REPARAR ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación Inventa ISP realizará cambios en su mikrotik según la configuración de sus planes de internet (Crear/editar Colas simples, pppoe, hotspot, etc.)<br><br><b>Esta operación puede tardar un tiempo en terminar, esperar la confirmación de finalizado.</b>','Iniciar']};
-function accionRouter(acc,id){const d=document.getElementById('dlg-rt'),t=TXT_RT[acc],b=document.getElementById('dlg-ok');document.getElementById('dlg-t').innerHTML=t[0];document.getElementById('dlg-m').innerHTML=t[1];document.getElementById('dlg-r').innerHTML='';
- b.textContent=t[2];b.disabled=false;b.style.display='';d.hidden=false;b.onclick=async()=>{b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
- const r=await (await fetch('/red/routers/'+id+'/'+acc,{method:'POST'})).json();document.getElementById('dlg-m').innerHTML='<b></b>';document.querySelector('#dlg-m b').textContent=r.salida;
- const z=document.getElementById('dlg-r');z.innerHTML='';(r.detalle||[]).forEach(x=>{const e=document.createElement('div');e.textContent=x;z.append(e)});
- if(acc==='reparar'&&r.aplicar){b.disabled=false;b.textContent='Aplicar cambios en el router';b.onclick=async()=>{if(!confirm('¿Aplicar estos cambios en el MikroTik?'))return;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Aplicando...';
-  const q=await (await fetch('/red/routers/'+id+'/reparar?aplicar=1',{method:'POST'})).json();document.querySelector('#dlg-m b').textContent=q.salida;z.innerHTML='';(q.detalle||[]).forEach(x=>{const e=document.createElement('div');e.textContent=x;z.append(e)});b.style.display='none'}}
- else b.style.display='none'}}
-</script>"""
-
-
-def _plan_reparar(rid):
-    sv = fila("SELECT id, nodo, seguridad, velocidad FROM server WHERE id=:i", i=rid)
-    servs = filas("SELECT s.pppuser, s.ip, s.idperfil, p.plan, p.velocidad, u.estado FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
-                  "LEFT JOIN perfiles p ON p.id=s.idperfil WHERE s.nodo=:n", n=rid)
-    seg = {"0": "Ninguno", "1": "PPPoE", "2": "Hotspot", "3": "Hotspot Radius", "4": "PPPoE Radius"}.get(str(sv["seguridad"]), str(sv["seguridad"]))
-    activos = sum(1 for x in servs if x["estado"] == "ACTIVO")
-    susp = sum(1 for x in servs if x["estado"] == "SUSPENDIDO")
-    planes = sorted({x["plan"] for x in servs if x["plan"]})
-    det = [f"Router: {sv['nodo']} · Seguridad: {seg} · Control de velocidad: {sv['velocidad']}",
-           f"Servicios en este router: {len(servs)} ({activos} activos, {susp} suspendidos)"]
-    if str(sv["seguridad"]) in ("1", "4"):
-        det.append(f"PPP > Secrets: crear/actualizar {len(servs)} usuarios PPPoE con su contraseña, perfil y Remote Address (IP fija)")
-    if (sv["velocidad"] or "") in ("queues", "profile", "pcq"):
-        det.append(f"Queues > Simple Queues: crear/actualizar {len(servs)} colas con la velocidad de cada plan")
-    det.append(f"PPP > Profiles / planes usados: {len(planes)} ({', '.join(planes[:6])}{'…' if len(planes) > 6 else ''})")
-    det.append(f"Firewall > Address List 'morosos': {susp} IPs de clientes suspendidos (corte de servicio)")
-    sin_ip = sum(1 for x in servs if not (x["ip"] or "").strip())
-    if sin_ip:
-        det.append(f"Aviso: {sin_ip} servicios no tienen IP asignada")
-    return det
-
-
-@r.post("/red/routers/{rid:int}/reparar")
-def router_reparar(request: Request, rid: int, aplicar: int = 0):
-    """Julio 19/12: Reparar de verdad. Primero vista previa (lee el router); con aplicar=1 crea perfiles, secrets y morosos que falten."""
-    from fastapi.responses import JSONResponse
-    from . import provision, crud
-    if not fila("SELECT id FROM server WHERE id=:i", i=rid):
-        return JSONResponse({"estado": "error", "salida": "Router no encontrado"})
-    if not provision.habilitado(rid):
-        return JSONResponse({"estado": "simulacion", "detalle": _plan_reparar(rid),
-                             "salida": "Este router no tiene alta automática autorizada: solo se muestra lo que se haría."})
-    try:
-        res, det = provision.reparar_router(rid, bool(aplicar))
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"estado": "error", "salida": f"No se pudo leer el router: {e}"})
-    if aplicar:
-        crud.log(0, int((request.state.op or {}).get("id") or 0), f"Reparar router {rid}: {res}")
-        return JSONResponse({"estado": "ok", "salida": "Aplicado. " + res, "detalle": det[:300]})
-    hay = any(x for x in det if not x.startswith("Aviso"))
-    return JSONResponse({"estado": "previa", "salida": ("Vista previa (aún no se cambió nada). " if hay else "El router ya está en orden. ") + res,
-                         "detalle": det[:300], "aplicar": hay})
 
 
 USOS = [("clientes", "Router de clientes (Inventa ISP: PPPoE, corte, InventaOLT)"), ("respaldo", "Solo respaldo (no tiene clientes)")]
