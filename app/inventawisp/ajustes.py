@@ -518,7 +518,8 @@ def _g_pasarela():
 def pasarela_form(request: Request, pid: int):
     v = fila("SELECT * FROM pasarela WHERE id=:i", i=pid) or {}
     t = NOMBRES_PASARELA.get(v.get("tipo"), (v.get("tipo") or "").capitalize())
-    return _pagina(request, "form.html", titulo=f"Pasarela {t}", grupos=_g_pasarela(), valores=v, volver="/ajustes/pasarelas-online")
+    return _pagina(request, "form.html", titulo=f"Pasarela {t}", grupos=_g_pasarela(), valores=v, volver="/ajustes/pasarelas-online",
+                   secretos={"pin": f"pasarela:{pid}:pin"} if v.get("pin") else {})
 
 
 @r.post("/ajustes/pasarelas-online/{pid:int}")

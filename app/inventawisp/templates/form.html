@@ -14,7 +14,7 @@
 {% elif c.tipo == 'area' %}<textarea class="f" name="{{ c.nombre }}" rows="4" placeholder="{{ c.placeholder }}" style="width:100%;height:auto;padding:6px 10px">{{ v }}</textarea>
 {% elif c.tipo == 'check' %}<input type="checkbox" name="{{ c.nombre }}" {{ 'checked' if v in ('on','1','SI',1,True) }}>
 {% elif c.tipo == 'switch' %}<label class="sw az"><input type="checkbox" name="{{ c.nombre }}" {{ 'checked' if v|string in ('on','1','SI','True') }}><span></span></label>
-{% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}" placeholder="{{ '•••••• (sin cambios)' if v else c.placeholder }}" autocomplete="new-password" style="width:100%">
+{% elif c.tipo == 'clave' %}<input class="f" type="password" name="{{ c.nombre }}"{% if (secretos or {}).get(c.nombre) %} data-secreto="{{ secretos[c.nombre] }}"{% endif %} placeholder="{{ '•••••• (sin cambios)' if v or (secretos or {}).get(c.nombre) else c.placeholder }}" autocomplete="new-password" style="width:100%">
 {% elif c.tipo == 'archivo' %}<input class="f" type="file" name="{{ c.nombre }}" {{ 'accept=' ~ c.placeholder if c.placeholder }} style="width:100%;padding-top:4px" {{ 'required' if c.requerido }}>
 {% elif c.tipo == 'fechaturno' %}<span class="grupo" style="display:flex"><input class="f" type="date" name="{{ c.nombre }}" value="{{ v }}" style="flex:1"><select class="f" name="turno" style="flex:1">{% for ov, ot in c.opciones %}<option value="{{ ov }}" {{ 'selected' if ov == valores.get('turno','') }}>{{ ot }}</option>{% endfor %}</select></span>
 {% elif c.tipo == 'editor' %}<textarea class="f iw-editor" name="{{ c.nombre }}"{% if c.ayuda %} data-alto="{{ c.ayuda }}"{% endif %} placeholder="{{ c.placeholder }}">{{ v }}</textarea>

@@ -13,7 +13,7 @@
 <label>URL Gateway</label><input class="f" name="url" value="{{ x.url or '' }}">
 <label>Parámetros</label><input class="f" name="userapi" value="{{ x.userapi or '' }}"><small>Parámetros ({destinatario},{mensaje}). Ejemplo: to={destinatario}&amp;message={mensaje}</small>
 <label>Método</label><select class="f" name="metodo">{% for v, n in [('GET', 'Envío GET'), ('POST', 'Envío POST')] %}<option value="{{ v }}" {{ 'selected' if v == (x.metodo or '')|upper }}>{{ n }}</option>{% endfor %}</select><small>Método para llamar a la puerta de enlace</small>
-<label>Token Authorization Bearer</label><input class="f" type="password" name="contrasenaapi" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if tiene_token else '' }}">
+<label>Token Authorization Bearer</label><input class="f" type="password" name="contrasenaapi"{% if tiene_token %} data-secreto="sms:3"{% endif %} autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if tiene_token else '' }}">
 <div class="sms-2"><div><label>Límite carácteres</label><input class="f" name="limite" value="{{ x.limite }}" inputmode="numeric"></div>
 <div><label>Pausa Entre mensaje</label><input class="f" name="pausa" value="{{ x.pausa }}" inputmode="numeric"></div></div>
 <input type="hidden" name="pais" value="{{ x.pais }}">
@@ -24,7 +24,7 @@
 <form method="post" action="/ajustes/sms/wtp" class="sms-f" data-p="wtp">
 <p class="sms-nota">WhatsApp sale por Chatwoot, en la misma conversación que atiende inventaBOT.</p>
 <label>URL Chatwoot</label><input class="f" name="wa_url" value="{{ wa.wa_url }}" placeholder="https://chat.ejemplo.com"><small>Dirección donde está instalado Chatwoot</small>
-<label>Token de acceso (API)</label><input class="f" type="password" name="wa_token" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if wa_token else '' }}"><small>Chatwoot › Perfil › Token de acceso</small>
+<label>Token de acceso (API)</label><input class="f" type="password" name="wa_token"{% if wa_token %} data-secreto="aj:wa_token"{% endif %} autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if wa_token else '' }}"><small>Chatwoot › Perfil › Token de acceso</small>
 <div class="sms-2"><div><label>ID de cuenta</label><input class="f" name="wa_cuenta" value="{{ wa.wa_cuenta or '1' }}" inputmode="numeric"></div>
 <div><label>Bandeja WhatsApp (ID) <a href="javascript:;" id="wa-cargar" style="font-size:11px">ver bandejas</a></label><input class="f" name="wa_inbox" id="wa-inbox" value="{{ wa.wa_inbox }}" inputmode="numeric"></div></div>
 <div id="wa-lista" style="font-size:12px"></div>
@@ -57,7 +57,7 @@
 <div class="sms-c on {{ 'act tg' if tg.tgc_activo == 'on' }}">
 <div class="sms-h"><i class="fa-brands fa-telegram" style="color:#229ed9"></i> <b style="color:#229ed9">TELEGRAM</b>{% if tg.tgc_activo == 'on' %}<span class="sms-act" style="background:#229ed9">ACTIVO</span>{% endif %}</div>
 <form method="post" action="/ajustes/sms/telegram" class="sms-f" style="display:flex">
-<label>Token del bot</label><input class="f" type="password" name="tgc_token" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if tg_token else '' }}"><small>Lo da @BotFather al crear el bot. Puede ser el mismo bot de Ajustes › Cloud o uno solo para clientes.</small>
+<label>Token del bot</label><input class="f" type="password" name="tgc_token"{% if tg_token %} data-secreto="aj:tgc_token"{% endif %} autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if tg_token else '' }}"><small>Lo da @BotFather al crear el bot. Puede ser el mismo bot de Ajustes › Cloud o uno solo para clientes.</small>
 <label>Nombre del bot</label><input class="f" name="tgc_nombre" value="{{ tg.tgc_nombre }}" placeholder="@MiEmpresa_bot">
 <div class="sms-2"><div><label>Clientes con Telegram</label><input class="f" value="{{ vinculados }}" disabled></div>
 <div><label>Pausa Entre mensaje</label><input class="f" name="tgc_pausa" value="{{ tg.tgc_pausa or '1' }}" inputmode="numeric"></div></div>

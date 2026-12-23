@@ -271,6 +271,12 @@ def guardar_respaldo(rid: int, datos: dict) -> int:
         return c.execute(text(f"INSERT INTO iw_routers_respaldo ({', '.join(d)}) VALUES ({', '.join(':' + k for k in d)})"), d).lastrowid
 
 
+def clave_respaldo(rid: int) -> str:
+    tabla_respaldo()
+    r = fila("SELECT clave FROM iw_routers_respaldo WHERE id=:i", i=rid)
+    return _f().decrypt(r["clave"].encode()).decode() if r and r["clave"] else ""
+
+
 def conectar_respaldo(rid: int) -> Api:
     tabla_respaldo()
     r = fila("SELECT * FROM iw_routers_respaldo WHERE id=:i", i=rid)

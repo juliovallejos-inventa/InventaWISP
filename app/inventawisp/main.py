@@ -1332,6 +1332,8 @@ app.include_router(_servicios.r)
 app.include_router(_finanzas.r)
 app.include_router(_clientes.r)
 app.include_router(_ajustes.r)
+from . import secretos as _secretos  # noqa: E402
+app.include_router(_secretos.r)
 from . import temas_usuarios as _temas_usuarios  # noqa: E402
 app.include_router(_temas_usuarios.r)
 from . import automatico_web as _automatico_web  # noqa: E402

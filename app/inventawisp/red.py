@@ -330,8 +330,9 @@ def router_resp_form(request: Request, rid: int):
     v = fila("SELECT * FROM iw_routers_respaldo WHERE id=:i", i=rid)
     if not v:
         return _msg("/red/routers", error="Router no encontrado")
+    secretos = {"clave": f"respaldo:{rid}"} if v["clave"] else {}
     v = dict(v, clave="")
-    return _pagina(request, "form.html", titulo=f"Router de respaldo: {v['nombre']}", grupos=CAMPOS_RESPALDO, valores=v, volver="/red/routers",
+    return _pagina(request, "form.html", titulo=f"Router de respaldo: {v['nombre']}", grupos=CAMPOS_RESPALDO, valores=v, volver="/red/routers", secretos=secretos,
                    nota="Se respalda cada día junto con los demás routers (Ajustes › Cloud › Telegram): export con contraseñas (.rsc) y backup sin clave (.backup).")
 
 
@@ -448,21 +449,6 @@ async def router_guardar(request: Request, rid: int):
     except Exception as e:  # noqa: BLE001
         return _msg(f"/red/routers/{rid}", error=str(e))
     return _msg(f"/red/routers/{rid}", ok="Cambios guardados")
-
-
-@r.post("/red/routers/{rid:int}/api-clave")
-def router_api_clave(request: Request, rid: int):
-    """Muestra la contraseña API guardada (cifrada) para revisarla. Solo el administrador; queda en el log."""
-    from fastapi.responses import JSONResponse
-    from . import acceso as _ac, mikrotik as _mk
-    if not (_ac.es_libre(request.state.op) or int(request.state.op["id"]) == 1):
-        return JSONResponse({"error": "Solo el administrador puede ver la contraseña guardada"}, status_code=403)
-    cr = _mk.credenciales(rid)
-    if not cr:
-        return JSONResponse({"error": "Este router no tiene contraseña API guardada"})
-    nodo = fila("SELECT nodo FROM server WHERE id=:i", i=rid) or {}
-    crud.log(0, int(request.state.op["id"]), f"Vio la contraseña API guardada del router {nodo.get('nodo', rid)}")
-    return JSONResponse({"clave": cr["clave"]})
 
 
 @r.post("/red/routers/{rid:int}/eliminar")
@@ -717,7 +703,8 @@ for _ruta, _tabla, _campos, _tit in [("monitoreo", "emisores", CAMPOS_EMISOR, ("
         def _form(request: Request, iid: int = 0):
             v = fila(f"SELECT * FROM {tabla} WHERE id=:i", i=iid) if iid else {}
             return _pagina(request, "form.html", titulo=tit[1] if iid else tit[0], grupos=campos,
-                           valores=v, volver=f"/red/{ruta}")
+                           valores=v, volver=f"/red/{ruta}",
+                           secretos={"password": f"emisor:{iid}:password"} if tabla == "emisores" and (v or {}).get("password") else {})
 
         @r.post(f"/red/{ruta}/{{iid:int}}")
         @r.post(f"/red/{ruta}/nuevo")

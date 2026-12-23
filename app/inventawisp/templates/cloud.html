@@ -18,7 +18,7 @@
 <form method="post" action="/ajustes/cloud/telegram">
 <div class="fila"><span></span><label class="chk"><span><input type="checkbox" name="estado" {{ 'checked' if tg.estado == 'on' }}> Activar envíos por Telegram</span></label></div>
 <div class="fila"><label class="e">Token del bot</label><div>
-<input class="f" type="password" name="token" style="width:100%;max-width:640px" autocomplete="new-password" placeholder="{{ '•••••••••••••••••••••••••• (guardado; escribe otro para cambiarlo)' if tg.token else 'Pega aquí el token que te dio @BotFather' }}">
+<input class="f" type="password" name="token"{% if tg.token %} data-secreto="cloud:{{ tg.id }}:token"{% endif %} style="width:100%;max-width:640px" autocomplete="new-password" placeholder="{{ '•••••••••••••••••••••••••• (guardado; escribe otro para cambiarlo)' if tg.token else 'Pega aquí el token que te dio @BotFather' }}">
 {% if tg_bot.usuario %}<div class="ok-bot"><i class="fa-solid fa-circle-check" style="color:#43a047"></i> Bot <a href="https://t.me/{{ tg_bot.usuario }}" target="_blank" rel="noopener">@{{ tg_bot.usuario }}</a> · {{ tg_grupos|length }} grupo{{ '' if tg_grupos|length == 1 else 's' }}</div>
 <button class="btn" name="desconectar" value="1" style="margin-top:8px" onclick="return confirm('¿Desconectar el bot? Se dejan de enviar respaldos y alertas.')">Desconectar bot</button>
 {% elif tg_bot.error %}<div class="ok-bot" style="color:#c9372c"><i class="fa-solid fa-triangle-exclamation"></i> {{ tg_bot.error }}</div>{% endif %}
@@ -59,7 +59,7 @@
 {% if c.v.tipo == 'telegram' %}<p class="det">Cada día: la copia de la base y, por cada MikroTik, dos archivos separados: el export completo con contraseñas (.rsc) y el backup sin contraseña (.backup). También quedan 14 días en el servidor (/opt/inventawisp/backups/mikrotik).{% if ultimo.fecha %}<br><b>Último respaldo:</b> {{ ultimo.fecha|replace('T',' ') }} · {{ ultimo.texto }}{% endif %}</p>{% else %}<p class="det">Mas detalles: <a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.url }}</a></p>{% endif %}
 {% for k, et, tipo, nota in c.campos %}<label class="t">{{ et }}</label>
 {% if tipo == 'area' %}<textarea class="f" name="{{ k }}" rows="8" style="width:100%;height:auto;padding:6px 10px" placeholder="{{ '•••••• (guardado, déjalo vacío para no cambiarlo)' if c.v[k] else '' }}"></textarea>
-{% elif tipo == 'clave' %}<input class="f" type="password" name="{{ k }}" style="width:100%" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if c.v[k] else '' }}">
+{% elif tipo == 'clave' %}<input class="f" type="password" name="{{ k }}"{% if c.v[k] %} data-secreto="cloud:{{ c.id }}:{{ k }}"{% endif %} style="width:100%" autocomplete="new-password" placeholder="{{ '•••••• (sin cambios)' if c.v[k] else '' }}">
 {% else %}<input class="f" name="{{ k }}" value="{{ c.v[k] or '' }}" style="width:100%">{% endif %}
 {% if nota %}<small class="n">{{ nota }}</small>{% endif %}{% endfor %}
 <div class="sws">{% for k, et in c.switches %}<span>{{ et }}</span><label class="sw"><input type="checkbox" name="{{ k }}" {{ 'checked' if c.v[k] == 'on' }}><span></span></label>{% endfor %}</div>
