@@ -299,7 +299,7 @@ async def botones_guardar(request: Request):
 def wa_meta_actualizar():
     """Vuelve a leer de Chatwoot las plantillas de Meta (solo lectura)."""
     lista, err = nt.wa_meta(refrescar=True)
-    q = ("error=" + quote(err)) if err and not lista else ("ok=" + quote(f"{len(lista)} plantillas leídas de Chatwoot"))
+    q = ("error=" + quote("No se pudo leer Chatwoot: " + err)) if err else ("ok=" + quote(f"{len(lista)} plantillas leídas de Chatwoot"))
     return RedirectResponse("/mensajeria/configuracion?" + q + "#wa-meta", status_code=303)
 
 

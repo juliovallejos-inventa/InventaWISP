@@ -164,6 +164,11 @@ def enviar_lote(request: Request, lote: str):
         return _ir(BASE, error="No hay gateway de SMS activo en Ajustes › Servidores SMS")
     if n_wa and w["wa_activo"] != "on":
         return _ir(BASE, error="WhatsApp no está activo: configúralo en Ajustes › Servidores SMS › Configuración WTP")
+    if n_wa:
+        arch = valor("SELECT archivo FROM smsmensajes WHERE adjunto=:l AND stado='pendiente' AND proveedor=12 LIMIT 1", l=f"masivo:{lote}") or ""
+        espera = notificar.wa_tpl_espera(arch)
+        if espera:
+            return _ir(BASE, error=espera + ". El lote queda pendiente; mándalo cuando Meta la apruebe.")
     ids = [int(x["id"]) for x in pend]
     op = int((getattr(request.state, "op", None) or {}).get("id") or 0)
     crud.log(0, op, f"Envío masivo: lote {lote} enviado ahora ({n_sms} SMS, {n_wa} WhatsApp pendientes)")
