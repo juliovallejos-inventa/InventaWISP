@@ -337,7 +337,11 @@ def wa_meta(refrescar: bool = False) -> tuple[list, str]:
                 error = f"Chatwoot respondió HTTP {cod}"
         except Exception as e:  # noqa: BLE001
             error = f"Sin conexión con Chatwoot: {type(e).__name__}"
-    guardar_ajuste("wa_meta_cache", json.dumps({"t": time.time(), "lista": lista, "error": error}, ensure_ascii=False))
+    t_ok = time.time() if not error else float(cache.get("t_ok") or 0)
+    if error and lista:
+        error += (f" · se muestra la copia del {datetime.fromtimestamp(t_ok).strftime('%d/%m/%Y %H:%M')}" if t_ok
+                  else " · se muestra la última copia guardada")
+    guardar_ajuste("wa_meta_cache", json.dumps({"t": time.time(), "t_ok": t_ok, "lista": lista, "error": error}, ensure_ascii=False))
     return lista, error
 
 

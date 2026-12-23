@@ -144,7 +144,7 @@ Si es dinámica, en Meta termina en {{ '{{1}}' }} (p. ej. https://sistema.invent
 <div class="panel" id="wa-meta"><div class="panel-cab azul"><i class="fa-brands fa-whatsapp"></i>&nbsp; Plantillas de Meta que tiene Chatwoot</div><div class="panel-cuerpo">
 <form method="post" action="/mensajeria/configuracion/wa-meta" style="float:right;margin:0 0 8px 8px"><button class="btn"><i class="fa-solid fa-rotate"></i> Actualizar desde Chatwoot</button></form>
 <p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px">Lista de solo lectura, tomada de la bandeja de WhatsApp en Chatwoot (se refresca sola cada 10 minutos). Las plantillas se crean y se editan en Meta (inventaBOT); aquí se eligen arriba, en cada aviso y alerta.</p>
-{% if meta_err %}<div class="aviso err" style="margin-bottom:8px">{{ meta_err }}{{ ' (se muestra la última lista leída)' if meta }}</div>{% endif %}
+{% if meta_err %}<div class="aviso err" style="margin-bottom:8px">{{ meta_err }}</div>{% endif %}
 {% if meta %}<div style="overflow-x:auto;clear:both"><table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Plantilla</th><th>Estado en Meta</th><th>Categoría</th><th>Variables</th><th>Botón</th><th>Se usa en</th></tr>
 {% for m in meta %}<tr><td><b>{{ m.nombre }}</b> <small style="color:#98a2b3">{{ m.idioma }}</small></td>
 <td><span class="mc-est {{ 'mc-on' if m.estado == 'APPROVED' else ('mc-off' if m.estado in ('REJECTED', 'DISABLED', 'PAUSED') else 'mc-rev') }}">{{ m.estado_txt }}</span></td>
