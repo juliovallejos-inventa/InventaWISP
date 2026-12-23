@@ -94,6 +94,25 @@ def _cobranza(op):
     return out
 
 
+def _facturacion_auto(op):
+    """Facturación automática del día: no corrió a su hora o terminó con error (Julio 23/12: los recibos deben salir sí o sí)."""
+    if not (_libre(op) or _p(op, "modulos/bcp/crep")):
+        return []
+    from datetime import datetime
+    from . import automatico as au
+    h = au._hora("factura")
+    ahora = datetime.now()
+    if au.modo() != "activo" or not h or (ahora - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M") < f"{ahora:%Y-%m-%d} {h}":
+        return []
+    x = fila("SELECT id, cantidad, fin, error FROM iw_auto_ejecuciones WHERE fecha=:f AND tarea='factura' AND modo='activo'", f=ahora.date())
+    if x and x["fin"] and not x["error"]:
+        return []
+    que = "no corrió hoy" if not x else ("terminó con error" if x["error"] else "quedó a medias")
+    return [_a("rojo", "fa-file-invoice", f"La facturación automática {que}",
+               ((x["error"] or "")[:160] if x else f"Debía correr a las {h}") + " · se reintenta sola; también puedes usar «Ejecutar ahora»",
+               "/ajustes/facturacion-automatica" + (f"?e={x['id']}" if x else ""), "Cobranza")]
+
+
 def _equipos(op, me):
     """Equipos por recoger de clientes retirados o con más de 3 meses suspendidos (admin, jefe de ventas, coordinación)."""
     if not (_FORZAR.get() or _libre(op) or (me and me["rol"] in ("admin_erp", "jefe_ventas", "coordinador"))):
@@ -407,7 +426,7 @@ def calcular(op) -> list[dict]:
     rol = (me["rol"] if me else "") or ("admin_erp" if _libre(op) else "")
     cfg = {k: v for (k, r_), v in config().items() if r_ == rol} if rol else {}
     out = []
-    for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_nuevos, (op, me)), (_equipos, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)),
+    for f, args in ((_tecnico, (op, me)), (_mi_meta, (op, me)), (_nuevos, (op, me)), (_equipos, (op, me)), (_zonas, (op, me)), (_ventas_generales, (op,)), (_coordinador, (op,)), (_cobranza, (op,)), (_facturacion_auto, (op,)),
                     (_caja, (op,)), (_almacen, (op,)), (_carros, (op,)), (_corporativo, (op,))):
         out += [x for x in _seguro(f, *args) if cfg.get(x["t"], True)]
     # alertas asignadas a mano a este rol aunque sus permisos no las den

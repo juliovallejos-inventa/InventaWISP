@@ -94,28 +94,72 @@ def _insertar_factura(x: dict) -> int:
     return int(fid)
 
 
+_CORRE = threading.Lock()  # una sola corrida de facturas a la vez (reloj y botón «Ejecutar»)
+
+
+def factura_incompleta(fecha: date) -> dict | None:
+    """La corrida real de facturas de ese día, si terminó con error o quedó a medias (p. ej. se reinició el servidor)."""
+    return fila("SELECT id, error, fin FROM iw_auto_ejecuciones WHERE fecha=:f AND tarea='factura' AND modo='activo' "
+                "AND (fin IS NULL OR COALESCE(error,'')<>'')", f=fecha)
+
+
 def crear_facturas(fecha: date, m: str, por: str = "automático") -> dict:
-    eid = _registrar(fecha, "factura", m, por)
+    with _CORRE:
+        return _crear_facturas(fecha, m, por)
+
+
+def _crear_facturas(fecha: date, m: str, por: str) -> dict:
+    eid, retoma = _registrar(fecha, "factura", m, por), False
+    if eid is None and m == "activo" and fecha == date.today():
+        x = factura_incompleta(fecha)  # se retoma: solo se crean las que faltan, nunca se duplica una ya creada
+        if x:
+            eid, retoma = int(x["id"]), True
     if eid is None:
         return {"omitido": "La tarea ya se ejecutó ese día en este modo"}
     from . import ciclo
     try:
         # día pasado: se reconstruye como estaba ese día (para comparar con lo que hizo MikroWISP)
         lista = ciclo.facturas_a_crear(fecha, historico=fecha < date.today())
-        creadas = []
+        creadas, fallas = [], []
+        if retoma:  # las que ya se habían creado antes del corte
+            creadas = [{"cliente": x["idcliente"], "nombre": x["nombre"], "vence": x["vencimiento"], "total": x["total"], "factura": int(x["id"]),
+                        "lineas": []} for x in filas("SELECT f.id, f.idcliente, u.nombre, f.vencimiento, f.total FROM facturas f JOIN usuarios u "
+                                                     "ON u.id=f.idcliente WHERE f.tipo=2 AND f.emitido=:f ORDER BY f.id", f=fecha)]
         for x in lista:
-            fid = _insertar_factura(x) if m == "activo" else 0
+            try:
+                fid = _insertar_factura(x) if m == "activo" else 0
+            except Exception as e:  # noqa: BLE001  (una factura con problema no frena a las demás)
+                fallas.append(f"cliente {x['cliente']} {x['nombre']}: {type(e).__name__} {str(e)[:120]}")
+                continue
+            if m == "activo" and not fid:
+                continue  # alguien ya creó la de ese vencimiento
             if fid:  # aviso de nueva factura (Mensajeria › Configuración de mensajes; no hace nada si los avisos están apagados)
                 from . import notificar
                 notificar.notificar("factura", int(x["cliente"]), fid)
             creadas.append({"cliente": x["cliente"], "nombre": x["nombre"], "vence": x["vence"], "total": x["total"], "factura": fid,
                             "lineas": [[d, m_] for d, m_ in x["lineas"]]})
-        monto = sum((Decimal(x["total"]) for x in lista), Decimal(0))
-        _cerrar(eid, len(lista), monto, creadas)
-        return {"cantidad": len(lista), "monto": monto}
+        monto = sum((Decimal(x["total"]) for x in creadas), Decimal(0))
+        error = f"{len(fallas)} factura(s) sin crear: " + " | ".join(fallas) if fallas else ""
+        _cerrar(eid, len(creadas), monto, creadas, error)
+        return {"cantidad": len(creadas), "monto": monto, **({"error": error} if error else {})}
     except Exception as e:  # noqa: BLE001
         _cerrar(eid, 0, 0, [], f"{type(e).__name__}: {e}")
         return {"error": str(e)}
+
+
+_REINTENTOS: dict = {}  # fecha -> (cuántos, cuándo fue el último)
+
+
+def reintentar_facturas(ahora: datetime) -> bool:
+    """Si la facturación real de hoy falló o quedó a medias, se retoma sola cada 5 minutos (hasta 24 veces)."""
+    if not factura_incompleta(ahora.date()):
+        return False
+    n, ult = _REINTENTOS.get(ahora.date(), (0, None))
+    if n >= 24 or (ult and ahora - ult < timedelta(minutes=5)):
+        return False
+    _REINTENTOS[ahora.date()] = (n + 1, ahora)
+    crear_facturas(ahora.date(), "activo")
+    return True
 
 
 # ---------------------------------------------------------------- corte
@@ -203,6 +247,8 @@ def _bucle():
                     if h and ahora.strftime("%H:%M") >= h and not valor(
                             "SELECT 1 FROM iw_auto_ejecuciones WHERE fecha=:f AND tarea=:t LIMIT 1", f=ahora.date(), t=t):
                         ejecutar(t, ahora.date(), m)  # solo si hoy aún no corrió (antes reintentaba cada 30 s contra la clave única)
+                if m == "activo":
+                    reintentar_facturas(ahora)
         except Exception:  # noqa: BLE001
             pass
         time.sleep(30)
