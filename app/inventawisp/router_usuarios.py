@@ -9,6 +9,7 @@ La pantalla aplica router por router y se detiene en el primero que falle. Regla
 - «Reemplazar» hace el relevo de ese usuario: crea el nuevo, comprueba que entra, lo guarda en Inventa ISP, vuelve a comprobar y
   recién entonces desactiva o elimina el anterior. Si algo falla antes de ese último paso, todo sigue con el anterior.
 - Siempre queda otro usuario activo del grupo full, aparte del de Inventa ISP.
+Para aplicar se pide además la clave con la que el administrador entra a Inventa ISP (Julio 23/12).
 La contraseña no sale en la vista previa, en los registros ni en los errores. Solo para administradores.
 """
 import hashlib
@@ -21,7 +22,7 @@ import time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import acceso, crud, mikrotik
+from . import acceso, crud, mikrotik, router_retiro, seguridad
 from .db import fila, filas
 from .proteger import _error, _operador, _q
 from .temas_usuarios import _es_admin
@@ -30,7 +31,7 @@ r = APIRouter()
 GRUPOS = ("full", "write", "read")
 CLAVE_MIN, CLAVE_MAX = 10, 64
 OCULTA = "********"
-ANTERIOR = ("desactivar", "eliminar", "dejar")  # qué hacer con el usuario que Inventa ISP deja de usar
+ANTERIOR = ("plazo", "desactivar", "eliminar", "dejar")  # qué hacer con el usuario que Inventa ISP deja de usar
 SOLO_ADMIN = "Solo un administrador puede ver o cambiar los usuarios de los routers"
 
 
@@ -258,7 +259,7 @@ def _planear_reemplazo(d: dict, p: dict, plan: dict, fin) -> dict:
         return fin("nada", "Inventa ISP ya entra con ese usuario")
     if not viejo:
         return fin("no", f"No se encontró en el router el usuario {d['usuario']}, con el que entra Inventa ISP")
-    if p["anterior"] == "eliminar" and viejo["nombre"].casefold() == "admin":
+    if p["anterior"] in ("eliminar", "plazo") and viejo["nombre"].casefold() == "admin":
         return fin("no", "El usuario anterior es admin y no se puede eliminar. Elige desactivarlo o dejarlo")
     if u and not (u["activo"] and u["grupo"] == "full"):
         return fin("no", f"Ya existe {nuevo}, pero " + ("no es del grupo full" if u["activo"] else "está desactivado") + ". Corrígelo primero con «Cambiar»")
@@ -272,14 +273,16 @@ def _planear_reemplazo(d: dict, p: dict, plan: dict, fin) -> dict:
         plan["lineas"].append("/user add " + _texto(plan["campos"]))
     plan["lineas"].append(f"# Inventa ISP comprueba que entra con {nuevo}, lo guarda y vuelve a comprobar")
     fin_viejo = {"desactivar": f"/user set [find name={_q(viejo['nombre'])}] disabled=yes", "eliminar": f"/user remove [find name={_q(viejo['nombre'])}]"}
-    if p["anterior"] in fin_viejo:
+    if p["anterior"] == "plazo":
+        plan["lineas"] += [fin_viejo["desactivar"], f"# A los {router_retiro.DIAS} días, solo si nadie intentó entrar con {viejo['nombre']}:\n" + fin_viejo["eliminar"]]
+    elif p["anterior"] in fin_viejo:
         plan["lineas"].append(fin_viejo[p["anterior"]])
     abiertas = list(dict.fromkeys(f"{s['via'] or 'sesión'} desde {s['ip']}" if s["ip"] else s["via"] for s in d["sesiones"] if s["nombre"] == viejo["nombre"]))
     if abiertas and p["anterior"] != "dejar":
         plan["avisos"].append(f"Sesiones abiertas con {viejo['nombre']}, contando la de Inventa ISP: " + ", ".join(abiertas)
                               + ". Si ves otra, otro programa o persona también lo usa")
     plan["texto"] = (f"Inventa ISP pasa de {viejo['nombre']} a {nuevo}; {viejo['nombre']} "
-                     + {"desactivar": "se desactiva", "eliminar": "se elimina", "dejar": "queda igual"}[p["anterior"]])
+                     + {"plazo": f"se desactiva y se elimina solo a los {router_retiro.DIAS} días si nadie lo usa", "desactivar": "se desactiva", "eliminar": "se elimina", "dejar": "queda igual"}[p["anterior"]])
     return plan
 
 
@@ -423,6 +426,11 @@ def _reemplazar(api, x: dict, p: dict, plan: dict) -> str:
             raise RuntimeError(f"Inventa ISP ya entra con {nuevo}, pero no se pudo retirar {viejo['nombre']}: {e}") from e
         if w and (p["anterior"] == "eliminar" or w["activo"]):
             raise RuntimeError(f"Inventa ISP ya entra con {nuevo}, pero {viejo['nombre']} sigue activo en el router. Retíralo desde aquí")
+        if p["anterior"] == "plazo":
+            try:
+                return router_retiro.programar(otra, x, _conexion(x), viejo)
+            except Exception:  # noqa: BLE001 - el relevo ya está hecho
+                return f"{viejo['nombre']} quedó desactivado, pero no se pudo programar su eliminación: elimínalo desde aquí cuando quieras"
         return ""
     finally:
         otra.cerrar()
@@ -456,7 +464,7 @@ def ventana(request: Request):
         return RedirectResponse("/red/routers?error=" + quote(SOLO_ADMIN), status_code=303)
     lista = [{k: x[k] for k in ("clave", "tipo", "nombre", "host", "usuario", "ssl", "lista")} for x in routers(request.state.op)]
     return pagina(request, "router_usuarios.html", titulo="Usuarios de routers", lista=lista, sin_ssl=sum(not x["ssl"] for x in lista if x["lista"]),
-                  grupos=GRUPOS, clave_min=CLAVE_MIN)
+                  grupos=GRUPOS, clave_min=CLAVE_MIN, dias=router_retiro.DIAS)
 
 
 def _buscar(request: Request, clave: str) -> dict:
@@ -499,10 +507,48 @@ async def aplicar_json(request: Request):
     return await run_in_threadpool(_aplicar, request, f)
 
 
+def _confirma(request: Request, clave: str) -> bool:
+    """¿Es la clave con la que entra a Inventa ISP quien está usando la pantalla? En «Ver como», la del administrador real."""
+    from .accesos import viendo_como
+    op = viendo_como(request) or request.state.op
+    l = fila("SELECT username FROM login WHERE id=:i", i=int(op["id"]))
+    q = seguridad.autenticar(l["username"], clave) if l and clave else None
+    return bool(q) and int(q["id"]) == int(op["id"])
+
+
+@r.get("/red/routers/usuarios/retiros.json")
+def retiros_json(request: Request):
+    if not _es_admin(request):
+        return _error(SOLO_ADMIN)
+    return JSONResponse({"ok": True, "retiros": router_retiro.pendientes({x["clave"]: x["nombre"] for x in routers(request.state.op)})})
+
+
+@r.post("/red/routers/usuarios/cancelar.json")
+async def cancelar_json(request: Request):
+    """El usuario desactivado ya no se elimina solo. No toca el router."""
+    from starlette.concurrency import run_in_threadpool
+    f = await request.form()
+
+    def hacer():
+        if not _es_admin(request):
+            return _error(SOLO_ADMIN)
+        rs = {x["clave"]: x["nombre"] for x in routers(request.state.op)}
+        n = str(f.get("id") or "")
+        x = router_retiro.cancelar(int(n), set(rs)) if n.isdigit() else None
+        if not x:
+            return _error("Ese retiro ya no está pendiente")
+        crud.log(0, _operador(request), f"Usuarios de routers · {rs[x['router']]}: {x['nombre']} ya no se eliminará solo")
+        return JSONResponse({"ok": True})
+    return await run_in_threadpool(hacer)
+
+
 def _aplicar(request: Request, f):
     if not _es_admin(request):
         return _error(SOLO_ADMIN)
     huella = str(f.get("huella") or "")
+    if huella and not _confirma(request, str(f.get("confirma") or "")):
+        crud.log(0, _operador(request), "Usuarios de routers: clave de confirmación incorrecta, no se aplicó nada")
+        return _error("Tu clave de Inventa ISP no es correcta. No se cambió nada", clave_mal=True)
     try:
         p = pedido(f)
         x = _buscar(request, str(f.get("router") or ""))
@@ -533,6 +579,8 @@ def _aplicar(request: Request, f):
     finally:
         api.cerrar()
     crud.log(0, _operador(request), f"{registro}: hecho{detalle}")
+    if p["accion"] == "eliminar" or p["activo"]:
+        router_retiro.cerrar(x["clave"], p["nombre"])
     hecho = {"reemplazar": f"Inventa ISP ya entra con {p['nombre']} y se comprobó la conexión", "crear": "Usuario creado", "cambiar": "Usuario cambiado", "eliminar": "Usuario eliminado"}[p["accion"]]
     if plan["propio"]:
         hecho = "Contraseña cambiada en el router y en Inventa ISP. La conexión nueva entra bien"
