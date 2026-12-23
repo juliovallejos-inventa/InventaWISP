@@ -241,3 +241,111 @@ async def whatsapp(request: Request):
     from . import crud
     crud.log(0, _op(request), "Mensajeria: plantillas de WhatsApp (Meta) guardadas")
     return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Plantillas de WhatsApp guardadas") + "#wa-plantillas", status_code=303)
+
+
+# ---------------------------------------------------------------- vista previa (ojo de cada fila)
+_FICHA_CANAL = {"sms": "SMS, Correo + SMS o Telegram + SMS", "wa": "SMS, Correo + SMS o Telegram + SMS",
+                "correo": "Correo, Correo + SMS o Correo + Telegram", "telegram": "Telegram, Correo + Telegram o Telegram + SMS"}
+
+
+def _wa_texto(pl: dict, d: dict) -> dict:
+    """Mensaje de WhatsApp como lo verá el cliente: cuerpo de la plantilla de Meta con sus variables llenas."""
+    from .wa_cuerpos import CUERPOS, PIE
+    tpl = nt.params_wa("", d, pl) if (pl.get("nombre") or "").strip() else None
+    if not tpl:
+        return {}
+    c = CUERPOS.get(tpl["tpl"])
+    vals = {str(i): str(v) for i, v in tpl["body"].items()}
+    if c:
+        cuerpo = re.sub(r"\{\{(\d+)\}\}", lambda m: vals.get(m.group(1), m.group(0)), c["cuerpo"])
+        return {"encabezado": c["encabezado"], "texto": cuerpo, "pie": PIE, "tpl": tpl["tpl"], "boton": tpl.get("boton") or ""}
+    return {"tpl": tpl["tpl"], "boton": tpl.get("boton") or "",
+            "texto": "Plantilla «" + tpl["tpl"] + "» con: " + ", ".join(f"{{{{{i}}}}} = {v}" for i, v in vals.items()),
+            "nota": "Esta plantilla no es de las INVENTA: aquí se ven solo los datos que se le pasan."}
+
+
+@r.get("/mensajeria/configuracion/vista.json")
+def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 0, telegram: int = 0, campo: str = "",
+          wa_nombre: str | None = None, wa_variables: str | None = None, wa_boton: str | None = None, wa_idioma: str = "es",
+          celulares: str | None = None, correos: str | None = None):
+    from fastapi.responses import JSONResponse
+    marcado = {"sms": sms, "wa": wa, "correo": correo, "telegram": telegram}
+    al = {t[0]: t for t in nt.ALERTAS}
+    out, info = [], {}
+    if tipo in al:
+        t = al[tipo]
+        caido = tipo == "router_caido"
+        d = {"nombre_nodo": "Nodo Tucume", "ip_nodo": "10.10.0.1", "fecha": nt.datetime.now().strftime("%d/%m/%Y %H:%M")}
+        cel, cor = nt.destinos_alertas()
+        if celulares is not None:
+            cel = [x for x in nt.partir(celulares) if x.lstrip("+").isdigit()]
+        if correos is not None:
+            cor = [x for x in nt.partir(correos) if "@" in x]
+        txt = nt._texto(nt._render((nt._plantilla(t[2]) or {}).get("html") or "", d)) or \
+            f"Router {'desconectado' if caido else 'conectado'}: {d['nombre_nodo']} ({d['ip_nodo']}) {d['fecha']}"
+        pl = {**(nt.wa_plantillas().get(tipo) or {})}
+        if wa_nombre is not None:
+            pl["nombre"] = wa_nombre
+        pl.update(variables="nombre_nodo,fecha", boton="", idioma=wa_idioma or "es", categoria=pl.get("categoria") or "UTILITY")
+        for k in ("sms", "wa", "correo", "telegram"):
+            if not marcado[k]:
+                continue
+            x = {"canal": k}
+            if k in ("sms", "wa"):
+                x["destino"] = ", ".join(cel) or "(sin celulares del personal)"
+            if k == "sms":
+                x["texto"] = txt
+            elif k == "wa":
+                x.update(_wa_texto(pl, d) or {"texto": txt, "nota": "Sin plantilla de Meta: va como texto libre y solo llega si ese celular escribió en las últimas 24 h."})
+            elif k == "telegram":
+                x.update(destino="Grupos de alertas de Telegram", texto=txt)
+            else:
+                p = nt._plantilla(t[3]) or {}
+                from .diseno import ajustes as _aj
+                x.update(destino=", ".join(cor) or "(sin correos del personal)",
+                         asunto=("Nodo caído: " if caido else "Nodo en línea: ") + d["nombre_nodo"],
+                         html=nt._render(p.get("html") or "", {**d, "url_logo": _aj()["url_logo_correo"]}) or f"<p>{txt}</p>")
+            out.append(x)
+        return JSONResponse({"nombre": t[1], "ejemplo": "Ejemplo con un nodo de prueba.", "salidas": out, "info": info})
+    t = nt.POR_CLAVE.get(tipo)
+    if not t:
+        return JSONResponse({"error": "Aviso desconocido"}, status_code=404)
+    campo = campo if campo in nt.CAMPOS_FICHA else nt.campo_de(tipo)
+    q = ("SELECT f.id, f.idcliente FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE f.estado='pagado' AND u.cedula<>'' "
+         "ORDER BY f.id DESC LIMIT 1") if tipo == "pago" else \
+        ("SELECT f.id, f.idcliente FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE f.tipo=2 AND u.cedula<>'' "
+         + ("" if tipo in ("factura", "bienvenida") else "AND f.estado='No pagado' ") + "ORDER BY f.id DESC LIMIT 1")
+    fx = fila(q) or {}
+    fid, cid = int(fx.get("id") or 0), int(fx.get("idcliente") or 0)
+    d = nt._datos(cid, fid) if cid else {}
+    pl = {**(nt.wa_plantillas().get(tipo) or {})}
+    for k, v in (("nombre", wa_nombre), ("variables", wa_variables), ("boton", wa_boton)):
+        if v is not None:
+            pl[k] = v
+    pl.setdefault("categoria", "UTILITY")
+    pl["idioma"] = wa_idioma or pl.get("idioma") or "es"
+    for k in ("sms", "wa", "correo", "telegram"):
+        if not marcado[k] or (k == "correo" and not t[6]):
+            continue
+        x = {"canal": k, "ficha": _FICHA_CANAL[k]}
+        if k == "correo":
+            if t[6] in ("factura", "pago") and fid:
+                from .diseno import correo_html
+                x["asunto"], x["html"] = correo_html(fid, t[6])
+                x["adjunto"] = "Recibo en PDF adjunto"
+            else:
+                p = nt._plantilla(t[6]) or {}
+                from .diseno import ajustes as _aj
+                x["asunto"] = nt._render(p.get("asuntofactura") or t[1], d)
+                x["html"] = nt._render(p.get("html") or "", {**d, "url_logo": _aj()["url_logo_correo"]}) or "<p>(sin plantilla de correo)</p>"
+        else:
+            p = nt._plantilla(t[4] if k != "telegram" else t[5]) or nt._plantilla(t[4]) or {}
+            txt = nt._texto(nt._render(p.get("html") or "", d)) or "(sin plantilla)"
+            if k == "wa":
+                x.update(_wa_texto(pl, d) or {"texto": txt, "nota": "Sin plantilla de Meta: va como texto libre (igual que el SMS) y solo llega si el cliente escribió en las últimas 24 h."})
+            else:
+                x["texto"] = txt
+        out.append(x)
+    info = {"campo": CAMPO[campo], "cliente": d.get("nombre_cliente") or ""}
+    return JSONResponse({"nombre": t[1], "ejemplo": f"Ejemplo con datos de {d.get('nombre_cliente') or 'un cliente'}.",
+                         "salidas": out, "info": info})
