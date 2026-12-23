@@ -16,7 +16,8 @@ from .db import fila, valor
 r = APIRouter()
 
 # iw_ajustes que se pueden ver: clave -> nombre para el log
-AJUSTES = {"wa_token": "token de Chatwoot (WhatsApp)", "tgc_token": "token del bot de Telegram (clientes)", "inventaolt_key": "API key de InventaOLT"}
+AJUSTES = {"wa_token": "token de Chatwoot (WhatsApp)", "tgc_token": "token del bot de Telegram (clientes)", "inventaolt_key": "API key de InventaOLT",
+           "sunat_token": "token de Nubefact"}
 # tblconfiguration fuera de las páginas de Ajustes
 CONFIG = {"iw_erp_tgv_token": "token del bot de alertas de ventas", "iw_erp_tg_token": "token del bot del grupo de técnicos"}
 
