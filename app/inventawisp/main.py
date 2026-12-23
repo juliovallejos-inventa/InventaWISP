@@ -1329,6 +1329,8 @@ from . import proteger as _proteger  # noqa: E402
 app.include_router(_proteger.r)
 from . import reparar as _reparar  # noqa: E402
 app.include_router(_reparar.r)
+from . import router_usuarios as _router_usuarios  # noqa: E402
+app.include_router(_router_usuarios.r)
 app.include_router(_plantillas.r)
 app.include_router(_tareas.r)
 app.include_router(_otros.r)
