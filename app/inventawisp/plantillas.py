@@ -323,6 +323,15 @@ def _muestra():
     return datos_factura(int(m["id"])) if m else {}
 
 
+@r.post("/ajustes/plantillas-formatos/{pid:int}/vista-sms")
+async def vista_sms(request: Request, pid: int):
+    """Vista previa en vivo del SMS/Telegram que se está escribiendo (sin guardar), con datos de una factura real."""
+    from fastapi.responses import JSONResponse
+    f = await request.form()
+    d = _muestra()
+    return JSONResponse({"texto": render(str(f.get("texto") or ""), d), "cliente": _html.unescape(str(d.get("nombre_cliente") or ""))})
+
+
 @r.get("/ajustes/plantillas-formatos/{pid:int}/vista")
 def vista(pid: int):
     p = fila("SELECT tipoaviso, html FROM formatos WHERE id=:i", i=pid)
