@@ -382,7 +382,7 @@ _R = [
     (G, r"/mensajeria/(enviados|recibidos)", ["sms/menu"]),
     (A, r"/mensajeria/masivo(/contar)?", ["sms/nuevo"]),
     (P, r"/mensajeria/masivo/\d+/(enviar|cancelar)", ["sms/nuevo"]),
-    (A, r"/mensajeria/configuracion(/general|/whatsapp|/alertas(/probar)?)?", ["ajustes/sms"]),
+    (A, r"/mensajeria/configuracion(/general|/whatsapp|/alertas(/probar)?|/vista\.json)?", ["ajustes/sms"]),
     (P, rf"/mensajeria/enviados/{N}/reenviar", ["sms/reenviar", "clientes/email/reenviar-sms"]),
     # ---------------- Ajustes
     (G, r"/ajustes", ["ajustes/menu"]),
