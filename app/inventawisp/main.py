@@ -1325,6 +1325,8 @@ from . import ajustes as _ajustes, clientes as _clientes, finanzas as _finanzas,
 from . import otros as _otros, plantillas as _plantillas, tareas as _tareas  # noqa: E402
 
 app.include_router(_red.r)
+from . import proteger as _proteger  # noqa: E402
+app.include_router(_proteger.r)
 app.include_router(_plantillas.r)
 app.include_router(_tareas.r)
 app.include_router(_otros.r)

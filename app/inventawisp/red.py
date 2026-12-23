@@ -92,8 +92,8 @@ def routers(request: Request):
                              ("version", "Versión", ""), ("clientes", "Clientes", "badge"), ("estado", "Estado", "lbl")],
                    url_nuevo="/red/routers/nuevo", url_editar="/red/routers/{id}", sin_modal_editar=True, url_eliminar="/red/routers/{id}/eliminar",
                    acciones=[{"js": "accionRouter('reparar',{id})", "titulo": "Reparar Router", "icono": "fa-solid fa-wrench"},
-                             {"js": "accionRouter('proteger',{id})", "titulo": "Proteger Router (Bloquea el acceso externo del webproxy y DNS caché)",
-                              "icono": "fa-solid fa-shield-halved"},
+                             {"url": "/red/routers/{id}/proteger", "titulo": "Proteger Router (Bloquea el acceso externo del webproxy y DNS caché)",
+                              "icono": "fa-solid fa-shield-halved", "modal": "lg"},
                              {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
                               "icono": "fa-solid fa-screwdriver-wrench"},
                              {"url": "/red/routers/comandos-api?router={id}", "titulo": "Comandos para habilitar la API en el MikroTik",
@@ -101,7 +101,7 @@ def routers(request: Request):
                    barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>',
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
                         "Versión y modelo: se leen del router cada hora. <b>Reparar</b> primero muestra lo que haría y solo escribe al confirmar. "
-                        "<b>Proteger</b> instala 3 reglas de bloqueo del web-proxy y DNS desde la WAN en los routers autorizados.",
+                        "<b>Proteger</b> bloquea el web-proxy y el DNS en los enlaces que elijas: muestra las líneas exactas y solo escribe al confirmar.",
                    pie=_tabla_respaldo() + _DIALOGO_ROUTER)
 
 
@@ -141,8 +141,7 @@ _DIALOGO_ROUTER = """
 .dlg-c{color:#fff;max-width:620px;text-align:center;padding:20px;position:relative}.dlg-c h2{font-weight:400;font-size:22px}.dlg-x{position:absolute;right:0;top:0;color:#fff;font-size:26px}
 .dlg-b .btn{background:transparent;color:#fff;border:1px solid #fff;margin-top:16px}#dlg-r{margin-top:12px;text-align:left;font-size:12px;max-height:40vh;overflow:auto;background:rgba(255,255,255,.08);border-radius:4px}#dlg-r:empty{display:none}#dlg-r div{padding:3px 10px}</style>
 <script>
-const TXT_RT={reparar:['<i class="fa-solid fa-circle-question"></i> REPARAR ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación Inventa ISP realizará cambios en su mikrotik según la configuración de sus planes de internet (Crear/editar Colas simples, pppoe, hotspot, etc.)<br><br><b>Esta operación puede tardar un tiempo en terminar, esperar la confirmación de finalizado.</b>','Iniciar'],
- proteger:['<i class="fa-solid fa-circle-question"></i> PROTEGER ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación Inventa ISP creará reglas de DROP en su filter para proteger el webproxy y DNS caché de Mikrotik.<br><b>Las reglas instaladas apuntan con IN INTERFACE=ETHER-WAN; si no apuntan a la interface correcta puede editarlas manualmente.</b>','Instalar Reglas']};
+const TXT_RT={reparar:['<i class="fa-solid fa-circle-question"></i> REPARAR ROUTER','<b>¿Está seguro que desea realizar esta operación?</b><br>Al iniciar esta operación Inventa ISP realizará cambios en su mikrotik según la configuración de sus planes de internet (Crear/editar Colas simples, pppoe, hotspot, etc.)<br><br><b>Esta operación puede tardar un tiempo en terminar, esperar la confirmación de finalizado.</b>','Iniciar']};
 function accionRouter(acc,id){const d=document.getElementById('dlg-rt'),t=TXT_RT[acc],b=document.getElementById('dlg-ok');document.getElementById('dlg-t').innerHTML=t[0];document.getElementById('dlg-m').innerHTML=t[1];document.getElementById('dlg-r').innerHTML='';
  b.textContent=t[2];b.disabled=false;b.style.display='';d.hidden=false;b.onclick=async()=>{b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
  const r=await (await fetch('/red/routers/'+id+'/'+acc,{method:'POST'})).json();document.getElementById('dlg-m').innerHTML='<b></b>';document.querySelector('#dlg-m b').textContent=r.salida;
@@ -195,81 +194,6 @@ def router_reparar(request: Request, rid: int, aplicar: int = 0):
     hay = any(x for x in det if not x.startswith("Aviso"))
     return JSONResponse({"estado": "previa", "salida": ("Vista previa (aún no se cambió nada). " if hay else "El router ya está en orden. ") + res,
                          "detalle": det[:300], "aplicar": hay})
-
-
-@r.post("/red/routers/{rid:int}/proteger")
-def router_proteger(rid: int):
-    from fastapi.responses import JSONResponse
-    sv = fila("SELECT nodo FROM server WHERE id=:i", i=rid)
-    if not sv:
-        return JSONResponse({"estado": "error", "salida": "Router no encontrado"})
-    from . import mikrotik as _mk
-    elegida = _mk.wan_guardada(rid)
-    wan, puerto_proxy, info = elegida or "", "8080,3128", [f"Router: {sv['nodo']}"]
-    try:  # con conexión API se leen la WAN (si no se eligió una) y el puerto real del web-proxy
-        api = _mk.conectar(rid)
-        try:
-            auto = _mk.wan_detectada(api)
-            if not wan:
-                wan = auto
-            px = (api.leer("/ip/proxy/print", "=.proplist=enabled,port") or [{}])[0]
-            dns = (api.leer("/ip/dns/print", "=.proplist=allow-remote-requests") or [{}])[0]
-            puerto_proxy = px.get("port") or puerto_proxy
-            info += [f"Interface WAN: {wan} " + ("(elegida en la pestaña Mikrotik)" if elegida else "(detectada por la ruta por defecto)"),
-                     f"Web-proxy: {'activado' if px.get('enabled') == 'true' else 'desactivado'} en el puerto {px.get('port', '?')}",
-                     f"DNS caché para equipos remotos: {'permitido' if dns.get('allow-remote-requests') == 'true' else 'no permitido'}"]
-            if elegida and auto and auto != elegida:
-                info.append(f"Atención: la ruta por defecto sale por {auto}, distinta de la WAN elegida")
-        finally:
-            api.cerrar()
-    except Exception:  # noqa: BLE001
-        info.append("Sin conexión API: no se pudo leer el router; se usan los puertos 8080/3128")
-    if not wan:
-        return JSONResponse({"estado": "error", "salida": "Elige la interface WAN del router en la pestaña Mikrotik antes de usar Proteger"})
-    defs = [{"chain": "input", "in-interface": wan, "protocol": "tcp", "dst-port": puerto_proxy, "action": "drop", "comment": "InventaWISP: proteger webproxy"},
-            {"chain": "input", "in-interface": wan, "protocol": "udp", "dst-port": "53", "action": "drop", "comment": "InventaWISP: proteger DNS cache"},
-            {"chain": "input", "in-interface": wan, "protocol": "tcp", "dst-port": "53", "action": "drop", "comment": "InventaWISP: proteger DNS cache"}]
-    reglas = ["/ip firewall filter add " + " ".join(f'{k}="{v}"' if k == "comment" else f"{k}={v}" for k, v in d.items()) for d in defs]
-    if not _mk.escritura_autorizada(rid):
-        return JSONResponse({"estado": "simulacion", "detalle": info + reglas,
-                             "salida": "Modo prueba: estas son las reglas que se instalarían en el MikroTik. No se envió nada al router."})
-    try:
-        api = _mk.conectar(rid)
-        try:
-            existentes = api.leer("/ip/firewall/filter/print", "=.proplist=.id,comment,protocol,dst-port,in-interface")
-            hechas = []
-            for d in defs:
-                if any(e.get("comment") == d["comment"] and e.get("protocol") == d["protocol"] and e.get("dst-port") == d["dst-port"]
-                       and e.get("in-interface") == d["in-interface"] for e in existentes):
-                    hechas.append(f"Ya existía: {d['protocol']}/{d['dst-port']} en {wan}")
-                    continue
-                api.escribir_regla("add", **d)
-                hechas.append(f"Instalada: drop {d['protocol']}/{d['dst-port']} entrando por {wan}")
-        finally:
-            api.cerrar()
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"estado": "error", "detalle": info, "salida": f"No se pudo instalar: {e}"})
-    crud.log(0, 0, f"Proteger router {sv['nodo']}: reglas Inventa ISP instaladas en {wan}")
-    return JSONResponse({"estado": "ok", "detalle": info + hechas,
-                         "salida": "Reglas instaladas en el MikroTik. Para quitarlas: botón 'Quitar protección' o borrar las reglas con comentario 'InventaWISP:'."})
-
-
-@r.post("/red/routers/{rid:int}/proteger/quitar")
-def router_proteger_quitar(rid: int):
-    from fastapi.responses import JSONResponse
-    from . import mikrotik as _mk
-    if not _mk.escritura_autorizada(rid):
-        return JSONResponse({"estado": "error", "salida": "Router no autorizado para escritura"})
-    api = _mk.conectar(rid)
-    try:
-        quitadas = 0
-        for e in api.leer("/ip/firewall/filter/print", "=.proplist=.id,comment"):
-            if str(e.get("comment", "")).startswith("InventaWISP: proteger"):
-                api.escribir_regla("remove", id=e[".id"])
-                quitadas += 1
-    finally:
-        api.cerrar()
-    return JSONResponse({"estado": "ok", "salida": f"{quitadas} reglas de Inventa ISP quitadas"})
 
 
 USOS = [("clientes", "Router de clientes (Inventa ISP: PPPoE, corte, InventaOLT)"), ("respaldo", "Solo respaldo (no tiene clientes)")]
