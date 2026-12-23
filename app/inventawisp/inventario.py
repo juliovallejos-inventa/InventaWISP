@@ -696,6 +696,25 @@ async def carrete_descargar(request: Request, cid: int):
     return _ir(f"/almacen/catalogo/carretes/{cid}", ok=f"Descargados {usados:g} m; quedan {saldo:g} m")
 
 
+@r.post("/almacen/catalogo/carretes/{cid:int}/terminar")
+def carrete_terminar(request: Request, cid: int):
+    """«Se terminó» (Julio 23/12): cierra el carrete y da por usado lo que quedaba, a nombre de quien lo tiene. Sin liquidar metros."""
+    kd = _kd()
+    op = _op(request)
+    volver = f"/almacen/catalogo/carretes/{cid}"
+    with engine.begin() as c:
+        x = c.execute(text("SELECT k.*, a.nombre almacen, a.tipo atipo, p.nombre tecnico FROM iw_alm_carretes k LEFT JOIN iw_almacenes a ON a.id=k.almacen_id "
+                           "LEFT JOIN iw_crm_personal p ON p.id=a.responsable_id WHERE k.id=:i FOR UPDATE"), {"i": cid}).mappings().first()
+        if not x or x["estado"] not in ("disponible", "en_uso") or float(x["metros"]) <= 0:
+            return _ir(volver, error="Ese carrete ya está cerrado")
+        quien = x["tecnico"] if x["atipo"] == "movil" and x["tecnico"] else (x["almacen"] or "sin almacén")
+        usados, det = round(float(x["metros"]), 2), f"Se terminó · lo tenía {quien}"
+        c.execute(text("UPDATE iw_alm_carretes SET metros=0, estado='agotado' WHERE id=:i"), {"i": cid})
+        _mov(c, cid, "consumo", -usados, 0, det, op)
+        kd.kx(c, int(x["almacen_id"]), int(x["producto_id"]), "salida", -usados, f"Carrete {x['etiqueta']}: {det}", op, carrete_id=cid)
+    return _ir(volver, ok=f"Carrete {x['etiqueta']} cerrado: lo usó {quien}")
+
+
 @r.get("/almacen/catalogo/carretes/foto/{fid:int}")
 def carrete_foto(fid: int, t: int = 0):
     x = fila("SELECT carrete_id, archivo FROM iw_alm_carrete_fotos WHERE id=:i", i=fid)
