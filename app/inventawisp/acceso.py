@@ -26,6 +26,7 @@ _R = [
     # ---------------- Gestión de Red
     (G, r"/red/routers", ["gestion_red/router/menu"]),
     (A, r"/red/routers/nuevo", ["gestion_red/router/nuevo"]),
+    (G, r"/red/routers/comandos-api(/ip\.json)?", ["gestion_red/router/nuevo", "gestion_red/router/editar"]),
     (P, rf"/red/routers/respaldo/{N}/eliminar", ["gestion_red/router/eliminar"]),
     (A, rf"/red/routers/respaldo/{N}(/probar)?", ["gestion_red/router/editar"]),
     (P, rf"/red/routers/{N}/eliminar", ["gestion_red/router/eliminar"]),

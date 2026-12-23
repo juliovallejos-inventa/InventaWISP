@@ -294,6 +294,12 @@ def conectar(server_id: int) -> Api:
     return Api(host, cr["puerto"], cr["usuario"], cr["clave"], cr["ssl"])
 
 
+def ip_vista(api: Api, usuario: str) -> str:
+    """IP con la que el router ve llegar a Inventa ISP: la de nuestra propia sesión API en /user/active (la más reciente)."""
+    s = [x for x in api.leer("/user/active/print") if x.get("name") == usuario and x.get("via", "").startswith("api") and x.get("address")]
+    return max(s, key=lambda x: int(x.get(".id", "*0").lstrip("*") or "0", 16))["address"] if s else ""
+
+
 def resumen(server_id: int) -> dict:
     """Información en vivo del router (solo lectura)."""
     api = conectar(server_id)
