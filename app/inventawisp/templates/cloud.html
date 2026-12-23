@@ -2,6 +2,7 @@
 <div class="migas"><a href="/">Inicio</a> / <a href="/ajustes">Ajustes</a> / Cloud</div>
 <h1 class="pagina">Servidores Cloud</h1>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if sin_respaldos %}<div class="aviso err"><i class="fa-solid fa-triangle-exclamation"></i> <b>Los respaldos no se están enviando a Telegram:</b> ningún grupo activo con el bot adentro está marcado para recibirlos. Las copias siguen guardándose en el servidor.</div>{% endif %}
 <style>.cl{max-width:1100px}.cl .panel-cab{justify-content:center;text-align:center;background:#f5f7fa;color:#2f6fd6;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;height:54px}
 .cl .panel-cab img{height:26px}.cl .det{color:#2f6fd6;text-align:center;font-size:12.5px;margin:0 0 10px}.cl label.t{display:block;margin:10px 0 4px}
 .cl small.n{color:#b86e00;font-size:10.5px}.cl .sws{display:grid;grid-template-columns:auto 40px;gap:12px 14px;justify-content:center;align-items:center;margin:16px 0}
@@ -35,15 +36,16 @@
 </form>
 <hr style="border:0;border-top:1px solid #e2e7eb;margin:18px 0 14px">
 <h4 style="margin:0 0 8px;font-size:14px;color:#1c2737"><i class="fa-regular fa-user"></i> Grupos de chat que reciben respaldos y alertas</h4>
-<div>{% if tg_bot.usuario %}<a href="https://t.me/{{ tg_bot.usuario }}?startgroup=inventa" target="_blank" rel="noopener">Agregar el bot a un grupo</a>{% else %}Agrega el bot a un grupo{% endif %}, escribe cualquier mensaje en el grupo y pulsa Detectar grupo.</div>
+<div>{% if tg_bot.usuario %}<a href="https://t.me/{{ tg_bot.usuario }}?startgroup=inventa" target="_blank" rel="noopener">Agregar el bot a un grupo</a>{% else %}Agrega el bot a un grupo{% endif %}, escribe cualquier mensaje en el grupo y pulsa Detectar grupo. Los grupos detectados no reciben nada hasta que pulses Editar y marques respaldos o alertas.</div>
 <div class="det-g"><form method="post" action="/ajustes/cloud/detectar" style="margin:0"><button class="btn b-az">Detectar grupo</button></form>
-<form method="post" action="/ajustes/cloud/grupo" style="margin:0;display:flex;gap:8px;flex-wrap:wrap"><input class="f" name="chat_id" placeholder="Chat ID, ej. -100123456" style="width:190px" required><input class="f" name="nombre" placeholder="Nombre (ej. Respaldos)" style="width:190px"><button class="btn">Agregar por Chat ID</button></form></div>
+<form method="post" action="/ajustes/cloud/grupo" style="margin:0;display:flex;gap:8px;flex-wrap:wrap"><input class="f" name="chat_id" placeholder="Chat ID, ej. -100123456" style="width:190px" required><input class="f" name="nombre" placeholder="Nombre (ej. Respaldos)" style="width:190px"><label><input type="checkbox" name="respaldos"> Respaldos</label><label><input type="checkbox" name="alertas"> Alertas</label><button class="btn">Agregar por Chat ID</button></form></div>
 <div class="ay" style="margin-bottom:10px">Si el mismo bot también lo usa otro sistema, «Detectar grupo» puede no encontrar el grupo: en ese caso escribe el Chat ID del grupo (empieza con -100).</div>
 <table><tr><th>Grupo</th><th>Chat ID</th><th>Opciones</th><th>Estado</th><th class="acc">Acciones</th></tr>
 {% for g in tg_grupos %}<tr><td><b>{{ g.nombre }}</b></td><td>{{ g.chat_id }}</td>
 <td>{{ (['Respaldos (base y MikroTik)'] if g.respaldos else []) | join('') }}{{ ' / ' if g.respaldos and g.alertas }}{{ 'Alertas de routers (caído / conectado)' if g.alertas }}{% if not g.respaldos and not g.alertas %}<span style="color:#707478">Sin opciones</span>{% endif %}
-{% if g.puede_borrar %}<div class="ay"><i class="fa-solid fa-circle-check" style="color:#43a047"></i> El bot puede borrar los respaldos antiguos</div>
-{% elif g.puede_borrar is false %}<div class="ay" style="color:#c9372c"><i class="fa-solid fa-triangle-exclamation"></i> El bot no puede borrar los respaldos antiguos: en Telegram abre el grupo › Administradores › Añadir administrador › elige el bot y activa «Eliminar mensajes».</div>{% endif %}</td>
+{% if g.bot == 'fuera' %}<div class="ay" style="color:#c9372c"><i class="fa-solid fa-triangle-exclamation"></i> El bot no está en este grupo: lo quitaron o el Chat ID no es correcto. Vuelve a agregarlo en Telegram.</div>
+{% elif g.respaldos and g.bot == 'admin' %}<div class="ay"><i class="fa-solid fa-circle-check" style="color:#43a047"></i> El bot puede borrar los respaldos antiguos</div>
+{% elif g.respaldos and g.bot == 'miembro' %}<div class="ay" style="color:#c9372c"><i class="fa-solid fa-triangle-exclamation"></i> El bot no puede borrar los respaldos antiguos: en Telegram abre el grupo › Administradores › Añadir administrador › elige el bot y activa «Eliminar mensajes».</div>{% endif %}</td>
 <td>{% if g.activo %}<span style="color:#43a047;font-weight:600">Activo</span>{% else %}<span style="color:#707478">Pausado</span>{% endif %}</td>
 <td class="acc"><button class="btn" type="button" onclick="const r=document.getElementById('tg-e{{ g.id }}');r.hidden=!r.hidden">Editar</button>
 <form method="post" action="/ajustes/cloud/grupo/{{ g.id }}/probar" style="display:inline"><button class="btn b-az">Enviar prueba</button></form>
