@@ -33,15 +33,28 @@ def _op(request) -> int:
     return int(request.state.op["id"]) if getattr(request.state, "op", None) else 0
 
 
+def _ids_formatos() -> dict:
+    return {x["tipoaviso"]: x["id"] for x in filas("SELECT MIN(id) id, tipoaviso FROM formatos GROUP BY tipoaviso")}
+
+
+def _textos_alerta(t, ids: dict) -> list[dict]:
+    from .plantillas import PESTANAS, editor_en_uso
+    nom = {k: re.sub(r"<[^>]+>", "", n) for _, _, _, items in PESTANAS for k, n in items if n}
+    return [{"canal": c, "nombre": nom.get(k, k), "id": ids.get(k), "url": editor_en_uso(k, ids.get(k)) if ids.get(k) else None}
+            for c, k in (("SMS", t[2]), ("Telegram", t[2]), ("Correo", t[3]))] + \
+        [{"canal": "WhatsApp", "nombre": "plantilla de Meta (en esta fila)", "wa": True, "url": None}]
+
+
 def _textos(t, ids: dict, wa: dict) -> list[dict]:
     """Qué tarjeta de Ajustes › Editor plantillas usa cada canal de este aviso (para encontrarla)."""
-    from .plantillas import PESTANAS
+    from .plantillas import PESTANAS, editor_en_uso
     nom = {k: re.sub(r"<[^>]+>", "", n) for _, _, _, items in PESTANAS for k, n in items if n}
-    out = [{"canal": "SMS", "nombre": nom.get(t[4], t[4]), "id": ids.get(t[4])}]
-    out.append({"canal": "Telegram", "nombre": nom.get(t[5], t[5]), "id": ids.get(t[5])})
+    ed = lambda k: editor_en_uso(k, ids.get(k)) if ids.get(k) or k in ("newfactura", "confirmacion") else None  # noqa: E731
+    out = [{"canal": "SMS", "nombre": nom.get(t[4], t[4]), "id": ids.get(t[4]), "url": ed(t[4])}]
+    out.append({"canal": "Telegram", "nombre": nom.get(t[5], t[5]), "id": ids.get(t[5]), "url": ed(t[5])})
     if t[6]:
         c = {"factura": "newfactura", "pago": "confirmacion"}.get(t[6], t[6])
-        out.append({"canal": "Correo", "nombre": nom.get(c, c), "id": ids.get(c)})
+        out.append({"canal": "Correo", "nombre": nom.get(c, c), "id": ids.get(c), "url": ed(c)})
     w = wa.get(t[0])
     out.append({"canal": "WhatsApp", "nombre": (w or {}).get("nombre") or "mismo texto del SMS", "id": None, "wa": True})
     return out
@@ -53,7 +66,7 @@ def configuracion(request: Request, ok: str = "", error: str = "", cliente: int 
     rg = nt.reglas()
     env = nt.enviados(30)
     filas_ = []
-    ids = {x["tipoaviso"]: x["id"] for x in filas("SELECT MIN(id) id, tipoaviso FROM formatos GROUP BY tipoaviso")}
+    ids = _ids_formatos()
     wap = nt.wa_plantillas()
     for t in nt.TIPOS:
         filas_.append({"clave": t[0], "nombre": t[1], "grupo": t[2], "campo": CAMPO[nt.campo_de(t[0])], "campo_k": nt.campo_de(t[0]),
@@ -73,7 +86,8 @@ def configuracion(request: Request, ok: str = "", error: str = "", cliente: int 
     ajustes["rec"] = {i: nt.regla_dias(i) for i in (1, 2, 3)}
     from . import respaldo
     ra, (cel, cor), cf = nt.reglas_alertas(), nt.destinos_alertas(), respaldo.conf()
-    alertas = {"filas": [{"clave": t[0], "nombre": t[1], **ra[t[0]], "enviados": env.get(t[0], {})} for t in nt.ALERTAS],
+    alertas = {"filas": [{"clave": t[0], "nombre": t[1], **ra[t[0]], "enviados": env.get(t[0], {}), "textos": _textos_alerta(t, ids)}
+                         for t in nt.ALERTAS],
                "celulares": ", ".join(cel), "correos": ", ".join(cor), "correo_activo": envio_correo.activo(),
                "tg": cf["activo"] and cf["alertas"] and bool(cf["token"]) and bool(respaldo.grupos("alertas")),
                "grupos": ", ".join(str(g.get("titulo") or g.get("nombre") or "") for g in respaldo.grupos("alertas"))}
@@ -272,6 +286,7 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
     marcado = {"sms": sms, "wa": wa, "correo": correo, "telegram": telegram}
     al = {t[0]: t for t in nt.ALERTAS}
     out, info = [], {}
+    ids = _ids_formatos()
     if tipo in al:
         t = al[tipo]
         caido = tipo == "router_caido"
@@ -306,6 +321,9 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
                          asunto=("Nodo caído: " if caido else "Nodo en línea: ") + d["nombre_nodo"],
                          html=nt._render(p.get("html") or "", {**d, "url_logo": _aj()["url_logo_correo"]}) or f"<p>{txt}</p>")
             out.append(x)
+        urls = {x["canal"]: x.get("url") for x in _textos_alerta(t, ids)}
+        for x in out:
+            x["editar"] = urls.get({"sms": "SMS", "telegram": "Telegram", "correo": "Correo"}.get(x["canal"], ""))
         return JSONResponse({"nombre": t[1], "ejemplo": "Ejemplo con un nodo de prueba.", "salidas": out, "info": info})
     t = nt.POR_CLAVE.get(tipo)
     if not t:
@@ -346,6 +364,9 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
             else:
                 x["texto"] = txt
         out.append(x)
+    urls = {x["canal"]: x.get("url") for x in _textos(t, ids, {})}
+    for x in out:
+        x["editar"] = urls.get({"sms": "SMS", "telegram": "Telegram", "correo": "Correo"}.get(x["canal"], ""))
     info = {"campo": CAMPO[campo], "cliente": d.get("nombre_cliente") or ""}
     return JSONResponse({"nombre": t[1], "ejemplo": f"Ejemplo con datos de {d.get('nombre_cliente') or 'un cliente'}.",
                          "salidas": out, "info": info})
