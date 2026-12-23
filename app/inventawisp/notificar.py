@@ -234,6 +234,130 @@ def wa_plantillas() -> dict:
     return {x["tipo"]: x for x in filas("SELECT * FROM iw_msg_wa_plantillas")}
 
 
+# ---------------------------------------------------------------- botón web al final del mensaje (Julio 23/12)
+URL_PAGOS, URL_WEB = "https://inventa.pe/formas-de-pago/", "https://www.inventa.pe"
+BOTON_DEFECTO = {"factura": ("Ver formas de pago", URL_PAGOS), "recordatorio1": ("Ver formas de pago", URL_PAGOS),
+                 "recordatorio2": ("Ver formas de pago", URL_PAGOS), "recordatorio3": ("Ver formas de pago", URL_PAGOS),
+                 "suspendido": ("Ver formas de pago", URL_PAGOS), "reconexion": ("Visitar inventa.pe", URL_WEB),
+                 "pago": ("Visitar inventa.pe", URL_WEB), "bienvenida": ("Visitar inventa.pe", URL_WEB)}
+# correo moderno (diseno.CORREOS) -> aviso
+AVISO_DE_CORREO = {"factura": "factura", "pago": "pago", "aviso1": "recordatorio1", "aviso2": "recordatorio2", "aviso3": "recordatorio3",
+                   "corte": "suspendido", "bienvenida": "bienvenida", "reconexion": "reconexion"}
+
+
+def boton_web(tipo: str) -> dict:
+    """{"texto", "url", "sms"} del botón web de ese aviso (Configuración de mensajes › Botón web). url vacía = sin botón."""
+    tx, url = BOTON_DEFECTO.get(tipo, ("", ""))
+    out = {"texto": tx, "url": url, "sms": True}
+    raw = ajuste("btn_web:" + tipo) if tipo in BOTON_DEFECTO else ""
+    if raw:
+        try:
+            j = json.loads(raw)
+            out.update(texto=str(j.get("texto") or "")[:25], url=str(j.get("url") or ""), sms=bool(j.get("sms", True)))
+        except ValueError:
+            pass
+    return out
+
+
+_GSM = set("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà")
+_GSM_EXT = set("^{}\\[~]|€")
+
+
+def sms_partes(msj: str) -> tuple[int, int]:
+    """(caracteres que cuenta el SMS, tope de un solo mensaje): 160 con el alfabeto GSM, 70 si lleva tildes como á, í, ó, ú."""
+    if all(ch in _GSM or ch in _GSM_EXT for ch in msj):
+        return sum(2 if ch in _GSM_EXT else 1 for ch in msj), 160
+    return len(msj), 70
+
+
+def enlace_corto(url: str) -> str:
+    u = re.sub(r"^https?://", "", (url or "").strip())
+    return re.sub(r"^www\.", "", u).rstrip("/")
+
+
+def sms_con_enlace(msj: str, tipo: str) -> tuple[str, bool]:
+    """Agrega el enlace del botón web al final del SMS solo si sigue cabiendo en un mensaje (no lo parte). (texto, se agregó)."""
+    b = boton_web(tipo)
+    if not (b["url"] and b["sms"]) or not msj:
+        return msj, False
+    corto = enlace_corto(b["url"])
+    if corto.lower() in msj.lower():
+        return msj, False
+    cand = msj.rstrip() + "\n" + corto
+    n, tope = sms_partes(cand)
+    if n <= tope:
+        return cand, True
+    return msj, False
+
+
+# ---------------------------------------------------------------- plantillas de Meta que tiene Chatwoot (solo lectura)
+def _comp(t: dict, tipo: str) -> dict:
+    for x in t.get("components") or []:
+        if (x.get("type") or "").upper() == tipo:
+            return x
+    return {}
+
+
+def _meta_fila(t: dict) -> dict:
+    cuerpo = _comp(t, "BODY").get("text") or ""
+    cab = _comp(t, "HEADER")
+    botones = [{"tipo": (b.get("type") or "").upper(), "texto": b.get("text") or "", "url": b.get("url") or "", "tel": b.get("phone_number") or ""}
+               for b in _comp(t, "BUTTONS").get("buttons") or []]
+    est = (t.get("status") or "").upper()
+    return {"nombre": t.get("name") or "", "estado": est, "estado_txt": {"APPROVED": "Aprobada", "PENDING": "En revisión", "IN_APPEAL": "En apelación",
+            "REJECTED": "Rechazada", "PAUSED": "Pausada", "DISABLED": "Desactivada"}.get(est, est.title() or "—"),
+            "idioma": t.get("language") or "es", "categoria": (t.get("category") or "UTILITY").upper(),
+            "encabezado": cab.get("text") or "" if (cab.get("format") or "TEXT").upper() == "TEXT" else "",
+            "cuerpo": cuerpo, "pie": _comp(t, "FOOTER").get("text") or "", "botones": botones,
+            "nvars": len(set(re.findall(r"\{\{(\d+)\}\}", cuerpo)))}
+
+
+def wa_meta(refrescar: bool = False) -> tuple[list, str]:
+    """Plantillas de Meta de la bandeja de WhatsApp tal como las tiene Chatwoot (GET /inboxes/{id}; nunca escribe nada).
+    Se guardan 10 minutos en iw_ajustes «wa_meta_cache». Devuelve (lista, aviso de error o '')."""
+    try:
+        cache = json.loads(ajuste("wa_meta_cache") or "{}")
+    except ValueError:
+        cache = {}
+    if not refrescar and cache.get("lista") is not None and time.time() - float(cache.get("t") or 0) < 600:
+        return cache["lista"], cache.get("error") or ""
+    c = conf(WA_CLAVES)
+    lista, error = cache.get("lista") or [], ""
+    if not (c["wa_url"] and c["wa_token"] and c["wa_inbox"]):
+        error = "Falta configurar Chatwoot (URL, token y bandeja) en Ajustes › Servidores SMS › Configuración WTP"
+    else:
+        try:
+            cod, j = _cw(c, "GET", f"/inboxes/{int(c['wa_inbox'])}")
+            if cod == 200 and isinstance(j, dict):
+                lista = sorted((_meta_fila(t) for t in (j.get("message_templates") or []) if isinstance(t, dict) and t.get("name")),
+                               key=lambda x: x["nombre"])
+                if not lista:
+                    error = "Chatwoot no devolvió plantillas para esta bandeja"
+            else:
+                error = f"Chatwoot respondió HTTP {cod}"
+        except Exception as e:  # noqa: BLE001
+            error = f"Sin conexión con Chatwoot: {type(e).__name__}"
+    guardar_ajuste("wa_meta_cache", json.dumps({"t": time.time(), "lista": lista, "error": error}, ensure_ascii=False))
+    return lista, error
+
+
+def wa_meta_dict() -> dict:
+    try:
+        return {x["nombre"]: x for x in json.loads(ajuste("wa_meta_cache") or "{}").get("lista") or []}
+    except ValueError:
+        return {}
+
+
+def boton_meta_fijo(nombre: str) -> bool | None:
+    """True si la plantilla de Meta tiene botón con enlace fijo (no se manda parámetro), False si su enlace lleva {{1}},
+    None si no se sabe (no está en la copia de Chatwoot o no tiene botón URL)."""
+    t = wa_meta_dict().get(nombre)
+    urls = [b["url"] for b in (t or {}).get("botones", []) if b["tipo"] == "URL"]
+    if not urls:
+        return None
+    return not any("{{" in u for u in urls)
+
+
 def params_wa(tipo: str, d: dict, pl: dict | None = None) -> dict | None:
     """Plantilla de Meta para este aviso con sus variables ya llenas, o None si el aviso va como texto libre."""
     pl = pl if pl is not None else wa_plantillas().get(tipo)
@@ -249,6 +373,8 @@ def params_wa(tipo: str, d: dict, pl: dict | None = None) -> dict | None:
         if b in dict(VARS_WA):  # compatibilidad: antes se elegía un dato de la lista
             b = "{" + b + "}"
         out["boton"] = re.sub(r"\{(\w+)\}", lambda m: _html.unescape(str(d.get(m.group(1)) or "")) if m.group(1) in dict(VARS_WA) else m.group(0), b)
+        if boton_meta_fijo(out["tpl"]):  # el enlace del botón es fijo en Meta: mandar un parámetro haría fallar el envío
+            out.pop("boton")
     return out
 
 
@@ -331,6 +457,8 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
                 if k in ("sms", "wa", "telegram"):
                     p = _plantilla(t[4] if k != "telegram" else t[5]) or _plantilla(t[4]) or {}
                     msj = _texto(_render(p.get("html") or "", d))
+                    if k == "sms":
+                        msj = sms_con_enlace(_lat1(msj), tipo)[0]
                     if not msj:
                         res[k] = "sin plantilla"
                         continue

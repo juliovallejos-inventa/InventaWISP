@@ -63,6 +63,9 @@
 {%- endif %}
 </td></tr>
 {%- if not staff %}
+{%- if boton_web is defined and boton_web and boton_web.url and boton_web.texto %}
+<tr><td align="center" style="padding:18px 26px 4px"><a href="{{ boton_web.url }}" style="display:inline-block;background:#f28c00;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none;border-radius:24px;padding:12px 28px">{{ boton_web.texto }}</a></td></tr>
+{%- endif %}
 <tr><td style="padding:18px 26px 6px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0f1b2e;border-radius:12px;color:#fff"><tr><td align="center" style="padding:20px">
 <div style="font-size:16px;font-weight:bold">Canales de atención al cliente</div><div style="font-size:13px;margin:10px 0 6px">Escríbenos o llámanos al WhatsApp</div>
 <div style="font-size:18px;font-weight:bold"><a href="{{ a.wa_link }}" style="color:#ffffff;text-decoration:none">💬 {{ a.contacto_whatsapp }}</a></div><div style="margin:10px 0 4px"><a href="{{ a.wa_link }}" style="display:inline-block;background:#25d366;color:#ffffff;font-weight:bold;font-size:14px;text-decoration:none;border-radius:22px;padding:9px 18px;margin:3px">Escríbenos por WhatsApp</a><a href="{{ a.tel_link }}" style="display:inline-block;background:#2f6fd6;color:#ffffff;font-weight:bold;font-size:14px;text-decoration:none;border-radius:22px;padding:9px 18px;margin:3px">Llamar gratis</a></div><div style="font-size:13px;margin-top:6px">☎ <a href="{{ a.tel_link }}" style="color:#ffffff;text-decoration:none">{{ a.contacto_telefonos }}</a></div>
