@@ -17,7 +17,7 @@
 <li id="rc-ssl" hidden>API-SSL necesita un certificado asignado en IP › Services › api-ssl.</li></ul>
 <h4>2. Solo si no conecta: permitir al servidor en el firewall</h4>
 <div class="rc-b"><pre id="rc-2"></pre><button type="button" class="btn" data-de="rc-2"><i class="fa-regular fa-copy"></i> Copiar</button></div>
-<ul><li>Deja entrar solo al servidor de Inventa ISP. Después sube la regla por encima de las que bloquean (IP › Firewall › Filter Rules).</li>
+<ul><li><span id="rc-fw"></span> Después sube la regla por encima de las que bloquean (IP › Firewall › Filter Rules).</li>
 <li>Si en IP › Services la API tiene IP en «Available From», agrega ahí también <b id="rc-ip2"></b>.</li></ul>
 <p class="rc-p" style="margin-bottom:0">Empieza por un router y confirma que conecta antes de seguir con los demás.</p>
 {% if request.query_params.get('modal') != '1' %}<a class="btn" href="/red/routers">Volver</a>{% endif %}
@@ -35,7 +35,9 @@ function pintar(){const k=JSON.stringify([u.value,c.value,p.value,s.value,ip.val
  $('rc-1').textContent='/user add name='+q(us||'USUARIO')+' password="'+(cl?esc(cl):FALTA)+'" group=full comment="API Inventa ISP"\n/ip service set '+s.value+' port='+(pt||'PUERTO')+' disabled=no';
  $('rc-2').textContent='/ip firewall filter add chain=input protocol=tcp dst-port='+(pt||'PUERTO')+' src-address='+(di||'IP_DEL_SERVIDOR')+' action=accept comment="API Inventa ISP"';
  $('rc-set').textContent='/user set [find name='+q(us||'USUARIO')+'] password=…';
- $('rc-ip2').textContent=di||'la IP del servidor';$('rc-esc').hidden=esc(cl)===cl;$('rc-ssl').hidden=s.value!=='api-ssl';
+ $('rc-ip2').textContent=di||'la IP del servidor';
+ /* con IP privada la regla es solo para el servidor; una pública suele ser la salida (NAT) y pueden compartirla otros equipos */
+ $('rc-fw').textContent=/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(di)?'Deja entrar solo a esa IP.':'Deja entrar a todo lo que salga por esa IP: si es una IP pública de salida (NAT), también a los otros equipos que la compartan.';$('rc-esc').hidden=esc(cl)===cl;$('rc-ssl').hidden=s.value!=='api-ssl';
  const b=document.querySelectorAll('.rc-b .btn');b[0].disabled=!(us&&cl&&pt);b[0].title=b[0].disabled?'Completa usuario, contraseña y puerto':'';b[1].disabled=!(pt&&di);b[1].title=b[1].disabled?'Completa el puerto y la IP del servidor':''}
 /* el ojo pone y quita la contraseña guardada sin avisar con un evento: por eso también se revisa cada tanto */
 pintar();[u,c,p,s,ip].forEach(x=>x.addEventListener('input',pintar));setInterval(pintar,300);
