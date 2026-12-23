@@ -95,7 +95,10 @@ def routers(request: Request):
                              {"js": "accionRouter('proteger',{id})", "titulo": "Proteger Router (Bloquea el acceso externo del webproxy y DNS caché)",
                               "icono": "fa-solid fa-shield-halved"},
                              {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
-                              "icono": "fa-solid fa-screwdriver-wrench"}],
+                              "icono": "fa-solid fa-screwdriver-wrench"},
+                             {"url": "/red/routers/comandos-api?router={id}", "titulo": "Comandos para habilitar la API en el MikroTik",
+                              "icono": "fa-solid fa-terminal", "modal": "lg"}],
+                   barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>',
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
                         "Versión y modelo: se leen del router cada hora. <b>Reparar</b> primero muestra lo que haría y solo escribe al confirmar. "
                         "<b>Proteger</b> instala 3 reglas de bloqueo del web-proxy y DNS desde la WAN en los routers autorizados.",
@@ -118,6 +121,7 @@ def _tabla_respaldo() -> str:
         f'<td class="acc" style="white-space:nowrap"><form method="post" action="/red/routers/respaldo/{x["id"]}/probar" style="display:inline">'
         f'<button class="ib" title="Probar conexión"><i class="fa-solid fa-plug-circle-check"></i></button></form>'
         f'<a class="ib" href="/red/routers/respaldo/{x["id"]}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>'
+        f'<a class="ib" href="/red/routers/comandos-api?respaldo={x["id"]}" data-modal="lg" title="Comandos para habilitar la API en el MikroTik"><i class="fa-solid fa-terminal"></i></a>'
         f'<form method="post" action="/red/routers/respaldo/{x["id"]}/eliminar" style="display:inline" onsubmit="return confirm(\'¿Quitar este router de los respaldos?\')">'
         f'<button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>' for x in filas_)
     if not cuerpo:
@@ -277,6 +281,61 @@ CAMPOS_NUEVO = [("Nuevo Router", [Campo("uso", "Uso del router", "select", USOS,
                                   Campo("pass", "Contraseña Mikrotik", "clave", placeholder="contraseña de conexión"),
                                   Campo("puerto", "Puerto API (solo respaldo)", "numero", placeholder="8729",
                                         ayuda="Solo para «Solo respaldo»: 8729 = API-SSL, 8728 = API")])]
+
+
+# ---------------------------------------------------------------- Comandos para habilitar la API (ventana informativa)
+API_USUARIO, API_PUERTO = "inventaISP", 8738  # valores que propone la ventana; la contraseña nunca va escrita aquí
+
+
+@r.get("/red/routers/comandos-api")
+def router_comandos(request: Request, router: int = 0, respaldo: int = 0):
+    """Comandos para pegar en el MikroTik (Julio 23/12). Solo muestra texto: no se conecta para escribir nada."""
+    from . import mikrotik as _mk
+    from .radius_mk import _ip_servidor
+    x, nombre, secreto = None, "", ""
+    if router:
+        _mk.preparar()
+        nombre = valor("SELECT nodo FROM server WHERE id=:i", i=router) or ""
+        x = fila("SELECT usuario, puerto, usar_ssl, clave FROM iw_router_api WHERE server_id=:i", i=router)
+        secreto = f"router:{router}"
+    elif respaldo:
+        _mk.tabla_respaldo()
+        x = fila("SELECT nombre, usuario, puerto, usar_ssl, clave FROM iw_routers_respaldo WHERE id=:i", i=respaldo)
+        nombre, secreto = (x or {}).get("nombre", ""), f"respaldo:{respaldo}"
+    x = x or {}
+    return _pagina(request, "router_comandos.html", titulo="Comandos de API" + (f" · {nombre}" if nombre else ""),
+                   usuario=x.get("usuario") or API_USUARIO, puerto=x.get("puerto") or API_PUERTO, ssl=bool(x.get("usar_ssl")),
+                   secreto=secreto if x.get("clave") else "", ip_servidor=_ip_servidor(request),
+                   consulta=f"router={router}&respaldo={respaldo}")
+
+
+@r.get("/red/routers/comandos-api/ip.json")
+def router_comandos_ip(router: int = 0, respaldo: int = 0):
+    """IP real del servidor según el propio router; si todavía no conecta, según otro router que sí conecta (solo lectura)."""
+    from fastapi.responses import JSONResponse
+    from . import mikrotik as _mk
+    _mk.preparar()
+    prueba = []
+    if respaldo:
+        _mk.tabla_respaldo()
+        x = fila("SELECT nombre, usuario FROM iw_routers_respaldo WHERE id=:i", i=respaldo)
+        if x:
+            prueba.append((x["nombre"], x["usuario"], lambda: _mk.conectar_respaldo(respaldo)))
+    for x in filas("SELECT sv.id, sv.nodo, a.usuario FROM server sv JOIN iw_router_api a ON a.server_id=sv.id "
+                   "WHERE a.clave<>'' AND (sv.id=:i OR sv.estado='CONECTADO') ORDER BY sv.id=:i DESC, sv.id LIMIT 3", i=router):
+        prueba.append((x["nodo"], x["usuario"], lambda i=x["id"]: _mk.conectar(i)))
+    for nombre, usuario, conectar in prueba:
+        try:
+            api = conectar()
+            try:
+                ip = _mk.ip_vista(api, usuario)
+            finally:
+                api.cerrar()
+        except Exception:  # noqa: BLE001 - router caído, sin permiso o clave cambiada: se prueba con el siguiente
+            continue
+        if ip:
+            return JSONResponse({"ip": ip, "router": nombre})
+    return JSONResponse({"ip": "", "router": ""})
 
 
 @r.get("/red/routers/nuevo")
