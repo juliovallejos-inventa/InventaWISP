@@ -20,12 +20,7 @@
 <label>Radius NAS IP</label><input class="f" name="ip_radius" value="{{ v.ip_radius or '' }}"></div></div>
 <div><h3 class="subt" style="text-align:center;font-weight:700">MIKROTIK</h3><div class="form-h">
 <label>Usuario (API)</label><input class="f" name="api_usuario" value="{{ api.usuario if api else '' }}" placeholder="usuario API del MikroTik" autocomplete="off">
-<label>Contraseña (API)</label><span class="grupo" style="width:100%"><input class="f" type="password" name="pass" id="apipass" data-sin-ojo placeholder="{{ '•••••• (guardada · sin cambios)' if api else 'contraseña del usuario API' }}" autocomplete="new-password" style="flex:1"><button type="button" class="btn" id="apiojo" title="Ver contraseña" onclick="verApiClave()" style="border-radius:0 3px 3px 0"><i class="fa-regular fa-eye"></i></button></span>
-<script>async function verApiClave(){const i=document.getElementById('apipass'),b=document.getElementById('apiojo').firstChild;
- if(i.type==='text'){i.type='password';b.className='fa-regular fa-eye';if(i.dataset.vista){i.value='';delete i.dataset.vista}return}
- if(!i.value{{ ' && true' if api else ' && false' }}){try{const d=await (await fetch('/red/routers/{{ v.id }}/api-clave',{method:'POST'})).json();if(d.clave){i.value=d.clave;i.dataset.vista='1'}else if(d.error){alert(d.error);return}}catch(e){alert('No se pudo leer la contraseña');return}}
- i.type='text';b.className='fa-regular fa-eye-slash'}
-document.querySelector('#apipass').form&&document.querySelector('#apipass').form.addEventListener('submit',()=>{const i=document.getElementById('apipass');if(i.dataset.vista)i.value=''});</script>
+<label>Contraseña (API)</label><div><input class="f" type="password" name="pass"{% if api %} data-secreto="router:{{ v.id }}"{% endif %} placeholder="{{ '•••••• (guardada · sin cambios)' if api else 'contraseña del usuario API' }}" autocomplete="new-password"></div>
 <label>Registro de tráfico</label><select class="f" name="flow">{% for a,b in FLOW %}<option value="{{ a }}" {{ 'selected' if a == v.flow|string|trim }}>{{ b }}</option>{% endfor %}</select>
 <label>Control Velocidad</label><select class="f" name="velocidad">{% for a,b in VELOCIDAD %}<option value="{{ a }}" {{ 'selected' if a == v.velocidad }}>{{ b }}</option>{% endfor %}</select>
 <label>Guardar IP Visitadas</label><div><input type="checkbox" name="ipvisitadas" {{ 'checked' if ipvisitadas }}></div>
@@ -52,7 +47,7 @@ document.querySelector('#apipass').form&&document.querySelector('#apipass').form
 <div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Conexión API de Inventa ISP (solo lectura)</div><div class="panel-cuerpo">
 <form method="post" action="/red/routers/{{ v.id }}/api" class="form-h" style="grid-template-columns:120px 1fr" autocomplete="off">
 <label>Usuario API</label><input class="f" name="api_usuario" value="{{ api.usuario if api else '' }}" autocomplete="off">
-<label>Contraseña</label><input class="f" type="password" name="api_clave" placeholder="{{ '•••••• (sin cambios)' if api else '' }}" autocomplete="new-password">
+<label>Contraseña</label><input class="f" type="password" name="api_clave"{% if api %} data-secreto="router:{{ v.id }}"{% endif %} placeholder="{{ '•••••• (sin cambios)' if api else '' }}" autocomplete="new-password">
 <label>Puerto API</label><input class="f" type="number" name="api_puerto" value="{{ api.puerto if api else ((v.ip or '').split(':')[1] if ':' in (v.ip or '') else v.port_api or 8728) }}">
 <label>API-SSL</label><label class="sw az"><input type="checkbox" name="api_ssl" {{ 'checked' if api and api.ssl_ }}><span></span></label>
 <label>Interface WAN</label><div><select class="f" name="wan" id="sel-wan" style="width:100%"><option value="">Automática (ruta por defecto)</option>{% if api and api.wan %}<option value="{{ api.wan }}" selected>{{ api.wan }}</option>{% endif %}</select>

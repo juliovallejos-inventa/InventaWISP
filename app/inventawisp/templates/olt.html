@@ -12,7 +12,7 @@
 <li>Crea una API key y pégala aquí (se guarda oculta).</li></ol>
 <form method="post" action="/red/smartolt/ajustes" class="form-h" style="grid-template-columns:150px 1fr;max-width:700px">
 <label>URL de InventaOLT</label><input class="f" name="url" value="{{ url }}" style="width:100%">
-<label>API key</label><input class="f" type="password" name="key" autocomplete="new-password" placeholder="{{ '•••••• (guardada; vacío = no cambiar)' if hay_key else 'Pega aquí la API key' }}" style="width:100%">
+<label>API key</label><input class="f" type="password" name="key"{% if hay_key %} data-secreto="aj:inventaolt_key"{% endif %} autocomplete="new-password" placeholder="{{ '•••••• (guardada; vacío = no cambiar)' if hay_key else 'Pega aquí la API key' }}" style="width:100%">
 <label></label><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar y conectar</button> <a class="btn" href="{{ url }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir InventaOLT</a></div></form>
 </div></div>
 {% else %}
@@ -42,7 +42,7 @@
 <p>Inventa ISP lee las OLT y ONU desde la API de InventaOLT (<b>{{ url }}</b>) con una API key de solo lectura. La key y la IP permitida (10.240.0.29) se administran en InventaOLT › Configuración › API.</p>
 <form method="post" action="/red/smartolt/ajustes" class="form-h" style="grid-template-columns:150px 1fr;max-width:700px">
 <label>URL de InventaOLT</label><input class="f" name="url" value="{{ url }}" style="width:100%">
-<label>API key</label><input class="f" type="password" name="key" autocomplete="new-password" placeholder="•••••• (guardada; vacío = no cambiar)" style="width:100%">
+<label>API key</label><input class="f" type="password" name="key"{% if hay_key %} data-secreto="aj:inventaolt_key"{% endif %} autocomplete="new-password" placeholder="•••••• (guardada; vacío = no cambiar)" style="width:100%">
 <label></label><div><button class="btn prim"><i class="fa-regular fa-floppy-disk"></i> Guardar</button> <a class="btn" href="{{ url }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir InventaOLT</a></div></form>
 <table class="t" style="max-width:820px;margin-top:14px"><tr><th>Método</th><th>Uso</th><th class="c">Estado</th><th class="num">Registros</th><th class="num">Tiempo</th></tr>
 {% for x in metodos %}<tr><td class="sg">GET {{ x.ruta }}</td><td>{{ x.uso }}</td><td class="c">{% if x.ok %}<span class="lbl pagado">disponible</span>{% else %}<span class="lbl" style="background:#e05545" title="{{ x.det }}">error</span><br><small style="color:#c9372c">{{ x.det }}</small>{% endif %}</td><td class="num">{{ x.n if x.n is not none else '' }}</td><td class="num">{{ x.ms }} ms</td></tr>{% endfor %}
@@ -91,7 +91,7 @@ g('catm').style.display='flex';setTimeout(()=>(g('cat_vlan')||g('cat_nombre')).f
 {% if tab != 'api' %}<details style="margin-top:6px"><summary style="cursor:pointer;color:#707478;font-size:12px">Conexión con InventaOLT</summary>
 <form method="post" action="/red/smartolt/ajustes" class="form-h" style="grid-template-columns:150px 1fr;max-width:700px;margin-top:8px">
 <label>URL de InventaOLT</label><input class="f" name="url" value="{{ url }}" style="width:100%">
-<label>API key</label><input class="f" type="password" name="key" autocomplete="new-password" placeholder="•••••• (guardada; vacío = no cambiar)" style="width:100%">
+<label>API key</label><input class="f" type="password" name="key"{% if hay_key %} data-secreto="aj:inventaolt_key"{% endif %} autocomplete="new-password" placeholder="•••••• (guardada; vacío = no cambiar)" style="width:100%">
 <label></label><div><button class="btn"><i class="fa-regular fa-floppy-disk"></i> Guardar</button></div></form></details>{% endif %}
 {% endif %}
 <div id="olm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;overflow:auto;padding:12px">

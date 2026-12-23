@@ -221,7 +221,15 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
 /* Ojito para ver/ocultar contraseñas (como MikroWISP), en todos los campos de clave */
 document.querySelectorAll('input[type=password]:not([data-sin-ojo])').forEach(i=>{if(i.closest('.campo'))return;
  const b=document.createElement('button');b.type='button';b.className='ig-ad';b.title='Mostrar/ocultar contraseña';b.innerHTML='<i class="fa-regular fa-eye"></i>';
- b.onclick=()=>{const v=i.type==='password';i.type=v?'text':'password';b.firstChild.className=v?'fa-regular fa-eye-slash':'fa-regular fa-eye'};
+ /* con data-secreto y el campo vacío, el ojo trae del servidor la clave guardada (secretos.py). Al ocultarla o guardar sin tocarla, el campo vuelve a vacío = sin cambios */
+ let vista=null;const soltar=()=>{if(vista!==null&&i.value===vista)i.value='';vista=null};
+ b.onclick=async()=>{const v=i.type==='password';
+  if(v&&!i.value&&i.dataset.secreto){b.disabled=true;let d;
+   try{d=await (await fetch('/secreto',{method:'POST',body:new URLSearchParams({codigo:i.dataset.secreto})})).json()}catch(e){d={error:'No se pudo leer la contraseña guardada'}}
+   b.disabled=false;if(!d.clave){alert(d.error||'No se pudo leer la contraseña guardada');return}
+   if(!i.value)i.value=vista=d.clave}
+  if(!v)soltar();i.type=v?'text':'password';b.firstChild.className=v?'fa-regular fa-eye-slash':'fa-regular fa-eye'};
+ if(i.form&&i.dataset.secreto)i.form.addEventListener('submit',()=>{if(vista!==null&&i.value===vista){soltar();i.type='password';b.firstChild.className='fa-regular fa-eye'}},true);
  if(i.parentElement.classList.contains('ig')){i.after(b)}else{const w=document.createElement('div');w.className='ig';w.style.width=i.style.width||'100%';i.before(w);w.append(i,b)}
  i.classList.add('f')});
 ;
