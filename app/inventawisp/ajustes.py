@@ -1126,7 +1126,10 @@ def cloud(request: Request):
                       "abierto": bool(campos)})
     nubes.sort(key=lambda n: n["v"]["tipo"] != "telegram")
     ult = json.loads(valor("SELECT valor FROM iw_ajustes WHERE clave='respaldo_ultimo'") or "{}")
-    return _pagina(request, "cloud.html", nubes=nubes, ultimo=ult, tg=tg, tg_bot=tg_bot, tg_grupos=respaldo.grupos())
+    gr = respaldo.grupos()
+    for g in gr:
+        g["puede_borrar"] = respaldo.puede_borrar(tg["token"].strip(), g["chat_id"]) if tg_bot.get("usuario") and g["activo"] and g["respaldos"] else None
+    return _pagina(request, "cloud.html", nubes=nubes, ultimo=ult, tg=tg, tg_bot=tg_bot, tg_grupos=gr, tg_dias=respaldo.DIAS_TG)
 
 
 @r.post("/ajustes/cloud/respaldar")
