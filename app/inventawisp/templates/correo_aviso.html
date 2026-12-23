@@ -50,7 +50,7 @@
 <tr><td style="padding:16px 20px;border-bottom:1px solid #d9e1f0"><div style="color:#2f6fd6;font-size:12px;font-weight:bold">TU CÓDIGO DE PAGO (DNI / RUC DEL TITULAR)</div><div style="font-size:20px;font-weight:bold;margin-top:4px">{{ f.cedula }}</div></td></tr>
 <tr><td style="padding:14px 20px;font-size:13.5px;line-height:1.8">📝 Tu recibo llega cada mes y lo pagas con tu DNI o RUC.<br>📌 Los equipos instalados son en calidad de préstamo.<br>⏳ Si el servicio se corta por deuda, se reactiva en un máximo de 24 horas luego del pago.</td></tr></table>
 {%- elif tipo == 'reconexion' %}
-<div style="background:#e8f7ee;border-radius:12px;padding:14px 20px;font-size:14px;line-height:1.6;color:#1b5e20">Si aún no navegas, <b>reinicia tu equipo</b>: desconéctalo 30 segundos y vuelve a conectarlo. Si sigue sin servicio, escríbenos.</div>
+<div style="background:#e8f7ee;border-radius:12px;padding:14px 20px;font-size:14px;line-height:1.6;color:#1b5e20">Si aún no navegas, <b>reinicia tu equipo</b>: desconéctalo 30 segundos y vuelve a conectarlo. Si sigue sin servicio, <a href="{{ a.wa_link }}" style="color:#1b5e20;font-weight:bold">escríbenos por WhatsApp</a>.</div>
 {%- endif %}
 {%- if cobro or tipo == 'bienvenida' %}
 <div style="text-align:center;font-size:18px;font-weight:bold;margin:24px 0 12px">¿Dónde pagar mi recibo?</div>
@@ -65,7 +65,7 @@
 {%- if not staff %}
 <tr><td style="padding:18px 26px 6px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0f1b2e;border-radius:12px;color:#fff"><tr><td align="center" style="padding:20px">
 <div style="font-size:16px;font-weight:bold">Canales de atención al cliente</div><div style="font-size:13px;margin:10px 0 6px">Escríbenos o llámanos al WhatsApp</div>
-<div style="font-size:18px;font-weight:bold">💬 {{ a.contacto_whatsapp }}</div><div style="font-size:13px;margin-top:6px">☎ {{ a.contacto_telefonos }}</div>
+<div style="font-size:18px;font-weight:bold"><a href="{{ a.wa_link }}" style="color:#ffffff;text-decoration:none">💬 {{ a.contacto_whatsapp }}</a></div><div style="margin:10px 0 4px"><a href="{{ a.wa_link }}" style="display:inline-block;background:#25d366;color:#ffffff;font-weight:bold;font-size:14px;text-decoration:none;border-radius:22px;padding:9px 18px;margin:3px">Escríbenos por WhatsApp</a><a href="{{ a.tel_link }}" style="display:inline-block;background:#2f6fd6;color:#ffffff;font-weight:bold;font-size:14px;text-decoration:none;border-radius:22px;padding:9px 18px;margin:3px">Llamar gratis</a></div><div style="font-size:13px;margin-top:6px">☎ <a href="{{ a.tel_link }}" style="color:#ffffff;text-decoration:none">{{ a.contacto_telefonos }}</a></div>
 <div style="font-size:13px;margin-top:12px"><a href="mailto:{{ a.contacto_correo }}" style="color:#6fb1ff">{{ a.contacto_correo }}</a> · <a href="https://{{ a.contacto_web }}" style="color:#6fb1ff">{{ a.contacto_web }}</a></div>
 <div style="font-size:13px;margin-top:10px">Síguenos: <a href="https://www.facebook.com/{{ a.contacto_facebook }}" style="color:#fff;font-weight:bold">Facebook</a></div></td></tr></table></td></tr>
 {%- endif %}

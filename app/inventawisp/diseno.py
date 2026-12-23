@@ -39,6 +39,11 @@ def ajustes() -> dict:
     emp = {x["setting"]: x["value"] for x in filas("SELECT setting, value FROM tblconfiguration WHERE setting IN "
                                                    "('nombre_empresa','direccion_empresa','telefono_empresa','ruc_empresa')")}
     a.update(emp)
+    # enlaces directos (Julio 23/12): tocar el WhatsApp abre el chat y tocar el teléfono llama
+    w = "".join(ch for ch in str(a.get("contacto_whatsapp") or "") if ch.isdigit())
+    a["wa_link"] = f"https://wa.me/{'51' + w if len(w) == 9 else w}" if w else ""
+    t = "".join(ch for ch in str(a.get("contacto_telefonos") or "").split("·")[0] if ch.isdigit())
+    a["tel_link"] = f"tel:{t}" if t else ""
     return a
 
 
