@@ -141,9 +141,8 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
     tv = plan_tv(pid, nombre_plan) if nombre_plan else tipo == "duo"
     tel = ", ".join(x for x in dict.fromkeys(t.strip() for t in ((u or {}).get("movil") or "", (u or {}).get("telefono") or "",
                                                                   v.get("celular") or "", v.get("celular2") or "") if t and t.strip()))
+    # Julio 23/12: solo la dirección; la referencia es para el técnico y no va en el contrato
     dir_inst = ((s or {}).get("direccion") or v.get("direccion") or (u or {}).get("direccion_principal") or "").strip()
-    if v.get("referencia") and v["referencia"] not in dir_inst:
-        dir_inst = f"{dir_inst} (Ref.: {v['referencia']})" if dir_inst else v["referencia"]
     ahora = datetime.now()
     plan_txt = (f"{'Internet + Cable' if tv else 'Internet'} {baj} Mbps" if baj else nombre_plan)
     if promo:
