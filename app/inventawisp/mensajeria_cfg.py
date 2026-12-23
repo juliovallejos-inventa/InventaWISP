@@ -2,6 +2,7 @@
 según lo que el cliente tiene elegido en su ficha. El motor está en notificar.py."""
 from __future__ import annotations
 
+import json
 import re
 from urllib.parse import quote
 
@@ -91,10 +92,51 @@ def configuracion(request: Request, ok: str = "", error: str = "", cliente: int 
                "celulares": ", ".join(cel), "correos": ", ".join(cor), "correo_activo": envio_correo.activo(),
                "tg": cf["activo"] and cf["alertas"] and bool(cf["token"]) and bool(respaldo.grupos("alertas")),
                "grupos": ", ".join(str(g.get("titulo") or g.get("nombre") or "") for g in respaldo.grupos("alertas"))}
+    meta, meta_err = nt.wa_meta()
     from .main import pagina
     return pagina(request, "mensajeria_config.html", titulo="Configuración de mensajes", filas=filas_, proximos=PROXIMOS, al=alertas,
+                  meta=meta, meta_err=meta_err, meta_usos=_usos_meta(meta, wap), botones=_botones(),
                   canales=canales, aj=ajustes, ok=ok, error=error, prueba=prueba, tipos=[(t[0], t[1]) for t in nt.TIPOS],
                   cliente=cliente or "", tipo=tipo, wapl=nt.wa_plantillas(), vars_wa=nt.VARS_WA)
+
+
+# plantillas de Meta que ya existen para avisos que Inventa ISP todavía no manda solo
+TPL_PROXIMO = {"tecnico_asignado_inventa": "Técnico asignado / en camino", "ticket_creado_inventa": "Ticket creado",
+               "ticket_respondido_inventa": "Ticket respondido", "ticket_cerrado_inventa": "Ticket cerrado",
+               "cambio_wifi_inventa": "Cambio de WiFi ONU"}
+TPL_MASIVO = ("aviso_mantenimiento_inventa", "averia_zona_inventa", "servicio_restablecido_inventa")
+
+
+def _usos_meta(meta: list, wap: dict) -> dict:
+    """nombre de plantilla -> [(texto, clase)] de dónde se usa: aviso, alerta, Envío masivo o «sin función aún»."""
+    nombres = {t[0]: t[1] for t in nt.TIPOS} | {t[0]: "Alerta: " + t[1] for t in nt.ALERTAS}
+    out = {}
+    for x in meta:
+        n = x["nombre"]
+        u = [(nombres[k], "uso") for k, w in wap.items() if k in nombres and (w.get("nombre") or "").strip() == n]
+        if n in TPL_MASIVO:
+            u.append(("Se elige en Envío masivo", "uso"))
+        if n in TPL_PROXIMO:
+            u.append(("Sin función aún · Próximamente: " + TPL_PROXIMO[n], "prox"))
+        out[n] = u or [("Sin usar", "libre")]
+    return out
+
+
+def _botones() -> list:
+    """Botón web por aviso, y si el enlace cabe en el SMS (con un cliente de ejemplo)."""
+    fx = fila("SELECT f.id, f.idcliente FROM facturas f JOIN usuarios u ON u.id=f.idcliente WHERE f.tipo=2 AND u.cedula<>'' "
+              "ORDER BY f.id DESC LIMIT 1") or {}
+    d = nt._datos(int(fx["idcliente"]), int(fx["id"])) if fx else {}
+    out = []
+    for t in nt.TIPOS:
+        b = nt.boton_web(t[0])
+        p = nt._plantilla(t[4]) or {}
+        msj = nt._lat1(nt._texto(nt._render(p.get("html") or "", d)))
+        n, tope = nt.sms_partes(msj)
+        con, cabe = nt.sms_con_enlace(msj, t[0])
+        out.append({"clave": t[0], "nombre": t[1], **b, "corto": nt.enlace_corto(b["url"]), "cabe": cabe, "n": n, "tope": tope,
+                    "defecto": nt.BOTON_DEFECTO.get(t[0], ("", ""))})
+    return out
 
 
 def _simular(cid: int, tipo: str) -> dict:
@@ -236,6 +278,31 @@ async def general(request: Request):
     return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Avisos automáticos " + ("encendidos" if auto else "apagados")), status_code=303)
 
 
+@r.post("/mensajeria/configuracion/botones")
+async def botones_guardar(request: Request):
+    """Botón web al final de cada aviso: texto (25 caracteres, como Meta), enlace y si el enlace va escrito en el SMS."""
+    f = await request.form()
+    nt.tablas()
+    for t in nt.TIPOS:
+        k = t[0]
+        url = (f.get(f"{k}__url") or "").strip()
+        if url and not re.fullmatch(r"https://[^\s<>\"']+", url):
+            return RedirectResponse("/mensajeria/configuracion?error=" + quote(f"Enlace no válido en {t[1]}: debe empezar con https://") + "#botones", status_code=303)
+        texto = " ".join((f.get(f"{k}__texto") or "").split())[:25]
+        nt.guardar_ajuste("btn_web:" + k, json.dumps({"texto": texto, "url": url, "sms": f.get(f"{k}__sms") == "1"}, ensure_ascii=False))
+    from . import crud
+    crud.log(0, _op(request), "Mensajeria: botones web de los avisos guardados")
+    return RedirectResponse("/mensajeria/configuracion?ok=" + quote("Botones guardados") + "#botones", status_code=303)
+
+
+@r.post("/mensajeria/configuracion/wa-meta")
+def wa_meta_actualizar():
+    """Vuelve a leer de Chatwoot las plantillas de Meta (solo lectura)."""
+    lista, err = nt.wa_meta(refrescar=True)
+    q = ("error=" + quote(err)) if err and not lista else ("ok=" + quote(f"{len(lista)} plantillas leídas de Chatwoot"))
+    return RedirectResponse("/mensajeria/configuracion?" + q + "#wa-meta", status_code=303)
+
+
 @r.post("/mensajeria/configuracion/whatsapp")
 async def whatsapp(request: Request):
     """Plantilla de Meta (WhatsApp oficial) por aviso: nombre, idioma, categoría, variables {{1}}, {{2}}… y botón."""
@@ -265,17 +332,35 @@ _FICHA_CANAL = {"sms": "SMS, Correo + SMS o Telegram + SMS", "wa": "SMS, Correo 
                 "correo": "Correo, Correo + SMS o Correo + Telegram", "telegram": "Telegram, Correo + Telegram o Telegram + SMS"}
 
 
-def _wa_texto(pl: dict, d: dict) -> dict:
-    """Mensaje de WhatsApp como lo verá el cliente: cuerpo de la plantilla de Meta con sus variables llenas."""
+def _wa_texto(pl: dict, d: dict, tipo: str = "") -> dict:
+    """Mensaje de WhatsApp como lo verá el cliente: cuerpo de la plantilla de Meta (copia de Chatwoot) con sus variables llenas."""
     from .wa_cuerpos import CUERPOS, PIE
     tpl = nt.params_wa("", d, pl) if (pl.get("nombre") or "").strip() else None
     if not tpl:
         return {}
-    c = CUERPOS.get(tpl["tpl"])
     vals = {str(i): str(v) for i, v in tpl["body"].items()}
+    llenar = lambda txt: re.sub(r"\{\{(\d+)\}\}", lambda m: vals.get(m.group(1), m.group(0)), txt or "")  # noqa: E731
+    mt = nt.wa_meta_dict().get(tpl["tpl"])
+    bw = nt.boton_web(tipo) if tipo in nt.BOTON_DEFECTO else {}
+    if mt:
+        bts = [{"texto": b["texto"], "url": b["url"].replace("{{1}}", tpl.get("boton") or "") if b["tipo"] == "URL" else (b["tel"] or "")}
+               for b in mt["botones"]]
+        out = {"encabezado": mt["encabezado"], "texto": llenar(mt["cuerpo"]), "pie": mt["pie"], "tpl": tpl["tpl"], "botones": bts,
+               "estado": mt["estado_txt"]}
+        if mt["estado"] != "APPROVED":
+            out["nota"] = f"La plantilla está «{mt['estado_txt']}» en Meta: mientras no esté aprobada, este WhatsApp no sale."
+        if bw.get("url") and not any(b["url"].rstrip("/") == bw["url"].rstrip("/") for b in bts):
+            out["boton_falta"] = f"Botón «{bw['texto']}» → {bw['url']}: aún no está en la plantilla de Meta (se agrega allá y Meta la revisa)."
+        if mt["nvars"] != len(vals):
+            out["nota"] = (out.get("nota", "") + f" La plantilla tiene {mt['nvars']} variables y aquí hay {len(vals)}: revisa el orden.").strip()
+        return out
+    c = CUERPOS.get(tpl["tpl"])
     if c:
-        cuerpo = re.sub(r"\{\{(\d+)\}\}", lambda m: vals.get(m.group(1), m.group(0)), c["cuerpo"])
-        return {"encabezado": c["encabezado"], "texto": cuerpo, "pie": PIE, "tpl": tpl["tpl"], "boton": tpl.get("boton") or ""}
+        cuerpo = llenar(c["cuerpo"])
+        out = {"encabezado": c["encabezado"], "texto": cuerpo, "pie": PIE, "tpl": tpl["tpl"], "boton": tpl.get("boton") or ""}
+        if bw.get("url"):
+            out["boton_falta"] = f"Botón «{bw['texto']}» → {bw['url']}: no se pudo confirmar en Chatwoot si la plantilla ya lo tiene."
+        return out
     return {"tpl": tpl["tpl"], "boton": tpl.get("boton") or "",
             "texto": "Plantilla «" + tpl["tpl"] + "» con: " + ", ".join(f"{{{{{i}}}}} = {v}" for i, v in vals.items()),
             "nota": "Esta plantilla no es de las INVENTA: aquí se ven solo los datos que se le pasan."}
@@ -312,7 +397,7 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
             if k == "sms":
                 x["texto"] = txt
             elif k == "wa":
-                x.update(_wa_texto(pl, d) or {"texto": txt, "nota": "Sin plantilla de Meta: va como texto libre y solo llega si ese celular escribió en las últimas 24 h."})
+                x.update(_wa_texto(pl, d, tipo) or {"texto": txt, "nota": "Sin plantilla de Meta: va como texto libre y solo llega si ese celular escribió en las últimas 24 h."})
             elif k == "telegram":
                 x.update(destino="Grupos de alertas de Telegram", texto=txt)
             else:
@@ -372,7 +457,13 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
             p = nt._plantilla(t[4] if k != "telegram" else t[5]) or nt._plantilla(t[4]) or {}
             txt = nt._texto(nt._render(p.get("html") or "", d)) or "(sin plantilla)"
             if k == "wa":
-                x.update(_wa_texto(pl, d) or {"texto": txt, "nota": "Sin plantilla de Meta: va como texto libre (igual que el SMS) y solo llega si el cliente escribió en las últimas 24 h."})
+                x.update(_wa_texto(pl, d, tipo) or {"texto": txt, "nota": "Sin plantilla de Meta: va como texto libre (igual que el SMS) y solo llega si el cliente escribió en las últimas 24 h."})
+            elif k == "sms":
+                x["texto"], puesto = nt.sms_con_enlace(nt._lat1(txt), tipo)
+                b = nt.boton_web(tipo)
+                if b["url"] and b["sms"] and not puesto:
+                    n, tope = nt.sms_partes(nt._lat1(txt))
+                    x["nota"] = f"El enlace {nt.enlace_corto(b['url'])} no se agrega: este SMS ya usa {n} de {tope} caracteres y lo partiría en dos."
             else:
                 x["texto"] = txt
         out.append(x)

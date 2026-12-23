@@ -218,6 +218,10 @@ def _env():
 
 def render_formato(clave: str, ctx: dict, fuente: str | None = None, vid: int | None = None) -> str:
     """Renderiza con la fuente dada, la versión vid, o la versión en uso del formato."""
+    if "boton_web" not in ctx and ctx.get("tipo"):  # botón web al final del correo (Configuración de mensajes › Botón web)
+        from .notificar import AVISO_DE_CORREO, boton_web
+        av = AVISO_DE_CORREO.get(ctx["tipo"])
+        ctx = {**ctx, "boton_web": boton_web(av) if av else {}}
     if fuente is None:
         if vid is None:
             a = activa(clave)

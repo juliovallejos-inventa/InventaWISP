@@ -1,4 +1,11 @@
 {% extends "base.html" %}{% block titulo %}Configuración de mensajes{% endblock %}{% block cuerpo %}
+{% macro sel_meta(nombre, valor, ph) -%}
+{%- if meta -%}<select class="f wa-meta-sel" name="{{ nombre }}" style="width:230px"><option value="">— Sin plantilla (texto libre) —</option>
+{%- set ns2 = namespace(esta=False) %}{% for m in meta %}{% if m.nombre == valor %}{% set ns2.esta = True %}{% endif %}<option value="{{ m.nombre }}" {{ 'selected' if m.nombre == valor }}>{{ m.nombre }} · {{ m.estado_txt }}</option>{% endfor %}
+{%- if valor and not ns2.esta %}<option value="{{ valor }}" selected>{{ valor }} · no está en Chatwoot</option>{% endif %}</select><div class="wa-est" style="font-size:11px;margin-top:2px"></div>
+{%- else -%}<input class="f" name="{{ nombre }}" value="{{ valor or '' }}" placeholder="{{ ph }}" style="width:210px">{%- endif %}
+{%- endmacro %}
+
 <style>
 .mc-tog{display:inline-flex;border:1px solid #cfd7e3;border-radius:7px;overflow:hidden;white-space:nowrap}
 .mc-tog label{padding:5px 11px;cursor:pointer;color:#58657a;font-size:12.5px;margin:0;user-select:none}
@@ -77,7 +84,7 @@ Lo que se genera de madrugada (facturas 03:30) espera al horario para salir por 
 <td><span class="mc-tog"><label class="s"><input type="checkbox" name="{{ f.clave }}__sms" value="1" {{ 'checked' if f.sms }}><i class="fa-solid fa-comment-sms"></i> SMS</label><label class="w"><input type="checkbox" name="{{ f.clave }}__wa" value="1" {{ 'checked' if f.wa }}><i class="fa-brands fa-whatsapp"></i> WhatsApp</label></span></td>
 <td style="text-align:center"><input type="checkbox" name="{{ f.clave }}__correo" value="1" {{ 'checked' if f.correo }}></td>
 <td style="text-align:center"><input type="checkbox" name="{{ f.clave }}__telegram" value="1" {{ 'checked' if f.telegram }}></td>
-<td><input class="f" name="{{ f.clave }}__nombre" value="{{ (wapl.get(f.clave) or {}).nombre or '' }}" placeholder="p. ej. {{ f.clave }}_inventa" style="width:210px"></td>
+<td>{{ sel_meta(f.clave ~ '__nombre', (wapl.get(f.clave) or {}).nombre or '', 'p. ej. ' ~ f.clave ~ '_inventa') }}</td>
 <td style="text-align:right;font-size:12px;white-space:nowrap">{% for k, n in f.enviados.items() %}{{ {'sms': 'SMS', 'wa': 'WhatsApp', 'correo': 'Correo'}.get(k, k) }} {{ n }}{{ ' · ' if not loop.last }}{% else %}<span style="color:#98a2b3">—</span>{% endfor %}</td></tr>{% endfor %}
 </tbody></table></div>
 <div class="mc-gen" style="margin-top:12px">
@@ -123,7 +130,7 @@ WhatsApp y SMS se configuran en <a href="/ajustes/sms">Ajustes › Mensajeria</a
 crea la plantilla en Meta / Chatwoot con variables {{ '{{1}}' }}, {{ '{{2}}' }}… y aquí pon su <b>nombre exacto</b> y qué dato va en cada variable, en orden. Si dejas el nombre vacío, ese aviso va por WhatsApp como texto libre (igual que el SMS), que solo llega si el cliente escribió en las últimas 24 h.</p>
 <div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Aviso</th><th>Nombre de la plantilla en Meta</th><th>Idioma</th><th>Categoría</th><th>Variables en orden ({{ '{{1}}' }}, {{ '{{2}}' }}…)</th><th>Final del enlace del botón (opcional)</th></tr>
 {% for t in filas %}{% set w = wapl.get(t.clave, {}) %}<tr><td><a href="javascript:;" class="mc-ojo" data-tipo="{{ t.clave }}" title="Ver cómo se envía"><i class="fa-regular fa-eye"></i></a><b>{{ t.nombre }}</b></td>
-<td><input class="f" name="{{ t.clave }}__nombre" value="{{ w.nombre or '' }}" placeholder="p. ej. {{ t.clave }}_inventa" style="width:190px"></td>
+<td>{{ sel_meta(t.clave ~ '__nombre', w.nombre or '', 'p. ej. ' ~ t.clave ~ '_inventa') }}</td>
 <td><input class="f" name="{{ t.clave }}__idioma" value="{{ w.idioma or 'es' }}" style="width:60px"></td>
 <td><select class="f" name="{{ t.clave }}__categoria">{% for c in ['UTILITY', 'MARKETING'] %}<option {{ 'selected' if (w.categoria or 'UTILITY') == c }}>{{ c }}</option>{% endfor %}</select></td>
 <td><input class="f wa-vars" name="{{ t.clave }}__variables" value="{{ w.variables or '' }}" placeholder="nombre_cliente,total,vencimiento" style="width:100%;min-width:260px"></td>
@@ -134,6 +141,43 @@ crea la plantilla en Meta / Chatwoot con variables {{ '{{1}}' }}, {{ '{{2}}' }}�
 Si es dinámica, en Meta termina en {{ '{{1}}' }} (p. ej. https://sistema.inventa.red/pagar/{{ '{{1}}' }}) y aquí escribes lo que va en lugar de {{ '{{1}}' }}: un texto fijo o un dato del cliente entre llaves, como {cedula_cliente}.</p>
 <div style="margin-top:12px"><button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar plantillas de WhatsApp</button></div>
 </div></div></form>
+<div class="panel" id="wa-meta"><div class="panel-cab azul"><i class="fa-brands fa-whatsapp"></i>&nbsp; Plantillas de Meta que tiene Chatwoot</div><div class="panel-cuerpo">
+<form method="post" action="/mensajeria/configuracion/wa-meta" style="float:right;margin:0 0 8px 8px"><button class="btn"><i class="fa-solid fa-rotate"></i> Actualizar desde Chatwoot</button></form>
+<p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px">Lista de solo lectura, tomada de la bandeja de WhatsApp en Chatwoot (se refresca sola cada 10 minutos). Las plantillas se crean y se editan en Meta (inventaBOT); aquí se eligen arriba, en cada aviso y alerta.</p>
+{% if meta_err %}<div class="aviso err" style="margin-bottom:8px">{{ meta_err }}{{ ' (se muestra la última lista leída)' if meta }}</div>{% endif %}
+{% if meta %}<div style="overflow-x:auto;clear:both"><table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Plantilla</th><th>Estado en Meta</th><th>Categoría</th><th>Variables</th><th>Botón</th><th>Se usa en</th></tr>
+{% for m in meta %}<tr><td><b>{{ m.nombre }}</b> <small style="color:#98a2b3">{{ m.idioma }}</small></td>
+<td><span class="mc-est {{ 'mc-on' if m.estado == 'APPROVED' else ('mc-off' if m.estado in ('REJECTED', 'DISABLED', 'PAUSED') else 'mc-rev') }}">{{ m.estado_txt }}</span></td>
+<td>{{ m.categoria }}</td><td style="text-align:center">{{ m.nvars }}</td>
+<td>{% for b in m.botones %}<span class="wa-bt">{{ b.texto }}</span> <small style="color:#5a6b85">{{ b.url or b.tel }}</small>{% if not loop.last %}<br>{% endif %}{% else %}<span style="color:#98a2b3">—</span>{% endfor %}</td>
+<td>{% for u, c in meta_usos.get(m.nombre, []) %}<span class="wa-uso {{ c }}">{{ u }}</span>{% endfor %}</td></tr>{% endfor %}</table></div>
+{% elif not meta_err %}<p style="color:#98a2b3">Aún no se han leído plantillas.</p>{% endif %}
+</div></div>
+
+<form method="post" action="/mensajeria/configuracion/botones" id="botones">
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-link"></i>&nbsp; Botón web al final del mensaje</div><div class="panel-cuerpo">
+<p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px"><b>Correo:</b> sale como botón naranja al final del correo moderno.
+<b>WhatsApp:</b> el botón es parte de la plantilla de Meta y se pone allá (inventaBOT); aquí solo se ve en la vista previa (ojo) y no se manda ningún dato extra, porque el enlace es fijo.
+<b>SMS:</b> el enlace va escrito al final, solo si cabe sin partir el SMS en dos.</p>
+<div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Aviso</th><th>Texto del botón (máx. 25)</th><th>Enlace</th><th>En el SMS</th></tr>
+{% for b in botones %}<tr><td><b>{{ b.nombre }}</b></td>
+<td><input class="f" name="{{ b.clave }}__texto" value="{{ b.texto }}" maxlength="25" placeholder="{{ b.defecto[0] }}" style="width:180px"></td>
+<td><input class="f" name="{{ b.clave }}__url" value="{{ b.url }}" placeholder="vacío = sin botón" style="width:100%;min-width:260px">{% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noopener" title="Abrir enlace"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}</td>
+<td style="white-space:nowrap"><label><input type="checkbox" name="{{ b.clave }}__sms" value="1" {{ 'checked' if b.sms }}> escribir {{ b.corto or 'el enlace' }}</label><br>
+<small style="color:{{ '#1f7a3d' if b.cabe else '#98a2b3' }}">{{ ('cabe (' ~ b.n ~ ' de ' ~ b.tope ~ ' caracteres)') if b.cabe else ('no cabe: el SMS ya usa ' ~ b.n ~ ' de ' ~ b.tope) }}</small></td></tr>{% endfor %}</table></div>
+<p style="font-size:12px;color:#5a6b85;margin:8px 0 0">La cuenta de caracteres es con un cliente de ejemplo: con nombres o montos más largos puede no caber, y en ese caso el SMS sale sin el enlace. Un SMS con tildes como á, í, ó o ú admite 70 caracteres en vez de 160.</p>
+<div style="margin-top:12px"><button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar botones</button></div>
+</div></div></form>
+<style>.mc-rev{background:#fff4d6;color:#8a5a00}.wa-bt{display:inline-block;border:1px solid #c9d7ee;color:#2f6fd6;border-radius:12px;padding:0 8px;font-weight:600}
+.wa-uso{display:inline-block;border-radius:4px;padding:0 6px;margin:0 4px 2px 0;font-size:11.5px}.wa-uso.uso{background:#e7f6ec;color:#1f7a3d}.wa-uso.prox{background:#f0f2f5;color:#667085}.wa-uso.libre{color:#98a2b3}
+.mv-wa .bts{border-top:1px solid #d6e9d2;margin-top:8px;padding-top:6px;text-align:center;color:#0b84d8;font-weight:600}.mv-wa .bts a{color:#0b84d8;text-decoration:none;display:block;padding:2px 0}</style>
+<script>(()=>{const M={{ meta|tojson }}.reduce((o,m)=>(o[m.nombre]=m,o),{});
+const pinta=s=>{const d=s.parentNode.querySelector('.wa-est'),m=M[s.value],tr=s.closest('tr');if(!d)return;d.textContent='';if(!s.value){d.textContent='Va como texto libre';d.style.color='#98a2b3';return}
+if(!m){d.textContent='No está en Chatwoot: revisa el nombre';d.style.color='#b42318';return}
+const vi=tr.querySelector('.wa-vars');let t=m.estado_txt+' · '+m.nvars+' variable'+(m.nvars==1?'':'s');if(vi){const n=vi.value.split(',').filter(x=>x.trim()).length;if(n!==m.nvars)t+=' (aquí hay '+n+')'}
+if(m.botones.length)t+=' · botón «'+m.botones[0].texto+'»';d.textContent=t;d.style.color=m.estado==='APPROVED'?'#1f7a3d':'#8a5a00'};
+document.querySelectorAll('.wa-meta-sel').forEach(s=>{pinta(s);s.addEventListener('change',()=>{const m=M[s.value],tr=s.closest('tr');if(m&&tr){const i=tr.querySelector('[name$="__idioma"]'),c=tr.querySelector('[name$="__categoria"]');if(i)i.value=m.idioma;if(c&&[...c.options].some(o=>o.value===m.categoria||o.text===m.categoria))c.value=m.categoria}pinta(s)});
+const vi=s.closest('tr').querySelector('.wa-vars');if(vi)vi.addEventListener('input',()=>pinta(s))})})();</script>
 <style>.wa-chip{display:inline-block;background:#e7f6ec;color:#1f7a3d;border-radius:4px;padding:1px 8px;margin:0 4px 4px 0}.wa-chip:hover{background:#cdeed7}</style>
 <script>(()=>{let ult=document.querySelector('.wa-vars');document.querySelectorAll('.wa-vars,.wa-btn').forEach(i=>i.addEventListener('focus',()=>ult=i));
 document.querySelectorAll('.wa-chip').forEach(a=>a.addEventListener('click',()=>{if(!ult)return;if(ult.classList.contains('wa-btn')){ult.value+='{'+a.dataset.k+'}';ult.focus();return}const v=ult.value.split(',').map(x=>x.trim()).filter(Boolean);v.push(a.dataset.k);ult.value=v.join(',');ult.focus()}))})();</script>
@@ -176,7 +220,7 @@ if(s.sin_plantilla){bd.appendChild(el('div','',s.texto))}
 else if(s.canal==='correo'){const a=el('div','',null);a.innerHTML='';const st=el('b','','Asunto: ');a.appendChild(st);a.appendChild(document.createTextNode(s.asunto||''));if(s.adjunto){a.appendChild(document.createTextNode('  📎 '+s.adjunto))}
 bd.appendChild(a);const w=el('div','mv-co');const f=document.createElement('iframe');f.setAttribute('sandbox','');f.srcdoc=s.html||'';w.appendChild(f);w.style.marginTop='8px';bd.appendChild(w)}
 else{const m=el('div',s.canal==='wa'?'mv-wa':s.canal==='telegram'?'mv-tg':'mv-sms');if(s.encabezado)m.appendChild(el('div','h',s.encabezado));m.appendChild(document.createTextNode(s.texto||''));
-if(s.pie)m.appendChild(el('div','p',s.pie));if(s.boton)m.appendChild(el('div','bt','🔗 Botón: '+s.boton));bd.appendChild(m);
+if(s.pie)m.appendChild(el('div','p',s.pie));if(s.botones&&s.botones.length){const bx=el('div','bts');s.botones.forEach(x=>{const a=el('a','','🔗 '+x.texto);a.href=x.url;a.target='_blank';a.rel='noopener';a.title=x.url;bx.appendChild(a)});m.appendChild(bx)}else if(s.boton)m.appendChild(el('div','bt','🔗 Botón: '+s.boton));bd.appendChild(m);if(s.boton_falta)bd.appendChild(el('div','mv-nota',s.boton_falta));
 if(s.tpl){const n=el('div','',null);n.style.cssText='font-size:11.5px;color:#5a6b85;margin-top:6px';n.textContent='Plantilla de Meta: '+s.tpl;bd.appendChild(n)}
 if(s.nota)bd.appendChild(el('div','mv-nota',s.nota))}
 b.appendChild(bd);cu.appendChild(b)})}))})();</script>
