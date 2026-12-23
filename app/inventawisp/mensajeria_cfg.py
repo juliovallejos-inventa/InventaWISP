@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from . import envio_correo
 from . import notificar as nt
-from .db import engine, fila
+from .db import engine, fila, filas
 
 r = APIRouter()
 
@@ -33,15 +33,32 @@ def _op(request) -> int:
     return int(request.state.op["id"]) if getattr(request.state, "op", None) else 0
 
 
+def _textos(t, ids: dict, wa: dict) -> list[dict]:
+    """Qué tarjeta de Ajustes › Editor plantillas usa cada canal de este aviso (para encontrarla)."""
+    from .plantillas import PESTANAS
+    nom = {k: re.sub(r"<[^>]+>", "", n) for _, _, _, items in PESTANAS for k, n in items if n}
+    out = [{"canal": "SMS", "nombre": nom.get(t[4], t[4]), "id": ids.get(t[4])}]
+    out.append({"canal": "Telegram", "nombre": nom.get(t[5], t[5]), "id": ids.get(t[5])})
+    if t[6]:
+        c = {"factura": "newfactura", "pago": "confirmacion"}.get(t[6], t[6])
+        out.append({"canal": "Correo", "nombre": nom.get(c, c), "id": ids.get(c)})
+    w = wa.get(t[0])
+    out.append({"canal": "WhatsApp", "nombre": (w or {}).get("nombre") or "mismo texto del SMS", "id": None, "wa": True})
+    return out
+
+
 @r.get("/mensajeria/configuracion")
 def configuracion(request: Request, ok: str = "", error: str = "", cliente: int = 0, tipo: str = ""):
     nt.tablas()
     rg = nt.reglas()
     env = nt.enviados(30)
     filas_ = []
+    ids = {x["tipoaviso"]: x["id"] for x in filas("SELECT MIN(id) id, tipoaviso FROM formatos GROUP BY tipoaviso")}
+    wap = nt.wa_plantillas()
     for t in nt.TIPOS:
         filas_.append({"clave": t[0], "nombre": t[1], "grupo": t[2], "campo": CAMPO[nt.campo_de(t[0])], "campo_k": nt.campo_de(t[0]),
                        "correo_ok": bool(t[6]), **rg[t[0]],
+                       "textos": _textos(t, ids, wap),
                        "enviados": env.get(t[0], {})})
     w, tg = nt.conf(nt.WA_CLAVES), nt.conf(nt.TG_CLAVES)
     from . import sms
