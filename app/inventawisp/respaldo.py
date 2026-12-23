@@ -11,6 +11,7 @@ Respaldo diario (Ajustes › Cloud › Telegram):
 Monitoreo: cada minuto se prueba la conexión API de cada router. Con 3 fallas seguidas queda DESCONECTADO: campana de
 notificaciones, registro, Telegram y SMS al «Nº móvil Emisor/Router Caído» (Ajustes › General). Al volver, CONECTADO.
 """
+import html
 import json
 import os
 import socket
@@ -111,6 +112,8 @@ def _nuevo_id(chat: str, r: dict) -> str:
     if nuevo:
         with engine.begin() as cx:
             cx.execute(text("UPDATE IGNORE iw_tg_grupos SET chat_id=:n WHERE chat_id=:v"), {"n": nuevo, "v": chat})
+        from . import crud
+        crud.log(0, 0, f"Telegram: el grupo {chat} pasó a supergrupo; su nuevo Chat ID es {nuevo}")
     return nuevo
 
 
@@ -224,26 +227,85 @@ def limpiar_telegram(chat: str, tipo: str, c: dict) -> str:
     return error
 
 
-_PUEDE: dict[tuple[str, str], float] = {}
+_ESTADO: dict[tuple[str, str], tuple[float, str]] = {}
+FUERA = ("bot was kicked", "bot is not a member", "chat not found", "group chat was deactivated")
 
 
-def puede_borrar(token: str, chat: str) -> bool | None:
-    """¿El bot es administrador con «Eliminar mensajes» en ese grupo? None si no se pudo consultar. El sí se recuerda una hora."""
+def estado_bot(token: str, chat: str) -> str:
+    """Situación del bot en un grupo: 'admin' (administrador con «Eliminar mensajes»), 'miembro' (no puede borrar), 'fuera' (lo
+    expulsaron, o el Chat ID no existe) o '' si no se pudo consultar. Se recuerda un minuto para no frenar la página."""
     k = (token, chat)
-    if time.time() - _PUEDE.get(k, 0) < 3600:
-        return True
+    t, e = _ESTADO.get(k, (0, ""))
+    if e and time.time() - t < 60:
+        return e
     try:
         r = _tg(token, "getChatMember", urllib.parse.urlencode({"chat_id": chat, "user_id": token.split(":")[0]}).encode(),
                 "application/x-www-form-urlencoded", 5)
-    except OSError:
-        return None
-    if not r.get("ok"):
-        return None
-    m = r["result"]
-    ok = m.get("status") == "administrator" and bool(m.get("can_delete_messages"))
-    if ok:
-        _PUEDE[k] = time.time()
-    return ok
+    except (OSError, ValueError):
+        return ""
+    if r.get("ok"):
+        m = r["result"]
+        e = ("fuera" if m.get("status") in ("left", "kicked")
+             else "admin" if m.get("status") == "administrator" and m.get("can_delete_messages") else "miembro")
+    else:
+        e = "fuera" if any(x in (r.get("description") or "") for x in FUERA) else ""
+    if e:
+        _ESTADO[k] = (time.time(), e)
+    return e
+
+
+def detectar_grupos(token: str) -> tuple[dict[str, str], str]:
+    """Grupos donde está este bot: {chat_id: nombre} y el error, si hubo. Telegram entrega los mensajes pendientes de 100 en 100, del
+    más antiguo al más nuevo, y al pedir la página siguiente descarta la anterior: por eso se leen todas y lo visto se
+    guarda (iw_erp_tg_vistos, la misma lista de Ajustes › Alertas ventas), así una pantalla no le quita grupos a la otra."""
+    from . import crud
+    vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
+    ahora: set[str] = set()
+    datos, error = b"", ""
+    try:
+        for _ in range(100):
+            r = _tg(token, "getUpdates", datos, "application/x-www-form-urlencoded", 15)
+            if not r.get("ok"):
+                error = r.get("description") or "Telegram no respondió"
+                break
+            lista = r.get("result") or []
+            for u in lista:
+                for k in ("message", "my_chat_member", "channel_post", "edited_message"):
+                    m = u.get(k) or {}
+                    ch = m.get("chat") or {}
+                    if ch.get("type") not in ("group", "supergroup", "channel"):
+                        continue
+                    gid = str(ch["id"])
+                    if m.get("migrate_to_chat_id"):  # pasó a supergrupo: llega también con su ID nuevo
+                        vistos.pop(gid, None)
+                        ahora.discard(gid)
+                    elif (m.get("new_chat_member") or {}).get("status") in ("left", "kicked"):  # sacaron al bot
+                        ahora.discard(gid)
+                    else:
+                        vistos[gid] = (ch.get("title") or "")[:80]
+                        ahora.add(gid)
+            if len(lista) < 100:
+                break
+            datos = urllib.parse.urlencode({"offset": int(lista[-1]["update_id"]) + 1}).encode()
+    except (OSError, ValueError) as e:
+        error = f"Sin conexión con Telegram: {type(e).__name__}"
+    finally:
+        crud.ajustes_guardar({"iw_erp_tg_vistos": json.dumps(vistos, ensure_ascii=False)})
+    # lo recordado de antes puede ser de otro bot, o ya haber salido: solo cuenta si este bot sigue adentro
+    return {g: n for g, n in vistos.items() if g in ahora or estado_bot(token, g) in ("admin", "miembro")}, error
+
+
+def _avisar_sin_envio(motivo: str, c: dict):
+    """El respaldo no llegó a Telegram: campana, registro y grupos de alertas."""
+    from . import crud
+    titulo = "Respaldo sin enviar a Telegram"
+    with engine.begin() as cx:
+        cx.execute(text("INSERT INTO noticenter (detalle, tipo, titulo, link, portal, idsoporte, idreporte, cliente) "
+                        "VALUES (:d, 0, :t, '/ajustes/cloud', 0, 0, 0, 0)"), {"d": f"{motivo} Revisa Ajustes › Cloud."[:250], "t": titulo})
+    crud.log(0, 0, f"{titulo}: {motivo}")
+    if c["alertas"]:
+        for g in grupos("alertas"):
+            tg_texto(f"🟠 <b>{titulo}</b>\n{html.escape(motivo)}", c, g["chat_id"])
 
 
 # ---------------------------------------------------------------- respaldos
@@ -314,7 +376,8 @@ def ejecutar(por: str = "automático") -> dict:
     """Respaldo completo: base de datos y MikroTik, a Telegram según los interruptores de Ajustes › Cloud › Telegram."""
     from . import crud
     c = conf()
-    enviar = c["activo"] and bool(c["token"]) and bool(grupos("respaldos"))
+    toca = c["activo"] and bool(c["token"]) and (c["bd"] or c["routers"])
+    enviar = toca and bool(grupos("respaldos"))
     res = {"bd": "", "routers": [], "errores": []}
     if enviar and c["bd"]:
         b = ultima_bd()
@@ -328,9 +391,15 @@ def ejecutar(por: str = "automático") -> dict:
         res["routers"], err = respaldar_routers(enviar, c)
         res["errores"] += err
     texto = (f"Respaldo {por}: " + (f"base {res['bd']}; " if res["bd"] else "") + f"{len(res['routers'])} MikroTik"
-             + (" enviados a Telegram" if enviar else " guardados en el servidor (Telegram desactivado)")
+             + (" enviados a Telegram" if enviar else " guardados en el servidor (" + ("ningún grupo de Telegram recibe respaldos" if toca else "Telegram desactivado") + ")")
              + (f" · ERRORES: {'; '.join(res['errores'])[:600]}" if res["errores"] else ""))
     crud.log(0, 0, texto)
+    fuera = [g["nombre"] for g in grupos("respaldos") if estado_bot(c["token"], g["chat_id"]) == "fuera"] if enviar else []
+    if toca and (not enviar or fuera):
+        try:
+            _avisar_sin_envio(f"El bot ya no está en: {', '.join(fuera)}." if fuera else "Ningún grupo está marcado para recibir respaldos.", c)
+        except Exception:  # noqa: BLE001 - el resultado del respaldo se guarda igual
+            pass
     if enviar and res["errores"]:
         for g in grupos("respaldos"):
             tg_texto("⚠️ Respaldo con errores:\n" + "\n".join(res["errores"])[:3500], c, g["chat_id"])
