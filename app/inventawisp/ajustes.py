@@ -711,7 +711,8 @@ async def sms_wtp(request: Request):
              "wa_inbox": "".join(ch for ch in (f.get("wa_inbox") or "") if ch.isdigit()),
              "wa_tipo": "oficial" if f.get("wa_tipo") == "oficial" else "no_oficial",
              "wa_pausa": str(max(0, min(10, int("0" + "".join(ch for ch in (f.get("wa_pausa") or "0") if ch.isdigit()))))),
-             "wa_costo": (f.get("wa_costo") or "").strip()[:10], "wa_activo": "on" if f.get("wa_activo") else ""}
+             "wa_costo": (f.get("wa_costo") or "").strip()[:10], "wa_activo": "on" if f.get("wa_activo") else "",
+             "wa_tope_dia": str(max(1, int("0" + "".join(ch for ch in (f.get("wa_tope_dia") or "") if ch.isdigit())) or nt.WA_TOPE_DEFECTO))}
     if (f.get("wa_token") or "").strip():
         datos["wa_token"] = f.get("wa_token").strip()
     for k, v in datos.items():

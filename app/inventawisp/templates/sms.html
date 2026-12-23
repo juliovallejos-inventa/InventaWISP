@@ -31,6 +31,8 @@
 <label>Tipo de conexión</label><select class="f" name="wa_tipo"><option value="oficial" {{ 'selected' if wa.wa_tipo == 'oficial' }}>API oficial de Meta (fuera de 24 h solo plantillas aprobadas)</option><option value="no_oficial" {{ 'selected' if wa.wa_tipo != 'oficial' }}>Conexión no oficial (texto libre)</option></select>
 <div class="sms-2"><div><label>Pausa Entre mensaje</label><input class="f" name="wa_pausa" value="{{ wa.wa_pausa or '2' }}" inputmode="numeric"></div>
 <div><label>Costo por mensaje (S/)</label><input class="f" name="wa_costo" value="{{ wa.wa_costo }}" placeholder="0.10"></div></div>
+<div class="sms-2"><div><label>Tope diario de números distintos</label><input class="f" name="wa_tope_dia" value="{{ wa.wa_tope_dia or '1500' }}" inputmode="numeric"></div>
+<div style="font-size:11.5px;color:#5a6b85;align-self:end;padding-bottom:6px">Meta permite unos 2,000 clientes distintos cada 24 h entre todos los números. Lo que pase del tope espera al día siguiente; los avisos de cobro tienen prioridad sobre el envío masivo. Además se respetan 40 búsquedas por minuto en Chatwoot y 1 s mínimo entre mensajes.</div></div>
 <div class="sms-sw"><span>Activar WhatsApp</span><label class="sw"><input type="checkbox" name="wa_activo" value="on" {{ 'checked' if wa.wa_activo == 'on' }}><span></span></label></div>
 <div class="sms-pie"><button class="btn prim-o"><i class="fa-regular fa-floppy-disk"></i> Guardar cambios</button></div>
 </form>

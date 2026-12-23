@@ -20,7 +20,7 @@ PREDETERMINADO = {
     "pago_yape_empresa": "Yape inventa",
     "contacto_whatsapp": "938 111 457",
     "contacto_telefonos": "0800-80383 · 074-643100",
-    "contacto_correo": "informes@inventa.pe",
+    "contacto_correo": "informes@inventatelecom.com",  # Julio 23/12
     "contacto_web": "inventa.pe",
     "contacto_facebook": "inventatelecom",
     "contacto_direccion": "Ca. Fraternidad #1585 - Chiclayo, Perú",
@@ -140,6 +140,8 @@ def tabla():
             # motor: jinja (diseño moderno) | mw (copia de una plantilla MikroWISP, variables {nombre_cliente}...)
             c.execute(text("ALTER TABLE iw_plantillas ADD COLUMN IF NOT EXISTS motor VARCHAR(10) NOT NULL DEFAULT 'jinja', "
                            "ADD COLUMN IF NOT EXISTS asunto VARCHAR(200) NOT NULL DEFAULT ''"))
+            # Julio 23/12: el correo de contacto es informes@inventatelecom.com (si quedó guardado el antiguo, se corrige)
+            c.execute(text("UPDATE iw_ajustes SET valor='informes@inventatelecom.com' WHERE clave='contacto_correo' AND valor='informes@inventa.pe'"))
             # las copias hechas antes con la clave MikroWISP (p. ej. «avisosms») pasan a la clave del formato moderno
             for _t, (clave, mw) in CORREOS.items():
                 if clave in ("correo-factura", "correo-pago"):
@@ -147,6 +149,13 @@ def tabla():
                 c.execute(text("UPDATE iw_plantillas SET clave=:n WHERE clave=:v"), {"n": clave, "v": mw})
                 c.execute(text("INSERT IGNORE INTO iw_ajustes (clave, valor) SELECT :n, valor FROM iw_ajustes WHERE clave=:v"),
                           {"n": "tpl_activa:" + clave, "v": "tpl_activa:" + mw})
+            # Julio 23/12: «las que cambies, déjalas seleccionadas por defecto»: una sola vez, todos los correos de avisos
+            # quedan con el diseño moderno en uso (luego cada uno se puede cambiar con «Usar esta»)
+            if not c.execute(text("SELECT 1 FROM iw_ajustes WHERE clave='tpl_modernas_v1'")).scalar():
+                for _t, (clave, mw) in CORREOS.items():
+                    c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:c, '0') ON DUPLICATE KEY UPDATE valor='0'"),
+                              {"c": "tpl_activa:" + clave})
+                c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('tpl_modernas_v1', NOW())"))
         _TABLA = True
 
 

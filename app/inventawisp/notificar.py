@@ -444,7 +444,7 @@ def recordatorios_del_dia(hoy: date) -> int:
 
 
 # ---------------------------------------------------------------- WhatsApp (Chatwoot · inventaBOT) y Telegram
-WA_CLAVES = ["wa_url", "wa_token", "wa_cuenta", "wa_inbox", "wa_tipo", "wa_pausa", "wa_activo", "wa_costo"]
+WA_CLAVES = ["wa_url", "wa_token", "wa_cuenta", "wa_inbox", "wa_tipo", "wa_pausa", "wa_activo", "wa_costo", "wa_tope_dia"]
 TG_CLAVES = ["tgc_token", "tgc_nombre", "tgc_pausa", "tgc_activo"]
 
 
@@ -458,7 +458,8 @@ def conf(claves: list[str]) -> dict:
 def _cw(c: dict, metodo: str, ruta: str, datos: dict | None = None) -> tuple[int, dict | list | str]:
     url = c["wa_url"].rstrip("/") + f"/api/v1/accounts/{int(c['wa_cuenta'] or 1)}" + ruta
     cuerpo = json.dumps(datos).encode() if datos is not None else None
-    rq = urllib.request.Request(url, data=cuerpo, method=metodo, headers={"api_access_token": c["wa_token"].strip(),
+    # Authorization: Bearer (inventaBOT 23/12: «api_access_token» con guion bajo da 401 detrás del proxy de chatwoot.inventa.red)
+    rq = urllib.request.Request(url, data=cuerpo, method=metodo, headers={"Authorization": "Bearer " + c["wa_token"].strip(),
                                                                           "Content-Type": "application/json", "User-Agent": "InventaISP"})
     try:
         with urllib.request.urlopen(rq, timeout=25) as r:
@@ -494,6 +495,52 @@ def wa_bandejas(c: dict | None = None) -> tuple[bool, list | str]:
                   for x in j.get("payload", [])]
 
 
+# Límites del número de cobranza (datos de inventaBOT, 23/12): Chatwoot admite 100 búsquedas de contacto por minuto
+# en toda la cuenta (compartidas con los asesores) y Meta unos 2,000 clientes distintos cada 24 h (todos los números).
+BUSQ_MIN = 40          # búsquedas por minuto que se permite Inventa ISP (cola + envío masivo)
+WA_TOPE_DEFECTO = 1500  # números distintos por 24 h (Configuración WTP › Tope diario)
+_BUSQ: list[float] = []
+_BUSQ_LOCK = __import__("threading").Lock()
+
+
+def _cupo_busqueda():
+    """Espera lo necesario para no pasar de BUSQ_MIN búsquedas de contacto por minuto (todos los hilos)."""
+    while True:
+        with _BUSQ_LOCK:
+            ahora = time.time()
+            _BUSQ[:] = [t for t in _BUSQ if ahora - t < 60]
+            if len(_BUSQ) < BUSQ_MIN:
+                _BUSQ.append(ahora)
+                return
+            espera = 60 - (ahora - _BUSQ[0]) + 0.1
+        time.sleep(min(max(espera, 0.5), 10))
+
+
+def wa_tope_dia() -> int:
+    v = "".join(ch for ch in (ajuste("wa_tope_dia") or "") if ch.isdigit())
+    return int(v) if v else WA_TOPE_DEFECTO
+
+
+def wa_numeros_24h() -> int:
+    return int(valor("SELECT COUNT(DISTINCT ndestino) FROM smsmensajes WHERE proveedor=12 AND stado='enviado' "
+                     "AND enviado >= NOW() - INTERVAL 24 HOUR") or 0)
+
+
+def wa_permitido(numero: str, reserva: int = 0) -> bool:
+    """False si mandar a este número pasaría el tope diario de números distintos (repetir a uno ya escrito hoy no suma).
+    `reserva` deja cupo libre (el envío masivo deja sitio a los avisos de cobro pendientes)."""
+    if valor("SELECT 1 FROM smsmensajes WHERE proveedor=12 AND stado='enviado' AND ndestino=:n "
+             "AND enviado >= NOW() - INTERVAL 24 HOUR LIMIT 1", n=numero):
+        return True
+    return wa_numeros_24h() + reserva < wa_tope_dia()
+
+
+def wa_auto_pendientes() -> int:
+    """WhatsApp de avisos automáticos (cobro) esperando en la cola y que pueden salir ahora."""
+    return int(valor("SELECT COUNT(*) FROM smsmensajes WHERE proveedor=12 AND stado='pendiente' AND adjunto LIKE 'auto:%' "
+                     "AND creado >= NOW() - INTERVAL 48 HOUR AND (w<>1 OR :h=1)", h=int(en_horario())) or 0)
+
+
 def enviar_wa(numero: str, mensaje: str, nombre: str = "", plantilla: str | dict = "", cola_id: int = 0) -> tuple[bool, str]:
     """Manda un WhatsApp por Chatwoot: busca (o crea) el contacto y su conversación en la bandeja de WhatsApp y escribe.
     Con `plantilla` ({"tpl", "idioma", "categoria", "body", "boton"}) manda la plantilla aprobada por Meta (template_params),
@@ -518,6 +565,7 @@ def enviar_wa(numero: str, mensaje: str, nombre: str = "", plantilla: str | dict
         return False, f"Número no válido: {numero}"
     inbox = int(c["wa_inbox"])
     try:
+        _cupo_busqueda()
         cod, j = _cw(c, "GET", "/contacts/search?" + urllib.parse.urlencode({"q": tel}))
         contacto = None
         if cod == 200 and isinstance(j, dict):
@@ -618,6 +666,13 @@ def estados_wa(maximo: int = 200) -> int:
         salientes = [m for m in msgs if int(m.get("message_type") or 0) == 1]
         for x in lst:
             m = next((m for m in msgs if int(m.get("id") or 0) == int(x["msg"])), None) if x["msg"] else None
+            if not m and x["msg"]:  # la API trae solo los últimos 20: se pide la tanda que termina en ese mensaje
+                try:
+                    cod2, j2 = _cw(c, "GET", f"/conversations/{conv}/messages?before={int(x['msg']) + 1}")
+                    m = next((m for m in ((j2.get("payload") if isinstance(j2, dict) else None) or [])
+                              if int(m.get("id") or 0) == int(x["msg"])), None)
+                except Exception:  # noqa: BLE001
+                    m = None
             if not m and not x["msg"]:  # conversación nueva: su primer mensaje saliente
                 m = salientes[0] if salientes else None
             if not m:
@@ -652,12 +707,30 @@ def enviar_tg(chat: str, mensaje: str) -> tuple[bool, str]:
     return bool(j.get("ok")), "ok" if j.get("ok") else str(j.get("description") or j)[:250]
 
 
+RECORDATORIOS_DEL_DIA = ("auto:recordatorio1", "auto:recordatorio2", "auto:recordatorio3")
+
+
+def vencer_recordatorios() -> int:
+    """Un recordatorio que no salió el día que tocaba no se manda atrasado al día siguiente."""
+    with engine.begin() as c:
+        return c.execute(text("UPDATE smsmensajes SET stado='cancelado', error='No salió el día que tocaba (recordatorio vencido)' "
+                              "WHERE stado='pendiente' AND adjunto IN :a AND creado < CURDATE()").bindparams(
+                                  __import__("sqlalchemy").bindparam("a", expanding=True)), {"a": list(RECORDATORIOS_DEL_DIA)}).rowcount
+
+
 def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
     n = 0
+    if proveedor == WA:
+        pausa = max(1, pausa)  # pausa mínima de 1 s en WhatsApp
     for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, s.archivo, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
                    "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) "
                    "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' ORDER BY s.id LIMIT :l",
                    p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo, hor=int(en_horario())):
+        if proveedor == WA and not wa_permitido(m["ndestino"]):
+            with engine.begin() as c:  # queda pendiente: sale cuando se libere cupo (o vence a las 48 h)
+                c.execute(text("UPDATE smsmensajes SET error=:e WHERE id=:i"),
+                          {"e": f"Esperando cupo: tope diario de {wa_tope_dia()} números de WhatsApp alcanzado", "i": m["id"]})
+            break
         ok, det = (enviar(m["ndestino"], m["mensaje"], m["nombre"] or "", m["archivo"] or "", int(m["id"])) if proveedor == WA
                    else enviar(m["ndestino"], m["mensaje"]))
         with engine.begin() as c:
@@ -675,6 +748,10 @@ _ULT_ESTADO = [0.0]
 def tick():
     """Cada ~30 s (hilo propio): colas de WhatsApp y Telegram y recordatorios del día."""
     tablas()
+    try:
+        vencer_recordatorios()
+    except Exception:  # noqa: BLE001
+        pass
     w = conf(WA_CLAVES)
     if w["wa_activo"] == "on":
         _despachar(WA, enviar_wa, int(w["wa_pausa"] or 0))

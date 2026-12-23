@@ -44,7 +44,7 @@
 <tr><td style="padding:14px 20px;font-size:13px"><span style="color:#2f6fd6;font-weight:bold">RECIBO N°</span> {{ '%08d'|format(f.id|int) }}<br>Vencimiento: <b>{{ venc.strftime('%d/%m/%Y') }}</b>{% if tipo != 'aviso1' %} · Corte: <b>{{ corte.strftime('%d/%m/%Y') }}</b>{% endif %}</td></tr></table>
 <div style="background:{{ '#2f6fd6' if tipo == 'aviso1' else '#c62828' }};color:#fff;border-radius:12px;padding:14px 20px;margin-top:18px;font-size:14px;line-height:1.6">
 {%- if tipo == 'corte' %}<b>Después de pagar</b>, tu servicio se reactiva solo en un máximo de 24 horas. Si no navegas, reinicia tu equipo.
-{%- else %}<b>Si ya realizaste tu pago, omite este mensaje.</b><br>En caso de corte por deuda, el servicio se reactiva hasta 24 horas después del pago.{% endif %}</div>
+{%- else %}<b>Si ya realizaste tu pago, omite este mensaje.</b><br>En caso de corte por deuda, el servicio se reactiva en un máximo de 24 horas después del pago.{% endif %}</div>
 {%- elif tipo == 'bienvenida' %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2fb;border-radius:12px">
 <tr><td style="padding:16px 20px;border-bottom:1px solid #d9e1f0"><div style="color:#2f6fd6;font-size:12px;font-weight:bold">TU CÓDIGO DE PAGO (DNI / RUC DEL TITULAR)</div><div style="font-size:20px;font-weight:bold;margin-top:4px">{{ f.cedula }}</div></td></tr>
