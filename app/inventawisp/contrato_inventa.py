@@ -104,8 +104,9 @@ def promocion(s: dict | None, v: dict, perfil: int, costo, de_venta: bool) -> tu
 
 
 def condicion_instalacion(monto) -> str:
-    """Texto de «Detalle de la instalación»: gratis, o con el monto cobrado si es mayor que 0 (Julio 23/12)."""
-    return f"con un costo de S/ {float(monto):.2f}" if float(monto or 0) > 0 else "sin costo"
+    """Texto de «Detalle de la instalación»: gratis, o con el monto si es mayor que 0; en ese caso los
+    6 meses de permanencia solo libran de la penalidad, no del costo (Julio 23/12). Sigue «siempre que el Cliente mantenga el Servicio…»."""
+    return f"con un costo de S/ {float(monto):.2f}. No se cobrará penalidad" if float(monto or 0) > 0 else "sin costo"
 
 
 def _doc(numero: str) -> str:
