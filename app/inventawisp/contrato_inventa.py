@@ -103,6 +103,12 @@ def promocion(s: dict | None, v: dict, perfil: int, costo, de_venta: bool) -> tu
     return f"{costo - d:.2f}", f"{que} {'el primer mes' if n == 1 else f'los primeros {n} meses'}; después, S/ {costo:.2f} al mes."
 
 
+def condicion_instalacion(monto) -> str:
+    """Texto de «Detalle de la instalación»: gratis, o con el monto si es mayor que 0; en ese caso los
+    6 meses de permanencia solo libran de la penalidad, no del costo (Julio 23/12). Sigue «siempre que el Cliente mantenga el Servicio…»."""
+    return f"con un costo de S/ {float(monto):.2f}. No se cobrará penalidad" if float(monto or 0) > 0 else "sin costo"
+
+
 def _doc(numero: str) -> str:
     n = (numero or "").strip()
     if not n:
@@ -166,6 +172,7 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
         "contrato_empresa": EMPRESA[0], "contrato_empresa_domicilio": EMPRESA[1], "contrato_empresa_ruc": EMPRESA[2],
         "representante_cliente": "", "documento_representante": "", "marca_contado": _NO if ci is None else _SI, "marca_financiado": _NO,
         "instalacion_contado": "" if ci is None else f"{float(ci):.2f}",
+        "condicion_instalacion": condicion_instalacion(ci),
         "instalacion_financiado": "", "instalacion_cuotas": "", "marca_filtro_si": _NO, "marca_filtro_no": _NO,
         "marca_nuevo": _SI if tipo not in ("migracion", "titularidad") else _NO,
         "marca_migracion": _SI if tipo == "migracion" else _NO,
@@ -194,6 +201,7 @@ _CAMBIOS = [
      '<b>Si</b>{marca_filtro_si} &nbsp; &nbsp; <b>No</b>{marca_filtro_no}'),
     ('Costo Promoción S/. <span class="lin" style="min-width:150px">{costo_promocion}</span>',
      'Costo Promoción S/. <span class="lin" style="min-width:70px">{costo_promocion}</span> <span style="font-size:.88em">{detalle_promocion}</span>'),
+    ('Se realizará sin costo siempre que', 'Se realizará {condicion_instalacion} siempre que'),
 ]
 
 
@@ -280,7 +288,7 @@ PLANTILLA = r"""<style>
 <p>Todos los precios incluyen IGV.</p>
 </div><div class="col">
 <p><b>Detalle de la instalación:</b></p>
-<p>Al momento de la instalación en caso de no presentes observaciones, deberás suscribir el acta de instalación respectiva, brindando tu conformidad e iniciándose la facturación de <b>EL SERVICIO.</b><br>Se realizará sin costo siempre que el Cliente mantenga el Servicio por un plazo de al menos (6) meses. Caso contrario, el Cliente deberá abonar el monto de S/. 350.00 Todos los precios incluyen IGV</p>
+<p>Al momento de la instalación en caso de no presentes observaciones, deberás suscribir el acta de instalación respectiva, brindando tu conformidad e iniciándose la facturación de <b>EL SERVICIO.</b><br>Se realizará {condicion_instalacion} siempre que el Cliente mantenga el Servicio por un plazo de al menos (6) meses. Caso contrario, el Cliente deberá abonar el monto de S/. 350.00 Todos los precios incluyen IGV</p>
 <div class="sec">5. ¿QUÉ INCLUYE TU PLAN?</div>
 <p>La velocidad mínima es el 70% de la velocidad máxima, deberás medir tu velocidad con cable Ethernet.</p>
 <table class="vel"><tr><th colspan="2">Bajada<br>(Descarga) Mbps</th><th colspan="2">Subida<br>(Carga) Mbps</th></tr>
