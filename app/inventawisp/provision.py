@@ -213,8 +213,93 @@ def alta(sid: int) -> str:
         api.cerrar()
 
 
+_CAMPOS = {"pppuser": "usuario", "ppppass": "clave", "idperfil": "plan", "ip": "IP", "nodo": "router"}
+
+
+def _ip1(v) -> str:
+    return str(v or "").split(",")[0].strip()
+
+
+def _aplicar(api, s, sec: dict, ip_ant: str, campos: dict) -> str:
+    """Escribe en el secret solo lo que es distinto y, si algo cambió, reinicia su sesión para que tome el plan nuevo."""
+    campos = {k: v for k, v in campos.items() if sec.get(k, None if k == "password" else "") != v}
+    if not campos:
+        return ""
+    ip = campos.get("remote-address")
+    if ip:
+        otro = [x.get("name") for x in api.leer("/ppp/secret/print", f"?remote-address={ip}") if x.get(".id") != sec[".id"]]
+        if otro:
+            return f"MikroTik: la IP {ip} ya está en uso en el router ({otro[0]}); no se tocó el usuario {sec.get('name')}"
+    _cmd(api, ["/ppp/secret/set", f"=.id={sec['.id']}"] + [f"={k}={v}" for k, v in campos.items()])
+    for a in api.leer("/ppp/active/print", f"?name={sec.get('name')}"):  # reconecta con el nuevo perfil
+        _cmd(api, ["/ppp/active/remove", f"=.id={a['.id']}"])
+    if ip and ip_ant and ip_ant != ip:
+        _corte(api, ip_ant, int(s["id"]), False)
+        if s["estado"] == "SUSPENDIDO":
+            _corte(api, ip, int(s["id"]), True)
+    que = [t for k, t in (("name", f"usuario {campos.get('name')}"), ("profile", f"perfil {campos.get('profile')}"), ("remote-address", f"IP {ip}"),
+                          ("password", "clave")) if k in campos]
+    return f"MikroTik: usuario {sec.get('name')} actualizado ({', '.join(que)}) y sesión reiniciada"
+
+
+def _de_mikrowisp(s, antes: dict) -> str:
+    """El usuario PPPoE lo creó MikroWISP (casi todos los clientes). Julio 22/12: cambió el plan en la ficha y el router no se enteraba.
+    Se lleva al router SOLO lo que se editó en la ficha; lo demás que ya estuviera distinto en el router no se toca."""
+    edit = {k for k in _CAMPOS if k in antes and str(antes.get(k) or "") != str(s.get(k) or "")}
+    if not edit:
+        return ""
+    if "nodo" in edit:
+        t = alta(int(s["id"]))
+        return t + f". El usuario {antes.get('pppuser')} sigue creado en el router anterior: bórralo allí"
+    usuario = str(antes.get("pppuser") or s["pppuser"] or "")
+    api = mk.conectar(int(s["nodo"]))
+    try:
+        sec = api.leer("/ppp/secret/print", f"?name={usuario}") if usuario else []
+        if sec:
+            campos = {}
+            if "pppuser" in edit:
+                campos["name"] = s["pppuser"]
+            if "ppppass" in edit and s["ppppass"]:
+                campos["password"] = s["ppppass"]
+            if "idperfil" in edit:
+                campos["profile"] = _perfil(api, s)
+                if not campos["profile"]:
+                    return f"MikroTik: el plan {s['plan']} no tiene perfil PPP; el usuario {usuario} no se tocó en el router"
+            if "ip" in edit and _ip1(s["ip"]):
+                campos["remote-address"] = _ip1(s["ip"])
+            t = _aplicar(api, s, sec[0], _ip1(antes.get("ip")), campos)
+            ip_r, ip_f = campos.get("remote-address") or sec[0].get("remote-address") or "", _ip1(s["ip"])
+            if ip_f and ip_r and ip_r != ip_f:
+                t = (t or "MikroTik: sin cambios") + f". Ojo: en el router tiene la IP {ip_r} y en la ficha {ip_f}"
+            return t
+    finally:
+        api.cerrar()
+    return alta(int(s["id"]))
+
+
+def alinear(sid: int) -> str:
+    """Botón «Crear o actualizar en MikroTik» de la ficha: si el usuario no está en el router lo crea; si está, le deja el plan y la IP de la ficha.
+    No cambia la clave."""
+    s = _servicio(sid)
+    if not s or not habilitado(s["nodo"]):
+        return alta(sid)
+    api = mk.conectar(int(s["nodo"]))
+    try:
+        sec = api.leer("/ppp/secret/print", f"?name={s['pppuser']}") if s["pppuser"] else []
+        if sec:
+            perfil = _perfil(api, s)
+            if not perfil:
+                return f"MikroTik: el plan {s['plan']} no tiene perfil PPP; el usuario {s['pppuser']} no se tocó en el router"
+            campos = {"profile": perfil, **({"remote-address": _ip1(s["ip"])} if _ip1(s["ip"]) else {})}
+            return _aplicar(api, s, sec[0], sec[0].get("remote-address") or "", campos) or \
+                f"MikroTik: el usuario {s['pppuser']} ya está igual que la ficha (perfil {perfil})"
+    finally:
+        api.cerrar()
+    return alta(sid)
+
+
 def actualizar(sid: int, antes: dict) -> str:
-    """Tras editar el servicio: aplica cambio de plan/IP/clave en el secret que creó Inventa ISP."""
+    """Tras editar el servicio: lleva al router el cambio de plan, IP, usuario o clave."""
     reg, s = _registro(sid), _servicio(sid)
     if not s:
         return ""
@@ -229,28 +314,21 @@ def actualizar(sid: int, antes: dict) -> str:
     if not habilitado(s["nodo"]):
         return ""
     if not reg:
-        # aún no está en el router (alta fallida o pendiente): intentarlo ahora; si ya existe es de MikroWISP y no se toca en silencio
-        t = alta(sid)
-        return "" if "ya existe un secret" in t else t
+        return _de_mikrowisp(s, antes or {})
     api = mk.conectar(int(reg["router"]))
     try:
         sec = api.leer("/ppp/secret/print", f"?name={reg['pppuser']}")
         if not sec:
             return f"MikroTik: no se encontró el secret {reg['pppuser']}"
-        ip = (s["ip"] or "").split(",")[0].strip()
+        ip = _ip1(s["ip"])
         campos = {"name": s["pppuser"], "password": s["ppppass"] or "", "profile": _perfil(api, s) or sec[0].get("profile", "")}
         if ip:
             campos["remote-address"] = ip
-        _cmd(api, ["/ppp/secret/set", f"=.id={sec[0]['.id']}"] + [f"={k}={v}" for k, v in campos.items()])
-        for a in api.leer("/ppp/active/print", f"?name={reg['pppuser']}"):  # reconecta con el nuevo perfil
-            _cmd(api, ["/ppp/active/remove", f"=.id={a['.id']}"])
-        if reg["ip"] and reg["ip"] != ip:
-            _corte(api, reg["ip"], int(sid), False)
-            if s["estado"] == "SUSPENDIDO" and ip:
-                _corte(api, ip, int(sid), True)
-        with engine.begin() as c:
-            c.execute(text("UPDATE iw_mk_objetos SET pppuser=:u, ip=:ip WHERE servicio_id=:s"), {"u": s["pppuser"], "ip": ip, "s": sid})
-        return f"MikroTik: secret actualizado (perfil {campos['profile']}) y sesión reiniciada"
+        t = _aplicar(api, s, sec[0], reg["ip"] or "", campos)
+        if not fallo(t):
+            with engine.begin() as c:
+                c.execute(text("UPDATE iw_mk_objetos SET pppuser=:u, ip=:ip WHERE servicio_id=:s"), {"u": s["pppuser"], "ip": ip, "s": sid})
+        return t
     finally:
         api.cerrar()
 
