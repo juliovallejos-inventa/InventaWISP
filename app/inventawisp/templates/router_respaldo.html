@@ -6,7 +6,7 @@
 <ul class="lista" id="rr-info">{% for k,val in [('identidad',''),('version',v.version),('board-name',v.modelo),('platform','MikroTik'),('IP',v.ip),('serial',''),('ppp_activos','')] %}<li>{{ k }} <span data-k="{{ k }}">{{ val or '' }}</span></li>{% endfor %}
 {% for k in ['uptime','cpu','cpu-count','cpu-load','free-memory','total-memory','free-hdd-space'] %}<li>{{ k }} <span data-k="{{ k }}" style="color:#707478">— sin conexión</span></li>{% endfor %}</ul></div>
 <div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Interfaces</div><div class="panel-cuerpo">
-<div class="herr"><button type="button" class="btn verde" onclick="rrLeer()"><i class="fa-solid fa-plug"></i> Probar conexión</button></div>
+<div class="herr"><button type="button" class="btn verde" onclick="rrLeer()"><i class="fa-solid fa-plug"></i> Probar conexión</button> <a class="btn" href="/red/routers/comandos-api?respaldo={{ v.id }}" data-modal="lg"><i class="fa-solid fa-terminal"></i> Comandos de API</a></div>
 <div style="overflow-x:auto"><table class="t no-dt"><thead><tr><th>Interface</th><th>Tipo</th><th>Comentario</th><th class="c">Enlace</th></tr></thead><tbody id="rr-if"><tr><td colspan="4" class="c">—</td></tr></tbody></table></div>
 <div class="aviso" style="margin-top:10px">Inventa ISP solo <b>lee</b> estos datos, no cambia nada en el MikroTik. El usuario y la contraseña se editan en «Datos &amp; Configuración».</div></div></div></div>
 {% else %}
