@@ -30,13 +30,16 @@
 <div class="cn-sec"><b><i class="fa-solid fa-list-check"></i> Resumen</b></div>
 <table class="t no-dt" data-dt="0" id="cn-res"><tr><th>Producto</th><th class="c">Contado</th></tr>
 {% for r in res %}<tr data-p="{{ r.producto_id }}"><td>{{ r.producto }}</td><td class="c"><b>{{ r.total|float|round(2)|string|replace('.0','') }}</b> {{ r.unidad }}</td></tr>{% else %}<tr class="vacio"><td colspan="2" style="color:#707478;text-align:center">Nada contado todavía</td></tr>{% endfor %}</table>
-<div class="cn-sec"><b><i class="fa-solid fa-clock-rotate-left"></i> Últimos registrados</b></div>
-<div id="cn-items">{% for i in items %}<div class="cn-i" data-id="{{ i.id }}"><div><b>{{ i.producto }}</b><small>{% if i.serie %}<code>{{ i.serie }}</code>{% else %}{{ i.cantidad|float|round(2)|string|replace('.0','') }}{% endif %}{% if i.ubicacion %} · {{ i.ubicacion }}{% endif %} · {{ i.quien or '' }} {{ i.creado.strftime('%H:%M') }}</small></div>
- {% if c.estado == 'abierto' %}<button type="button" class="cn-x" title="Quitar"><i class="fa-regular fa-trash-can"></i></button>{% endif %}</div>{% endfor %}</div>
+<div class="cn-sec"><b><i class="fa-solid fa-list"></i> Registros del conteo</b></div>
+<div class="dt-bar"><span class="grupo"><select class="f dt-por" id="cn-por" title="Registros por página"><option>15</option><option>30</option><option>100</option><option value="0">Todos</option></select><button type="button" class="btn" id="cn-exp" title="Exportar lo filtrado (Excel/CSV)"><i class="fa-regular fa-floppy-disk"></i></button></span><input class="f dt-q" id="cn-bus" type="search" placeholder="Buscar serie, producto…" autocomplete="off"></div>
+<div style="overflow-x:auto"><table class="t no-dt" data-dt="0" id="cn-items"><thead><tr>{% for k, t in [('producto','Producto'),('serie','Serie / MAC'),('cantidad','Cantidad'),('ubicacion','Ubicación'),('quien','Contado por'),('fecha','Fecha')] %}<th class="ord" data-k="{{ k }}">{{ t }}</th>{% endfor %}{% if c.estado == 'abierto' %}<th class="cn-q"></th>{% endif %}</tr>
+<tr class="dt-filtro">{% for k in ['producto','serie','cantidad','ubicacion','quien','fecha'] %}<th><input data-k="{{ k }}" placeholder="Buscar" autocomplete="off"></th>{% endfor %}{% if c.estado == 'abierto' %}<th class="cn-q"></th>{% endif %}</tr></thead>
+<tbody><tr class="dt-vacio"><td colspan="7">Cargando…</td></tr></tbody></table></div>
+<div class="pag" id="cn-pag"></div>
 </div></div>
 {% include "_escaner_js.html" %}
 <style>
-.cn{max-width:860px}.cn-cab{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:#f3f7fe;margin-bottom:14px}
+.cn{max-width:1100px}.cn-cab{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:#f3f7fe;margin-bottom:14px}
 .cn-cab div{display:flex;flex-direction:column}.cn-cab small{color:#707478;font-size:11px}.cn-cab b{font-size:15px}.cn-bts{flex-direction:row!important;gap:8px;margin-left:auto}.cn-bts form{margin:0}
 .cn-cap{border:2px solid #2f6fd6;border-radius:12px;padding:12px;margin-bottom:16px}.cn-paso{font-size:13px;margin:2px 0 8px;color:#5a6b85}.cn-paso b{color:#2f6fd6}
 .cn-prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:300px;overflow:auto;margin-top:8px}
@@ -45,12 +48,46 @@
 .cn-esc{width:100%;justify-content:center;height:52px;font-size:16px;margin-bottom:8px}.cn-fila{display:flex;gap:8px;align-items:center}.cn-fila .f{flex:1;min-width:0}.cn-u{color:#707478;font-size:13px}
 .cn-msg{margin-top:8px;font-size:14px;font-weight:600;min-height:20px}.cn-met{font-size:13px;color:#d9822b;background:#fff8ee;border-radius:8px;padding:10px}
 .cn-sec{margin:14px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--borde,#e2e7eb)}
-.cn-i{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--borde,#eef1f4)}.cn-i div{flex:1;display:flex;flex-direction:column;min-width:0}.cn-i small{color:#707478;font-size:12px}
-.cn-i.nuevo{background:#eefaf5}.cn-x{border:0;background:none;color:#c9372c;cursor:pointer;font-size:15px;padding:6px}
+.cn-x{border:0;background:none;color:#c9372c;cursor:pointer;font-size:15px;padding:6px}#cn-items .cn-q{position:sticky;right:0;width:34px;text-align:center;padding:0 2px}body #cn-items tr .cn-q.cn-q{background:var(--sup,#fff)!important}
+#cn-items td code{white-space:nowrap}#cn-items tr.nuevo td{background:#eefaf5}body.tm-oscuro #cn-items tr.nuevo td{background:#133a45!important}
 @media(max-width:600px){.cn-bts{margin-left:0;width:100%}.cn-bts .btn,.cn-bts form{flex:1}.cn-bts .btn{width:100%;justify-content:center}.cn-prods{grid-template-columns:1fr}#cn-cant .cn-fila{flex-wrap:wrap}#cn-add-n{width:100%;justify-content:center;height:46px}}
 </style>
 <script>(()=>{const CID={{ c.id }},$=i=>document.getElementById(i),msg=(t,col)=>{const m=$('cn-msg');if(m){m.textContent=t;m.style.color=col||'#00807f'}};
-let P=null;const q=$('cn-q');if(!q)return bind();
+const pintarTotal=(pid,nom,total,uni)=>{const tb=$('cn-res');let tr=tb.querySelector('tr[data-p="'+pid+'"]');
+ if(!total){tr&&tr.remove();return}tb.querySelector('.vacio')?.remove();
+ if(!tr){tr=document.createElement('tr');tr.dataset.p=pid;tr.innerHTML='<td></td><td class="c"></td>';tr.children[0].textContent=nom;tb.append(tr)}
+ const u=uni||tr.children[1].lastChild.textContent.trim();tr.children[1].innerHTML='<b></b> ';tr.children[1].firstChild.textContent=total;tr.children[1].append(u)};
+/* Lista de registros: los datos se piden aparte y solo se dibuja la página visible, para que el celular no se ponga lento */
+const lista=(()=>{const tb=$('cn-items'),cu=tb.tBodies[0],ABIERTO={{ 'true' if c.estado == 'abierto' else 'false' }},K=['producto','serie','cantidad','ubicacion','quien','fecha'];
+ const sinT=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const prep=o=>{o.f={};K.forEach(k=>o.f[k]=sinT(o[k]));o.t=K.map(k=>o.f[k]).join(' ');
+  o.o={cantidad:+o.cantidad||0,fecha:o.id};return o};
+ let D=[],V=[],por=15,pag=1,gq='',ord='',dir=1,listo=false;const nuevos=new Set(),F={};
+ const vacio=t=>{cu.innerHTML='<tr class="dt-vacio"><td colspan="7"></td></tr>';cu.querySelector('td').textContent=t};
+ const filtrar=()=>{const fs=Object.entries(F).filter(x=>x[1]);V=D.filter(o=>(!gq||o.t.includes(gq))&&fs.every(([k,v])=>o.f[k].includes(v)));
+  if(ord)V.sort((a,b)=>{const x=ord in a.o?a.o[ord]:a.f[ord],y=ord in b.o?b.o[ord]:b.f[ord];return x<y?-dir:x>y?dir:b.id-a.id})};
+ const pintar=()=>{if(!listo)return;filtrar();const n=V.length,pp=por||n||1,tot=Math.max(1,Math.ceil(n/pp));pag=Math.min(pag,tot);const ini=(pag-1)*pp,fr=document.createDocumentFragment();
+  V.slice(ini,ini+pp).forEach(o=>{const tr=document.createElement('tr');tr.dataset.id=o.id;if(nuevos.has(o.id))tr.className='nuevo';
+   K.forEach(k=>{const td=document.createElement('td');if(k==='serie'&&o.serie){const e=document.createElement('code');e.textContent=o.serie;td.append(e)}else td.textContent=o[k];tr.append(td)});
+   if(ABIERTO){const td=document.createElement('td');td.className='cn-q';td.innerHTML='<button type="button" class="cn-x" title="Quitar"><i class="fa-regular fa-trash-can"></i></button>';tr.append(td)}fr.append(tr)});
+  if(n)cu.replaceChildren(fr);else vacio(D.length?'Ningún registro coincide con la búsqueda':'Nada contado todavía');
+  const pg=$('cn-pag');pg.innerHTML='<span></span><div class="nums"></div>';pg.firstChild.textContent=n?'Mostrando de '+(ini+1)+' al '+Math.min(ini+pp,n)+' de un total de '+n+(n<D.length?' (filtrado de '+D.length+')':''):'Mostrando 0 registros';
+  const bt=(h,p,act)=>{const e=document.createElement(act?'span':'a');e.innerHTML=h;if(act)e.className='act';else{e.href='javascript:;';e.onclick=()=>{pag=p;pintar()}}pg.lastChild.append(e)};
+  if(pag>1)bt('<i class="fa-solid fa-arrow-left"></i>',pag-1);for(let k=Math.max(1,pag-2);k<=Math.min(tot,pag+2);k++)bt(k,k,k===pag);if(pag<tot)bt('<i class="fa-solid fa-arrow-right"></i>',pag+1)};
+ $('cn-por').onchange=e=>{por=+e.target.value;pag=1;pintar()};
+ $('cn-bus').oninput=e=>{gq=sinT(e.target.value);pag=1;pintar()};
+ tb.querySelectorAll('.dt-filtro input').forEach(i=>i.oninput=()=>{F[i.dataset.k]=sinT(i.value);pag=1;pintar()});
+ tb.querySelectorAll('th.ord').forEach(th=>th.onclick=()=>{dir=ord===th.dataset.k?-dir:1;ord=th.dataset.k;tb.querySelectorAll('th.ord').forEach(x=>x.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');pag=1;pintar()});
+ $('cn-exp').onclick=e=>iwExportMenu(e.currentTarget,()=>({columnas:[...tb.querySelectorAll('th.ord')].map(t=>t.textContent),filas:V.map(o=>K.map(k=>o[k]))}));
+ cu.onclick=async e=>{const b=e.target.closest('.cn-x');if(!b)return;const id=+b.closest('tr').dataset.id;if(!confirm('¿Quitar esta línea del conteo?'))return;
+  const r=await (await fetch('/almacen/conteos/'+CID+'/item/'+id+'/eliminar',{method:'POST',credentials:'same-origin'})).json();if(!r.ok)return alert(r.error);
+  D=D.filter(o=>o.id!==id);if(!D.length)return location.reload();pintarTotal(r.pid,'',r.total);pintar()};
+ const cargar=async()=>{try{const r=await fetch('/almacen/conteos/'+CID+'/items.json',{credentials:'same-origin'});if(!r.ok)throw 0;const d=(await r.json()).items.map(prep),ya=new Set(d.map(o=>o.id));
+   D=D.filter(o=>!ya.has(o.id)).concat(d);listo=true;pintar()}
+  catch(e){vacio('');const td=cu.querySelector('td');td.innerHTML='No se pudo cargar la lista. <a href="javascript:;">Reintentar</a>';td.querySelector('a').onclick=()=>{vacio('Cargando…');cargar()}}};
+ cargar();
+ return {agregar:o=>{D.unshift(prep(o));nuevos.add(o.id);pintar()}}})();
+let P=null;const q=$('cn-q');if(!q)return;
 q.oninput=()=>{const t=q.value.trim().toLowerCase();document.querySelectorAll('.cn-p').forEach(b=>b.hidden=t&&!b.dataset.q.includes(t))};
 document.querySelectorAll('.cn-p').forEach(b=>b.onclick=()=>{P={id:b.dataset.id,ctl:b.dataset.ctl,uni:b.dataset.uni,nom:b.textContent.trim()};
  $('cn-sel').textContent=b.querySelector('span:last-child').firstChild.textContent;$('cn-prods').hidden=true;q.hidden=true;$('cn-form').hidden=false;
@@ -62,18 +99,11 @@ async function agregar(serie,cant){const fd=new FormData();fd.append('producto_i
  const r=await (await fetch('/almacen/conteos/'+CID+'/item',{method:'POST',body:fd,credentials:'same-origin'})).json();
  if(!r.ok){msg('✖ '+r.error,'#e05545');try{navigator.vibrate&&navigator.vibrate([80,60,80])}catch(e){}return false}
  msg('✔ '+(r.serie||(r.cantidad+' '+r.unidad))+' agregado · total '+r.producto+': '+r.total+' '+r.unidad);
- const d=document.createElement('div');d.className='cn-i nuevo';d.dataset.id=r.id;
- d.innerHTML='<div><b></b><small></small></div><button type="button" class="cn-x" title="Quitar"><i class="fa-regular fa-trash-can"></i></button>';
- d.querySelector('b').textContent=r.producto;d.querySelector('small').textContent=(r.serie||r.cantidad)+(r.ubicacion?' · '+r.ubicacion:'')+' · ahora';$('cn-items').prepend(d);bind();
- const tb=$('cn-res');tb.querySelector('.vacio')?.remove();let tr=tb.querySelector('tr[data-p="'+P.id+'"]');
- if(!tr){tr=document.createElement('tr');tr.dataset.p=P.id;tr.innerHTML='<td></td><td class="c"></td>';tr.children[0].textContent=r.producto;tb.append(tr)}
- tr.children[1].innerHTML='<b>'+r.total+'</b> '+r.unidad;return true}
+ pintarTotal(r.pid,r.producto,r.total,r.unidad);lista.agregar({id:r.id,producto:r.producto,serie:r.serie,cantidad:String(r.cantidad),ubicacion:r.ubicacion,quien:r.quien,fecha:r.fecha});return true}
 $('cn-add-s').onclick=async()=>{const s=$('cn-s');if(await agregar(s.value))s.value='';s.focus()};
 $('cn-s').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('cn-add-s').click()}};
 $('cn-add-n').onclick=async()=>{const n=$('cn-n');if(await agregar('',n.value))n.value=''};
 $('cn-n').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('cn-add-n').click()}};
 $('cn-esc').onclick=()=>iwEscaner.abrir($('cn-cam'),s=>{agregar(s)},(t,col)=>msg(t,col),{});
-bind();
-function bind(){document.querySelectorAll('.cn-x').forEach(b=>b.onclick=async()=>{const it=b.closest('.cn-i');if(!confirm('¿Quitar esta línea del conteo?'))return;
- const r=await (await fetch('/almacen/conteos/'+CID+'/item/'+it.dataset.id+'/eliminar',{method:'POST',credentials:'same-origin'})).json();if(r.ok)location.reload();else alert(r.error)})}})()</script>
+})()</script>
 {% endblock %}
