@@ -4,7 +4,8 @@ Julio 18/12: la plantilla queda en Ajustes › Plantillas › Contrato («CONTRA
 los datos que hoy se escriben a mano: abonado (nombre, documento, correo, celular, dirección), código de cliente, plan,
 precio y promoción (salen del nombre del plan, p. ej. «Promo TV_500Mbps_45_202509_60_202603»), tipo de alta (nuevo,
 migración, cambio de titularidad) e Internet o Internet + Cable. Lo que se decide en la visita (representante legal,
-costo de instalación, filtro de páginas, firmas) queda en blanco para llenarlo en el papel.
+filtro de páginas, firmas) queda en blanco para llenarlo en el papel. El costo de instalación es el de la preventa (Julio 23/12);
+en las ventas anteriores, que no lo tienen, sigue en blanco.
 
 Dónde se usa:
   Venta de campo  botón «Contrato» en la venta: se imprime con los datos de la venta (antes de crear el cliente ya sale;
@@ -147,6 +148,7 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
     plan_txt = (f"{'Internet + Cable' if tv else 'Internet'} {baj} Mbps" if baj else nombre_plan)
     if promo:
         plan_txt += " (promoción)"
+    ci = v.get("costo_instalacion")  # None: venta sin el dato (o cliente sin venta)
     return {
         "nombre_cliente": e((u or {}).get("nombre") or v.get("nombre") or ""),
         "documento_cliente": e(_doc((u or {}).get("cedula") or v.get("dni") or "")),
@@ -161,7 +163,8 @@ def datos(cid: int = 0, venta: dict | None = None, servicio_id: int = 0) -> dict
         "costo_promocion": promo, "detalle_promocion": e(promo_det),
         **fila_velocidad(baj, sub),
         "contrato_empresa": EMPRESA[0], "contrato_empresa_domicilio": EMPRESA[1], "contrato_empresa_ruc": EMPRESA[2],
-        "representante_cliente": "", "documento_representante": "", "marca_contado": _NO, "marca_financiado": _NO, "instalacion_contado": "",
+        "representante_cliente": "", "documento_representante": "", "marca_contado": _NO if ci is None else _SI, "marca_financiado": _NO,
+        "instalacion_contado": "" if ci is None else f"{float(ci):.2f}",
         "instalacion_financiado": "", "instalacion_cuotas": "", "marca_filtro_si": _NO, "marca_filtro_no": _NO,
         "marca_nuevo": _SI if tipo not in ("migracion", "titularidad") else _NO,
         "marca_migracion": _SI if tipo == "migracion" else _NO,
