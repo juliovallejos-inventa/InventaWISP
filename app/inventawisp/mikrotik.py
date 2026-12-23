@@ -162,15 +162,19 @@ class Api:
                 raise RuntimeError(a.get("message", "Error del router"))
         return [a for t, a in r if t == "!re"] + ([r[-1][1]] if r and r[-1][1] and "ret" in r[-1][1] else [])
 
-    def escribir_regla(self, accion: str, **campos) -> list:
-        """ÚNICA escritura permitida: agregar o quitar reglas del firewall filter creadas por Inventa ISP
-        (comentario "InventaWISP: ..."). Solo para routers autorizados por el administrador."""
+    RUTAS_PROTEGER = ("/ip/firewall/filter", "/interface/list", "/interface/list/member")
+
+    def escribir_regla(self, accion: str, ruta: str = "/ip/firewall/filter", **campos) -> list:
+        """Agregar o quitar reglas del firewall filter y la lista de interfaces de «Proteger» (comentario "InventaWISP: ...").
+        Proteger pide confirmación con las líneas a la vista."""
+        if ruta not in self.RUTAS_PROTEGER:
+            raise PermissionError("Escritura no permitida")
         if accion == "add":
             if not str(campos.get("comment", "")).startswith("InventaWISP:"):
-                raise PermissionError("Solo se permiten reglas con comentario 'InventaWISP:'")
-            palabras = ["/ip/firewall/filter/add"] + [f"={k}={v}" for k, v in campos.items()]
+                raise PermissionError("Solo se permite agregar con comentario 'InventaWISP:'")
+            palabras = [f"{ruta}/add"] + [f"={k}={v}" for k, v in campos.items()]
         elif accion == "remove":
-            palabras = ["/ip/firewall/filter/remove", f"=.id={campos['id']}"]
+            palabras = [f"{ruta}/remove", f"=.id={campos['id']}"]
         else:
             raise PermissionError("Escritura no permitida")
         r = self._cmd(palabras, validar=False)

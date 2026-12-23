@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }}</div><div class="panel-cuerpo" id="rp">
+<p>Bloquea el web-proxy y el DNS del router para lo que entra por los enlaces que marques. No toca WinBox, la API, OSPF ni BGP. Nada cambia en el router hasta que confirmes.</p>
+<div id="rp-est" class="aviso">Leyendo el router…</div>
+<div id="rp-con" hidden>
+<h4>1. Enlaces hacia la red</h4>
+<p class="rp-n">Son lo único propio de cada router: van en la lista <b>RED-INVENTA</b> y las reglas son iguales en todos. Vienen marcados los que tienen vecino OSPF, la salida a internet y los ya protegidos. Si un enlace está caído ahora, puede no salir marcado: márcalo tú. No marques interfaces por donde entren clientes sin PPPoE.</p>
+<div id="rp-enl"></div>
+<h4>2. Líneas que se ejecutarán en el router</h4>
+<div id="rp-prev" aria-live="polite"></div>
+<div class="rp-bt"><button type="button" class="btn prim" id="rp-ok" disabled><i class="fa-solid fa-shield-halved"></i> Aplicar estas líneas</button>
+<button type="button" class="btn" id="rp-q" hidden><i class="fa-solid fa-rotate-left"></i> Quitar protección</button></div>
+<h4>Cómo deshacerlo</h4>
+<p class="rp-n">Con «Quitar protección», o pegando esto en la terminal del router. Solo borra las reglas y la lista que puso este botón:</p>
+<pre>{{ deshacer }}</pre>
+</div>
+{% if request.query_params.get('modal') != '1' %}<p><a class="btn" href="/red/routers">Volver</a></p>{% endif %}
+</div></div>
+<style>#rp h4{margin:16px 0 6px;font-size:13px}#rp .rp-n{font-size:12px;margin:0 0 8px}#rp-est{white-space:pre-line}#rp pre{margin:0;padding:12px;background:#10203a;color:#e8eef7;border-radius:4px;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+#rp-enl{max-height:230px;overflow:auto;border:1px solid var(--borde);border-radius:4px}#rp-enl label{display:flex;gap:8px;align-items:baseline;padding:6px 10px;border-bottom:1px solid var(--borde);font-weight:400;margin:0;cursor:pointer}#rp-enl label:last-child{border-bottom:0}#rp-enl small{opacity:.8}
+#rp .rp-bt{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}#rp ul{margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.55}</style>
+<script>(function(){
+const $=i=>document.getElementById(i),U='/red/routers/{{ sv.id }}/proteger',NOMBRE={{ sv.nodo|tojson }};let huella='',turno=0,ocupado=false;
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const estado=(t,c)=>{const e=$('rp-est');e.textContent=t;e.className='aviso '+(c||'');e.hidden=!t};
+async function pedir(u,d){try{const r=await fetch(u,d?{method:'POST',body:d}:{});if(!r.ok)throw 0;return await r.json()}catch(e){return{ok:false,salida:'No se recibió respuesta del sistema. Vuelve a abrir esta ventana para ver cómo quedó el router.'}}}
+function datos(){const d=new FormData();document.querySelectorAll('#rp-enl input:checked').forEach(i=>d.append('enlace',i.value));return d}
+function lista(z,xs){if(xs&&xs.length){const u=el('ul');xs.forEach(x=>u.append(el('li',x)));z.append(u)}}
+function pintar(r){const z=$('rp-prev');z.innerHTML='';huella='';$('rp-ok').disabled=true;
+ if(!r.lineas){z.append(el('div',r.salida,'aviso err'));return}
+ if(r.lineas.length){z.append(el('pre',r.lineas.join('\n')));huella=r.huella;$('rp-ok').disabled=false}
+ else z.append(el('div','El router ya está protegido en los enlaces marcados: no hay nada que ejecutar.','aviso'));
+ lista(z,r.avisos);lista(z,(r.ya||[]).map(x=>'Ya está: '+x))}
+async function previa(){const t=++turno,d=datos();huella='';$('rp-ok').disabled=true;const z=$('rp-prev');
+ if(![...d.keys()].length){z.innerHTML='';z.append(el('div','Marca al menos un enlace. Con la lista vacía no se bloquearía nada.','aviso'));return}
+ z.innerHTML='';z.append(el('div','Preparando las líneas…','aviso'));const r=await pedir(U,d);if(t===turno)pintar(r)}
+async function cargar(){const r=await pedir(U+'/leer.json');if(!r.ok){estado(r.salida,'err');$('rp-con').hidden=true;return false}
+ const z=$('rp-enl');z.innerHTML='';r.enlaces.forEach(x=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=x.nombre;i.checked=x.marcado;i.onchange=previa;
+  const s=el('span');s.append(el('b',x.nombre),' ',el('small',[x.tipo,x.comentario,x.activa?'':'sin enlace',...x.motivos].filter(Boolean).join(' · ')));l.append(i,s);z.append(l)});
+ estado('Web-proxy '+(r.proxy_activo?'activo':'apagado')+' en el puerto '+(r.proxy_puerto||'?')+'. DNS para otros equipos: '+(r.dns_remoto?'activo':'apagado')+'.');
+ $('rp-q').hidden=!r.puestas;$('rp-con').hidden=false;await previa();return true}
+function bloquear(v){ocupado=v;document.querySelectorAll('#rp button,#rp-enl input').forEach(b=>b.disabled=v)}
+async function terminar(r){bloquear(false);if(r.aplicado){if(await cargar())estado(r.salida,'ok')}else{estado(r.salida,'err');if(r.previa&&r.previa.ya)pintar(r.previa);else await previa()}$('rp-est').scrollIntoView({block:'nearest'})}
+$('rp-ok').onclick=async()=>{if(ocupado||!huella||!confirm('¿Aplicar en '+NOMBRE+' las líneas que se muestran?'))return;const d=datos();d.append('huella',huella);bloquear(true);estado('Aplicando y comprobando la conexión…');terminar(await pedir(U,d))};
+$('rp-q').onclick=async()=>{if(ocupado)return;bloquear(true);const r=await pedir(U+'/quitar',new FormData());
+ if(!r.ok||!r.lineas.length||!confirm('¿Quitar de '+NOMBRE+' lo que puso Proteger?\n\n'+r.lineas.join('\n'))){bloquear(false);if(!r.ok)estado(r.salida,'err');previa();return}
+ const d=new FormData();d.append('huella',r.huella);estado('Quitando la protección…');terminar(await pedir(U+'/quitar',d))};
+new ResizeObserver(()=>{if(window.iwAjustar)iwAjustar()}).observe($('rp'));cargar();
+})()</script>{% endblock %}
