@@ -411,10 +411,13 @@ def _reemplazar(api, x: dict, p: dict, plan: dict) -> str:
         if p["anterior"] == "dejar":
             return ""
         try:
-            if p["anterior"] == "eliminar":
-                otra.escribir_usuario("remove", viejo["nombre"], id=viejo["id"])
-            else:
-                otra.escribir_usuario("set", viejo["nombre"], id=viejo["id"], disabled="yes")
+            try:
+                if p["anterior"] == "eliminar":
+                    otra.escribir_usuario("remove", viejo["nombre"], id=viejo["id"])
+                else:
+                    otra.escribir_usuario("set", viejo["nombre"], id=viejo["id"], disabled="yes")
+            except OSError:  # se cortó sin respuesta: se vuelve a entrar para ver cómo quedó
+                otra = _conectar(x)
             w = next((w for w in leer(otra, x)["usuarios"] if w["nombre"] == viejo["nombre"]), None)
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(f"Inventa ISP ya entra con {nuevo}, pero no se pudo retirar {viejo['nombre']}: {e}") from e
