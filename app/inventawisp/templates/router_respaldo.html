@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block titulo %}Router de respaldo: {{ v.nombre }}{% endblock %}{% block cuerpo %}
+{% include "_pestanas.html" %}
+<div class="panel" style="border-radius:0 0 3px 3px"><div class="panel-cuerpo">
+{% if tab == 'mikrotik' %}
+<div class="cols"><div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Información del Router <span id="rr-est" style="float:right;font-size:11px"></span></div>
+<ul class="lista" id="rr-info">{% for k,val in [('identidad',''),('version',v.version),('board-name',v.modelo),('platform','MikroTik'),('IP',v.ip),('serial',''),('ppp_activos','')] %}<li>{{ k }} <span data-k="{{ k }}">{{ val or '' }}</span></li>{% endfor %}
+{% for k in ['uptime','cpu','cpu-count','cpu-load','free-memory','total-memory','free-hdd-space'] %}<li>{{ k }} <span data-k="{{ k }}" style="color:#707478">— sin conexión</span></li>{% endfor %}</ul></div>
+<div class="panel" style="border:1px solid var(--borde)"><div class="panel-cab" style="background:#f5f7fa;color:#333">Interfaces</div><div class="panel-cuerpo">
+<div class="herr"><button type="button" class="btn verde" onclick="rrLeer()"><i class="fa-solid fa-plug"></i> Probar conexión</button></div>
+<div style="overflow-x:auto"><table class="t no-dt"><thead><tr><th>Interface</th><th>Tipo</th><th>Comentario</th><th class="c">Enlace</th></tr></thead><tbody id="rr-if"><tr><td colspan="4" class="c">—</td></tr></tbody></table></div>
+<div class="aviso" style="margin-top:10px">Inventa ISP solo <b>lee</b> estos datos, no cambia nada en el MikroTik. El usuario y la contraseña se editan en «Datos &amp; Configuración».</div></div></div></div>
+{% else %}
+<h3 class="subt">Log del MikroTik <span id="rr-est" style="font-size:11px;font-weight:400"></span></h3>
+<div class="herr"><button type="button" class="btn" onclick="rrLeer()"><i class="fa-solid fa-rotate"></i> Actualizar</button>
+<input class="f" id="rr-bus" placeholder="Buscar en el log" oninput="rrFiltro()" style="min-width:220px"></div>
+<div style="max-height:520px;overflow:auto"><table class="t no-dt"><thead><tr><th>Fecha</th><th>Temas</th><th>Mensaje</th></tr></thead><tbody id="rr-log"><tr><td colspan="3" class="c">—</td></tr></tbody></table></div>
+<h3 class="subt" style="margin-top:20px">Registros de Inventa ISP sobre este router</h3>
+<table class="t"><tr><th>ID</th><th>Fecha</th><th>Log</th></tr>{% for x in registros %}<tr><td>{{ x.id }}</td><td>{{ x.fechalog }}</td><td>{{ x.log|safe }}</td></tr>{% else %}<tr><td colspan="3" class="c">Ningún registro disponible</td></tr>{% endfor %}</table>
+{% endif %}
+</div></div>
+<script>
+function rrFila(celdas){const tr=document.createElement('tr');for(const c of celdas){const td=document.createElement('td');td.textContent=c;tr.append(td)}return tr}
+function rrVacia(cuerpo,cols,texto){const tr=rrFila([texto]);tr.firstChild.colSpan=cols;tr.firstChild.className='c';cuerpo.replaceChildren(tr)}
+{% if tab == 'mikrotik' %}
+const RR_URL='/red/routers/respaldo/{{ v.id }}/vivo.json';
+function rrPintar(d){for(const s of document.querySelectorAll('#rr-info span[data-k]')){const x=d[s.dataset.k];if(x!==undefined&&x!==''){s.textContent=x;s.style.color=''}}
+ const t=document.getElementById('rr-if');if(!d.interfaces.length)return rrVacia(t,4,'Ninguna interface');
+ t.replaceChildren(...d.interfaces.map(i=>{const tr=rrFila([i.nombre,i.tipo,i.comentario,'']),l=document.createElement('span');l.className='lbl';l.style.background=i.activa?'#43a047':'#b6c2c9';l.textContent=i.activa?'CON ENLACE':'SIN ENLACE';tr.lastChild.className='c';tr.lastChild.append(l);return tr}))}
+{% else %}
+const RR_URL='/red/routers/respaldo/{{ v.id }}/log.json';
+function rrPintar(d){const t=document.getElementById('rr-log');if(!d.length)return rrVacia(t,3,'El log del router está vacío');
+ t.replaceChildren(...d.map(x=>{const tr=rrFila([x.fecha,x.temas,x.mensaje]);tr.firstChild.style.whiteSpace='nowrap';if(/error|critical/.test(x.temas))tr.style.color='#e05545';return tr}));rrFiltro()}
+function rrFiltro(){const b=document.getElementById('rr-bus').value.toLowerCase();for(const tr of document.querySelectorAll('#rr-log tr'))tr.hidden=!!b&&!tr.textContent.toLowerCase().includes(b)}
+{% endif %}
+async function rrLeer(){const e=document.getElementById('rr-est');e.textContent='Conectando…';e.style.color='#707478';
+ try{const r=await (await fetch(RR_URL)).json();if(!r.ok){e.textContent=r.error;e.style.color='#e05545';return}
+  e.textContent='Conectado ✓';e.style.color='#43a047';rrPintar(r.datos)}
+ catch(x){e.textContent='No se pudo conectar';e.style.color='#e05545'}}
+rrLeer();
+</script>
+{% endblock %}

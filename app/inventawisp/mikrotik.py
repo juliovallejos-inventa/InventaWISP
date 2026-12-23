@@ -296,7 +296,25 @@ def conectar(server_id: int) -> Api:
 
 def resumen(server_id: int) -> dict:
     """Información en vivo del router (solo lectura)."""
-    api = conectar(server_id)
+    return _resumen(conectar(server_id))
+
+
+def resumen_respaldo(rid: int) -> dict:
+    """Lo mismo que resumen(), para un router solo de respaldo."""
+    return _resumen(conectar_respaldo(rid))
+
+
+def log_respaldo(rid: int) -> list[dict]:
+    """Log del propio MikroTik de un router solo de respaldo (/log/print, solo lectura), lo más reciente primero."""
+    api = conectar_respaldo(rid)
+    try:
+        return [{"fecha": x.get("time", ""), "temas": x.get("topics", ""), "mensaje": x.get("message", "")}
+                for x in reversed(api.leer("/log/print", "=.proplist=time,topics,message"))]
+    finally:
+        api.cerrar()
+
+
+def _resumen(api: Api) -> dict:
     try:
         ident = (api.leer("/system/identity/print") or [{}])[0]
         res = (api.leer("/system/resource/print") or [{}])[0]
@@ -313,8 +331,11 @@ def resumen(server_id: int) -> dict:
             wan_auto = wan_detectada(api)
         except RuntimeError:
             wan_auto = ""
-        activos = api.leer("/ppp/active/print", "=count-only=")
-        n_ppp = activos[-1].get("ret") if activos and "ret" in activos[-1] else len(activos)
+        try:
+            activos = api.leer("/ppp/active/print", "=count-only=")
+            n_ppp = activos[-1].get("ret") if activos and "ret" in activos[-1] else len(activos)
+        except RuntimeError:  # router sin el paquete ppp
+            n_ppp = ""
         return {"identidad": ident.get("name", ""), "version": res.get("version", ""), "board-name": res.get("board-name", ""),
                 "platform": res.get("platform", ""), "uptime": res.get("uptime", ""), "cpu": res.get("cpu", ""),
                 "cpu-count": res.get("cpu-count", ""), "cpu-load": (res.get("cpu-load", "") + " %") if res.get("cpu-load") else "",
