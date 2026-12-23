@@ -73,6 +73,12 @@ def _rate(s) -> str:
     return f"{sub}/{baj} 0/0 0/0 0/0 8 {_min(sub)}/{_min(baj)}" if pct else f"{sub}/{baj}"
 
 
+def campos_perfil(nombre: str, rate: str, perfiles: list[dict]) -> dict:
+    """Perfil PPP nuevo: velocidad (si lleva) y la misma local-address que usa la mayoría de los perfiles del router."""
+    locales = [p.get("local-address") for p in perfiles if p.get("local-address")]
+    return {"name": nombre, **({"rate-limit": rate} if rate else {}), **({"local-address": max(set(locales), key=locales.count)} if locales else {})}
+
+
 def _perfil_inv(api, s, perfiles) -> str:
     """Perfil invISP_profile_<corto>: se crea si no existe en el router. Con velocidad en MikroTik lleva el rate-limit del plan;
     con velocidad en la OLT va sin límite. Si ya existe y no coincide, se ajusta (solo perfiles invISP_, que crea Inventa ISP)."""
@@ -80,12 +86,7 @@ def _perfil_inv(api, s, perfiles) -> str:
     rate = _rate(s) if s.get("vel_en") != "olt" else ""
     ex = next((p for p in perfiles if p.get("name") == nombre), None)
     if ex is None:
-        campos = {"name": nombre}
-        if rate:
-            campos["rate-limit"] = rate
-        locales = [p.get("local-address") for p in perfiles if p.get("local-address")]
-        if locales:
-            campos["local-address"] = max(set(locales), key=locales.count)
+        campos = campos_perfil(nombre, rate, perfiles)
         _cmd(api, ["/ppp/profile/add"] + [f"={k}={v}" for k, v in campos.items()])
     elif (ex.get("rate-limit") or "") != rate:
         _cmd(api, ["/ppp/profile/set", f"=.id={ex['.id']}", f"=rate-limit={rate}"])
@@ -443,101 +444,3 @@ def seguro(fn, *a) -> str:
         return fn(*a)
     except Exception as e:  # noqa: BLE001
         return f"MikroTik: ERROR al aplicar ({e})"
-
-
-# ================================================================ REPARAR ROUTER (Julio 19/12)
-def reparar_router(rid: int, aplicar: bool = False) -> tuple[str, list[str]]:
-    """Deja el router como dice Inventa ISP. Sin «aplicar» solo cuenta lo que haría (no escribe).
-    1) Perfiles de los planes de sus clientes: invISP_ y Mkws_ se crean o ajustan; los de otro nombre solo se avisan si faltan.
-    2) Secrets PPPoE: crea los que faltan; en los que existen corrige perfil e IP si no coinciden (no cambia la clave ni borra nada).
-    3) Lista 'morosos': agrega los suspendidos que falten."""
-    tabla_plan()
-    _tabla()
-    if aplicar and not habilitado(rid):
-        raise ValueError("Ese router no tiene alta automática autorizada")
-    servs = filas("SELECT s.id, s.idcliente, s.nodo, s.pppuser, s.ppppass, s.ip, p.profile, p.plan, s.idperfil, p.velocidad, p.limitat, "
-                  "u.nombre, u.estado, COALESCE(x.vel_en,'mikrotik') vel_en FROM tblservicios s JOIN usuarios u ON u.id=s.idcliente "
-                  "LEFT JOIN perfiles p ON p.id=s.idperfil LEFT JOIN iw_plan_extra x ON x.perfil_id=s.idperfil "
-                  "WHERE s.nodo=:n AND u.estado<>'RETIRADO' AND COALESCE(s.pppuser,'')<>''", n=rid)
-    det, n = [], {"perf_c": 0, "perf_a": 0, "perf_f": 0, "sec_c": 0, "sec_a": 0, "mor": 0, "err": 0}
-    api = mk.conectar(rid)
-    try:
-        perfiles = api.leer("/ppp/profile/print")
-        nombres = {p.get("name") for p in perfiles}
-        # 1) perfiles
-        perfil_de = {}
-        for s in {int(x["idperfil"] or 0): x for x in servs}.values():
-            nom = s["profile"] or f"Mkws_profile_{int(s['idperfil'] or 0)}"
-            perfil_de[int(s["idperfil"] or 0)] = nom
-            if nom.startswith(PREFIJO):
-                rate = _rate(s) if s["vel_en"] != "olt" else ""
-                ex = next((p for p in perfiles if p.get("name") == nom), None)
-                if ex is None or (ex.get("rate-limit") or "") != rate:
-                    k = "perf_c" if ex is None else "perf_a"
-                    n[k] += 1
-                    det.append(f"Perfil {nom}: {'crear' if ex is None else 'ajustar velocidad'} ({rate or 'sin velocidad'})")
-                    if aplicar:
-                        _perfil_inv(api, s, perfiles)
-            elif nom.startswith("Mkws_profile_"):
-                if nom not in nombres:
-                    n["perf_c"] += 1
-                    det.append(f"Perfil {nom}: crear con la velocidad del plan {s['plan']}")
-                    if aplicar:
-                        _perfil(api, {**s, "profile": ""})
-            elif nom not in nombres:
-                n["perf_f"] += 1
-                det.append(f"Aviso: el perfil {nom} (plan {s['plan']}) no existe en el router; créalo a mano o ponle nombre corto al plan")
-        if aplicar:
-            nombres = {p.get("name") for p in api.leer("/ppp/profile/print")}
-        # 2) secrets
-        secretos = {x.get("name"): x for x in api.leer("/ppp/secret/print")}
-        morosos = {x.get("address") for x in api.leer("/ip/firewall/address-list/print", f"?list={LISTA_CORTE}")}
-        for s in servs:
-            nom = perfil_de.get(int(s["idperfil"] or 0), "")
-            ip = (s["ip"] or "").split(",")[0].strip()
-            ex = secretos.get(s["pppuser"])
-            try:
-                if ex is None:
-                    if not nom or (aplicar and nom not in nombres):
-                        n["err"] += 1
-                        det.append(f"No se crea {s['pppuser']}: su plan no tiene perfil en el router")
-                        continue
-                    n["sec_c"] += 1
-                    det.append(f"Crear secret {s['pppuser']} ({s['nombre']}) perfil {nom}" + (f" IP {ip}" if ip else ""))
-                    if aplicar:
-                        campos = {"name": s["pppuser"], "password": s["ppppass"] or "", "profile": nom, "service": "pppoe",
-                                  "comment": f"InventaWISP: {s['nombre']}"}
-                        if ip:
-                            campos["remote-address"] = ip
-                        _cmd(api, ["/ppp/secret/add"] + [f"={k}={v}" for k, v in campos.items()])
-                        with engine.begin() as c:
-                            c.execute(text("REPLACE INTO iw_mk_objetos (servicio_id, router, pppuser, ip) VALUES (:s, :r, :u, :ip)"),
-                                      {"s": s["id"], "r": rid, "u": s["pppuser"], "ip": ip})
-                else:
-                    cambios = {}
-                    if nom and ex.get("profile") != nom and (nom in nombres or aplicar):
-                        cambios["profile"] = nom
-                    if ip and (ex.get("remote-address") or "") != ip:
-                        cambios["remote-address"] = ip
-                    if cambios:
-                        n["sec_a"] += 1
-                        det.append(f"Corregir secret {s['pppuser']}: " + ", ".join(f"{k} {ex.get(k) or '-'} → {v}" for k, v in cambios.items()))
-                        if aplicar:
-                            _cmd(api, ["/ppp/secret/set", f"=.id={ex['.id']}"] + [f"={k}={v}" for k, v in cambios.items()])
-                # 3) morosos
-                if s["estado"] == "SUSPENDIDO" and ip:
-                    if ip not in morosos:
-                        n["mor"] += 1
-                        det.append(f"Agregar {ip} ({s['nombre']}) a la lista {LISTA_CORTE}")
-                        if aplicar:
-                            _corte(api, ip, int(s["id"]), True)
-            except Exception as e:  # noqa: BLE001
-                n["err"] += 1
-                det.append(f"Error en {s['pppuser']}: {e}")
-    finally:
-        api.cerrar()
-    res = (f"{len(servs)} servicios. Perfiles: {n['perf_c']} por crear, {n['perf_a']} por ajustar, {n['perf_f']} faltan (aviso). "
-           f"Secrets: {n['sec_c']} por crear, {n['sec_a']} por corregir. Morosos: {n['mor']} por agregar." + (f" Errores: {n['err']}." if n["err"] else ""))
-    if aplicar:
-        res = res.replace("por crear", "creados").replace("por ajustar", "ajustados").replace("por corregir", "corregidos").replace("por agregar", "agregados")
-    return res, det
