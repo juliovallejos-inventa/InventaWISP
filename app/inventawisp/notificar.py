@@ -38,7 +38,7 @@ TIPOS = [
     ("recordatorio2", "Recordatorio de pago #2", "Facturación y cobranza", "tiporecordatorio", "smsnotificacion2", "tlnotificacion", "avisosms2", (1, 0, 1, 1), True),
     ("recordatorio3", "Recordatorio de pago #3", "Facturación y cobranza", "tiporecordatorio", "smsnotificacion3", "tlnotificacion", "avisosms3", (1, 0, 1, 1), True),
     ("suspendido", "Servicio suspendido", "Facturación y cobranza", "tiporecordatorio", "smscorte", "smscorte", "avisocorte", (1, 1, 0, 1), True),
-    ("reconexion", "Servicio reconectado", "Facturación y cobranza", "tiporecordatorio", "smsreconexion", "smsreconexion", None, (1, 0, 0, 1), True),
+    ("reconexion", "Servicio reconectado", "Facturación y cobranza", "tiporecordatorio", "smsreconexion", "smsreconexion", "reconexion", (1, 0, 0, 1), True),
     ("pago", "Confirmación de pago", "Facturación y cobranza", "tiporecordatorio", "smsconfirmapago", "smsconfirmapago", "pago", (0, 1, 1, 1), True),
     ("bienvenida", "Bienvenida", "Atención al cliente", "tipoaviso", "smsbienvenida", "smsbienvenida", "newuser", (0, 1, 1, 1), True),
 ]
@@ -52,6 +52,10 @@ VARS_WA = [("nombre_cliente", "Nombre del cliente"), ("cedula_cliente", "DNI / R
 PLANTILLAS_NUEVAS = {
     "smsreconexion": ("SMS servicio reconectado", "Estimado(a) {nombre_cliente}, su servicio de internet fue reactivado. "
                       "Gracias por su pago. Consultas: 080080383. INVENTA, la fibra que tu hogar merece."),
+    # correo «servicio reconectado» (versión MikroWISP sencilla; por defecto se usa el diseño moderno)
+    "reconexion": ("Tu servicio de internet fue reactivado", "<p>Hola {nombre_cliente},</p><p>Recibimos tu pago y tu servicio de internet "
+                   "ya fue reactivado. Si aún no navegas, reinicia tu equipo (desconéctalo 30 segundos).</p>"
+                   "<p>Consultas: 0800 80 383.<br>INVENTA, la fibra que tu hogar merece.</p>"),
 }
 
 
@@ -104,7 +108,8 @@ def tablas():
         for k, (desc, txt) in PLANTILLAS_NUEVAS.items():
             if not c.execute(text("SELECT COUNT(*) FROM formatos WHERE tipoaviso=:t"), {"t": k}).scalar():
                 c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
-                               "VALUES (:h, :t, '', '', 0, 0, '', :d)"), {"h": txt, "t": k, "d": desc})
+                               "VALUES (:h, :t, :a, '', 0, 0, '', :d)"), {"h": txt, "t": k, "d": desc,
+                                                                           "a": desc if not k.startswith("sms") else ""})
     _LISTO[0] = True
 
 
@@ -333,10 +338,15 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
                     cola = _cola_movil(c, cid, dest, msj, {"sms": 3, "wa": WA, "telegram": TG}[k], tipo,
                                        json.dumps(tpl, ensure_ascii=False) if tpl else "")
                 else:
+                    from .diseno import CORREO_DE_MW, CORREOS, correo_html, es_moderno
+                    ct = CORREO_DE_MW.get(t[6], t[6] if t[6] in CORREOS else "")
+                    fx = fid or (int(valor("SELECT id FROM facturas WHERE idcliente=:c ORDER BY id DESC LIMIT 1", c=cid) or 0) if ct else 0)
                     if t[6] in ("factura", "pago") and fid:
-                        from .diseno import correo_html
                         asunto, cuerpo = correo_html(fid, t[6])
                         adj = t[6] if t[6] == "factura" else "recibo"
+                    elif ct and fx and es_moderno(CORREOS[ct][0]):  # diseño moderno en uso (Ajustes › Editor plantillas)
+                        asunto, cuerpo = correo_html(fx, ct)
+                        adj = ""
                     else:
                         p = _plantilla(t[6]) or {}
                         if not p.get("html"):
@@ -772,6 +782,15 @@ def alerta_router(caido: bool, nodo: str, ip: str, prueba: bool = False) -> dict
                 res[canal] = 0
     if regla["correo"] and cor:
         try:
+            from .diseno import correo_alerta_html
+            mod = correo_alerta_html(caido, {"nombre": nodo, "ip": ip, "fecha": d["fecha"]})
+            if mod:
+                with engine.begin() as c:
+                    for m in cor:
+                        _cola_correo(c, 0, m, (pre + mod[0])[:50], mod[1], "", 0)
+                    anotar(c, "correo")
+                res["correo"] = len(cor)
+                return res
             p = _plantilla(t[3]) or {}
             from .diseno import ajustes as _aj
             cuerpo = _render(p.get("html") or "", {**{k: _html.escape(str(v)) for k, v in d.items()}, "url_logo": _aj()["url_logo_correo"]})

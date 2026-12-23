@@ -250,7 +250,7 @@ PESTANAS = [
         ("confirmacion", "CONFIRMACIÓN PAGO"), ("newfactura", "FACTURA GENERADA"), ("newuser", "BIENVENIDA"),
         ("newsoporte", "TICKET SOPORTE"), ("replysoporte", "RESPUESTA TICKET SOPORTE"), ("ticketdesignado", "TICKET DESIGNADO"),
         ("downnodo", "CAÍDA ROUTER"), ("upnodo", "ROUTER CONECTADO"), ("downemisor", "CAÍDA EMISOR"),
-        ("upemisor", "EMISOR CONECTADO"), ("email", None)]),
+        ("upemisor", "EMISOR CONECTADO"), ("reconexion", "SERVICIO RECONECTADO"), ("email", None)]),
     ("sms", "fa-regular fa-comments", "Plantillas SMS/Telegram", [
         ("smsnotificacion", "AVISO PAGO SMS 1"), ("smsnotificacion2", "AVISO PAGO SMS 2"), ("smsnotificacion3", "AVISO PAGO SMS 3"),
         ("tlnotificacion", "AVISO PAGO <small>(1,2,3)</small>"), ("smsfactura", "NUEVA FACTURA GENERADA"),
@@ -536,6 +536,14 @@ MODERNAS = {  # mw = tipoaviso de la plantilla MikroWISP equivalente
     "recibo": {"titulo": "RECIBO", "tab": "doc", "tipo": "", "mw": "recibo"},
     "correo-factura": {"titulo": "FACTURA GENERADA", "tab": "correo", "tipo": "factura", "mw": "newfactura"},
     "correo-pago": {"titulo": "CONFIRMACIÓN PAGO", "tab": "correo", "tipo": "pago", "mw": "confirmacion"},
+    "correo-aviso1": {"titulo": "AVISO PAGO 1", "tab": "correo", "tipo": "aviso1", "mw": "avisosms"},
+    "correo-aviso2": {"titulo": "AVISO PAGO 2", "tab": "correo", "tipo": "aviso2", "mw": "avisosms2"},
+    "correo-aviso3": {"titulo": "AVISO PAGO 3", "tab": "correo", "tipo": "aviso3", "mw": "avisosms3"},
+    "correo-corte": {"titulo": "SERVICIO SUSPENDIDO", "tab": "correo", "tipo": "corte", "mw": "avisocorte"},
+    "correo-bienvenida": {"titulo": "BIENVENIDA", "tab": "correo", "tipo": "bienvenida", "mw": "newuser"},
+    "correo-reconexion": {"titulo": "SERVICIO RECONECTADO", "tab": "correo", "tipo": "reconexion", "mw": "reconexion"},
+    "correo-router-caido": {"titulo": "CAÍDA ROUTER", "tab": "correo", "tipo": "router_caido", "mw": "downnodo"},
+    "correo-router-conectado": {"titulo": "ROUTER CONECTADO", "tab": "correo", "tipo": "router_conectado", "mw": "upnodo"},
 }
 _CLAVE_MW = {m["mw"]: c for c, m in MODERNAS.items()}
 _TIPO_DE = {c: m["mw"] for c, m in MODERNAS.items()}
@@ -552,11 +560,12 @@ def _clave_valida(clave: str) -> bool:
 VARS_MODERNAS = ["f.id", "f.nombre", "f.cedula", "f.correo", "f.direccion_principal", "f.estado", "mes", "anio", "emitido", "venc", "corte",
                  "ini", "fin", "items", "plan", "total", "sub", "igv", "deuda", "pagos", "a_pagar", "pagado", "nombre_corto", "hist",
                  "qr_pago", "tipo", "a.nombre_empresa", "a.ruc_empresa", "a.pago_bcp_agente", "a.pago_yape_empresa",
-                 "a.contacto_whatsapp", "a.contacto_telefonos", "a.contacto_correo", "a.url_formas_pago", "a.url_logo_correo"]
+                 "a.contacto_whatsapp", "a.contacto_telefonos", "a.contacto_correo", "a.url_formas_pago", "a.url_logo_correo",
+                 "nodo.nombre", "nodo.ip", "nodo.fecha"]
 
 
 def _muestra_moderna(clave: str) -> int:
-    estado = "No pagado" if clave == "correo-factura" else "pagado"
+    estado = "pagado" if clave in ("correo-pago", "correo-reconexion", "recibo", "factura") else "No pagado"
     m = fila("SELECT id FROM facturas WHERE estado=:e AND tipo=2 ORDER BY id DESC LIMIT 1", e=estado) or \
         fila("SELECT id FROM facturas ORDER BY id DESC LIMIT 1")
     return int(m["id"]) if m else 0
@@ -567,6 +576,7 @@ def _render_moderna(request, clave: str, vid: int = 0, fuente: str | None = None
     fid = int(request.query_params.get("fid") or 0) or _muestra_moderna(clave)
     ctx = diseno.ctx_recibo(fid)
     ctx.update({"tipo": MODERNAS[clave]["tipo"], "request": request})
+    ctx.setdefault("nodo", {"nombre": "Nodo Tucume", "ip": "10.10.0.1", "fecha": date.today().strftime("%d/%m/%Y") + " 08:30"})
     return diseno.render_formato(clave, ctx, fuente, vid)
 
 

@@ -110,6 +110,16 @@ def qr_svg(texto: str, escala: int = 3) -> str:
 # y las versiones que crea el administrador (tabla iw_plantillas). La versión en uso se guarda en iw_ajustes
 # 'tpl_activa:<clave>' = 0 (original) | id de iw_plantillas | 'mikrowisp' (solo recibo: formatos heredados).
 ARCHIVOS = {"factura": "recibo_moderno.html", "recibo": "recibo_moderno.html", "correo-factura": "correo_recibo.html", "correo-pago": "correo_recibo.html"}
+# correos modernos de avisos (Julio 23/12: «si no hay modernas, actualízalas»): tipo -> (clave del formato, tipoaviso MikroWISP)
+CORREOS = {"factura": ("correo-factura", "newfactura"), "pago": ("correo-pago", "confirmacion"),
+           "aviso1": ("correo-aviso1", "avisosms"), "aviso2": ("correo-aviso2", "avisosms2"), "aviso3": ("correo-aviso3", "avisosms3"),
+           "corte": ("correo-corte", "avisocorte"), "bienvenida": ("correo-bienvenida", "newuser"),
+           "reconexion": ("correo-reconexion", "reconexion"),
+           "router_caido": ("correo-router-caido", "downnodo"), "router_conectado": ("correo-router-conectado", "upnodo")}
+for _t, (_c, _m) in CORREOS.items():
+    ARCHIVOS.setdefault(_c, "correo_aviso.html")
+# tipo de correo según la plantilla MikroWISP que usaba cada aviso
+CORREO_DE_MW = {m: t for t, (c, m) in CORREOS.items()}
 _TABLA = False
 
 
@@ -125,10 +135,21 @@ def tabla():
             # motor: jinja (diseño moderno) | mw (copia de una plantilla MikroWISP, variables {nombre_cliente}...)
             c.execute(text("ALTER TABLE iw_plantillas ADD COLUMN IF NOT EXISTS motor VARCHAR(10) NOT NULL DEFAULT 'jinja', "
                            "ADD COLUMN IF NOT EXISTS asunto VARCHAR(200) NOT NULL DEFAULT ''"))
+            # las copias hechas antes con la clave MikroWISP (p. ej. «avisosms») pasan a la clave del formato moderno
+            for _t, (clave, mw) in CORREOS.items():
+                if clave in ("correo-factura", "correo-pago"):
+                    continue
+                c.execute(text("UPDATE iw_plantillas SET clave=:n WHERE clave=:v"), {"n": clave, "v": mw})
+                c.execute(text("INSERT IGNORE INTO iw_ajustes (clave, valor) SELECT :n, valor FROM iw_ajustes WHERE clave=:v"),
+                          {"n": "tpl_activa:" + clave, "v": "tpl_activa:" + mw})
         _TABLA = True
 
 
 def activa(clave: str) -> str:
+    try:
+        tabla()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         x = fila("SELECT valor FROM iw_ajustes WHERE clave=:c", c="tpl_activa:" + clave)
     except Exception:  # noqa: BLE001
@@ -205,21 +226,45 @@ def recibo(request: Request, fid: int, clave: str = "recibo") -> HTMLResponse:
     return HTMLResponse(render_formato(clave, {**ctx_recibo(fid), "request": request}))
 
 
+def asunto_correo(tipo: str, ctx: dict) -> str:
+    f, nodo = ctx.get("f") or {}, ctx.get("nodo") or {}
+    venc = ctx.get("venc")
+    return {"pago": f"Confirmamos tu pago – Recibo N° {int(f.get('id') or 0):08d}",
+            "factura": f"Tu recibo de {str(ctx.get('mes') or '').capitalize()} {ctx.get('anio') or ''} está disponible",
+            "aviso1": f"Recordatorio: tu recibo vence el {venc.strftime('%d/%m/%Y')}" if venc else "Recordatorio de pago",
+            "aviso2": "Aviso de corte: realiza tu pago hoy",
+            "aviso3": "Último aviso de pago – evita el corte de tu servicio",
+            "corte": "Tu servicio de internet fue suspendido",
+            "bienvenida": "¡Bienvenido(a)! Gracias por elegirnos",
+            "reconexion": "Tu servicio de internet fue reactivado",
+            "router_caido": f"Router caído: {nodo.get('nombre', '')}",
+            "router_conectado": f"Router en línea: {nodo.get('nombre', '')}"}.get(tipo, "Aviso")
+
+
 def correo_html(fid: int, tipo: str = "factura") -> tuple[str, str]:
-    """(asunto, html) del correo moderno. tipo: factura (recibo disponible) | pago (confirmación)."""
-    clave = "correo-pago" if tipo == "pago" else "correo-factura"
+    """(asunto, html) del correo de ese aviso con la plantilla EN USO: la moderna (original o copia) o la de MikroWISP.
+    tipo: factura | pago | aviso1 | aviso2 | aviso3 | corte | bienvenida | reconexion."""
+    clave, mw = CORREOS.get(tipo, CORREOS["factura"])
     if not es_moderno(clave):  # formato MikroWISP (o una copia suya) elegido en Ajustes > Editor plantillas
         from .plantillas import datos_factura, formato, render
-        p = formato("confirmacion" if tipo == "pago" else "newfactura")
+        p = formato(mw)
         if p:
             d = datos_factura(fid)
             return render(p["asuntofactura"] or "", d), render(p["html"] or "", d)
+        return "", ""
     ctx = contexto(fid)
     ctx["tipo"] = tipo
-    html = render_formato(clave, ctx)
-    asunto = (f"Confirmamos tu pago – Recibo N° {int(ctx['f']['id']):08d}" if tipo == "pago"
-              else f"Tu recibo de {ctx['mes'].capitalize()} {ctx['anio']} está disponible")
-    return asunto, html
+    return asunto_correo(tipo, ctx), render_formato(clave, ctx)
+
+
+def correo_alerta_html(caido: bool, nodo: dict) -> tuple[str, str] | None:
+    """Correo moderno de alerta de router para el personal, o None si en uso está la plantilla MikroWISP."""
+    tipo = "router_caido" if caido else "router_conectado"
+    clave = CORREOS[tipo][0]
+    if not es_moderno(clave):
+        return None
+    ctx = {"a": ajustes(), "tipo": tipo, "nodo": nodo, "f": {}, "nombre_corto": ""}
+    return asunto_correo(tipo, ctx), render_formato(clave, ctx)
 
 
 @r.get("/facturas/{fid:int}/correo-vista", response_class=HTMLResponse)

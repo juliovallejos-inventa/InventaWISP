@@ -115,9 +115,12 @@ def _simular(cid: int, tipo: str) -> dict:
     for k in canales:
         dest = {"sms": cli["movil"], "wa": cli["movil"], "correo": (cli["correo"] or "").split(",")[0], "telegram": str(int(cli["id_telegram"] or 0) or "")}[k] or ""
         if k == "correo":
+            from .diseno import CORREO_DE_MW, CORREOS, correo_html, es_moderno
+            ct = CORREO_DE_MW.get(t[6], t[6] if t[6] in CORREOS else "")
             if t[6] in ("factura", "pago") and fid:
-                from .diseno import correo_html
                 txt = "Asunto: " + correo_html(fid, t[6])[0] + " (con PDF adjunto)"
+            elif ct and fid and es_moderno(CORREOS[ct][0]):
+                txt = "Asunto: " + correo_html(fid, ct)[0]
             else:
                 p = nt._plantilla(t[6]) or {}
                 txt = "Asunto: " + nt._render(p.get("asuntofactura") or t[1], d) if p.get("html") else "(sin plantilla de correo)"
@@ -313,6 +316,12 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
             elif k == "telegram":
                 x.update(destino="Grupos de alertas de Telegram", texto=txt)
             else:
+                from .diseno import correo_alerta_html
+                mod = correo_alerta_html(caido, {"nombre": d["nombre_nodo"], "ip": d["ip_nodo"], "fecha": d["fecha"]})
+                if mod:
+                    x.update(destino=", ".join(cor) or "(sin correos del personal)", asunto=mod[0], html=mod[1])
+                    out.append(x)
+                    continue
                 p = nt._plantilla(t[3]) or {}
                 from .diseno import ajustes as _aj
                 x.update(destino=", ".join(cor) or "(sin correos del personal)",
@@ -347,10 +356,13 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
             out.append(x)
             continue
         if k == "correo":
+            from .diseno import CORREO_DE_MW, CORREOS, correo_html, es_moderno
+            ct = CORREO_DE_MW.get(t[6], t[6] if t[6] in CORREOS else "")
             if t[6] in ("factura", "pago") and fid:
-                from .diseno import correo_html
                 x["asunto"], x["html"] = correo_html(fid, t[6])
                 x["adjunto"] = "Recibo en PDF adjunto"
+            elif ct and fid and es_moderno(CORREOS[ct][0]):
+                x["asunto"], x["html"] = correo_html(fid, ct)
             else:
                 p = nt._plantilla(t[6]) or {}
                 from .diseno import ajustes as _aj
