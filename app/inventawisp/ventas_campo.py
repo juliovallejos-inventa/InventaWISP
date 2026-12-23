@@ -90,7 +90,7 @@ def tablas():
         for col in ("pref_franja VARCHAR(6) NOT NULL DEFAULT ''", "pref_hora VARCHAR(5) NOT NULL DEFAULT ''", "prog_franja VARCHAR(6) NOT NULL DEFAULT ''",
                     # lo que paga el cliente al mes (costo de su servicio); si no hay, se usa el precio del plan
                     "precio DECIMAL(10,2) NOT NULL DEFAULT 0",
-                    # Julio 23/12: costo de instalación que sale en el contrato (no genera cobro). NULL = venta anterior a este dato: queda en blanco
+                    # Julio 23/12: costo de instalación que sale en el contrato (no genera cobro). NULL = venta anterior a este dato: vale 0
                     "costo_instalacion DECIMAL(10,2) NULL"):
             c.execute(text(f"ALTER TABLE iw_erp_ventas ADD COLUMN IF NOT EXISTS {col}"))
     _LISTO = True
@@ -615,17 +615,17 @@ def _lista(request: Request, vista: str):
 
 
 # ================================================================ REGISTRO Y EDICIÓN
-def _costo_inst(txt, previo=0):
-    """Costo de instalación escrito en la preventa; vacío = 0, salvo en una venta que nunca tuvo el dato (sigue sin él)."""
+def _costo_inst(txt):
+    """Costo de instalación escrito en la preventa; vacío = 0."""
     txt = str(txt or "").strip().replace(",", ".")
     if not txt:
-        return None if previo is None else Decimal(0)
+        return Decimal(0)
     if not re.fullmatch(r"\d{1,5}(\.\d{1,2})?", txt):
         raise ValueError("Costo de instalación no válido: escribe solo el monto en soles (ej. 50 o 50.00)")
     return Decimal(txt)
 
 
-def _datos_form(form, costo_previo=0) -> dict:
+def _datos_form(form) -> dict:
     g = lambda k: " ".join((form.get(k) or "").split())  # noqa: E731
     d = {"dni": "".join(ch for ch in g("dni") if ch.isalnum())[:20], "nombre": g("nombre").upper()[:180], "celular": g("celular")[:40],
          "celular2": g("celular2")[:40], "correo": g("correo")[:120], "direccion": g("direccion")[:250], "referencia": g("referencia")[:250],
@@ -633,7 +633,7 @@ def _datos_form(form, costo_previo=0) -> dict:
          "tipo": g("tipo") if g("tipo") in TIPOS else "", "perfil_id": int(g("perfil_id")) if g("perfil_id").isdigit() else 0,
          "origen": g("origen")[:40] or "campo", "nota": (form.get("nota") or "").strip()[:2000],
          "pref_franja": g("pref_franja") if g("pref_franja") in FRANJAS else "", "pref_hora": g("pref_hora")[:5],
-         "costo_instalacion": _costo_inst(form.get("costo_instalacion"), costo_previo)}
+         "costo_instalacion": _costo_inst(form.get("costo_instalacion"))}
     if d["pref_franja"] == "hora" and not _hora_ok(d["pref_hora"]):
         raise ValueError("Escribe la hora fija que pidió el cliente (ej. 15:30)")
     if d["pref_franja"] != "hora":
@@ -835,7 +835,7 @@ async def editar(request: Request, vid: int):
         return _ir(f"{BASE}/{vid}", error="Esta venta ya no se puede editar")
     form = await request.form()
     try:
-        d = _datos_form(form, v["costo_instalacion"])
+        d = _datos_form(form)
         ctx = _ctx_form(request, v)
         elegido = int(form.get("vendedor_id")) if str(form.get("vendedor_id") or "").isdigit() else 0
         if elegido and elegido in {int(x["id"]) for x in ctx["vendedores"]}:
@@ -853,10 +853,9 @@ async def editar(request: Request, vid: int):
             c.execute(text("UPDATE iw_erp_ventas SET " + ", ".join(f"{k}=:{k}" for k in d) + " WHERE id=:__i"), {**d, "__i": vid})
             if v["instalacion_id"]:
                 _a_instalacion(c, int(v["instalacion_id"]), {**v, **d})
-            soles = lambda x: "sin dato" if x is None else f"S/ {x:.2f}"  # noqa: E731
+            ci0, ci1 = v["costo_instalacion"] or 0, d["costo_instalacion"]
             _log(c, vid, _op(request), "", "Datos del cliente editados" + (
-                f" · Costo de instalación: {soles(v['costo_instalacion'])} -> {soles(d['costo_instalacion'])}"
-                if d["costo_instalacion"] != v["costo_instalacion"] else ""))
+                f" · Costo de instalación: S/ {ci0:.2f} -> S/ {ci1:.2f}" if ci0 != ci1 else ""))
         if v["estado"] == "prospecto" and not _faltan({**v, **d}):
             pasar_a_bandeja(vid, _op(request), auto=True)
             return _ir(f"{BASE}/{vid}", ok="Datos guardados: ya está en la bandeja del operador")
