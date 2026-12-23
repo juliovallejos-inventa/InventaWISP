@@ -458,7 +458,8 @@ def conf(claves: list[str]) -> dict:
 def _cw(c: dict, metodo: str, ruta: str, datos: dict | None = None) -> tuple[int, dict | list | str]:
     url = c["wa_url"].rstrip("/") + f"/api/v1/accounts/{int(c['wa_cuenta'] or 1)}" + ruta
     cuerpo = json.dumps(datos).encode() if datos is not None else None
-    rq = urllib.request.Request(url, data=cuerpo, method=metodo, headers={"api_access_token": c["wa_token"].strip(),
+    # Authorization: Bearer (inventaBOT 23/12: «api_access_token» con guion bajo da 401 detrás del proxy de chatwoot.inventa.red)
+    rq = urllib.request.Request(url, data=cuerpo, method=metodo, headers={"Authorization": "Bearer " + c["wa_token"].strip(),
                                                                           "Content-Type": "application/json", "User-Agent": "InventaISP"})
     try:
         with urllib.request.urlopen(rq, timeout=25) as r:
@@ -665,6 +666,13 @@ def estados_wa(maximo: int = 200) -> int:
         salientes = [m for m in msgs if int(m.get("message_type") or 0) == 1]
         for x in lst:
             m = next((m for m in msgs if int(m.get("id") or 0) == int(x["msg"])), None) if x["msg"] else None
+            if not m and x["msg"]:  # la API trae solo los últimos 20: se pide la tanda que termina en ese mensaje
+                try:
+                    cod2, j2 = _cw(c, "GET", f"/conversations/{conv}/messages?before={int(x['msg']) + 1}")
+                    m = next((m for m in ((j2.get("payload") if isinstance(j2, dict) else None) or [])
+                              if int(m.get("id") or 0) == int(x["msg"])), None)
+                except Exception:  # noqa: BLE001
+                    m = None
             if not m and not x["msg"]:  # conversación nueva: su primer mensaje saliente
                 m = salientes[0] if salientes else None
             if not m:
