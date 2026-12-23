@@ -323,6 +323,15 @@ def _muestra():
     return datos_factura(int(m["id"])) if m else {}
 
 
+@r.post("/ajustes/plantillas-formatos/{pid:int}/vista-sms")
+async def vista_sms(request: Request, pid: int):
+    """Vista previa en vivo del SMS/Telegram que se está escribiendo (sin guardar), con datos de una factura real."""
+    from fastapi.responses import JSONResponse
+    f = await request.form()
+    d = _muestra()
+    return JSONResponse({"texto": render(str(f.get("texto") or ""), d), "cliente": _html.unescape(str(d.get("nombre_cliente") or ""))})
+
+
 @r.get("/ajustes/plantillas-formatos/{pid:int}/vista")
 def vista(pid: int):
     p = fila("SELECT tipoaviso, html FROM formatos WHERE id=:i", i=pid)
@@ -751,3 +760,20 @@ async def copia_guardar(request: Request, vid: int):
                   {"h": form.get("html", v["html"]), "a": (form.get("asunto") if form.get("asunto") is not None else v["asunto"])[:200],
                    "n": (form.get("nombre_version") or v["nombre"]).strip()[:120], "i": vid})
     return RedirectResponse(f"/ajustes/plantillas-copias/{vid}?{m}ok=" + quote("Plantilla guardada"), status_code=303)
+
+
+def editor_en_uso(tipo: str, pid: int | None) -> str:
+    """Enlace al editor de la versión EN USO de una plantilla (MikroWISP, moderna o copia), para abrirlo desde otras pantallas."""
+    from . import diseno
+    clave = _CLAVE_MW.get(tipo, tipo)
+    act = diseno.activa(clave)
+    if act.isdigit():
+        vid = int(act)
+        if vid == 0:
+            if clave in MODERNAS:
+                return f"/ajustes/plantillas-modernas/{clave}/0"
+        else:
+            v = diseno.version(vid)
+            if v:
+                return f"/ajustes/plantillas-modernas/{clave}/{vid}" if v["motor"] == "jinja" else f"/ajustes/plantillas-copias/{vid}"
+    return f"/ajustes/plantillas-formatos/{pid}" if pid else "/ajustes/plantillas-formatos"

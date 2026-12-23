@@ -34,7 +34,10 @@ body.full .ed-wrap{grid-template-columns:0 1fr;gap:0}body.full .ed-izq{display:n
 {% if p.tipoaviso in ('contrato', 'email') %}<button class="btn" type="submit" name="nueva" value="1"><i class="fa-solid fa-plus"></i> Guardar nueva plantilla</button>{% endif %}
 </div>
 <div class="ed-der">{% if cat == 'sms' %}<div style="padding:16px"><label>Mensaje</label><textarea class="sms-area" id="sms" maxlength="1000">{{ html_inicial }}</textarea>
-<div style="font-size:12px;color:#707478;margin-top:4px"><span id="nc">0</span> caracteres</div></div>
+<div style="font-size:12px;color:#707478;margin-top:4px"><span id="nc">0</span> caracteres</div>
+<label style="display:block;margin-top:14px"><i class="fa-regular fa-eye"></i> Vista previa <small id="pv-cli" style="color:#707478;font-weight:normal"></small></label>
+<div id="pv" style="background:#f1f3f6;border-radius:14px 14px 14px 4px;padding:10px 12px;white-space:pre-wrap;font-size:13.5px;max-width:520px;margin-top:4px;min-height:40px"></div>
+<div style="font-size:12px;color:#707478;margin-top:4px"><span id="pvn">0</span> caracteres con los datos reales{% if p.tipoaviso.startswith('sms') %} · un SMS normal tiene 160{% endif %}</div></div>
 {% else %}<div class="modos"><label for="s-modo">Editor:</label><select id="s-modo"><option value="jodit">Jodit · visual completo</option><option value="codigo">CodeMirror · código HTML + vista previa</option><option value="basico">Básico</option></select>
 <button type="button" title="Maximizar" onclick="document.body.classList.toggle('full')"><i class="fa-solid fa-expand"></i></button><small>Editores gratuitos de código abierto (licencia MIT)</small></div>
 <div id="m-basico" class="modo"><div class="tb">
@@ -60,7 +63,9 @@ const fp=document.getElementById('fp'),h=document.getElementById('h');
 const tam=document.getElementById('tam');function pers(){if(!tam)return;document.querySelectorAll('.pers').forEach(i=>i.disabled=tam.value!=='0')}if(tam){tam.onchange=pers;pers()}
 fp.addEventListener('submit',()=>{document.querySelectorAll('.pers').forEach(i=>i.disabled=false)});
 {% if cat == 'sms' %}
-const sm=document.getElementById('sms'),nc=document.getElementById('nc');const cn=()=>nc.textContent=sm.value.length;sm.oninput=cn;cn();
+const sm=document.getElementById('sms'),nc=document.getElementById('nc');let pvT;
+const pv=()=>{const b=new FormData();b.append('texto',sm.value);fetch('/ajustes/plantillas-formatos/{{ p.id }}/vista-sms',{method:'POST',body:b}).then(r=>r.json()).then(j=>{document.getElementById('pv').textContent=j.texto;document.getElementById('pvn').textContent=j.texto.length;document.getElementById('pv-cli').textContent=j.cliente?'(ejemplo con '+j.cliente+')':''}).catch(()=>{})};
+const cn=()=>{nc.textContent=sm.value.length;clearTimeout(pvT);pvT=setTimeout(pv,350)};sm.oninput=cn;cn();
 fp.addEventListener('submit',()=>h.value=sm.value);
 {% else %}
 const wy=document.getElementById('wy'),src=document.getElementById('src');let modoSrc=false,sucio=false;
