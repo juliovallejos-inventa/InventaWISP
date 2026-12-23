@@ -1272,8 +1272,10 @@ async def reemplazar(request: Request, oid: int):
     nota = " ".join(str(form.get("nota") or "").split())[:500]
     if len(sn) < 8:
         return JSONResponse({"ok": False, "error": "Escanea o escribe la serie de la ONU nueva"})
-    if o.get("cambio_estado") == "aprobado" and motivo not in MOTIVOS_CAMBIO:
-        motivo, nota = o["cambio_motivo"], nota or o.get("cambio_nota") or ""
+    if o.get("cambio_estado") == "aprobado":  # ya aprobado: el motivo y la nota son los del pedido (la pantalla no los vuelve a pedir)
+        if motivo not in MOTIVOS_CAMBIO:
+            motivo = o["cambio_motivo"]
+        nota = nota or o.get("cambio_nota") or ""
     vieja = "".join(ch for ch in str(form.get("sn_anterior") or "").upper() if ch.isalnum())
     if len(vieja) < 8:
         return JSONResponse({"ok": False, "error": "Escribe o escanea la serie del equipo que retiras"})
