@@ -9,7 +9,9 @@
 .mc-est{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:600}.mc-on{background:#e1f6ea;color:#14804a}.mc-off{background:#eef1f5;color:#5a6b85}
 .mc-gen{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}.mc-gen label{font-size:12px;display:block;margin-bottom:3px}
 @media(max-width:900px){.mc-info{grid-template-columns:1fr}}
-.mc-campo{font-size:11.5px;padding:1px 4px;border:1px solid #d1d5da;border-radius:4px;color:#33415c;background:#fff}</style>
+.mc-txt{font-size:11px;color:#5a6b85;margin-top:3px;display:flex;flex-wrap:wrap;gap:2px 10px}.mc-txt a{color:#2f6fd6}
+.mc-guia{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}.mc-guia>div{background:#f5f8fe;border:1px solid #dbe5f6;border-radius:8px;padding:9px 12px;font-size:12.5px}
+.mc-guia b.t{display:block;color:#1d3b74;margin-bottom:3px}.mc-campo{font-size:11.5px;padding:1px 4px;border:1px solid #d1d5da;border-radius:4px;color:#33415c;background:#fff}</style>
 <div class="tit-pag2"><h1>Configuración de mensajes</h1><div class="miga">Ajustes / Configuración de mensajes</div></div>
 {% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
 
@@ -76,13 +78,17 @@ WhatsApp y SMS se configuran en <a href="/ajustes/sms">Ajustes › Mensajeria</a
 
 <form method="post" action="/mensajeria/configuracion">
 <div style="display:flex;gap:8px;margin:0 0 10px"><button class="btn azul"><i class="fa-solid fa-floppy-disk"></i> Guardar</button></div>
+<div class="mc-guia">{% for k, n in [('tipoaviso', 'Aviso nueva factura'), ('tiporecordatorio', 'Recordatorios de pago')] %}
+<div><b class="t"><i class="fa-regular fa-id-card"></i> «{{ n }}» de la ficha guía a:</b><span class="mc-lista" data-k="{{ k }}">{{ filas|selectattr('campo_k', 'equalto', k)|map(attribute='nombre')|join(' · ') or '—' }}</span>
+<br><small style="color:#5a6b85">{{ 'Correo, SMS, Correo + SMS, Telegram… lo que diga ese campo en la ficha del cliente, cruzado con lo marcado abajo.' if loop.first else 'Los días de los recordatorios #1 a #3 se fijan en «Días de recordatorio».' }}</small></div>{% endfor %}</div>
 <div class="panel"><div class="panel-cuerpo" style="padding:0;overflow-x:auto">
 <table class="t no-dt" style="width:100%;font-size:13px;min-width:820px"><thead><tr>
 <th style="text-align:left">Mensaje</th><th style="text-align:left">Si el cliente tiene «SMS», sale por</th>
 <th style="text-align:center"><i class="fa-solid fa-envelope" style="color:#e8710a"></i> Correo</th><th style="text-align:center"><i class="fa-brands fa-telegram" style="color:#229ed9"></i> Telegram</th>
 <th style="text-align:right">Enviados 30 días</th></tr></thead><tbody>
 {% set ns = namespace(g='') %}{% for f in filas %}{% if f.grupo != ns.g %}{% set ns.g = f.grupo %}<tr class="mc-g"><td colspan="5">{{ f.grupo|upper }}</td></tr>{% endif %}
-<tr><td><b>{{ f.nombre }}</b><br><small style="color:#5a6b85">se guía por la ficha: <select name="{{ f.clave }}__campo" class="mc-campo">{% for k, n in [('tipoaviso', 'Aviso nueva factura'), ('tiporecordatorio', 'Recordatorios de pago')] %}<option value="{{ k }}" {{ 'selected' if f.campo_k == k }}>{{ n }}</option>{% endfor %}</select></small></td>
+<tr><td><b>{{ f.nombre }}</b><br><small style="color:#5a6b85">se guía por la ficha: <select name="{{ f.clave }}__campo" class="mc-campo">{% for k, n in [('tipoaviso', 'Aviso nueva factura'), ('tiporecordatorio', 'Recordatorios de pago')] %}<option value="{{ k }}" {{ 'selected' if f.campo_k == k }}>{{ n }}</option>{% endfor %}</select></small>
+<div class="mc-txt">{% for x in f.textos %}<span><b>{{ x.canal }}:</b> {% if x.id %}<a href="/ajustes/plantillas-formatos/{{ x.id }}" target="_blank">{{ x.nombre }}</a>{% elif x.wa %}<a href="#wa-plantillas">{{ x.nombre }}</a>{% else %}{{ x.nombre }}{% endif %}</span>{% endfor %}</div></td>
 <td><span class="mc-tog"><label class="s"><input type="checkbox" name="{{ f.clave }}__sms" value="1" {{ 'checked' if f.sms }}><i class="fa-solid fa-comment-sms"></i> SMS</label><label class="w"><input type="checkbox" name="{{ f.clave }}__wa" value="1" {{ 'checked' if f.wa }}><i class="fa-brands fa-whatsapp"></i> WhatsApp</label></span></td>
 <td style="text-align:center">{% if f.correo_ok %}<input type="checkbox" name="{{ f.clave }}__correo" value="1" {{ 'checked' if f.correo }}>{% else %}<small style="color:#98a2b3">sin plantilla</small>{% endif %}</td>
 <td style="text-align:center"><input type="checkbox" name="{{ f.clave }}__telegram" value="1" {{ 'checked' if f.telegram }}></td>
@@ -91,12 +97,12 @@ WhatsApp y SMS se configuran en <a href="/ajustes/sms">Ajustes › Mensajeria</a
 <tr class="mc-g"><td colspan="5">PRÓXIMAMENTE</td></tr>
 {% for g, n in proximos %}<tr style="color:#98a2b3"><td>{{ n }}<br><small>{{ g }}</small></td><td colspan="4"><small>Aún no se envía solo: se agrega en una siguiente etapa.</small></td></tr>{% endfor %}
 </tbody></table></div></div>
-<p style="font-size:12px;color:#5a6b85">Los textos se editan en <a href="/ajustes/plantillas">Ajustes › Editor plantillas</a> (SMS nueva factura, SMS recordatorio, SMS de corte, SMS confirmación de pago, SMS bienvenida, SMS servicio reconectado; WhatsApp usa el mismo texto que el SMS salvo que le pongas una plantilla de Meta más abajo).</p>
+<p style="font-size:12px;color:#5a6b85">Los textos se editan en <a href="/ajustes/plantillas-formatos">Ajustes › Editor plantillas</a> (bajo cada mensaje está el nombre de su tarjeta; haz clic para abrirla) (SMS nueva factura, SMS recordatorio, SMS de corte, SMS confirmación de pago, SMS bienvenida, SMS servicio reconectado; WhatsApp usa el mismo texto que el SMS salvo que le pongas una plantilla de Meta más abajo).</p>
 </form>
 
 <form method="post" action="/mensajeria/configuracion/whatsapp" id="wa-plantillas">
 <div class="panel"><div class="panel-cab azul"><i class="fa-brands fa-whatsapp"></i>&nbsp; Plantillas de WhatsApp (Meta) · inventaBOT</div><div class="panel-cuerpo">
-<p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px">El SMS usa su propio texto (<a href="/ajustes/plantillas">Ajustes › Editor plantillas</a>). WhatsApp oficial solo deja escribir primero con una <b>plantilla aprobada por Meta</b>:
+<p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px">El SMS usa su propio texto (<a href="/ajustes/plantillas-formatos">Ajustes › Editor plantillas</a>). WhatsApp oficial solo deja escribir primero con una <b>plantilla aprobada por Meta</b>:
 crea la plantilla en Meta / Chatwoot con variables {{ '{{1}}' }}, {{ '{{2}}' }}… y aquí pon su <b>nombre exacto</b> y qué dato va en cada variable, en orden. Si dejas el nombre vacío, ese aviso va por WhatsApp como texto libre (igual que el SMS), que solo llega si el cliente escribió en las últimas 24 h.</p>
 <div style="overflow-x:auto"><table class="t no-dt" style="width:100%;font-size:12.5px"><tr><th>Aviso</th><th>Nombre de la plantilla en Meta</th><th>Idioma</th><th>Categoría</th><th>Variables en orden ({{ '{{1}}' }}, {{ '{{2}}' }}…)</th><th>Final del enlace del botón (opcional)</th></tr>
 {% for t in filas %}{% set w = wapl.get(t.clave, {}) %}<tr><td><b>{{ t.nombre }}</b></td>
@@ -126,4 +132,7 @@ document.querySelectorAll('.wa-chip').forEach(a=>a.addEventListener('click',()=>
 {% for s in prueba.salidas %}<tr><td>{{ {'sms': 'SMS', 'wa': 'WhatsApp', 'correo': 'Correo', 'telegram': 'Telegram'}[s.canal] }}</td><td>{{ s.destino or '(sin dato: no se envía)' }}</td><td>{{ s.texto }}</td></tr>{% endfor %}</table>
 {% else %}<p style="color:#5a6b85">No le llega nada (ficha desactivada o ningún canal marcado para este mensaje).</p>{% endif %}{% endif %}{% endif %}
 </div></div>
+<script>document.querySelectorAll('.mc-campo').forEach(function(sel){sel.addEventListener('change',function(){
+var g={tipoaviso:[],tiporecordatorio:[]};document.querySelectorAll('.mc-campo').forEach(function(x){g[x.value].push(x.closest('td').querySelector('b').textContent);});
+document.querySelectorAll('.mc-lista').forEach(function(l){l.textContent=g[l.dataset.k].join(' · ')||'—';});});});</script>
 {% endblock %}

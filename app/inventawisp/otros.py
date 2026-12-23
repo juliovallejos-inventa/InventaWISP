@@ -514,8 +514,9 @@ def sms_enviados(request: Request, ver: str = ""):
     notificar.tablas()
     cond = "WHERE m.proveedor=12 AND e.estado='failed'" if ver == "fallidos" else ""
     lista = filas("SELECT m.id, u.nombre cliente, m.enviado fecha, m.ndestino, m.stado, m.proveedor gateway, m.mensaje, m.error log, "
-                  "e.estado wa FROM smsmensajes m LEFT JOIN usuarios u ON u.id=m.user LEFT JOIN iw_msg_wa_estado e ON e.cola_id=m.id "
+                  "m.adjunto, e.estado wa FROM smsmensajes m LEFT JOIN usuarios u ON u.id=m.user LEFT JOIN iw_msg_wa_estado e ON e.cola_id=m.id "
                   f"{cond} ORDER BY m.id DESC LIMIT 300")
+    nombres = {t[0]: t[1] for t in notificar.TIPOS} | {t[0]: t[1] for t in getattr(notificar, "ALERTAS", [])}
     for x in lista:
         st = (x["stado"] or "").lower()
         if int(x["gateway"] or 0) == 12 and st == "enviado" and x["wa"]:
@@ -524,6 +525,10 @@ def sms_enviados(request: Request, ver: str = ""):
                             else "#e69a28" if st == "pendiente" else "#e05545")
         x["stado"] = st.upper()
         x["gateway"] = {12: "WhatsApp", 20: "Telegram"}.get(int(x["gateway"] or 0), "SMS")
+        a = x.pop("adjunto", None) or ""
+        x["tipo"] = (nombres.get(a[5:], a[5:]) if a.startswith("auto:") else
+                     "Alerta: " + nombres.get(a[7:], a[7:]) if a.startswith("alerta:") else "Envío masivo" if a.startswith("masivo:")
+                     else "Prueba" if a == "prueba" else "Manual / sistema")
     r30 = fila("SELECT COUNT(*) n, SUM(estado IN ('delivered','read')) ent, SUM(estado='read') leidos, SUM(estado='failed') fallos "
                "FROM iw_msg_wa_estado WHERE enviado >= NOW() - INTERVAL 30 DAY") or {}
     nota = "«Volver enviar» manda el mensaje en el momento por el mismo canal."
@@ -533,7 +538,7 @@ def sms_enviados(request: Request, ver: str = ""):
                  + ("— <a href='/mensajeria/enviados'>ver todos</a>" if ver == "fallidos" else "— <a href='/mensajeria/enviados?ver=fallidos'>ver los que fallaron</a> para revisar esos números"))
     return _pagina(request, "lista.html", titulo="WHATSAPP QUE FALLARON" if ver == "fallidos" else "SMS ENVIADOS", pk="id", filas=lista,
                    columnas=[("id", "ID", ""), ("cliente", "Cliente", ""), ("fecha", "Fecha", ""), ("ndestino", "Nº Destino", ""),
-                             ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("mensaje", "Mensaje", ""), ("log", "Log", "")],
+                             ("stado", "Estado", "lbl"), ("gateway", "Gateway", ""), ("tipo", "Tipo de mensaje", ""), ("mensaje", "Mensaje", ""), ("log", "Log", "")],
                    acciones=[{"post": "/mensajeria/enviados/{id}/reenviar", "titulo": "Volver enviar", "icono": "fa-solid fa-rotate-right",
                               "confirma": "¿Volver a enviar este mensaje? Sale en el momento."}],
                    nota=nota)

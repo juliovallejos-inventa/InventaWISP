@@ -764,8 +764,8 @@ def alerta_router(caido: bool, nodo: str, ip: str, prueba: bool = False) -> dict
                 with engine.begin() as c:
                     for n in cel:
                         c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
-                                       "VALUES (0, NOW(), :n, 'pendiente', :m, :p, '', '', NOW(), 0, :f)"),  # w=0: a cualquier hora
-                                  {"n": n, "m": _lat1(msj)[:1000], "p": prov, "f": json.dumps(tpl, ensure_ascii=False) if tpl else ""})
+                                       "VALUES (0, NOW(), :n, 'pendiente', :m, :p, '', :a, NOW(), 0, :f)"),  # w=0: a cualquier hora
+                                  {"a": f"alerta:{t[0]}", "n": n, "m": _lat1(msj)[:1000], "p": prov, "f": json.dumps(tpl, ensure_ascii=False) if tpl else ""})
                     anotar(c, canal)
                 res[canal] = len(cel)
             except Exception:  # noqa: BLE001
