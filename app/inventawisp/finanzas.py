@@ -600,7 +600,7 @@ def cobrar_anterior(request: Request, fid: int):
 @r.post("/facturas/{fid:int}/eliminar")
 def eliminar_factura(request: Request, fid: int):
     """Eliminar una factura sin pagos (como el botón Eliminar de MikroWISP)."""
-    f = fila("SELECT estado, idcliente FROM facturas WHERE id=:i", i=fid)
+    f = fila("SELECT estado, idcliente, total FROM facturas WHERE id=:i", i=fid)
     if not f:
         return _ir(crud.volver_ref(request, "/facturas"), error="Factura no encontrada")
     if valor("SELECT COUNT(*) FROM operaciones WHERE nfactura=:i", i=fid):
@@ -609,7 +609,7 @@ def eliminar_factura(request: Request, fid: int):
         c.execute(text("DELETE FROM facturaitems WHERE idfactura=:i"), {"i": fid})
         c.execute(text("DELETE FROM facturas WHERE id=:i"), {"i": fid})
         c.execute(text("UPDATE saldos SET iddestino=0, estado='no cobrado' WHERE iddestino=:i"), {"i": fid})
-    crud.log(int(f["idcliente"]), _op(request), f"Factura eliminada - Nº: {fid}")
+    crud.log(int(f["idcliente"]), _op(request), f"Factura eliminada - Nº: {fid} (S/ {float(f['total'] or 0):.2f}, estaba {f['estado']})")
     return _ir(crud.volver_ref(request, "/facturas"), ok=f"Factura Nº {fid} eliminada")
 
 
