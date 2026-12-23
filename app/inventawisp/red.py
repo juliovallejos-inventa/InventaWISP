@@ -99,9 +99,7 @@ def routers(request: Request):
                              {"url": "/red/routers/{id}/proteger", "titulo": "Proteger Router (Bloquea el acceso externo del webproxy y DNS caché)",
                               "icono": "fa-solid fa-shield-halved", "modal": "lg"},
                              {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
-                              "icono": "fa-solid fa-screwdriver-wrench"},
-                             {"url": "/red/routers/comandos-api?router={id}", "titulo": "Comandos para habilitar la API en el MikroTik",
-                              "icono": "fa-solid fa-terminal", "modal": "lg"}],
+                              "icono": "fa-solid fa-screwdriver-wrench"}],
                    barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>'
                          + (' <a class="btn" href="/red/routers/usuarios"><i class="fa-solid fa-users-gear"></i> Usuarios de routers</a>' if _es_admin(request) else ""),
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
@@ -128,7 +126,6 @@ def _tabla_respaldo() -> str:
         f'<td class="acc" style="white-space:nowrap"><form method="post" action="/red/routers/respaldo/{x["id"]}/probar" style="display:inline">'
         f'<button class="ib" title="Probar conexión"><i class="fa-solid fa-plug-circle-check"></i></button></form>'
         f'<a class="ib" href="/red/routers/respaldo/{x["id"]}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>'
-        f'<a class="ib" href="/red/routers/comandos-api?respaldo={x["id"]}" data-modal="lg" title="Comandos para habilitar la API en el MikroTik"><i class="fa-solid fa-terminal"></i></a>'
         f'<form method="post" action="/red/routers/respaldo/{x["id"]}/eliminar" style="display:inline" onsubmit="return confirm(\'¿Quitar este router de los respaldos?\')">'
         f'<button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>' for x in filas_)
     if not cuerpo:
