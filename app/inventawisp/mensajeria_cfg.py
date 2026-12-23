@@ -303,9 +303,7 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
             pl["nombre"] = wa_nombre
         pl.update(variables="nombre_nodo,fecha", boton="", idioma=wa_idioma or "es", categoria=pl.get("categoria") or "UTILITY")
         for k in ("sms", "wa", "correo", "telegram"):
-            if not marcado[k]:
-                continue
-            x = {"canal": k}
+            x = {"canal": k, "activo": bool(marcado[k])}
             if k in ("sms", "wa"):
                 x["destino"] = ", ".join(cel) or "(sin celulares del personal)"
             if k == "sms":
@@ -343,9 +341,11 @@ def vista(request: Request, tipo: str, sms: int = 0, wa: int = 0, correo: int = 
     pl.setdefault("categoria", "UTILITY")
     pl["idioma"] = wa_idioma or pl.get("idioma") or "es"
     for k in ("sms", "wa", "correo", "telegram"):
-        if not marcado[k] or (k == "correo" and not t[6]):
+        x = {"canal": k, "ficha": _FICHA_CANAL[k], "activo": bool(marcado[k])}
+        if k == "correo" and not t[6]:
+            x.update(activo=False, sin_plantilla=True, texto="Este aviso no tiene plantilla de correo.")
+            out.append(x)
             continue
-        x = {"canal": k, "ficha": _FICHA_CANAL[k]}
         if k == "correo":
             if t[6] in ("factura", "pago") and fid:
                 from .diseno import correo_html

@@ -24,6 +24,7 @@
 .mv-wa{background:#e7f8dc;border-radius:4px 12px 12px 12px;padding:10px 12px;max-width:520px;white-space:pre-wrap;box-shadow:0 1px 1px rgba(0,0,0,.08)}.mv-wa .h{font-weight:bold;margin-bottom:4px}.mv-wa .p{color:#6b7a90;font-size:11.5px;margin-top:6px}
 .mv-wa .bt{margin-top:8px;border-top:1px solid #cfe9bf;padding-top:6px;color:#0a84c6;text-align:center;font-size:12.5px}
 .mv-tg{background:#e3f2fd;border-radius:12px 12px 12px 4px;padding:10px 12px;max-width:520px;white-space:pre-wrap}
+.mv-c.off{opacity:.55;filter:grayscale(1)}.mv-c.off h4{background:#f3f4f6}.mv-off{margin-left:8px;font-size:10.5px;font-weight:700;background:#e5e7eb;color:#4b5563;border-radius:10px;padding:1px 8px;text-transform:uppercase;filter:none}
 .mv-nota{font-size:11.5px;color:#a15c00;margin-top:6px}.mv-co iframe{width:100%;height:440px;border:1px solid #e5eaf2;border-radius:8px;background:#fff}
 .mc-txt{font-size:11px;color:#5a6b85;margin-top:3px;display:flex;flex-wrap:wrap;gap:2px 10px}.mc-txt a{color:#2f6fd6}
 .mc-guia{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}.mc-guia>div{background:#f5f8fe;border:1px solid #dbe5f6;border-radius:8px;padding:9px 12px;font-size:12.5px}
@@ -168,10 +169,11 @@ let r;try{r=await (await fetch('/mensajeria/configuracion/vista.json?'+q)).json(
 if(r.error){cu.textContent=r.error;return}
 M.querySelector('.cab b').textContent='Así se enviaría: '+r.nombre;cu.textContent='';
 const i=el('div','',null);i.style.cssText='font-size:12.5px;color:#5a6b85';i.textContent=r.ejemplo+(r.info&&r.info.campo?' Se guía por «'+r.info.campo+'» de la ficha.':'')+' Usa lo marcado en pantalla (aunque no lo hayas guardado).';cu.appendChild(i);
-if(!r.salidas.length){cu.appendChild(el('div','mv-nota','No tiene ningún canal marcado: este aviso no se envía.'))}
-r.salidas.forEach(s=>{const b=el('div','mv-c'),h=el('h4');const hi=el('span');const ic=el('i',IC[s.canal]);hi.appendChild(ic);hi.appendChild(document.createTextNode(' '+N[s.canal]));h.appendChild(hi);
+if(!r.salidas.some(s=>s.activo)){cu.appendChild(el('div','mv-nota','No tiene ningún canal marcado: este aviso no se envía.'))}
+r.salidas.forEach(s=>{const b=el('div','mv-c'+(s.activo?'':' off')),h=el('h4');const hi=el('span');const ic=el('i',IC[s.canal]);hi.appendChild(ic);hi.appendChild(document.createTextNode(' '+N[s.canal]));if(!s.activo)hi.appendChild(el('span','mv-off',s.sin_plantilla?'Sin plantilla':'Desactivado'));h.appendChild(hi);
 const sm=el('small','',s.ficha?'Llega si la ficha dice: '+s.ficha:(s.destino?'Para: '+s.destino:''));h.appendChild(sm);if(s.editar){const e=el('a','ed','✏ Editar texto');e.href=s.editar;e.dataset.modal='lg';e.addEventListener('click',()=>{M.style.display='none'});sm.appendChild(e)}else if(s.canal==='wa'){const e=el('a','ed','✏ Editar plantilla');e.href='javascript:;';e.addEventListener('click',()=>{M.style.display='none';irWa(t)});sm.appendChild(e)}b.appendChild(h);const bd=el('div','mv-b');
-if(s.canal==='correo'){const a=el('div','',null);a.innerHTML='';const st=el('b','','Asunto: ');a.appendChild(st);a.appendChild(document.createTextNode(s.asunto||''));if(s.adjunto){a.appendChild(document.createTextNode('  📎 '+s.adjunto))}
+if(s.sin_plantilla){bd.appendChild(el('div','',s.texto))}
+else if(s.canal==='correo'){const a=el('div','',null);a.innerHTML='';const st=el('b','','Asunto: ');a.appendChild(st);a.appendChild(document.createTextNode(s.asunto||''));if(s.adjunto){a.appendChild(document.createTextNode('  📎 '+s.adjunto))}
 bd.appendChild(a);const w=el('div','mv-co');const f=document.createElement('iframe');f.setAttribute('sandbox','');f.srcdoc=s.html||'';w.appendChild(f);w.style.marginTop='8px';bd.appendChild(w)}
 else{const m=el('div',s.canal==='wa'?'mv-wa':s.canal==='telegram'?'mv-tg':'mv-sms');if(s.encabezado)m.appendChild(el('div','h',s.encabezado));m.appendChild(document.createTextNode(s.texto||''));
 if(s.pie)m.appendChild(el('div','p',s.pie));if(s.boton)m.appendChild(el('div','bt','🔗 Botón: '+s.boton));bd.appendChild(m);
