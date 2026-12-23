@@ -82,6 +82,7 @@ def routers(request: Request):
         "SELECT sv.id, sv.nodo, sv.ip, sv.port_web, sv.modelo, sv.version, sv.estado, sv.mantenimiento, sv.seguridad, sv.velocidad, "
         " (SELECT COUNT(*) FROM tblservicios s WHERE s.nodo=sv.id) clientes FROM server sv ORDER BY sv.nodo")
     from .proteger import corazones
+    from .temas_usuarios import _es_admin
     cz = corazones([int(x["id"]) for x in lista])
     for x in lista:
         x["nombre_html"] = (f'<a href="/red/routers/{x["id"]}">{x["nodo"]}</a> {cz[int(x["id"])]}<br>'
@@ -101,7 +102,8 @@ def routers(request: Request):
                               "icono": "fa-solid fa-screwdriver-wrench"},
                              {"url": "/red/routers/comandos-api?router={id}", "titulo": "Comandos para habilitar la API en el MikroTik",
                               "icono": "fa-solid fa-terminal", "modal": "lg"}],
-                   barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>',
+                   barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>'
+                         + (' <a class="btn" href="/red/routers/usuarios"><i class="fa-solid fa-users-gear"></i> Usuarios de routers</a>' if _es_admin(request) else ""),
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
                         "Versión y modelo: se leen del router cada hora. <b>Reparar</b> compara los clientes con el MikroTik: explica qué falta, a quién afecta y las líneas exactas, y solo escribe al confirmar. "
                         "<b>Proteger</b> bloquea el web-proxy y el DNS en los enlaces que elijas: muestra las líneas exactas y solo escribe al confirmar. "

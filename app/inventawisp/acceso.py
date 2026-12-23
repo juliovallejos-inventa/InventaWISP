@@ -27,6 +27,7 @@ _R = [
     (G, r"/red/routers", ["gestion_red/router/menu"]),
     (A, r"/red/routers/nuevo", ["gestion_red/router/nuevo"]),
     (G, r"/red/routers/comandos-api(/ip\.json)?", ["gestion_red/router/nuevo", "gestion_red/router/editar"]),
+    (A, r"/red/routers/usuarios(/(leer|aplicar|retiros|cancelar)\.json)?", ["gestion_red/router/editar"]),  # además solo rol Administrador (router_usuarios)
     (P, rf"/red/routers/respaldo/{N}/eliminar", ["gestion_red/router/eliminar"]),
     (A, rf"/red/routers/respaldo/{N}(/probar)?", ["gestion_red/router/editar"]),
     (G, rf"/red/routers/respaldo/{N}/(vivo|log)\.json", ["gestion_red/router/editar"]),

@@ -468,6 +468,12 @@ def _bucle():
                 ejecutar()
         except Exception:  # noqa: BLE001
             pass
+        try:
+            if vuelta % 15 == 0:  # usuarios de MikroTik desactivados por «Reemplazar»: intentos de ingreso y plazo
+                from . import router_retiro
+                router_retiro.vigilar()
+        except Exception:  # noqa: BLE001
+            pass
         vuelta += 1
         time.sleep(60)
 
