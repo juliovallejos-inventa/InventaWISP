@@ -308,6 +308,7 @@ _R = [
     (P, rf"/facturas/{N}/anular", ["finanzas/facturas/anular", "clientes/facturacion/null-factura"]),
     (P, rf"/facturas/{N}/eliminar", ["finanzas/facturas/eliminar", "clientes/facturacion/eliminar-factura"]),
     (A, rf"/facturas/{N}/editar", ["finanzas/facturas/editar", "clientes/facturacion/editar-factura"]),
+    (P, rf"/facturas/{N}/cobrar-anterior", ["finanzas/facturas/pagar", "clientes/facturacion/pagar-factura", "finanzas/registrar-pago/pagar"]),
     (G, rf"/facturas/{N}/pagar", ["finanzas/facturas/pagar", "clientes/facturacion/pagar-factura", "finanzas/registrar-pago/pagar"]),
     (G, r"/pagos/nuevo", ["finanzas/registrar-pago/menu"]),
     (P, r"/pagos/nuevo", ["finanzas/registrar-pago/pagar", "finanzas/facturas/pagar", "clientes/facturacion/pagar-factura"]),

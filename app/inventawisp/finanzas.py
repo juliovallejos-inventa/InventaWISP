@@ -584,6 +584,19 @@ def anular(request: Request, fid: int):
     return _ir(crud.volver_ref(request, f"/facturas/{fid}"), ok="Factura anulada")
 
 
+@r.post("/facturas/{fid:int}/cobrar-anterior")
+def cobrar_anterior(request: Request, fid: int):
+    """Factura «ANTERIOR» (deuda de una ficha antigua que se unió, apartada de la deuda actual): vuelve a «No pagado», solo
+    esa, para poder cobrarla, editarla o anularla. No registra ningún pago ni emite comprobante."""
+    f = fila("SELECT idcliente, total FROM facturas WHERE id=:i", i=fid)
+    with engine.begin() as c:
+        n = c.execute(text("UPDATE facturas SET estado='No pagado' WHERE id=:i AND estado='anterior'"), {"i": fid}).rowcount if f else 0
+    if not n:
+        return _ir(crud.volver_ref(request, f"/facturas/{fid}"), error="Esta factura no está marcada como ANTERIOR")
+    crud.log(int(f["idcliente"]), _op(request), f"Factura anterior vuelve a No pagado para cobrarla - Factura ID: {fid} (S/ {float(f['total'] or 0):.2f})")
+    return _ir(crud.volver_ref(request, f"/facturas/{fid}"), ok=f"La factura Nº {fid} ya está en No pagado: ahora puedes cobrarla")
+
+
 @r.post("/facturas/{fid:int}/eliminar")
 def eliminar_factura(request: Request, fid: int):
     """Eliminar una factura sin pagos (como el botón Eliminar de MikroWISP)."""
