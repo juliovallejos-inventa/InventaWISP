@@ -12,12 +12,15 @@ puerto del web-proxy coincide con el de una administración del router, no se ap
 import hashlib
 import ipaddress
 import re
+from datetime import datetime
+from html import escape
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import text
 
 from . import crud, mikrotik
-from .db import fila
+from .db import engine, fila, filas, una_vez
 
 r = APIRouter()
 MARCA = "InventaWISP: proteger"
@@ -68,7 +71,9 @@ def leer(api, wan: str = "") -> dict:
     reglas = api.leer("/ip/firewall/filter/print", "=.proplist=.id,chain,action,comment,protocol,dst-port,in-interface,in-interface-list,disabled,dynamic")
     nat = api.leer("/ip/firewall/nat/print", "=.proplist=chain,action,to-ports,in-interface,disabled")
     # solo los de administración: RouterOS recientes también listan ahí el DNS, el web-proxy y las conexiones abiertas
-    servicios = {x.get("port", ""): x["name"] for x in api.leer("/ip/service/print", "=.proplist=name,port") if x.get("name") in ADMIN}
+    admin = [x for x in api.leer("/ip/service/print", "=.proplist=name,port,disabled") if x.get("name") in ADMIN]
+    servicios = {x.get("port", ""): x["name"] for x in admin if x.get("disabled") != "true"}
+    apagados = {x.get("port", ""): x["name"] for x in admin if x.get("disabled") == "true"}
     ospf = _enlaces_ospf(api)
     try:
         ruta = mikrotik.wan_detectada(api)
@@ -94,7 +99,7 @@ def leer(api, wan: str = "") -> dict:
                         "marcado": n in en_lista if miembros else bool(motivos)})
     enlaces.sort(key=lambda x: (not x["marcado"], not x["propuesto"], x["nombre"].lower()))
     return {"proxy_puerto": px.get("port", ""), "proxy_activo": px.get("enabled") == "true",
-            "dns_remoto": dns.get("allow-remote-requests") == "true", "reglas": reglas, "servicios": servicios, "enlaces": enlaces,
+            "dns_remoto": dns.get("allow-remote-requests") == "true", "reglas": reglas, "servicios": servicios, "apagados": apagados, "enlaces": enlaces,
             "lista": lista, "miembros": miembros,
             "avisos_corte": [x for x in nat if x.get("action") == "redirect" and x.get("disabled") != "true"]}
 
@@ -191,6 +196,10 @@ def planear(d: dict, enlaces: list[str], puerto_api: int) -> dict:
             avisos.append(f"El aviso de corte de este router recibe clientes directamente por {n}: si lo bloqueas ahí, esos clientes no verán el aviso.")
         if e["tipo"] == "bridge":
             avisos.append(f"{n} es un bridge: confirma que no entren clientes por ahí.")
+    for p in dict.fromkeys(puerto.split(",") + ["53"]):  # p. ej. Motupe y Jaén: www apagado en el 8080, igual que el web-proxy
+        if p in d["apagados"]:
+            avisos.append(f"El servicio {d['apagados'][p]} está apagado y tiene el puerto {p}. No te afecta ahora; si algún día lo enciendes "
+                          "en ese puerto, no se podrá entrar a él por los enlaces marcados.")
     if d["dns_remoto"]:
         avisos.append("Este router responde DNS a otros equipos. Los que lo consulten a través de los enlaces marcados dejarán de recibir respuesta.")
     lineas = [linea(x) for x in agregar + quitar]
@@ -207,6 +216,79 @@ def planear_quitar(d: dict) -> list[dict]:
     if d["lista"] and _nuestra(d["lista"]):
         ops += [_remove(MIEMBROS, x) for x in d["miembros"]] + [_remove(LISTAS, d["lista"])]
     return ops
+
+
+# ---------------------------------------------------------------- corazón de la lista (Julio 23/12)
+VIGENCIA_H = 24  # pasado este tiempo sin poder leer el router, el corazón vuelve a «sin comprobar»
+CORAZONES = {"si": ("fa-solid fa-heart", "#2e9e44", "Protegido"),
+             "parcial": ("fa-solid fa-heart-crack", "#e08a00", "Protección incompleta"),
+             "no": ("fa-solid fa-heart", "#e05545", "Sin proteger"),
+             "na": ("fa-solid fa-heart-circle-exclamation", "#7a5cc0", "No se puede proteger"),
+             "": ("fa-regular fa-heart", "#8a94a0", "Sin comprobar")}
+
+
+@una_vez
+def _tabla():
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_router_proteger (server_id INT PRIMARY KEY, estado VARCHAR(10) NOT NULL, "
+                       "detalle VARCHAR(500) NOT NULL DEFAULT '', revisado DATETIME NOT NULL)"))
+
+
+def evaluar(d: dict, puerto_api: int) -> tuple[str, str]:
+    """(estado, detalle) con lo que hay puesto en el router: si / parcial / no / na (no aplicable)."""
+    miembros = [x.get("interface", "") for x in d["miembros"] if x.get("disabled") != "true"]
+    if not planear_quitar(d):
+        try:
+            planear(d, [x["nombre"] for x in d["enlaces"] if x["propuesto"]], puerto_api)
+        except NoAplicable as e:
+            return "na", str(e)
+        return "no", ""
+    faltan = [x["nombre"] for x in d["enlaces"] if x["propuesto"] and x["nombre"] not in miembros]
+    try:
+        completo = bool(miembros) and not planear(d, miembros, puerto_api)["lineas"]
+    except NoAplicable as e:
+        return "parcial", str(e)
+    if not completo:
+        return "parcial", "Faltan reglas o hay reglas anteriores: abre Proteger para ver qué falta"
+    return ("parcial", "Enlaces sin bloquear: " + ", ".join(faltan)) if faltan else ("si", "Enlaces: " + ", ".join(miembros))
+
+
+def comprobar(rid: int, api) -> None:
+    """Lee el router y guarda su estado para la lista. Lo llaman la revisión de cada hora y la ventana Proteger."""
+    _guardar_estado(rid, leer(api, mikrotik.wan_guardada(rid)))
+
+
+def _guardar_estado(rid: int, d: dict) -> None:
+    _tabla()
+    estado, detalle = evaluar(d, _puerto_api(rid))
+    with engine.begin() as c:
+        c.execute(text("REPLACE INTO iw_router_proteger (server_id, estado, detalle, revisado) VALUES (:i, :e, :d, :r)"),
+                  {"i": rid, "e": estado, "d": detalle[:500], "r": datetime.now().replace(microsecond=0)})
+
+
+def _releer(rid: int, api) -> None:
+    """Después de aplicar o quitar: si la lectura falla, el corazón queda «sin comprobar» en vez de mostrar lo anterior."""
+    try:
+        comprobar(rid, api)
+    except Exception:  # noqa: BLE001
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM iw_router_proteger WHERE server_id=:i"), {"i": rid})
+
+
+def _corazon(rid: int, x: dict | None) -> str:
+    fecha = x["revisado"].strftime("%d/%m/%Y %H:%M") if x else ""
+    vigente = bool(x) and (datetime.now() - x["revisado"]).total_seconds() < VIGENCIA_H * 3600
+    icono, color, nombre = CORAZONES[x["estado"] if vigente else ""]
+    t = nombre + (f". {x['detalle']}" if vigente and x["detalle"] else "") + \
+        (f". Comprobado: {fecha}" if vigente else (f". Última lectura: {fecha}" if x else ""))
+    return f'<i class="{icono}" data-corazon="{rid}" role="img" style="color:{color}" title="{escape(t)}" aria-label="{escape(t)}"></i>'
+
+
+def corazones(ids: list[int]) -> dict[int, str]:
+    """HTML del corazón de cada router con lo último guardado: no consulta ningún router."""
+    _tabla()
+    g = {int(x["server_id"]): x for x in filas("SELECT * FROM iw_router_proteger")}
+    return {i: _corazon(i, g.get(i)) for i in ids}
 
 
 # ---------------------------------------------------------------- escritura
@@ -286,10 +368,11 @@ def leer_json(rid: int):
             d = leer(api, mikrotik.wan_guardada(rid))
         finally:
             api.cerrar()
+        _guardar_estado(rid, d)
     except Exception as e:  # noqa: BLE001
         return _error(f"No se pudo leer el router: {e}")
     return JSONResponse({"ok": True, "enlaces": d["enlaces"], "proxy_puerto": d["proxy_puerto"], "proxy_activo": d["proxy_activo"],
-                         "dns_remoto": d["dns_remoto"], "puestas": len(planear_quitar(d))})
+                         "dns_remoto": d["dns_remoto"], "puestas": len(planear_quitar(d)), "corazon": corazones([rid])[rid]})
 
 
 @r.post("/red/routers/{rid:int}/proteger")
@@ -323,7 +406,9 @@ def _proteger(rid: int, op: int, enlaces: list[str], huella: str):
             fallas = aplicar(api, plan, lambda: mikrotik.conectar(rid))
         except Exception as e:  # noqa: BLE001
             crud.log(0, op, f"Proteger router {sv['nodo']}: falló ({e})")
+            _releer(rid, api)
             return _error(f"No se pudo proteger: {e}")
+        _releer(rid, api)
     except NoAplicable as e:
         return _error(str(e))
     except Exception as e:  # noqa: BLE001
@@ -360,6 +445,7 @@ def _quitar(rid: int, op: int, huella: str):
                     return _error("El router cambió desde la vista previa y no se quitó nada. Revisa y confirma otra vez.")
                 return JSONResponse({"ok": True, **previa})
             fallas = _quitar_ops(api, ops)
+            _releer(rid, api)
         finally:
             api.cerrar()
     except Exception as e:  # noqa: BLE001

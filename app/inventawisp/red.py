@@ -81,8 +81,10 @@ def routers(request: Request):
     lista = filas(
         "SELECT sv.id, sv.nodo, sv.ip, sv.port_web, sv.modelo, sv.version, sv.estado, sv.mantenimiento, sv.seguridad, sv.velocidad, "
         " (SELECT COUNT(*) FROM tblservicios s WHERE s.nodo=sv.id) clientes FROM server sv ORDER BY sv.nodo")
+    from .proteger import corazones
+    cz = corazones([int(x["id"]) for x in lista])
     for x in lista:
-        x["nombre_html"] = (f'<a href="/red/routers/{x["id"]}">{x["nodo"]}</a><br>'
+        x["nombre_html"] = (f'<a href="/red/routers/{x["id"]}">{x["nodo"]}</a> {cz[int(x["id"])]}<br>'
                             f'<small style="color:#b86e00;white-space:nowrap">{_subtitulo(x["seguridad"], x["velocidad"])}</small>')
         x["estado_color"] = "#43a047" if x["estado"] == "CONECTADO" else "#e05545"
         if int(x["mantenimiento"] or 0):
@@ -101,7 +103,9 @@ def routers(request: Request):
                    barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>',
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
                         "Versión y modelo: se leen del router cada hora. <b>Reparar</b> primero muestra lo que haría y solo escribe al confirmar. "
-                        "<b>Proteger</b> bloquea el web-proxy y el DNS en los enlaces que elijas: muestra las líneas exactas y solo escribe al confirmar.",
+                        "<b>Proteger</b> bloquea el web-proxy y el DNS en los enlaces que elijas: muestra las líneas exactas y solo escribe al confirmar. "
+                        "Corazón: verde, protegido; naranja partido, incompleto; rojo, sin proteger; morado, no se puede proteger; gris, sin comprobar. Se revisa cada hora; "
+                        "pasa el cursor por encima para ver el detalle y la fecha.",
                    pie=_tabla_respaldo() + _DIALOGO_ROUTER)
 
 

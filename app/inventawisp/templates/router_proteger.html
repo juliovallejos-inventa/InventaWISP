@@ -35,6 +35,8 @@ async function previa(){const t=++turno,d=datos();huella='';$('rp-ok').disabled=
  if(![...d.keys()].length){z.innerHTML='';z.append(el('div','Marca al menos un enlace. Con la lista vacía no se bloquearía nada.','aviso'));return}
  z.innerHTML='';z.append(el('div','Preparando las líneas…','aviso'));const r=await pedir(U,d);if(t===turno)pintar(r)}
 async function cargar(){const r=await pedir(U+'/leer.json');if(!r.ok){estado(r.salida,'err');$('rp-con').hidden=true;return false}
+ /* corazón de la lista que está detrás de la ventana */
+ try{const h=window.parent.document.querySelector('[data-corazon="{{ sv.id }}"]');if(h&&r.corazon)h.outerHTML=r.corazon}catch(e){}
  const z=$('rp-enl');z.innerHTML='';r.enlaces.forEach(x=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=x.nombre;i.checked=x.marcado;i.onchange=previa;
   const s=el('span');s.append(el('b',x.nombre),' ',el('small',[x.tipo,x.comentario,x.activa?'':'sin enlace',...x.motivos].filter(Boolean).join(' · ')));l.append(i,s);z.append(l)});
  estado('Web-proxy '+(r.proxy_activo?'activo':'apagado')+' en el puerto '+(r.proxy_puerto||'?')+'. DNS para otros equipos: '+(r.dns_remoto?'activo':'apagado')+'.');

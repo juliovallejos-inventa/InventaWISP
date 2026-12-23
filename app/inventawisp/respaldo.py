@@ -291,8 +291,8 @@ def revisar_routers():
 
 
 def actualizar_versiones():
-    """Versión real de RouterOS de cada router (lo que muestra la lista de routers)."""
-    from . import mikrotik as mk
+    """Versión real de RouterOS de cada router (lo que muestra la lista de routers) y si está protegido."""
+    from . import mikrotik as mk, proteger
     for r in filas("SELECT id FROM iw_routers_respaldo WHERE activo=1"):
         try:
             api = mk.conectar_respaldo(int(r["id"]))
@@ -310,6 +310,10 @@ def actualizar_versiones():
             api = mk.conectar(int(sv["id"]))
             try:
                 v = (api.leer("/system/resource/print", "=.proplist=version,board-name") or [{}])[0]
+                try:  # corazón de la lista de routers (solo lectura)
+                    proteger.comprobar(int(sv["id"]), api)
+                except Exception:  # noqa: BLE001 - queda lo último guardado, que vence solo
+                    pass
             finally:
                 api.cerrar()
             with engine.begin() as c:
