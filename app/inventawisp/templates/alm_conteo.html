@@ -85,6 +85,7 @@ const lista=(()=>{const tb=$('cn-items'),cu=tb.tBodies[0],ABIERTO={{ 'true' if c
  const cargar=async()=>{try{const r=await fetch('/almacen/conteos/'+CID+'/items.json',{credentials:'same-origin'});if(!r.ok)throw 0;const d=(await r.json()).items.map(prep),ya=new Set(d.map(o=>o.id));
    D=D.filter(o=>!ya.has(o.id)).concat(d);listo=true;pintar()}
   catch(e){vacio('');const td=cu.querySelector('td');td.innerHTML='No se pudo cargar la lista. <a href="javascript:;">Reintentar</a>';td.querySelector('a').onclick=()=>{vacio('Cargando…');cargar()}}};
+ const ini=new URLSearchParams(location.search).get('buscar');if(ini){$('cn-bus').value=ini;gq=sinT(ini)}
  cargar();
  return {agregar:o=>{D.unshift(prep(o));nuevos.add(o.id);pintar()}}})();
 let P=null;const q=$('cn-q');if(!q)return;

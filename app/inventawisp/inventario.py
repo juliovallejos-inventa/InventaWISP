@@ -778,7 +778,16 @@ def conteos(request: Request):
     tablas_conteo()
     lista = filas("SELECT c.*, a.nombre almacen, l.nombre quien, (SELECT COUNT(*) FROM iw_alm_conteo_items i WHERE i.conteo_id=c.id) items "
                   "FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id LEFT JOIN login l ON l.id=c.creado_por ORDER BY c.id DESC")
-    return _pagina(request, "alm_conteos.html", paso="conteo", titulo="Conteo de inventario", lista=lista, alms=_almacenes_act())
+    serie = str(request.query_params.get("serie") or "").strip()[:60]
+    hallados = []
+    if len(serie) >= 3:
+        patron = serie.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        hallados = filas("SELECT i.serie, i.ubicacion, i.creado, p.producto, c.id cid, c.nombre conteo, c.estado, a.nombre almacen, l.nombre quien "
+                         "FROM iw_alm_conteo_items i JOIN iw_alm_conteos c ON c.id=i.conteo_id JOIN productos p ON p.id=i.producto_id "
+                         "LEFT JOIN iw_almacenes a ON a.id=c.almacen_id LEFT JOIN login l ON l.id=i.op "
+                         "WHERE i.serie LIKE :s AND c.estado<>'anulado' ORDER BY i.id DESC LIMIT 50", s=f"%{patron}%")
+    return _pagina(request, "alm_conteos.html", paso="conteo", titulo="Conteo de inventario", lista=lista, alms=_almacenes_act(),
+                   serie=serie, hallados=hallados)
 
 
 @r.post("/almacen/conteos/nuevo")
@@ -793,6 +802,16 @@ async def conteo_nuevo(request: Request):
         cid = int(c.execute(text("INSERT INTO iw_alm_conteos (almacen_id, nombre, creado_por) VALUES (:a,:n,:o)"),
                             {"a": aid, "n": nombre, "o": _op(request)}).lastrowid)
     return _ir(f"/almacen/conteos/{cid}")
+
+
+@r.post("/almacen/conteos/{cid:int}/eliminar")
+def conteo_eliminar(cid: int):
+    """Borra un conteo creado por error: solo si no tiene nada contado ni se aplicó (no toca el stock)."""
+    tablas_conteo()
+    with engine.begin() as c:
+        n = c.execute(text("DELETE FROM iw_alm_conteos WHERE id=:i AND mov_id=0 "
+                           "AND NOT EXISTS (SELECT 1 FROM iw_alm_conteo_items t WHERE t.conteo_id=:i)"), {"i": cid}).rowcount
+    return _ir("/almacen/conteos", ok="Conteo eliminado") if n else _ir("/almacen/conteos", error="Solo se elimina un conteo que no tenga nada contado")
 
 
 def _resumen(cid: int):
