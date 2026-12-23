@@ -69,7 +69,13 @@ WA_DEFECTO = {
     "suspendido": ("servicio_suspendido_inventa", "nombre_cliente,deuda"),
     "reconexion": ("servicio_reconectado_inventa", "nombre_cliente"),
     "pago": ("pago_recibido_inventa", "nombre_cliente,total,nfactura"),
+    "recordatorio3": ("recordatorio_final_inventa", "nombre_cliente,deuda"),
 }
+# plantillas creadas el 23/12 para avisos que ya tenían la marca msg_defectos_v1 (Julio en inventaBOT: «estén o no activos»).
+# Solo se llena el nombre si sigue vacío; no cambia canales ni enciende nada.
+WA_DEFECTO_V2 = {"recordatorio3": ("recordatorio_final_inventa", "nombre_cliente,deuda"),
+                 "router_caido": ("router_caido_inventa", "nombre_nodo,fecha"),
+                 "router_conectado": ("router_conectado_inventa", "nombre_nodo,fecha")}
 # flujo de Julio (20/12): #1 un día antes del vencimiento, #2 un día antes del corte, #3 no se envía (solo si nunca se configuró)
 REC_DEFECTO = {"notif_rec1": "v:-1", "notif_rec2": "c:1", "notif_rec3": "off"}
 
@@ -105,6 +111,12 @@ def tablas():
                 c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES (:k, :v) ON DUPLICATE KEY UPDATE "
                                "valor=IF(valor IN ('', 'ficha'), :v, valor)"), {"k": k, "v": v})
             c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('msg_defectos_v1', NOW())"))
+        if not c.execute(text("SELECT COUNT(*) FROM iw_ajustes WHERE clave='msg_defectos_v2'")).scalar():
+            for tipo, (nombre, var) in WA_DEFECTO_V2.items():
+                c.execute(text("INSERT INTO iw_msg_wa_plantillas (tipo, nombre, idioma, categoria, variables, boton, fecha) "
+                               "VALUES (:t, :n, 'es', 'UTILITY', :v, '', NOW()) ON DUPLICATE KEY UPDATE "
+                               "variables=IF(nombre='', :v, variables), nombre=IF(nombre='', :n, nombre)"), {"t": tipo, "n": nombre, "v": var})
+            c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('msg_defectos_v2', NOW())"))
         for k, (desc, txt) in PLANTILLAS_NUEVAS.items():
             if not c.execute(text("SELECT COUNT(*) FROM formatos WHERE tipoaviso=:t"), {"t": k}).scalar():
                 c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
@@ -366,7 +378,7 @@ def wa_tpl_espera(archivo: str | dict) -> str:
     wa_meta()  # copia de Chatwoot de hace 10 minutos como mucho
     t = wa_meta_dict().get(nombre)
     if t and t["estado"] != "APPROVED":
-        return f"Esperando aprobación de Meta: la plantilla «{nombre}» está «{t['estado_txt']}»"
+        return f"{ESPERA_META}: la plantilla «{nombre}» está «{t['estado_txt']}»"
     return ""
 
 
@@ -869,14 +881,31 @@ def vencer_recordatorios() -> int:
                                   __import__("sqlalchemy").bindparam("a", expanding=True)), {"a": list(RECORDATORIOS_DEL_DIA)}).rowcount
 
 
+ESPERA_META = "Esperando aprobación de Meta"
+
+
+def _liberar_aprobadas():
+    """Los WhatsApp en espera no entran a la vuelta (así no tapan a los demás, sean cuantos sean). Cuando su plantilla
+    ya figura aprobada en Chatwoot se les borra el motivo y vuelven a la cola; se revisa una vez por plantilla, no por mensaje."""
+    for x in filas("SELECT DISTINCT error FROM smsmensajes WHERE stado='pendiente' AND proveedor=:p AND error LIKE :e "
+                   "AND creado >= NOW() - INTERVAL 48 HOUR", p=WA, e=ESPERA_META + "%"):
+        m = re.search(r"«([^»]+)»", x["error"] or "")
+        if m and not wa_tpl_espera({"tpl": m.group(1)}):
+            with engine.begin() as c:
+                c.execute(text("UPDATE smsmensajes SET error='' WHERE stado='pendiente' AND proveedor=:p AND error=:e"),
+                          {"p": WA, "e": x["error"]})
+
+
 def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
     n = 0
     if proveedor == WA:
         pausa = max(1, pausa)  # pausa mínima de 1 s en WhatsApp
+    if proveedor == WA:
+        _liberar_aprobadas()
     for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, s.archivo, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
                    "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) "
-                   "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' ORDER BY s.id LIMIT :l",
-                   p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo * 10, hor=int(en_horario())):
+                   "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' AND COALESCE(s.error,'') NOT LIKE :esp ORDER BY s.id LIMIT :l",
+                   p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo * 10, hor=int(en_horario()), esp=ESPERA_META + "%"):
         if n >= maximo:
             break
         espera = wa_tpl_espera(m["archivo"] or "") if proveedor == WA else ""
