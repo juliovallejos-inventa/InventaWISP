@@ -124,10 +124,15 @@ def procesar_cola(maximo: int = 50) -> int:
         return 0
     pausa = max(0, int(g.get("pausa") or 0))
     n = 0
-    from .notificar import TG, WA, en_horario
-    for m in filas("SELECT id, ndestino, mensaje, w FROM smsmensajes WHERE stado='pendiente' AND creado >= :d AND proveedor NOT IN (:wa, :tg) "
+    from .notificar import TG, WA, en_horario, ya_pagado
+    for m in filas("SELECT id, ndestino, mensaje, w, adjunto FROM smsmensajes WHERE stado='pendiente' AND creado >= :d AND proveedor NOT IN (:wa, :tg) "
                    "AND (w<>1 OR :hor=1) ORDER BY id LIMIT :l",  # avisos automáticos (w=1): solo en el horario de Configuración de mensajes
                    d=datetime.now() - timedelta(hours=48), l=maximo, wa=WA, tg=TG, hor=int(en_horario())):
+        pagado = ya_pagado(int(m["id"]), "sms") if (m["adjunto"] or "").startswith("auto:") else ""
+        if pagado:  # aviso de cobro cuyo recibo se pagó mientras esperaba
+            with engine.begin() as c:
+                c.execute(text("UPDATE smsmensajes SET stado='cancelado', error=:e WHERE id=:i"), {"e": pagado, "i": m["id"]})
+            continue
         ok, det = enviar(m["ndestino"], m["mensaje"], f"inventaisp-sms-{m['id']}")
         with engine.begin() as c:
             c.execute(text("UPDATE smsmensajes SET stado=:s, error=:e, enviado=NOW() WHERE id=:i"),

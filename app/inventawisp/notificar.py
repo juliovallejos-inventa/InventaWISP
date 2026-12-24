@@ -94,6 +94,12 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_envios (id INT AUTO_INCREMENT PRIMARY KEY, fecha DATETIME NOT NULL, "
                        "tipo VARCHAR(30) NOT NULL, cliente INT NOT NULL, ref VARCHAR(40) NOT NULL DEFAULT '', canal VARCHAR(10) NOT NULL, "
                        "cola_id INT NOT NULL DEFAULT 0, UNIQUE KEY u (tipo, cliente, ref, canal), KEY f (fecha))"))
+        # tanda: envío único lanzado a mano (p. ej. «Nueva factura» de los recibos de un día); 0 = aviso automático
+        if not c.execute(text("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='iw_msg_envios' "
+                              "AND column_name='tanda'")).scalar():
+            c.execute(text("ALTER TABLE iw_msg_envios ADD COLUMN tanda INT NOT NULL DEFAULT 0, ADD KEY t (tanda), ADD KEY q (cola_id)"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_tandas (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(150) NOT NULL, "
+                       "tipo VARCHAR(30) NOT NULL, creado DATETIME NOT NULL, por INT NOT NULL DEFAULT 0, total INT NOT NULL DEFAULT 0)"))
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_msg_wa_estado (cola_id INT PRIMARY KEY, conv INT NOT NULL DEFAULT 0, "
                        "msg INT NOT NULL DEFAULT 0, estado VARCHAR(12) NOT NULL DEFAULT 'sent', error VARCHAR(300) NOT NULL DEFAULT '', "
                        "enviado DATETIME NULL, actualizado DATETIME NULL, KEY e (estado, enviado))"))
@@ -229,16 +235,32 @@ def _render(h: str, d: dict) -> str:
 
 
 # ---------------------------------------------------------------- encolar
-def _anotar(c, tipo: str, cid: int, ref: str, canal: str) -> bool:
+def _anotar(c, tipo: str, cid: int, ref: str, canal: str, tanda: int = 0) -> bool:
     """True si este aviso aún no se había mandado por este canal."""
-    return bool(c.execute(text("INSERT IGNORE INTO iw_msg_envios (fecha, tipo, cliente, ref, canal) VALUES (NOW(), :t, :c, :r, :k)"),
-                          {"t": tipo, "c": cid, "r": ref[:40], "k": canal}).rowcount)
+    return bool(c.execute(text("INSERT IGNORE INTO iw_msg_envios (fecha, tipo, cliente, ref, canal, tanda) VALUES (NOW(), :t, :c, :r, :k, :n)"),
+                          {"t": tipo, "c": cid, "r": ref[:40], "k": canal, "n": int(tanda or 0)}).rowcount)
 
 
-def _cola_movil(c, cid: int, numero: str, mensaje: str, proveedor: int, tipo: str, archivo: str = "") -> int:
+COBRO = ("factura", "recordatorio1", "recordatorio2", "recordatorio3", "suspendido")
+
+
+def ya_pagado(cola_id: int, canal: str) -> str:
+    """Motivo para no mandar un aviso de cobro que espera en la cola si su recibo ya se pagó ('' = se manda)."""
+    canales = ("correo",) if canal == "correo" else ("sms", "wa", "telegram")
+    x = fila("SELECT tipo, ref FROM iw_msg_envios WHERE cola_id=:q AND canal IN :k AND tipo IN :t LIMIT 1".replace(
+        ":k", "(" + ",".join(f"'{k}'" for k in canales) + ")").replace(":t", "(" + ",".join(f"'{t}'" for t in COBRO) + ")"), q=int(cola_id))
+    if not x or not str(x["ref"]).isdigit():
+        return ""
+    est = (valor("SELECT estado FROM facturas WHERE id=:i", i=int(x["ref"])) or "").lower()
+    return f"No se envió: el recibo N° {int(x['ref'])} ya fue pagado" if est in ("pagado", "anulado") else ""
+
+
+def _cola_movil(c, cid: int, numero: str, mensaje: str, proveedor: int, tipo: str, archivo: str = "", prueba: bool = False) -> int:
+    """Deja el aviso en la cola. Una prueba va marcada «prueba» y sale a cualquier hora (w=0)."""
     return c.execute(text("INSERT INTO smsmensajes (user, enviado, ndestino, stado, mensaje, proveedor, error, adjunto, creado, w, archivo) "
-                          "VALUES (:u, NOW(), :n, 'pendiente', :m, :p, '', :a, NOW(), 1, :f)"),
-                     {"u": cid, "n": numero, "m": _lat1(mensaje)[:1000], "p": proveedor, "a": f"auto:{tipo}", "f": archivo}).lastrowid
+                          "VALUES (:u, NOW(), :n, 'pendiente', :m, :p, '', :a, NOW(), :w, :f)"),
+                     {"u": cid, "n": numero, "m": _lat1(mensaje)[:1000], "p": proveedor, "a": "prueba" if prueba else f"auto:{tipo}",
+                      "f": archivo, "w": 0 if prueba else 1}).lastrowid
 
 
 def wa_plantillas() -> dict:
@@ -453,8 +475,11 @@ def canales_para(tipo: str, cli: dict, regla: dict | None = None) -> list[str]:
     return out
 
 
-def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = False) -> dict:
+def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = False, tanda: int = 0,
+              prueba: dict | None = None) -> dict:
     """Encola el aviso `tipo` al cliente por los canales que tocan. Nunca lanza error (no frena pagos ni cortes).
+    Con `prueba` ({"movil", "correo"}) arma el mismo aviso con los datos de este cliente pero lo manda solo a esos
+    destinos, por los canales marcados en Configuración de mensajes, sin anotarlo al cliente ni esperar el horario.
     Devuelve {canal: id en cola | 'omitido' | 'sin dato'}."""
     try:
         if tipo not in POR_CLAVE or (not forzar and not activo()):
@@ -465,7 +490,11 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
                    "FROM usuarios u LEFT JOIN tblavisouser a ON a.cliente=u.id WHERE u.id=:i", i=cid)
         if not cli:
             return {}
-        canales = canales_para(tipo, cli)
+        if prueba is not None:
+            r = reglas()[tipo]
+            canales = [k for k in ("sms", "wa", "correo") if r[k]]
+        else:
+            canales = canales_para(tipo, cli)
         if not canales:
             return {}
         if not fid and tipo in ("recordatorio1", "recordatorio2", "recordatorio3", "suspendido"):
@@ -473,11 +502,15 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
         ref = ref or (str(fid) if fid else datetime.now().strftime("%Y%m%d%H%M"))
         d = _datos(cid, fid)
         pm, pc = ajuste("notif_prueba_movil"), ajuste("notif_prueba_correo")
-        if (pm or pc) and int(valor("SELECT COUNT(*) FROM iw_msg_envios WHERE fecha >= CURDATE() AND cola_id>0") or 0) >= TOPE_PRUEBA:
+        if prueba is not None:
+            pm, pc = "", ""
+        elif (pm or pc) and int(valor("SELECT COUNT(*) FROM iw_msg_envios WHERE fecha >= CURDATE() AND cola_id>0") or 0) >= TOPE_PRUEBA:
             return {"prueba": "tope diario del modo prueba"}  # en modo prueba no se inunda el celular/correo de prueba
         movil = (pm or cli.get("movil") or "").strip()
         correo = (pc or (cli.get("correo") or "").split(",")[0]).strip()
         chat = str(int(cli.get("id_telegram") or 0) or "")
+        if prueba is not None:  # nunca cae al celular o correo del cliente
+            movil, correo, chat = (prueba.get("movil") or "").strip(), (prueba.get("correo") or "").strip(), ""
         res = {}
         with engine.begin() as c:
             for k in canales:
@@ -485,7 +518,7 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
                 if not dest:
                     res[k] = "sin dato"
                     continue
-                if not _anotar(c, tipo, cid, ref, k):
+                if prueba is None and not _anotar(c, tipo, cid, ref, k, tanda):
                     res[k] = "omitido"
                     continue
                 if k in ("sms", "wa", "telegram"):
@@ -497,8 +530,8 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
                         res[k] = "sin plantilla"
                         continue
                     tpl = params_wa(tipo, d) if k == "wa" else None
-                    cola = _cola_movil(c, cid, dest, msj, {"sms": 3, "wa": WA, "telegram": TG}[k], tipo,
-                                       json.dumps(tpl, ensure_ascii=False) if tpl else "")
+                    cola = _cola_movil(c, cid if prueba is None else 0, dest, msj, {"sms": 3, "wa": WA, "telegram": TG}[k], tipo,
+                                       json.dumps(tpl, ensure_ascii=False) if tpl else "", prueba is not None)
                 else:
                     from .diseno import CORREO_DE_MW, CORREOS, correo_html, es_moderno
                     ct = CORREO_DE_MW.get(t[6], t[6] if t[6] in CORREOS else "")
@@ -515,9 +548,10 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
                             res[k] = "sin plantilla"
                             continue
                         asunto, cuerpo, adj = _render(p.get("asuntofactura") or t[1], d), _render(p["html"], d), ""
-                    cola = _cola_correo(c, cid, dest, _html.unescape(asunto), cuerpo, adj, fid)
-                c.execute(text("UPDATE iw_msg_envios SET cola_id=:q WHERE tipo=:t AND cliente=:c AND ref=:r AND canal=:k"),
-                          {"q": cola, "t": tipo, "c": cid, "r": ref[:40], "k": k})
+                    cola = _cola_correo(c, cid if prueba is None else 0, dest, _html.unescape(asunto), cuerpo, adj, fid)
+                if prueba is None:
+                    c.execute(text("UPDATE iw_msg_envios SET cola_id=:q WHERE tipo=:t AND cliente=:c AND ref=:r AND canal=:k"),
+                              {"q": cola, "t": tipo, "c": cid, "r": ref[:40], "k": k})
                 res[k] = cola
         return res
     except Exception as e:  # noqa: BLE001
@@ -902,12 +936,17 @@ def _despachar(proveedor: int, enviar, pausa: int, maximo: int = 30) -> int:
         pausa = max(1, pausa)  # pausa mínima de 1 s en WhatsApp
     if proveedor == WA:
         _liberar_aprobadas()
-    for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, s.archivo, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
+    for m in filas("SELECT s.id, s.ndestino, s.mensaje, s.w, s.archivo, s.adjunto, u.nombre FROM smsmensajes s LEFT JOIN usuarios u ON u.id=s.user "
                    "WHERE s.stado='pendiente' AND s.proveedor=:p AND s.creado >= :d AND (s.w<>1 OR :hor=1) "
                    "AND COALESCE(s.adjunto,'') NOT LIKE 'masivo:%' AND COALESCE(s.error,'') NOT LIKE :esp ORDER BY s.id LIMIT :l",
                    p=proveedor, d=datetime.now() - timedelta(hours=48), l=maximo * 10, hor=int(en_horario()), esp=ESPERA_META + "%"):
         if n >= maximo:
             break
+        pagado = ya_pagado(int(m["id"]), "wa") if (m["adjunto"] or "").startswith("auto:") else ""
+        if pagado:  # se pagó mientras esperaba en la cola
+            with engine.begin() as c:
+                c.execute(text("UPDATE smsmensajes SET stado='cancelado', error=:e WHERE id=:i"), {"e": pagado, "i": m["id"]})
+            continue
         espera = wa_tpl_espera(m["archivo"] or "") if proveedor == WA else ""
         if espera:  # plantilla en revisión, pausada o rechazada: queda pendiente con el motivo (no falla ni sale por otro canal)
             with engine.begin() as c:
