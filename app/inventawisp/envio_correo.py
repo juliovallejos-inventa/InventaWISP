@@ -70,6 +70,8 @@ def _mensaje(c, m) -> EmailMessage:
     if rem and rem.lower() != usuario.lower():
         msg["Reply-To"] = rem
     msg["To"] = m["maildestino"]
+    # el Nº de correo viaja en el Message-ID: el aviso de rebote lo devuelve y así se sabe cuál rebotó
+    msg["Message-ID"] = f"<iw-mail-{int(m['id'])}.{int(datetime.now().timestamp())}@{(usuario.split('@')[-1] or 'inventa.local')}>"
     if (m.get("cc") or "").strip():  # copia (CC), p. ej. proformas enviadas a varios
         msg["Cc"] = m["cc"]
     msg.set_content("Para ver este mensaje abre el correo en un programa que muestre HTML.")
@@ -157,6 +159,11 @@ def enviar_cola():
         return 0
     with srv:
         for m in cola:
+            motivo = _ya_pagado(int(m["id"]))
+            if motivo:  # aviso de cobro cuyo recibo se pagó mientras esperaba en la cola
+                with engine.begin() as cx:
+                    cx.execute(text("UPDATE mail SET estado='cancelado', log=:l WHERE id=:i"), {"l": motivo, "i": int(m["id"])})
+                continue
             try:
                 srv.send_message(_mensaje(c, m))
                 est, log = "enviado", f"Enviado por {c.get('correo_host')} el {datetime.now():%d/%m/%Y %H:%M}"
@@ -169,6 +176,110 @@ def enviar_cola():
                 cx.execute(text("UPDATE mail SET estado=:e, log=:l, enviado=IF(:e='enviado', NOW(), enviado) WHERE id=:i"),
                            {"e": est, "l": log[:250], "i": int(m["id"])})
     return n
+
+
+def _ya_pagado(mid: int) -> str:
+    """Motivo para no mandar un correo de cobro (nueva factura, recordatorio, suspendido) si su recibo ya está pagado."""
+    from .notificar import ya_pagado
+    return ya_pagado(mid, "correo")
+
+
+# ---------------------------------------------------------------- rebotes (Julio 24/12): se leen del buzón del remitente
+REBOTE_CADA = 600  # segundos
+_ULT_REBOTE = [0.0]
+
+
+def _motivo_rebote(status: str, diag: str) -> str:
+    st, d = (status or "").strip(), (diag or "").lower()
+    if st.startswith("5.1.1") or "user unknown" in d or "does not exist" in d or "no such user" in d or "550 5.1.1" in d:
+        return "La cuenta de correo ya no existe"
+    if st.startswith("5.2.2") or "mailbox full" in d or "quota" in d or "552" in d:
+        return "Buzón lleno"
+    if st.startswith(("5.1.2", "5.4.4")) or "domain" in d and ("not found" in d or "no mx" in d or "does not exist" in d):
+        return "El dominio del correo no existe"
+    if st.startswith("5.7") or "spam" in d or "blocked" in d or "policy" in d:
+        return "El servidor de destino lo rechazó (filtro de spam o política)"
+    if st.startswith("4"):
+        return ""  # demora temporal: el servidor sigue intentando, no es rebote
+    return ("Rebotó: " + (diag or status or "sin detalle").strip())[:180]
+
+
+def _datos_rebote(raw: bytes) -> dict | None:
+    """Del aviso del servidor (DSN) saca destinatario, motivo y Nº de correo. None si no es un rebote definitivo."""
+    import email
+    import re
+    from email import policy
+    msg = email.message_from_bytes(raw, policy=policy.compat32)
+    de = (msg.get("From") or "").lower()
+    tipo = (msg.get_content_type() or "").lower()
+    es_dsn = tipo == "multipart/report" or "mailer-daemon" in de or "postmaster" in de or "mail delivery" in de
+    if not es_dsn:
+        return None
+    texto = raw.decode("utf-8", "replace")
+    accion = re.search(r"(?im)^Action:\s*(\S+)", texto)
+    if accion and accion.group(1).lower() not in ("failed",):
+        return None  # «delayed» u otros avisos: no es rebote definitivo
+    status = (re.search(r"(?im)^Status:\s*([245]\.\d+\.\d+)", texto) or [None, ""])[1]
+    diag = (re.search(r"(?im)^Diagnostic-Code:\s*(?:smtp;)?\s*(.+)$", texto) or [None, ""])[1]
+    rcpt = (re.search(r"(?im)^(?:Final|Original)-Recipient:\s*(?:rfc822;)?\s*(\S+@\S+)", texto) or [None, ""])[1] or (msg.get("X-Failed-Recipients") or "")
+    motivo = _motivo_rebote(status, diag)
+    if not motivo:
+        return None
+    mid = re.search(r"iw-mail-(\d+)\.", texto)
+    return {"mid": int(mid.group(1)) if mid else 0, "rcpt": rcpt.strip().strip("<>;").lower(), "motivo": motivo,
+            "fecha": msg.get("Date") or ""}
+
+
+def leer_rebotes(forzar: bool = False) -> int:
+    """Cada 10 min lee (solo lectura, no marca nada en el buzón) los avisos de rebote que llegan al buzón del remitente
+    por IMAP y deja esos correos como «rebotado» con el motivo. Devuelve cuántos marcó."""
+    import imaplib
+    import re
+    import time
+    if not forzar and time.time() - _ULT_REBOTE[0] < REBOTE_CADA:
+        return 0
+    _ULT_REBOTE[0] = time.time()
+    c = _conf()
+    if (c.get("correo_envio_real") or "") != "si" or not c.get("correo_host") or not c.get("correo_user"):
+        return 0
+    extra = crud.ajustes_leer(["correo_imap_host", "correo_rebote_uid"])
+    host = (extra.get("correo_imap_host") or re.sub(r"^smtp", "imap", c["correo_host"].strip())).strip()
+    ultimo = int(extra.get("correo_rebote_uid") or 0)
+    n, error, tope = 0, "", ultimo
+    try:
+        with imaplib.IMAP4_SSL(host, 993, timeout=25) as im:
+            im.login(c.get("correo_user") or "", c.get("correo_pass") or "")
+            im.select("INBOX", readonly=True)
+            if ultimo:
+                typ, dat = im.uid("search", None, f"UID {ultimo + 1}:*")
+            else:  # la primera vez: solo los últimos 3 días
+                typ, dat = im.uid("search", None, "SINCE", (datetime.now() - timedelta(days=3)).strftime("%d-%b-%Y"))
+            uids = [int(x) for x in (dat[0] or b"").split() if int(x) > ultimo][:300]
+            for uid in uids:
+                tope = max(tope, uid)
+                typ, d = im.uid("fetch", str(uid), "(RFC822)")
+                raw = next((x[1] for x in d or [] if isinstance(x, tuple)), b"")
+                r = _datos_rebote(raw) if raw else None
+                if not r:
+                    continue
+                mid = r["mid"]
+                if not mid and r["rcpt"]:  # sin Message-ID nuestro: el último correo enviado a esa dirección en 7 días
+                    mid = int(valor("SELECT id FROM mail WHERE estado='enviado' AND maildestino LIKE :d AND enviado >= :f "
+                                    "ORDER BY id DESC LIMIT 1", d=f"%{r['rcpt']}%", f=datetime.now() - timedelta(days=7)) or 0)
+                if mid:
+                    with engine.begin() as cx:
+                        n += cx.execute(text("UPDATE mail SET estado='rebotado', log=:l WHERE id=:i AND estado<>'rebotado'"),
+                                        {"l": f"{r['motivo']} · aviso de rebote {datetime.now():%d/%m %H:%M}"[:250], "i": mid}).rowcount
+    except Exception as e:  # noqa: BLE001
+        error = f"No se pudo leer el buzón ({host}): {type(e).__name__}: {str(e)[:120]}"
+    crud.ajustes_guardar({"correo_rebote_uid": str(tope), "correo_rebote_ult": f"{datetime.now():%d/%m/%Y %H:%M}", "correo_rebote_error": error})
+    return n
+
+
+def correos_malos(cliente: int) -> list[str]:
+    """Direcciones de este cliente que rebotaron 2 veces o más (para marcarlas en la ficha y corregirlas)."""
+    return [x["maildestino"] for x in filas("SELECT maildestino, COUNT(*) n FROM mail WHERE userid=:c AND estado='rebotado' "
+                                            "GROUP BY maildestino HAVING n >= 2", c=cliente)]
 
 
 _ANCHO = [False]

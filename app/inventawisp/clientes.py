@@ -800,16 +800,43 @@ def mapa(request: Request, pop: int = 0, emisor: int = 0, zona: int = 0):
 
 
 @r.get("/correos")
-def correos(request: Request, desde: str = "", hasta: str = ""):
-    """Correos Enviados como MikroWISP: rango de fechas (mes actual), selección múltiple, Acciones (Nuevo, Reenviar)."""
+def correos(request: Request, desde: str = "", hasta: str = "", estado: str = "", tipo: str = "", envio: str = ""):
+    """Correos Enviados como MikroWISP (rango de fechas, selección múltiple, Acciones) más filtros de estado y tipo, totales
+    y el estado «rebotado» que se lee de los avisos de rebote del buzón (Julio 24/12)."""
+    from . import envio_correo
+    from . import notificar as nt
+    from .mensajes_enviados import EST_MAIL, _envio_cond
+    nt.tablas()
     hoy = date.today()
     ini = hoy.replace(day=1)
     d = desde or ini.isoformat()
     h = hasta or ((ini + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
-    lista = filas("SELECT m.id, u.nombre cliente, m.asunto, m.enviado fecha, m.mailremitente, m.maildestino, m.estado, m.log "
-                  "FROM mail m LEFT JOIN usuarios u ON u.id=m.userid WHERE DATE(m.enviado) BETWEEN :d AND :h ORDER BY m.id DESC LIMIT 5000",
-                  d=d, h=h)
-    return _pagina(request, "correos.html", lista=lista, desde=d, hasta=h)
+    p = {"d": d, "h": h}
+    w = ["DATE(m.enviado) BETWEEN :d AND :h"]
+    if estado in ("enviado", "rebote", "fallo", "pendiente", "cancelado"):
+        w.append(f"({EST_MAIL})=:est")
+        p["est"] = estado
+    if tipo == "manual":
+        w.append("i.tipo IS NULL")
+    elif tipo:
+        w.append("i.tipo=:tipo")
+        p["tipo"] = tipo
+    if envio:
+        w.append(_envio_cond(envio, p, canal_mail=True))
+    desde_q = ("FROM mail m LEFT JOIN usuarios u ON u.id=m.userid "
+               "LEFT JOIN iw_msg_envios i ON i.canal='correo' AND i.cola_id=m.id AND i.cola_id>0 WHERE " + " AND ".join(w))
+    lista = filas(f"SELECT m.id, u.nombre cliente, m.userid cliente_id, m.asunto, m.enviado fecha, m.mailremitente, m.maildestino, m.estado, "
+                  f"m.log, i.tipo {desde_q} ORDER BY m.id DESC LIMIT 5000", **p)
+    t = fila(f"SELECT COUNT(*) total, SUM(({EST_MAIL})='enviado') env, SUM(({EST_MAIL})='rebote') reb, SUM(({EST_MAIL})='fallo') err, "
+             f"SUM(({EST_MAIL})='pendiente') pend {desde_q}", **p) or {}
+    t = {k: int(t.get(k) or 0) for k in ("total", "env", "reb", "err", "pend")}
+    reb = crud.ajustes_leer(["correo_rebote_ult", "correo_rebote_error"])
+    tipos = [(x[0], x[1]) for x in nt.TIPOS] + [("manual", "Manual / sistema")]
+    nombres = dict(tipos)
+    for x in lista:
+        x["tipo_n"] = nombres.get(x["tipo"] or "manual", x["tipo"])
+    return _pagina(request, "correos.html", lista=lista, desde=d, hasta=h, estado=estado, tipo=tipo, envio=envio, t=t, tipos=tipos,
+                   rebote=reb, envio_real=envio_correo.activo())
 
 
 TAGS_CORREO = ["id_cliente", "nombre_cliente", "estado_cliente", "correo_cliente", "telefono_cliente", "movil_cliente", "cedula_cliente",

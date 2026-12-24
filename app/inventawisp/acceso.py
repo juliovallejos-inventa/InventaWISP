@@ -382,7 +382,8 @@ _R = [
     (P, rf"/tickets/{N}/(responder|opciones)", ["soporte/editar", "clientes/soporte/editar-soporte"]),
     (G, rf"/tickets/{N}(/.*)?", ["soporte/menu", "soporte/editar", "clientes/soporte/editar-soporte"]),
     # ---------------- Mensajería
-    (G, r"/mensajeria/(enviados|recibidos)", ["sms/menu"]),
+    (G, r"/mensajeria/(enviados(/excel)?|recibidos)", ["sms/menu"]),
+    (A, r"/mensajeria/envio-unico(/prueba|/enviar)?", ["ajustes/sms"]),
     (A, r"/mensajeria/masivo(/contar)?", ["sms/nuevo"]),
     (P, r"/mensajeria/masivo/\d+/(enviar|cancelar)", ["sms/nuevo"]),
     (A, r"/mensajeria/configuracion(/general|/whatsapp|/botones|/wa-meta|/alertas(/probar)?|/vista\.json)?", ["ajustes/sms"]),

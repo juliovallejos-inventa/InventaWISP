@@ -807,6 +807,8 @@ def cliente(request: Request, cid: int, tab: str = "resumen", sub: str = "factur
         d["correos"] = filas("SELECT id, asunto, enviado, mailremitente, maildestino, estado, log FROM mail WHERE userid=:i "
                              "ORDER BY id DESC LIMIT 100", i=cid)
         d["sms"] = filas("SELECT id, enviado, ndestino, stado, mensaje, proveedor, error FROM smsmensajes WHERE user=:i ORDER BY id DESC LIMIT 100", i=cid)
+        from .envio_correo import correos_malos
+        d["correos_malos"] = correos_malos(cid)
     elif tab == "documentos":
         d["contratos"] = filas("SELECT id, numero_externo, titulo, fecha, inicio, fin, meses, firmado, estado FROM contratos WHERE idcliente=:i", i=cid)
         d["notas"] = filas("SELECT n.id, n.asunto, n.mensaje, n.fecha, n.adjuntos, n.tipo, n.portal, l.username operador FROM notas n "
@@ -1444,6 +1446,8 @@ from . import contratos as _contratos  # noqa: E402
 app.include_router(_contratos.r)
 from . import mensajeria_cfg as _mensajeria_cfg  # noqa: E402
 app.include_router(_mensajeria_cfg.r)
+from . import mensajes_enviados as _mensajes_enviados  # noqa: E402
+app.include_router(_mensajes_enviados.r)
 from . import roles_permisos as _roles_permisos  # noqa: E402
 app.include_router(_roles_permisos.r)
 from . import importar_clientes as _importar_clientes  # noqa: E402
