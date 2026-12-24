@@ -423,6 +423,8 @@ def instalada(request: Request, vid: int):
                       {"d": date.today(), "s": s["id"]})
     except ValueError as e:
         return vc._ir(f"{BASE}/{vid}", error=str(e))
+    from . import series_uso
+    series_uso.instalar(s.get("onu_sn") or "", "venta", vid, int(v["cliente_id"]), v.get("nombre") or "", vc._op(request))
     from . import notificar  # bienvenida (Mensajeria › Configuración de mensajes)
     notificar.notificar_async("bienvenida", int(v["cliente_id"]), ref=f"venta{vid}")
     return vc._ir(BASE, ok=f"Trabajo Nº {vid} confirmado como instalado")
@@ -724,6 +726,9 @@ def _reemplazo(v, sn: str, tipo: str, motivo: str, nota: str, op: int, por: str 
         c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:v"), {"v": viejo})
         vc._log(c, vid, op, "", txt[:500])
     olt.registrar(sn, int(s["id"]), "INTERNET", op, "api")
+    from . import series_uso
+    series_uso.deshacer(viejo, "venta", vid, op, f"Se reemplazó por {sn}")
+    series_uso.instalar(sn, "venta", vid, cid, v.get("nombre") or "", op)
     crud.log(cid, op, f"Venta ERP Nº {vid}: {txt}"[:500])
     return True, txt
 

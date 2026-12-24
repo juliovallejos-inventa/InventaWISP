@@ -15,11 +15,12 @@ producto en un almacén es la suma de entradas menos salidas, y la tarjeta Karde
 import json
 from datetime import datetime
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from . import inventario as inv
+from . import series_uso
 from .db import engine, fila, filas, valor, una_vez
 
 r = APIRouter()
@@ -406,6 +407,7 @@ def registrar(c, tipo: str, cab: dict, lineas: list[dict], op: int) -> tuple[int
     ref = inv._txt(cab.get("referencia"), 120)
     det = {"ingreso": inv._txt(cab.get("documento"), 60) or "Ingreso", "salida": ref, "baja": ref, "ajuste": ref}.get(tipo, "")
     n_o, n_d = (_nombre_alm(c, o) if o else ""), (_nombre_alm(c, d) if d else "")
+    uso = series_uso.en_uso()[0] if tipo in ("entrega", "traslado") and any(ln.get("series") for ln in lineas) else {}
     for ln in lineas:
         pid = int(ln.get("pid") or 0)
         p = pr.get(pid)
@@ -457,6 +459,11 @@ def registrar(c, tipo: str, cab: dict, lineas: list[dict], op: int) -> tuple[int
                     donde = ("no está registrada" if not x else f"está en {_nombre_alm(c, x['almacen_id'])}" if x["estado"] == "almacen"
                              else EST_SERIE.get(x["estado"], x["estado"]).lower())
                     raise Error(f"La serie {s} no está en {n_o} ({donde})")
+                if tipo in ("entrega", "traslado"):
+                    u = uso.get(series_uso.clave(s))
+                    if u and series_uso.es_segura(u):
+                        raise Error(f"La serie {s} ya está instalada en {u['nombre']} (cliente Nº {u['cliente_id']}): no se puede entregar. "
+                                    "Si la tienes en la mano, corrige primero la ONU del servicio de ese cliente")
                 kx(c, o, pid, tipo, -1, det or f"A {n_d}", op, mid, serie=s)
                 if tipo in PASAN:
                     _mover_serie(c, x, s, pid, d, "almacen", mid)
@@ -575,8 +582,13 @@ def mov_ver(request: Request, mid: int):
             continue
         p = pr.get(int(k["producto_id"]), {"producto": "?", "unidad": "", "control": "cantidad"})
         x = res.setdefault(int(k["producto_id"]), {"producto": p["producto"], "unidad": p["unidad"], "control": p["control"], "foto": p.get("foto"),
-                                                    "cant": 0.0, "costo": 0.0, "series": [], "carretes": []})
+                                                    "cant": 0.0, "costo": 0.0, "series": [], "carretes": [], "instaladas": []})
         q = float(k["entrada"]) - float(k["salida"])
+        if m["tipo"] == "inicial" and k["tipo"] == "salida":  # contada pero ya instalada: no suma al stock
+            x["cant"], x["costo"] = round(x["cant"] - abs(q), 2), round(x["costo"] - abs(q) * float(k["costo"] or 0), 2)
+            x["series"].remove(k["serie"])
+            x["instaladas"].append(k["serie"])
+            continue
         x["cant"] = round(x["cant"] + (q if m["tipo"] == "ajuste" else abs(q)), 2)
         x["costo"] = round(x["costo"] + abs(q) * float(k["costo"] or 0), 2)
         if k["serie"]:
@@ -680,9 +692,22 @@ def _suma(rows, filtro) -> dict:
 
 
 # ---------------------------------------------------------------- saldo inicial desde un conteo cerrado
+@r.get("/almacen/conteos/{cid:int}/cruce")
+def conteo_cruce(request: Request, cid: int):
+    """Antes de aplicar: series contadas que ya figuran instaladas en un cliente (no cambia nada)."""
+    tablas()
+    cn = fila("SELECT c.*, a.nombre almacen FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id WHERE c.id=:i", i=cid)
+    if not cn:
+        return inv._ir("/almacen/conteos", error="Ese conteo no existe")
+    return inv._pagina(request, "alm_conteo_cruce.html", paso="conteo", titulo=f"Series ya instaladas · {cn['nombre']}", c=cn, x=series_uso.cruce(cid),
+                       mat=[z for z in inv._resumen(cid) if z["control"] == "cantidad"])
+
+
 @r.post("/almacen/conteos/{cid:int}/aplicar")
-def aplicar_conteo(request: Request, cid: int):
-    """El conteo cerrado pasa a ser el stock del almacén: lo contado reemplaza lo que decía el sistema."""
+def aplicar_conteo(request: Request, cid: int, vista: list[int] = Form([]), almacen: list[int] = Form([]), material: str = Form("cero")):
+    """El conteo cerrado pasa a ser el stock del almacén: lo contado reemplaza lo que decía el sistema. Las series ya instaladas
+    quedan «En cliente» y no suman (`vista`: las que se mostraron en el cruce; `almacen`: las que se marcaron como presentes).
+    Material por cantidad (Julio 23/12): por defecto arranca en cero y entra con un Ingreso; con `material=contado` entra lo contado."""
     tablas()
     op = inv._op(request)
     cn = fila("SELECT c.*, a.nombre almacen FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id WHERE c.id=:i", i=cid)
@@ -692,7 +717,9 @@ def aplicar_conteo(request: Request, cid: int):
         return inv._ir(f"/almacen/conteos/{cid}", error="Este conteo ya se aplicó")
     pr = _prods()
     a = int(cn["almacen_id"])
-    items = filas("SELECT producto_id, serie, cantidad FROM iw_alm_conteo_items WHERE conteo_id=:c", c=cid)
+    items = filas("SELECT id, producto_id, serie, cantidad FROM iw_alm_conteo_items WHERE conteo_id=:c", c=cid)
+    fuera = {_serie(z["contada"]): z for z in series_uso.cruce(cid)["lista"]
+             if (z["id"] not in almacen if z["id"] in vista else z["instalada"])}
     try:
         with engine.begin() as c:
             mid = int(c.execute(text("INSERT INTO iw_alm_movs (tipo, destino_id, referencia, conteo_id, op) VALUES ('inicial',:a,:r,:c,:o)"),
@@ -704,6 +731,8 @@ def aplicar_conteo(request: Request, cid: int):
                 if not p or p["control"] == "metros":  # los metros ya están en sus carretes
                     continue
                 if p["control"] == "cantidad":
+                    if material != "contado":
+                        continue
                     if not float(p["costo_prom"] or 0) and float(p["costo"] or 0):
                         c.execute(text("UPDATE iw_alm_productos SET costo_prom=:k WHERE producto_id=:p"), {"k": p["costo"], "p": pid})
                     contado = round(sum(float(i["cantidad"]) for i in items if int(i["producto_id"]) == pid), 2)
@@ -717,10 +746,15 @@ def aplicar_conteo(request: Request, cid: int):
                         kx(c, int(x["almacen_id"]), int(x["producto_id"]), "inicial", -1, f"Contada en {cn['nombre']}", op, mid, serie=s)
                     _mover_serie(c, x, s, pid, a, "almacen", mid)
                     kx(c, a, pid, "inicial", 1, det, op, mid, serie=s)
+                    if s in fuera:  # se instaló antes de aplicar: entra y sale en el mismo movimiento
+                        u = fuera[s]
+                        c.execute(text("UPDATE iw_alm_series SET estado='cliente', cliente_id=:c WHERE serie=:s"), {"c": u["cliente_id"], "s": s})
+                        kx(c, a, pid, "salida", -1, f"Ya instalada: {u['nombre']}", op, mid, serie=s)
             c.execute(text("UPDATE iw_alm_conteos SET mov_id=:m WHERE id=:c"), {"m": mid, "c": cid})
     except Error as e:
         return inv._ir(f"/almacen/conteos/{cid}", error=str(e))
-    return inv._ir(f"/almacen/kardex/mov/{mid}", ok=f"{numero}: el conteo ya es el stock de {cn.get('almacen') or 'este almacén'}")
+    return inv._ir(f"/almacen/kardex/mov/{mid}", ok=f"{numero}: el conteo ya es el stock de {cn.get('almacen') or 'este almacén'}"
+                   + (f". {len(fuera)} series ya instaladas quedaron «En cliente»" if fuera else ""))
 
 
 # ---------------------------------------------------------------- el técnico: mi stock
@@ -858,7 +892,7 @@ def consumo(request: Request, tipo: str, tid: int):
     hechos = materiales_de(t["tipo"], tid)
     lid = inv._op(request)
     movs = {int(x["mov_id"]) for x in hechos}
-    quitar = {mid for mid in movs if valor("SELECT 1 FROM iw_alm_movs WHERE id=:i AND DATE(creado)=CURDATE() AND (op=:o OR :g)", i=mid, o=lid,
+    quitar = {mid for mid in movs if valor("SELECT 1 FROM iw_alm_movs WHERE id=:i AND DATE(creado)=CURDATE() AND motivo<>:mo AND (op=:o OR :g)", i=mid, o=lid, mo=series_uso.AUTO,
                                            g=1 if _puede(request, "almacen/productos/eliminar") else 0)}
     sug = t["onu"] if t["onu"] and valor("SELECT 1 FROM iw_alm_series WHERE serie=:s AND almacen_id=:a AND estado='almacen'", s=t["onu"], a=aid) else ""
     return inv._pagina(request, "alm_consumo.html", titulo="Materiales usados", t=t, aid=aid, almacen=(a or {}).get("nombre", ""), stock=stock_,
@@ -904,6 +938,8 @@ def consumo_quitar(request: Request, tipo: str, tid: int, mid: int):
             m = c.execute(text("SELECT * FROM iw_alm_movs WHERE id=:i AND ref_tipo=:t AND ref_id=:r FOR UPDATE"), {"i": mid, "t": tipo, "r": tid}).mappings().first()
             if not m or m["estado"] == "anulado":
                 raise Error("Ya no está")
+            if m["motivo"] == series_uso.AUTO:
+                raise Error("Ese equipo salió solo al instalarlo: si lo cambiaste, usa el cambio de equipo del trabajo")
             if not (_puede(request, "almacen/productos/eliminar") or (int(m["op"]) == inv._op(request) and m["creado"].date() == datetime.now().date())):
                 raise Error("Solo se puede corregir el mismo día; pide al almacén que lo anule")
             _anular(c, m, inv._op(request), "Corrección del técnico")
