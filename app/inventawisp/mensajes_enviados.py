@@ -218,7 +218,7 @@ def _candidatos(dia: str) -> dict:
                  "a.id_telegram FROM facturas f JOIN usuarios u ON u.id=f.idcliente LEFT JOIN tblavisouser a ON a.cliente=u.id "
                  "WHERE f.tipo=2 AND DATE(f.emitido)=:d ORDER BY f.id", d=dia)
     avisados = {(int(x["ref"]), x["canal"]) for x in filas("SELECT ref, canal FROM iw_msg_envios WHERE tipo='factura' AND ref REGEXP '^[0-9]+$' "
-                                                          "AND ref IN (SELECT CAST(id AS CHAR) FROM facturas WHERE tipo=2 AND DATE(emitido)=:d)", d=dia)}
+                                                          "AND CAST(ref AS UNSIGNED) IN (SELECT id FROM facturas WHERE tipo=2 AND DATE(emitido)=:d)", d=dia)}
     res = {"recibos": len(base), "cero": 0, "pagados": 0, "salen": [], "canal": {"wa": 0, "sms": 0, "correo": 0, "telegram": 0},
            "sin_dato": {"wa": 0, "sms": 0, "correo": 0, "telegram": 0}, "ya": 0, "ningun": 0, "regla": rg}
     for x in base:
