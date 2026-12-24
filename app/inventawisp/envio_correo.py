@@ -174,7 +174,7 @@ def enviar_cola():
                 est, log = "error", f"No se pudo enviar: {type(e).__name__}: {str(e)[:150]}"
             with engine.begin() as cx:
                 cx.execute(text("UPDATE mail SET estado=:e, log=:l, enviado=IF(:e='enviado', NOW(), enviado) WHERE id=:i"),
-                           {"e": est, "l": log[:250], "i": int(m["id"])})
+                           {"e": est, "l": log[:150], "i": int(m["id"])})
     return n
 
 
@@ -269,7 +269,7 @@ def leer_rebotes(forzar: bool = False) -> int:
                 if mid:
                     with engine.begin() as cx:
                         n += cx.execute(text("UPDATE mail SET estado='rebotado', log=:l WHERE id=:i AND estado<>'rebotado'"),
-                                        {"l": f"{r['motivo']} · aviso de rebote {datetime.now():%d/%m %H:%M}"[:250], "i": mid}).rowcount
+                                        {"l": f"Rebote {datetime.now():%d/%m %H:%M} · {r['motivo']}"[:150], "i": mid}).rowcount
     except Exception as e:  # noqa: BLE001
         error = f"No se pudo leer el buzón ({host}): {type(e).__name__}: {str(e)[:120]}"
     crud.ajustes_guardar({"correo_rebote_uid": str(tope), "correo_rebote_ult": f"{datetime.now():%d/%m/%Y %H:%M}", "correo_rebote_error": error})
