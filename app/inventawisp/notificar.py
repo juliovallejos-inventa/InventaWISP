@@ -182,7 +182,7 @@ def _texto(h: str) -> str:
 
 # ---------------------------------------------------------------- datos para las plantillas
 def _ultima_impaga(cid: int) -> int:
-    return int(valor("SELECT id FROM facturas WHERE idcliente=:c AND tipo=2 AND estado='No pagado' ORDER BY vencimiento DESC, id DESC LIMIT 1",
+    return int(valor("SELECT id FROM facturas WHERE idcliente=:c AND tipo=2 AND estado='No pagado' AND total>0 ORDER BY vencimiento DESC, id DESC LIMIT 1",
                      c=cid) or 0)
 
 
@@ -242,6 +242,16 @@ def _anotar(c, tipo: str, cid: int, ref: str, canal: str, tanda: int = 0) -> boo
 
 
 COBRO = ("factura", "recordatorio1", "recordatorio2", "recordatorio3", "suspendido")
+
+
+def sin_saldo(tipo: str, cid: int, fid: int) -> bool:
+    """True si un aviso de cobro no tiene nada que cobrar: el recibo es de S/ 0 (o no hay recibo impago) y,
+    para el aviso de suspensión, el cliente no debe nada."""
+    if tipo == "suspendido":
+        return float(valor("SELECT COALESCE(SUM(total),0) FROM facturas WHERE idcliente=:c AND tipo=2 AND estado='No pagado'", c=cid) or 0) <= 0
+    if not fid:
+        return True
+    return float(valor("SELECT total FROM facturas WHERE id=:i", i=int(fid)) or 0) <= 0
 
 
 def ya_pagado(cola_id: int, canal: str) -> str:
@@ -499,6 +509,8 @@ def notificar(tipo: str, cid: int, fid: int = 0, ref: str = "", forzar: bool = F
             return {}
         if not fid and tipo in ("recordatorio1", "recordatorio2", "recordatorio3", "suspendido"):
             fid = _ultima_impaga(cid)
+        if tipo in COBRO and prueba is None and sin_saldo(tipo, cid, fid):
+            return {"omitido": "recibo sin saldo por cobrar (S/ 0)"}  # no se cobra lo que no se debe
         ref = ref or (str(fid) if fid else datetime.now().strftime("%Y%m%d%H%M"))
         d = _datos(cid, fid)
         pm, pc = ajuste("notif_prueba_movil"), ajuste("notif_prueba_correo")
@@ -626,7 +638,7 @@ def recordatorios_del_dia(hoy: date) -> int:
     reglas_ = {i: regla_dias(i) for i in (1, 2, 3)}
     clientes = {int(x["cliente"]): x for x in filas("SELECT cliente, avisosms, avisosms2, avisosms3, corteautomatico FROM tblavisouser")}
     for fx in filas("SELECT f.id, f.idcliente, f.vencimiento FROM facturas f JOIN usuarios u ON u.id=f.idcliente "
-                    "WHERE f.tipo=2 AND f.estado='No pagado' AND u.estado<>'RETIRADO' AND f.vencimiento BETWEEN :d AND :h",
+                    "WHERE f.tipo=2 AND f.estado='No pagado' AND f.total>0 AND u.estado<>'RETIRADO' AND f.vencimiento BETWEEN :d AND :h",
                     d=hoy - timedelta(days=30), h=hoy + timedelta(days=15)):
         a = clientes.get(int(fx["idcliente"]))
         if not a or not fx["vencimiento"] or str(fx["vencimiento"]).startswith("0000"):
