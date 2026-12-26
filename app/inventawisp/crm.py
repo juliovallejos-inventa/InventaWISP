@@ -434,6 +434,7 @@ def kpi(request: Request, anio: str = "", mes: str = "", comp: str = "", anio2: 
     k = _datos_kpi(anio, mes)
     cmp = _comparar_kpi(k, anio, mes, anio2, mes2, corte == "1") if comp == "1" and anio != "all" else None
     return _pagina(request, "crm_kpi.html", k=k, anio=anio, mes=mes, anios=anios, meses=MESES, periodo=_periodo_txt(anio, mes), exportar=_puede(request, "kpi/exportar"),
+                   mes_modo=mes if 1 <= mes <= 12 else date.today().month if anio == date.today().year else 12,  # al pasar de año completo a mes con mes
                    cmp=cmp, sin_cmp=comp == "1" and not cmp, anios2=sorted({*anios, *([cmp["anio"]] if cmp else [])}, reverse=True),
                    csv=f"{BASE}/kpi.csv?{urlencode({'anio': anio, 'mes': mes or '', **_params_comparar(cmp)})}")
 
