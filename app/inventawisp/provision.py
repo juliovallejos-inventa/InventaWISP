@@ -41,6 +41,7 @@ def _cmd(api, palabras):
 
 
 PREFIJO = "invISP_profile_"
+DNS_PPP = "1.1.1.1,8.8.8.8"  # Julio 26/12: el perfil lleva su DNS; sin él, el cliente depende del perfil default del router (vacío en Monsefú)
 
 
 @una_vez
@@ -74,22 +75,25 @@ def _rate(s) -> str:
 
 
 def campos_perfil(nombre: str, rate: str, perfiles: list[dict]) -> dict:
-    """Perfil PPP nuevo: velocidad (si lleva) y la misma local-address que usa la mayoría de los perfiles del router."""
+    """Perfil PPP nuevo: velocidad (si lleva), DNS y la misma local-address que usa la mayoría de los perfiles del router."""
     locales = [p.get("local-address") for p in perfiles if p.get("local-address")]
-    return {"name": nombre, **({"rate-limit": rate} if rate else {}), **({"local-address": max(set(locales), key=locales.count)} if locales else {})}
+    return {"name": nombre, **({"rate-limit": rate} if rate else {}), "dns-server": DNS_PPP, **({"local-address": max(set(locales), key=locales.count)} if locales else {})}
 
 
 def _perfil_inv(api, s, perfiles) -> str:
     """Perfil invISP_profile_<corto>: se crea si no existe en el router. Con velocidad en MikroTik lleva el rate-limit del plan;
-    con velocidad en la OLT va sin límite. Si ya existe y no coincide, se ajusta (solo perfiles invISP_, que crea Inventa ISP)."""
+    con velocidad en la OLT va sin límite. Si ya existe y no coincide, se ajusta (solo perfiles invISP_, que crea Inventa ISP). El DNS solo se pone si
+    está vacío: el que alguien haya puesto a mano se respeta."""
     nombre = s["profile"]
     rate = _rate(s) if s.get("vel_en") != "olt" else ""
     ex = next((p for p in perfiles if p.get("name") == nombre), None)
     if ex is None:
         campos = campos_perfil(nombre, rate, perfiles)
         _cmd(api, ["/ppp/profile/add"] + [f"={k}={v}" for k, v in campos.items()])
-    elif (ex.get("rate-limit") or "") != rate:
-        _cmd(api, ["/ppp/profile/set", f"=.id={ex['.id']}", f"=rate-limit={rate}"])
+    else:
+        campos = {**({"rate-limit": rate} if (ex.get("rate-limit") or "") != rate else {}), **({} if ex.get("dns-server") else {"dns-server": DNS_PPP})}
+        if campos:
+            _cmd(api, ["/ppp/profile/set", f"=.id={ex['.id']}"] + [f"={k}={v}" for k, v in campos.items()])
     return nombre
 
 
@@ -144,10 +148,7 @@ def _perfil(api, s) -> str:
         n = int(x[:-1]) * (1000 if x.endswith("G") else 1)
         return _vel(f"{max(1, n * pct // 100)}M") if pct else "0"
     rate = f"{sub}/{baj} 0/0 0/0 0/0 8 {_min(sub)}/{_min(baj)}" if pct else f"{sub}/{baj}"
-    locales = [p.get("local-address") for p in perfiles if p.get("local-address")]
-    campos = {"name": nombre, "rate-limit": rate}
-    if locales:
-        campos["local-address"] = max(set(locales), key=locales.count)
+    campos = campos_perfil(nombre, rate, perfiles)
     _cmd(api, ["/ppp/profile/add"] + [f"={k}={v}" for k, v in campos.items()])
     return nombre
 

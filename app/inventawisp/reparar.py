@@ -3,6 +3,7 @@
 Igual que Proteger (Julio 23/12): la ventana lee el router, explica cada grupo de cambios y a quién afecta, muestra las líneas
 exactas y solo aplica esas mismas líneas cuando el operador confirma.
 1) Perfiles de los planes de sus clientes: invISP_ se crean o ajustan y Mkws_ se crean; los de otro nombre solo se avisan.
+   A los invISP_ y Mkws_ sin DNS se les pone; si ya tienen uno, no se cambia.
 2) Usuarios PPPoE: crea los que faltan; en los que existen corrige perfil e IP. No cambia claves, no borra y no cierra sesiones.
 3) Lista 'morosos': agrega los suspendidos que falten (solo en routers con corte autorizado). No quita a nadie.
 Solo escribe en routers con alta automática (iw_ajustes 'aprovisionar_routers'); en los demás solo muestra.
@@ -22,10 +23,12 @@ MAX_ERRORES = 30  # los que se muestran en pantalla
 GRUPOS = {
     "corte": ("Cortar clientes suspendidos", f"Agrega su IP a la lista «{provision.LISTA_CORTE}»: en Inventa ISP están SUSPENDIDOS, pero en el router no están cortados.",
               "Se quedan sin navegar apenas se aplica.", True),
-    "perfil_nuevo": ("Crear perfiles de velocidad", "Crea en el router el perfil del plan, con su velocidad.",
+    "perfil_nuevo": ("Crear perfiles de velocidad", "Crea en el router el perfil del plan, con su velocidad y su DNS.",
                      "No afecta a nadie por sí solo: lo usan los usuarios que se creen o cambien abajo.", False),
     "perfil_vel": ("Ajustar la velocidad de perfiles", "Cambia la velocidad del perfil para que sea la del plan en Inventa ISP.",
                    "Cambia para todos los clientes con ese perfil. Los conectados siguen igual hasta que vuelvan a conectar.", False),
+    "perfil_dns": ("Poner DNS a los perfiles", f"Pone {provision.DNS_PPP} en los perfiles que no tienen DNS. Los que ya tienen uno no se tocan.",
+                   "Sirve a todos los clientes con ese perfil. Los conectados siguen igual hasta que vuelvan a conectar.", False),
     "usuario_nuevo": ("Crear usuarios PPPoE", "Crea el usuario que está en Inventa ISP y no existe en el router, con la clave de su ficha.",
                       "No afecta a los que ya están conectados. Permite que ese cliente conecte con su usuario.", False),
     "usuario_cambio": ("Corregir usuarios PPPoE", "Le pone al usuario el perfil (velocidad) y la IP que dice su ficha.",
@@ -86,6 +89,10 @@ def _planear_perfiles(servs: list[dict], perfiles: list[dict]) -> tuple[list[dic
             campos = {"rate-limit": rate}
             ops.append({"grupo": "perfil_vel", "ruta": PERFIL, "id": ex[".id"], "campos": campos, "linea": _linea(PERFIL, campos, nom),
                         "que": f"{nom} · plan {plan} · de {ex.get('rate-limit') or 'sin límite'} a {vel}"})
+        if ex and nom.startswith((provision.PREFIJO, "Mkws_profile_")) and not ex.get("dns-server"):
+            campos = {"dns-server": provision.DNS_PPP}
+            ops.append({"grupo": "perfil_dns", "ruta": PERFIL, "id": ex[".id"], "campos": campos, "linea": _linea(PERFIL, campos, nom),
+                        "que": f"{nom} · plan {plan} · sin DNS"})
     for pid, nom in perfil_de.items():  # planes que comparten un perfil que no existirá
         if nom and nom not in hay and not any(o["campos"].get("name") == nom for o in ops):
             perfil_de[pid] = ""
