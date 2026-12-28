@@ -1330,6 +1330,8 @@ async def reemplazar(request: Request, oid: int):
         c.execute(text("UPDATE tblservicios SET onu_sn=:n WHERE id=:s"), {"n": sn, "s": act["servicio_id"]})
         c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:v"), {"v": act["sn"]})
     olt.registrar(sn, act["servicio_id"], "INTERNET", vc._op(request), "api")
+    from . import series_uso
+    series_uso.instalar(sn, "orden", oid, int(o["cliente_id"] or 0), o.get("nombre") or "", vc._op(request))
     crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: {txt}"[:500])
     _al_ticket(oid, vc._op(request), txt)
     if o.get("cambio_estado") == "aprobado":
@@ -1463,6 +1465,8 @@ async def revertir(request: Request, oid: int):
         c.execute(text("DELETE FROM iw_onu_vinculo WHERE sn=:n"), {"n": o["onu_nueva"]})
     if sid:
         olt.registrar(o["onu_vieja"], sid, "INTERNET", vc._op(request), "api")
+    from . import series_uso
+    series_uso.deshacer(o["onu_nueva"], "orden", oid, vc._op(request), f"Se volvió al equipo anterior: {motivo}"[:150])
     crud.log(int(o["cliente_id"] or 0), vc._op(request), f"Orden Nº {oid}: {txt}"[:500])
     _al_ticket(oid, vc._op(request), txt)
     return vc._ir("/erp/tecnico", ok=f"Orden Nº {oid}: se volvió a la ONU {o['onu_vieja']}. Verifica que conecte.")

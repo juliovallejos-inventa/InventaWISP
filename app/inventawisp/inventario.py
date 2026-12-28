@@ -696,6 +696,25 @@ async def carrete_descargar(request: Request, cid: int):
     return _ir(f"/almacen/catalogo/carretes/{cid}", ok=f"Descargados {usados:g} m; quedan {saldo:g} m")
 
 
+@r.post("/almacen/catalogo/carretes/{cid:int}/terminar")
+def carrete_terminar(request: Request, cid: int):
+    """«Se terminó» (Julio 23/12): cierra el carrete y da por usado lo que quedaba, a nombre de quien lo tiene. Sin liquidar metros."""
+    kd = _kd()
+    op = _op(request)
+    volver = f"/almacen/catalogo/carretes/{cid}"
+    with engine.begin() as c:
+        x = c.execute(text("SELECT k.*, a.nombre almacen, a.tipo atipo, p.nombre tecnico FROM iw_alm_carretes k LEFT JOIN iw_almacenes a ON a.id=k.almacen_id "
+                           "LEFT JOIN iw_crm_personal p ON p.id=a.responsable_id WHERE k.id=:i FOR UPDATE"), {"i": cid}).mappings().first()
+        if not x or x["estado"] not in ("disponible", "en_uso") or float(x["metros"]) <= 0:
+            return _ir(volver, error="Ese carrete ya está cerrado")
+        quien = x["tecnico"] if x["atipo"] == "movil" and x["tecnico"] else (x["almacen"] or "sin almacén")
+        usados, det = round(float(x["metros"]), 2), f"Se terminó · lo tenía {quien}"
+        c.execute(text("UPDATE iw_alm_carretes SET metros=0, estado='agotado' WHERE id=:i"), {"i": cid})
+        _mov(c, cid, "consumo", -usados, 0, det, op)
+        kd.kx(c, int(x["almacen_id"]), int(x["producto_id"]), "salida", -usados, f"Carrete {x['etiqueta']}: {det}", op, carrete_id=cid)
+    return _ir(volver, ok=f"Carrete {x['etiqueta']} cerrado: lo usó {quien}")
+
+
 @r.get("/almacen/catalogo/carretes/foto/{fid:int}")
 def carrete_foto(fid: int, t: int = 0):
     x = fila("SELECT carrete_id, archivo FROM iw_alm_carrete_fotos WHERE id=:i", i=fid)
@@ -903,6 +922,31 @@ async def conteo_item(request: Request, cid: int):
             "total": float(t.get("total") or 0), "ubicacion": _txt(f.get("ubicacion"), 80), "pid": pid,
             "quien": (getattr(request.state, "op", None) or {}).get("nombre") or "",
             "fecha": t["ult"].strftime("%d/%m/%Y %H:%M") if t.get("ult") else ""}
+
+
+@r.post("/almacen/conteos/{cid:int}/item/{iid:int}/cantidad")
+async def conteo_item_cantidad(request: Request, cid: int, iid: int):
+    """Corrige la cantidad de una línea ya contada (Julio 28/12). La nota guarda cuánto decía antes y quién la cambió."""
+    f = await request.form()
+    cant = round(_num(f.get("cantidad")), 2)
+    if cant <= 0:
+        return {"ok": False, "error": "Pon una cantidad mayor que cero; para quitar la línea usa la papelera"}
+    with engine.begin() as c:
+        x = c.execute(text("SELECT i.producto_id, i.serie, i.cantidad, k.estado FROM iw_alm_conteo_items i JOIN iw_alm_conteos k ON k.id=i.conteo_id "
+                           "WHERE i.id=:i AND i.conteo_id=:c FOR UPDATE"), {"i": iid, "c": cid}).mappings().first()
+        if not x:
+            return {"ok": False, "error": "Esa línea ya no existe: recarga la página"}
+        if x["estado"] != "abierto":
+            return {"ok": False, "error": "El conteo ya está cerrado"}
+        if x["serie"]:
+            return {"ok": False, "error": "Los equipos con serie se cuentan uno por uno"}
+        if abs(float(x["cantidad"]) - cant) > 0.001:
+            quien = (getattr(request.state, "op", None) or {}).get("nombre") or ""
+            nota = f"Antes {_cant(x['cantidad'])} · {quien[:40]} {datetime.now():%d/%m %H:%M}"
+            c.execute(text("UPDATE iw_alm_conteo_items SET cantidad=:q, nota=LEFT(CONCAT_WS(' | ', :n, NULLIF(nota,'')),150) WHERE id=:i"),
+                      {"q": cant, "n": nota, "i": iid})
+    tot = valor("SELECT SUM(cantidad) FROM iw_alm_conteo_items WHERE conteo_id=:c AND producto_id=:p", c=cid, p=x["producto_id"])
+    return {"ok": True, "pid": x["producto_id"], "cantidad": _cant(cant), "total": float(tot or 0)}
 
 
 @r.post("/almacen/conteos/{cid:int}/item/{iid:int}/eliminar")

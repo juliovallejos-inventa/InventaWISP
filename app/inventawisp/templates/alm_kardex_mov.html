@@ -11,7 +11,7 @@
 {% if m.motivo == 'recupero' %}<p class="vm-ref"><b>Motivo:</b> equipos recuperados de clientes</p>{% endif %}
 {% if m.notas %}<p class="vm-ref"><b>Notas:</b> {{ m.notas }}</p>{% endif %}
 <table class="t no-dt vm-t" data-dt="0"><tr><th>Producto</th><th class="c">{{ 'Ajuste' if m.tipo == 'ajuste' else 'Cantidad' }}</th>{% if gestor %}<th class="c">Valor S/</th>{% endif %}</tr>
-{% for x in items %}<tr><td><b>{{ x.producto }}</b>{% if x.series %}<div class="vm-ch">{% for s in x.series %}<code>{{ s }}</code>{% endfor %}</div>{% endif %}{% if x.carretes %}<div class="vm-ch">{% for k in x.carretes %}<code>{{ k }}</code>{% endfor %}</div>{% endif %}</td>
+{% for x in items %}<tr><td><b>{{ x.producto }}</b>{% if x.series %}<div class="vm-ch">{% for s in x.series %}<code>{{ s }}</code>{% endfor %}</div>{% endif %}{% if x.instaladas %}<div style="font-size:12px;color:#707478;margin-top:4px">Ya instaladas en clientes, no suman ({{ x.instaladas|length }}):</div><div class="vm-ch">{% for s in x.instaladas %}<code>{{ s }}</code>{% endfor %}</div>{% endif %}{% if x.carretes %}<div class="vm-ch">{% for k in x.carretes %}<code>{{ k }}</code>{% endfor %}</div>{% endif %}</td>
  <td class="c">{{ ('+' if m.tipo == 'ajuste' and x.cant > 0 else '') }}{{ x.cant|round(2)|string|replace('.0','') }} {{ x.unidad }}</td>{% if gestor %}<td class="c">{{ '{:,.2f}'.format(x.costo) }}</td>{% endif %}</tr>
 {% else %}<tr><td colspan="3" style="color:#707478;text-align:center">Sin productos{% if m.tipo == 'inicial' %} (el conteo coincidía con lo registrado){% endif %}</td></tr>{% endfor %}
 {% if gestor and items %}<tr><td style="text-align:right"><b>Total</b></td><td></td><td class="c"><b>{{ '{:,.2f}'.format(total) }}</b></td></tr>{% endif %}</table>

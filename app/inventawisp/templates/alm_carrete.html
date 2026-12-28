@@ -5,7 +5,8 @@
 {% if cid %}<div class="cr-res"><div><b>{{ v.metros|float|round(2)|string|replace('.0','') }} m</b><small>quedan de {{ v.metros_ini|float|round(2)|string|replace('.0','') }} m</small></div>
 <div><b style="font-size:15px">{{ v.producto }}</b><small>{{ est[v.estado] }}</small></div>
 {% if v.estado in ('disponible','en_uso') and v.metros > 0 %}<div class="cr-acc"><a class="btn prim" href="javascript:;" onclick="document.getElementById('cr-des').hidden=false;this.parentElement.hidden=true"><i class="fa-solid fa-arrow-down"></i> Descargar metros</a>
-<a class="btn" href="/almacen/catalogo/carretes/nuevo?origen={{ cid }}"><i class="fa-solid fa-scissors"></i> Cortar retazo</a></div>{% endif %}</div>
+<a class="btn" href="/almacen/catalogo/carretes/nuevo?origen={{ cid }}"><i class="fa-solid fa-scissors"></i> Cortar retazo</a>
+<form method="post" action="/almacen/catalogo/carretes/{{ cid }}/terminar" style="margin:0" onsubmit="return confirm('¿Se terminó este carrete? Queda cerrado y lo que restaba se da por usado.')"><button class="btn verde"><i class="fa-solid fa-circle-check"></i> Se terminó</button></form></div>{% endif %}</div>
 <form method="post" action="/almacen/catalogo/carretes/{{ cid }}/descargar" id="cr-des" class="cr-des" hidden autocomplete="off">
 <b><i class="fa-solid fa-arrow-down"></i> Descargar lo usado</b>
 <div class="ap-g" style="margin:10px 0">

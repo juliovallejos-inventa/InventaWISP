@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul"><a href="/almacen/conteos/{{ c.id }}" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ titulo }}</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
+{% set seg = x.lista|selectattr('instalada')|list %}{% set dud = x.lista|rejectattr('instalada')|list %}
+{% if x.error_olt %}<div class="aviso err">InventaOLT no respondió ({{ x.error_olt }}): el cruce solo usa los servicios de los clientes. Vuelve a cargar antes de aplicar.</div>{% endif %}
+<p style="margin:0 0 12px">De <b>{{ x.series }}</b> series contadas en {{ c.almacen or 'el almacén' }}, <b>{{ seg|length }}</b> ya están instaladas{% if dud %} y <b>{{ dud|length }}</b> figuran en clientes que no están activos{% endif %}. Las instaladas quedan «En cliente» y no suman al stock. Si tienes alguna en la mano, marca «Está en el almacén».</p>
+<form method="post" action="/almacen/conteos/{{ c.id }}/aplicar" onsubmit="return confirm('¿Usar este conteo como el stock de {{ (c.almacen or '')|replace("'", '') }}? Lo contado reemplaza lo que dice el sistema para los productos contados (se puede anular).')">
+<div style="overflow-x:auto"><table class="t no-dt" data-dt="0"><thead><tr><th>Serie contada</th><th>Producto</th><th>Contada el</th><th>Cliente que la tiene</th><th>Instalada el</th><th class="c">Está en el almacén</th></tr></thead><tbody>
+{% for i in seg + dud %}<tr><td><code>{{ i.contada }}</code>{% if i.serie and i.serie|upper != i.contada %}<br><small style="color:#707478">en el cliente: {{ i.serie }}</small>{% endif %}</td><td>{{ i.producto }}</td><td>{{ i.creado.strftime('%d/%m/%Y %H:%M') if i.creado }}</td>
+<td>{% if i.cliente_id %}<a href="/clientes/{{ i.cliente_id }}?tab=servicios">{{ i.nombre }}</a>{% else %}{{ i.nombre }}{% endif %}<br><small style="color:#707478">{{ [i.estado|capitalize, 'en línea en la OLT' if i.en_linea else '']|select|join(' · ') }}</small></td>
+<td>{{ i.desde.strftime('%d/%m/%Y %H:%M') if i.desde else '—' }}</td>
+<td class="c"><input type="hidden" name="vista" value="{{ i.id }}"><input type="checkbox" name="almacen" value="{{ i.id }}" {{ 'checked' if not i.instalada }} style="width:18px;height:18px" aria-label="{{ i.contada }} está en el almacén"></td></tr>
+{% else %}<tr><td colspan="6" style="text-align:center;color:#707478">Ninguna serie contada figura instalada</td></tr>{% endfor %}</tbody></table></div>
+{% if mat %}<div style="margin-top:16px"><b>Material por cantidad</b> <small style="color:#707478">({{ mat|length }} productos contados: jumper, rosetas, conectores…)</small>
+<label style="display:block;margin-top:6px"><input type="radio" name="material" value="cero" checked> Empezar en cero: después registras con un <b>Ingreso</b> lo que haya ese día</label>
+<label style="display:block;margin-top:6px"><input type="radio" name="material" value="contado"> Usar las cantidades contadas</label></div>{% endif %}
+{% if x.repetidas %}<div class="aviso" style="margin-top:12px;background:#fff8e1;border-left:3px solid #f59c1a"><b>Parecen contadas dos veces:</b> {% for a, b in x.repetidas %}{{ a }} y {{ b }}{{ '; ' if not loop.last }}{% endfor %}. Reabre el conteo y quita la que sobra.</div>{% endif %}
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><a class="btn" href="/almacen/conteos/{{ c.id }}">Volver al conteo</a>
+{% if c.mov_id %}<span class="btn" style="pointer-events:none">Ya aplicado</span>{% elif c.estado == 'cerrado' %}<button class="btn prim"><i class="fa-solid fa-flag-checkered"></i> Aplicar como saldo inicial</button>{% else %}<span style="color:#707478;align-self:center">Para aplicarlo, primero cierra el conteo.</span>{% endif %}</div>
+</form></div></div>{% endblock %}
