@@ -235,6 +235,7 @@ def _bucle():
         try:  # cola de correos (solo si está encendido el envío real en Ajustes › Servidor de correo)
             from . import envio_correo
             envio_correo.enviar_cola()
+            envio_correo.leer_rebotes()  # cada 10 min, solo lectura
         except Exception:  # noqa: BLE001
             pass
         try:

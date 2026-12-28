@@ -183,6 +183,16 @@ class Api:
                 raise RuntimeError(a.get("message", "Error del router"))
         return r
 
+    def escribir_usuario(self, accion: str, nombre: str, id: str = "", **campos) -> list:
+        """Crear, cambiar o eliminar un usuario del router (/user), solo para «Usuarios de routers». «admin» no se elimina."""
+        if accion not in ("add", "set", "remove") or set(campos) - {"name", "group", "password", "address", "disabled"}:
+            raise PermissionError("Escritura no permitida")
+        if accion == "remove" and nombre.casefold() == "admin":
+            raise PermissionError("El usuario admin no se puede eliminar")
+        if accion != "add" and not id:
+            raise PermissionError("Falta el usuario")
+        return self._orden([f"/user/{accion}"] + ([f"=.id={id}"] if id else []) + [f"={k}={v}" for k, v in campos.items()])
+
     def _orden(self, palabras) -> list:
         """Comando de escritura concreto (respaldo). Lanza RuntimeError si el router responde !trap."""
         r = self._cmd(palabras, validar=False)

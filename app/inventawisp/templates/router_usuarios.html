@@ -1,0 +1,118 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div id="ru">
+<div class="panel"><div class="panel-cab azul">1. Elige los routers<span class="der"><button type="button" class="btn" style="height:24px" id="ru-leer"><i class="fa-solid fa-rotate"></i> Leer de nuevo</button></span></div><div class="panel-cuerpo">
+<p>Son los usuarios para entrar al MikroTik (System › Users), no los PPPoE de los clientes. Nada cambia en ningún router hasta que confirmes. El candado marca el usuario con el que entra Inventa ISP.</p>
+<div style="overflow-x:auto"><table class="t no-dt"><thead><tr><th style="width:30px"><input type="checkbox" id="ru-todos" aria-label="Elegir todos los routers"></th><th>Router</th><th>IP</th><th>Usuarios que tiene ahora</th></tr></thead><tbody id="ru-lista"></tbody></table></div>
+<p class="ru-n" id="ru-cuenta" aria-live="polite"></p></div></div>
+
+<div class="panel" id="ru-r" hidden><div class="panel-cab azul">Usuarios desactivados en espera</div><div class="panel-cuerpo"><div style="overflow-x:auto"><table class="t no-dt"><thead><tr><th>Router</th><th>Usuario</th><th>Desactivado</th><th>Qué pasará</th><th>Último log leído</th><th></th></tr></thead><tbody id="ru-ret"></tbody></table></div></div></div>
+
+<div class="panel"><div class="panel-cab azul">2. Qué quieres hacer</div><div class="panel-cuerpo">
+<form id="ru-f" autocomplete="off">
+<div class="ru-acc" role="radiogroup" aria-label="Acción">
+<label><input type="radio" name="accion" value="crear" checked> <i class="fa-solid fa-user-plus"></i> Crear usuario</label>
+<label><input type="radio" name="accion" value="cambiar"> <i class="fa-solid fa-user-pen"></i> Cambiar usuario</label>
+<label><input type="radio" name="accion" value="eliminar"> <i class="fa-solid fa-user-xmark"></i> Eliminar usuario</label>
+<label><input type="radio" name="accion" value="reemplazar"> <i class="fa-solid fa-right-left"></i> Reemplazar el de Inventa ISP</label></div>
+<div class="ru-g">
+<label><span id="ru-nom"></span><input class="f" name="nombre" list="ru-nombres" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"></label><datalist id="ru-nombres"></datalist>
+<label data-en="crear cambiar reemplazar"><span data-t="Contraseña|Contraseña nueva (vacía = no cambiar)"></span><input class="f" type="password" name="clave" autocomplete="new-password"></label>
+<label data-en="crear cambiar reemplazar">Repite la contraseña<input class="f" type="password" name="clave2" autocomplete="new-password"></label>
+<label data-en="crear cambiar">Grupo<select class="f" name="grupo" id="ru-grupo"></select></label>
+<label data-en="crear cambiar">Desde qué IP puede entrar<select class="f" name="modo_ip"></select></label>
+<label data-en="crear cambiar" id="ru-ip" hidden>IP o redes permitidas<input class="f" name="ip" placeholder="10.240.0.0/24, 170.81.240.5" autocomplete="off"></label>
+<label data-en="cambiar">Estado<select class="f" name="estado"><option value="">No cambiar</option><option value="si">Activo</option><option value="no">Desactivado</option></select></label>
+<label data-en="reemplazar">Con el usuario anterior<select class="f" name="anterior"><option value="plazo">Desactivarlo y eliminarlo a los {{ dias }} días si nadie lo usa</option><option value="desactivar">Solo desactivarlo</option><option value="eliminar">Eliminarlo ahora</option><option value="dejar">Dejarlo como está</option></select></label>
+</div>
+<p class="ru-n" data-en="crear cambiar reemplazar">La contraseña lleva mínimo {{ clave_min }} caracteres, sin espacios, tildes ni ñ. No aparece en la vista previa ni en los registros.{% if sin_ssl %} En {{ sin_ssl }} routers la API va sin SSL: la contraseña viaja sin cifrar entre Inventa ISP y el router.{% endif %}</p>
+<p class="ru-n" data-en="eliminar">No se puede eliminar admin, ni el usuario con el que entra Inventa ISP, ni el último usuario full que quede. Para retirar el de Inventa ISP usa «Reemplazar».</p>
+<p class="ru-n" data-en="reemplazar">En cada router: crea el usuario nuevo (grupo full), comprueba que Inventa ISP entra con él, lo guarda, vuelve a comprobar y recién ahí retira el anterior. Si algo falla antes, Inventa ISP sigue con el anterior. Con el plazo de {{ dias }} días se revisa el log del router cada 15 minutos: si alguien intenta entrar con el anterior, no se elimina y te avisa desde qué IP.</p>
+<button class="btn prim"><i class="fa-solid fa-eye"></i> Ver qué se hará</button>
+</form></div></div>
+
+<div class="panel" id="ru-p" hidden><div class="panel-cab azul">3. Vista previa y resultado</div><div class="panel-cuerpo">
+<div id="ru-est" class="aviso" role="status"></div>
+<div style="overflow-x:auto"><table class="t no-dt"><thead><tr><th>Router</th><th>Qué se hará</th><th>Resultado</th></tr></thead><tbody id="ru-prev"></tbody></table></div>
+<p class="ru-n">Se hace router por router. Si uno falla, se detiene ahí y los siguientes no se tocan.</p>
+<label class="ru-cf">Tu clave de Inventa ISP, para confirmar que eres tú<input class="f" type="password" id="ru-cf" autocomplete="new-password"></label>
+<button type="button" class="btn prim" id="ru-ok" disabled><i class="fa-solid fa-check"></i> <span></span></button>
+</div></div></div>
+<style>#ru .panel{margin-bottom:16px}#ru .ru-n{font-size:12px;margin:10px 0}#ru-lista td,#ru-prev td{vertical-align:top}#ru .ru-u{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--borde);border-radius:12px;padding:2px 9px;margin:2px 4px 2px 0;font-size:12px;white-space:nowrap}#ru .ru-u.off{opacity:.65;text-decoration:line-through}#ru .ru-u.sel{border-color:var(--azul);box-shadow:0 0 0 1px var(--azul)}
+#ru .ru-acc{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}#ru .ru-acc label{border:1px solid var(--borde);border-radius:4px;padding:8px 14px;cursor:pointer;margin:0}#ru .ru-acc label:has(:checked){border-color:var(--azul);box-shadow:0 0 0 1px var(--azul);font-weight:600}
+#ru .ru-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:end}#ru .ru-g label{margin:0;font-weight:600;font-size:12px}#ru .ru-g .f{width:100%;box-sizing:border-box;margin-top:4px;font-weight:400}#ru .ru-cf{display:block;max-width:340px;margin:0 0 12px;font-weight:600;font-size:12px}#ru .ru-cf .ig{margin-top:4px}#ru .ru-g .ig{margin-top:4px}#ru .ru-g .ig .f{margin-top:0}#ru .pbtn[data-tip="Reload"]{display:none}
+#ru [hidden]{display:none!important}#ru code{display:block;margin-top:4px;padding:6px 8px;background:#10203a;color:#e8eef7;border-radius:4px;font-size:12px;white-space:pre-wrap;word-break:break-word}#ru .ru-av{display:block;font-size:12px;margin-top:4px;color:#b86e00}#ru .ru-ok{color:#2e9e44;font-weight:600}#ru .ru-mal{color:#d9443a;font-weight:600}#ru-est{white-space:pre-line}</style>
+<script>(function(){
+const $=i=>document.getElementById(i),U='/red/routers/usuarios',LISTA={{ lista|tojson }},GRUPOS={{ grupos|tojson }},F=$('ru-f');
+const DATOS={};let plan=null,turno=0,ocupado=false;
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const accion=()=>F.elements.accion.value,elegidos=()=>[...document.querySelectorAll('#ru-lista input:checked')].map(i=>i.value);
+async function pedir(u,d){try{const r=await fetch(u,d?{method:'POST',body:d}:{});if(!r.ok||r.redirected)throw 0;return await r.json()}catch(e){return{ok:false,perdida:true,salida:'No se recibió respuesta del sistema'}}}
+/* de a 4 routers a la vez, solo para leer y para la vista previa */
+async function varios(xs,fn){const c=[...xs];await Promise.all([1,2,3,4].map(async()=>{while(c.length)await fn(c.shift())}))}
+function opciones(s,ops){const v=s.value;s.innerHTML='';ops.forEach(([k,t])=>{const o=el('option',t);o.value=k;s.append(o)});if(ops.some(o=>o[0]===v))s.value=v}
+function formulario(){const a=accion(),cr=a==='crear'||a==='reemplazar';$('ru-nom').textContent=a==='reemplazar'?'Usuario nuevo para Inventa ISP':'Nombre del usuario';
+ F.querySelectorAll('[data-en]').forEach(e=>e.hidden=!e.dataset.en.split(' ').includes(a));
+ F.querySelectorAll('[data-t]').forEach(e=>e.textContent=e.dataset.t.split('|')[cr?0:1]);
+ const gs=[...GRUPOS];Object.values(DATOS).forEach(d=>(d.grupos||[]).forEach(g=>gs.includes(g)||gs.push(g)));
+ const T={full:'full (todo)',write:'write (cambia, no administra usuarios)',read:'read (solo mira)'};
+ opciones($('ru-grupo'),[['',cr?'Elige un grupo':'No cambiar'],...gs.map(g=>[g,T[g]||g])]);
+ opciones(F.elements.modo_ip,cr?[['todas','Cualquier IP'],['solo','Solo estas IP o redes']]:[['','No cambiar'],['todas','Cualquier IP'],['solo','Solo estas IP o redes']]);
+ $('ru-ip').hidden=!(a==='crear'||a==='cambiar')||F.elements.modo_ip.value!=='solo'}
+function nombres(){const s=new Set();elegidos().forEach(k=>((DATOS[k]||{}).usuarios||[]).forEach(u=>{if(!(accion()==='eliminar'&&(u.propio||u.nombre.toLowerCase()==='admin')))s.add(u.nombre)}));
+ const z=$('ru-nombres');z.innerHTML='';if(accion()!=='crear'&&accion()!=='reemplazar')[...s].sort().forEach(n=>{const o=el('option');o.value=n;z.append(o)});
+ const n=F.elements.nombre.value.trim();document.querySelectorAll('#ru-lista .ru-u').forEach(p=>p.classList.toggle('sel',!!n&&p.dataset.u===n))}
+function cuenta(){const n=elegidos().length,t=document.querySelectorAll('#ru-lista input:not(:disabled)').length;$('ru-todos').checked=n>0&&n===t;$('ru-todos').indeterminate=n>0&&n<t;
+ $('ru-cuenta').textContent=n?n+(n===1?' router elegido':' routers elegidos'):'Ningún router elegido';nombres()}
+/* cualquier cambio en lo elegido o en el formulario invalida la vista previa */
+function invalidar(){$('ru-cf').value='';turno++;plan=null;$('ru-ok').disabled=true;$('ru-p').hidden=true}
+function usuarios(k){const z=document.querySelector('[data-us="'+k+'"]'),d=DATOS[k];z.innerHTML='';
+ if(!d){z.append(el('span','Leyendo…','ru-n'));return}
+ if(!d.ok){z.append(el('span',d.salida,'ru-mal'));return}
+ d.usuarios.forEach(u=>{const p=el('span',null,'ru-u'+(u.activo?'':' off'));p.dataset.u=u.nombre;if(u.propio)p.append(el('i',null,'fa-solid fa-lock'));p.append(el('b',u.nombre),el('span',u.grupo));
+  p.title=[u.propio?'Con este usuario entra Inventa ISP':'',u.activo?'Activo':'Desactivado',u.ip?'Entra solo desde '+u.ip:'Entra desde cualquier IP',u.ultimo?'Último ingreso: '+u.ultimo:'',u.comentario].filter(Boolean).join('. ');z.append(p)})}
+async function leer(ks){ks.forEach(k=>{delete DATOS[k];usuarios(k)});await varios(ks,async k=>{DATOS[k]=await pedir(U+'/leer.json?router='+encodeURIComponent(k));usuarios(k)});formulario();nombres()}
+function pintarLista(){let g='';LISTA.forEach(x=>{if(x.tipo!==g){g=x.tipo;const t=el('tr'),d=el('td',g==='c'?'Routers de clientes':'Routers solo para respaldo');d.colSpan=4;d.style.fontWeight='600';t.append(d);$('ru-lista').append(t)}
+ const t=el('tr'),i=el('input');i.type='checkbox';i.value=x.clave;i.id='ru-'+x.clave;i.disabled=!x.lista;i.onchange=()=>{invalidar();cuenta()};
+ const a=el('td'),b=el('td'),l=el('label',x.nombre),u=el('td');l.htmlFor=i.id;l.style.cssText='margin:0;cursor:pointer;font-weight:600';a.append(i);b.append(l);u.dataset.us=x.clave;t.append(a,b,el('td',x.host),u);$('ru-lista').append(t);
+ if(!x.lista){DATOS[x.clave]={ok:false,salida:'Sin usuario y contraseña API en Inventa ISP'};usuarios(x.clave)}})}
+function datos(k,h){const d=new FormData(F);d.append('router',k);if(h)d.append('huella',h);return d}
+const estado=(t,c)=>{const e=$('ru-est');e.textContent=t;e.className='aviso '+(c||'')};
+function bloquear(v){ocupado=v;document.querySelectorAll('#ru input,#ru select,#ru button').forEach(e=>{if(v){e.dataset.d=e.disabled?1:'';e.disabled=true}else e.disabled=!!e.dataset.d})}
+F.onsubmit=async e=>{e.preventDefault();if(ocupado)return;invalidar();const ks=elegidos();$('ru-p').hidden=false;const z=$('ru-prev');z.innerHTML='';
+ if(!ks.length){estado('Elige al menos un router en el paso 1.','err');return}
+ const t=turno,filas={},res={};estado('Consultando los routers…');
+ ks.forEach(k=>{const r=el('tr'),q=el('td','Consultando…'),s=el('td');r.append(el('td',LISTA.find(x=>x.clave===k).nombre),q,s);z.append(r);filas[k]={q,s}});
+ $('ru-p').scrollIntoView({block:'nearest'});
+ await varios(ks,async k=>{if(t!==turno)return;const r=res[k]=await pedir(U+'/aplicar.json',datos(k));if(t!==turno)return;const q=filas[k].q;q.innerHTML='';
+  if(!r.ok){q.append(el('span',r.salida,'ru-mal'));filas[k].s.textContent='No se hará';return}
+  q.append(el('span',r.texto,r.estado==='no'?'ru-mal':''));r.lineas.forEach(l=>q.append(el('code',l)));r.avisos.forEach(a=>q.append(el('span',a,'ru-av')));
+  filas[k].s.textContent=r.estado==='hacer'?'Pendiente':(r.estado==='no'?'No se hará':'Nada que hacer')});
+ if(t!==turno)return;
+ const van=ks.filter(k=>res[k].ok&&res[k].estado==='hacer').map(k=>({k,h:res[k].huella,...filas[k]}));
+ const mal=ks.filter(k=>!res[k].ok||res[k].estado==='no').length;
+ plan=van.length?van:null;$('ru-ok').disabled=!plan;
+ $('ru-ok').lastElementChild.textContent=plan?'Aplicar en '+van.length+(van.length===1?' router':' routers'):'Nada que aplicar';
+ estado(van.length+' de '+ks.length+' routers van a cambiar.'+(mal?' En '+mal+' no se puede: mira el motivo.':''),mal?'err':'')};
+async function retiros(){const r=await pedir(U+'/retiros.json'),z=$('ru-ret');if(!r.ok)return;z.innerHTML='';$('ru-r').hidden=!r.retiros.length;
+ r.retiros.forEach(x=>{const t=el('tr'),a=el('td');t.append(el('td',x.nodo),el('td',x.nombre),el('td',x.desde),el('td',x.texto,x.solo?'':'ru-mal'),el('td',x.revisado),a);
+  const b=el('button',x.solo?'No eliminar solo':'Quitar de esta lista','btn');b.type='button';b.onclick=async()=>{if(ocupado||!confirm('¿'+x.nombre+' en '+x.nodo+' ya no se eliminará solo? Seguirá desactivado en el router.'))return;const d=new FormData();d.append('id',x.id);const q=await pedir(U+'/cancelar.json',d);if(!q.ok)alert(q.salida);retiros()};a.append(b);z.append(t)})}
+$('ru-ok').onclick=async()=>{if(ocupado||!plan)return;if(!$('ru-cf').value){estado('Escribe tu clave de Inventa ISP para confirmar.','err');$('ru-cf').focus();return}const a=accion(),n=F.elements.nombre.value.trim(),van=plan;
+ if(!confirm((a==='reemplazar'?'¿Pasar Inventa ISP al usuario «'+n+'» y '+{plazo:'desactivar el anterior (se elimina solo a los {{ dias }} días si nadie lo usa)',desactivar:'desactivar el anterior',eliminar:'ELIMINAR el anterior',dejar:'dejar el anterior'}[F.elements.anterior.value]:'¿'+{crear:'Crear',cambiar:'Cambiar',eliminar:'Eliminar'}[a]+' el usuario «'+n+'»')+' en '+(van.length===1?'este router':'estos '+van.length+' routers')+'?\n\n'+van.map(x=>LISTA.find(y=>y.clave===x.k).nombre).join('\n')))return;
+ /* los datos se toman antes de bloquear: FormData ignora los campos deshabilitados */
+ const envios=van.map(x=>{const d=datos(x.k,x.h);d.append('confirma',$('ru-cf').value);return d});$('ru-cf').value='';bloquear(true);let hechos=0,falla='';
+ for(let i=0;i<van.length;i++){const x=van[i];estado('Aplicando '+(i+1)+' de '+van.length+'…');x.s.className='';x.s.textContent='Aplicando…';
+  const r=await pedir(U+'/aplicar.json',envios[i]);if(r.clave_mal&&!i){bloquear(false);x.s.textContent='Pendiente';estado(r.salida,'err');$('ru-cf').focus();return}
+  x.s.textContent=r.salida||'';x.s.className=r.ok&&r.aplicado?'ru-ok':'ru-mal';
+  if(r.ok&&r.aplicado){hechos++;continue}
+  falla=LISTA.find(y=>y.clave===x.k).nombre;if(r.perdida)x.s.textContent+='. No se sabe si se aplicó: mira los usuarios del router en el paso 1.';
+  van.slice(i+1).forEach(y=>{y.s.textContent='No se tocó'});break}
+ bloquear(false);plan=null;$('ru-ok').disabled=true;
+ estado(falla?'Se detuvo en '+falla+'. Hechos: '+hechos+' de '+van.length+'. Para seguir con los demás, desmarca ese router y haz la vista previa otra vez.':'Listo: hecho en '+hechos+(hechos===1?' router.':' routers.'),falla?'err':'ok');
+ if(!falla){F.elements.clave.value=F.elements.clave2.value=''}
+ await Promise.all([leer(van.map(x=>x.k)),retiros()])};
+$('ru-todos').onchange=e=>{document.querySelectorAll('#ru-lista input:not(:disabled)').forEach(i=>i.checked=e.target.checked);invalidar();cuenta()};
+$('ru-leer').onclick=()=>{if(ocupado)return;invalidar();leer(LISTA.filter(x=>x.lista).map(x=>x.clave))};
+F.addEventListener('input',()=>{invalidar();nombres()});/* al pasar a otra acción nada queda elegido de la anterior: en «Cambiar» todo empieza en «No cambiar» */
+F.addEventListener('change',e=>{if(e.target.name==='accion')['clave','clave2','grupo','modo_ip','ip','estado'].forEach(n=>F.elements[n].value='');if(e.target.name==='accion')F.elements.anterior.value='plazo';formulario();nombres()});
+retiros();pintarLista();formulario();cuenta();leer(LISTA.filter(x=>x.lista).map(x=>x.clave));
+})()</script>{% endblock %}

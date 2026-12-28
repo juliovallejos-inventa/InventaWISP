@@ -30,6 +30,54 @@ def _dia(s, defecto: date) -> date:
         return defecto
 
 
+def _limpia(sn) -> str:
+    return "".join(ch for ch in str(sn or "").upper() if ch.isalnum())
+
+
+def series_instaladas(ventas: list[dict]) -> dict[int, str]:
+    """{venta: serie del equipo que se instaló} (Julio 28/12/2026), para verla como en las averías.
+
+    Sale de la serie anotada en el servicio de la venta y, si no la tiene, de su ONU en InventaOLT: solo si es una sola y se autorizó
+    cerca del día de la instalación. Si una orden posterior cambió el equipo, se vuelve a la serie que se retiró, que es la que
+    se instaló. Si no se conoce, la venta no sale en el resultado: nunca se supone."""
+    ventas = [v for v in ventas if int(v.get("servicio_id") or 0)]
+    if not ventas:
+        return {}
+    sids = ",".join(str(x) for x in sorted({int(v["servicio_id"]) for v in ventas}))
+    anotada = {int(x["id"]): _limpia(x["onu_sn"]) for x in filas(f"SELECT id, onu_sn FROM tblservicios WHERE id IN ({sids})")}
+    en_olt: dict[int, list] = {}
+    if any(not anotada.get(int(v["servicio_id"])) for v in ventas):  # InventaOLT solo se consulta si falta alguna
+        from . import olt
+        try:
+            for o in olt.datos()["onus"]:
+                en_olt.setdefault(int(o.get("servicio_id") or 0), []).append(o)
+        except Exception:  # noqa: BLE001  sin InventaOLT la página igual abre: esas series salen como no registradas
+            pass
+    cids = ",".join(str(x) for x in sorted({int(v["cliente_id"] or 0) for v in ventas}))
+    cambios: dict[int, list] = {}
+    for o in filas("SELECT cliente_id, onu_vieja, onu_nueva, reemplazado FROM iw_erp_ordenes WHERE onu_nueva<>'' AND reemplazado IS NOT NULL "
+                   f"AND cliente_id IN ({cids}) ORDER BY reemplazado DESC, id DESC"):
+        cambios.setdefault(int(o["cliente_id"]), []).append(o)
+    res = {}
+    for v in ventas:
+        sid, ins = int(v["servicio_id"]), v["instalado"]
+        sn = anotada.get(sid) or ""
+        onus = en_olt.get(sid) or []
+        if not sn and len(onus) == 1:
+            try:
+                aut = datetime.fromisoformat(str(onus[0].get("fecha_aut") or "")).date()
+                if abs((aut - ins.date()).days) <= 2:
+                    sn = _limpia(onus[0].get("sn"))
+            except ValueError:
+                pass
+        for o in cambios.get(int(v["cliente_id"] or 0), []) if sn else []:  # del cambio más nuevo al más viejo
+            if o["reemplazado"] > ins and _limpia(o["onu_nueva"]) == sn:
+                sn = _limpia(o["onu_vieja"])
+        if sn:
+            res[int(v["id"])] = sn
+    return res
+
+
 @r.get("/almacen/trabajos")
 def trabajos(request: Request):
     from . import ordenes, ventas_campo as vc
@@ -43,12 +91,15 @@ def trabajos(request: Request):
     d1, d2 = datetime.combine(desde, datetime.min.time()), datetime.combine(hasta + timedelta(days=1), datetime.min.time())
     items = []
     if tipo in ("", "instalacion"):
-        for v in filas(vc.SELECT + "WHERE v.estado='instalada' AND v.tecnico_id IS NOT NULL AND v.instalado>=:a AND v.instalado<:b"
-                       + (" AND v.tecnico_id=:t" if tec else "") + " ORDER BY v.instalado DESC LIMIT 300", a=d1, b=d2, t=tec):
+        ventas = filas(vc.SELECT + "WHERE v.estado='instalada' AND v.tecnico_id IS NOT NULL AND v.instalado>=:a AND v.instalado<:b"
+                       + (" AND v.tecnico_id=:t" if tec else "") + " ORDER BY v.instalado DESC LIMIT 300", a=d1, b=d2, t=tec)
+        series = series_instaladas(ventas)
+        for v in ventas:
             items.append({"clase": "venta", "id": int(v["id"]), "tipo": "instalacion", "tipo_txt": "Instalación", "fecha": v["instalado"],
                           "tecnico": ", ".join(x for x in (v.get("ntecnico") or "", vc._cuad(v["ncuadrilla"]) if v.get("ncuadrilla") else "") if x),
                           "cliente": v["nombre"] or "", "cliente_id": int(v["cliente_id"] or 0), "direccion": v.get("direccion") or "",
                           "detalle": " · ".join(x for x in (v.get("nplan") or "", (v.get("nota") or "")[:200]) if x), "cierre": "",
+                          "serie": series.get(int(v["id"]), ""),
                           "url": f"/erp/campo/{v['id']}"})
     if tipo != "instalacion":
         cond = "o.estado='cerrada' AND o.cerrado>=:a AND o.cerrado<:b" + (" AND o.tipo=:ti" if tipo else "") + (" AND t.operador_id=:t" if tec else "")

@@ -101,6 +101,7 @@ def render(d: dict, plantilla: str, cid: int) -> str:
              representante_cliente=e("rep1_nombre") + (f" ({e('rep1_cargo')})" if d.get("rep1_nombre") and d.get("rep1_cargo") else ""),
              documento_representante=_h.escape(ci._doc(d.get("rep1_dni"))), marca_contado=si(d.get("contado")), marca_financiado=si(d.get("financiado")),
              instalacion_contado=plata("contado"), instalacion_financiado=plata("financiado"), instalacion_cuotas=e("cuotas"),
+             condicion_instalacion=ci.condicion_instalacion(float(d.get("contado") or 0) + float(d.get("financiado") or 0)),
              marca_filtro_si=si(d.get("filtro") == "si"), marca_filtro_no=si(d.get("filtro") == "no"), fecha_contrato=f"{f:%d/%m/%Y}" if f else "",
              contrato_empresa=e("emp_razon"), contrato_empresa_domicilio=e("emp_domicilio"), contrato_empresa_ruc=e("emp_ruc"),
              **ci.fila_velocidad(d.get("bajada"), d.get("subida")))

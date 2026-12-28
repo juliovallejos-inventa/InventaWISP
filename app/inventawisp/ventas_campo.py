@@ -1266,11 +1266,18 @@ def _chat_cruzado(chat: str, otro: str) -> str:
     if not chat:
         return ""
     from . import respaldo
-    if any(str(g["chat_id"]) == chat for g in respaldo.grupos()):
+    if any(str(g["chat_id"]) == chat and g["respaldos"] for g in respaldo.grupos()):
         return "Ese grupo ya recibe los respaldos de Cloud: elige otro grupo para no mezclar los envíos"
     if chat == otro:
         return "Ese grupo ya se usa en la otra sección: ventas y técnicos deben ir a grupos distintos"
     return ""
+
+
+def grupo_de_avisos(chat: str) -> str:
+    """Al revés de _chat_cruzado: «ventas», «técnicos» o «planta» si ese grupo ya se usa ahí, para no mandarle respaldos."""
+    from . import ordenes
+    usos = {"ventas": tgv_conf()["chat"], "técnicos": _tg_conf()["chat"], "planta": ordenes.conf_planta()["chat"]}
+    return next((k for k, v in usos.items() if v and str(v) == chat), "")
 
 
 def texto_registro(v: dict, estado: str = "prospecto", quien: str = "") -> str:
@@ -1413,17 +1420,14 @@ def alertas_ventas_detectar(request: Request):
     token = next(iter(tokens), "")
     if not token:
         return _ir("/ajustes/alertas-ventas", error="No hay bot conectado")
-    vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
-    antes = len(vistos)
-    for u in [u for t in tokens for u in (respaldo._tg(t, "getUpdates", b"", "application/x-www-form-urlencoded", 15).get("result") or [])]:
-        for k in ("message", "my_chat_member", "channel_post", "edited_message"):
-            ch = (u.get(k) or {}).get("chat") or {}
-            if ch.get("type") in ("group", "supergroup"):
-                vistos[str(ch["id"])] = (ch.get("title") or "")[:80]
-    crud.ajustes_guardar({"iw_erp_tg_vistos": json.dumps(vistos, ensure_ascii=False)})
-    if len(vistos) == antes:
+    leer = lambda: set(json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}"))  # noqa: E731
+    antes = leer()
+    for t in tokens:
+        respaldo.detectar_grupos(t)
+    nuevos = leer() - antes
+    if not nuevos:
         return _ir("/ajustes/alertas-ventas", error="No encontré grupos nuevos: agrega el bot al grupo, escribe un mensaje ahí (por ejemplo /start) y vuelve a pulsar «Detectar grupos»")
-    return _ir("/ajustes/alertas-ventas", ok=f"Grupos detectados: {len(vistos) - antes}. Elígelo en la lista «Grupo»")
+    return _ir("/ajustes/alertas-ventas", ok=f"Grupos detectados: {len(nuevos)}. Elígelo en la lista «Grupo»")
 
 
 @r.get("/ajustes/alertas-ventas")
@@ -1440,7 +1444,7 @@ def alertas_ventas(request: Request):
 
 def _grupos_bot(respaldo) -> list[dict]:
     vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
-    cloud = {str(g["chat_id"]) for g in respaldo.grupos()}
+    cloud = {str(g["chat_id"]) for g in respaldo.grupos() if g["respaldos"]}
     out = {k: v for k, v in vistos.items() if k not in cloud}  # el grupo de respaldos no se ofrece
     return [{"chat_id": k, "nombre": v or "Grupo"} for k, v in out.items()]
 

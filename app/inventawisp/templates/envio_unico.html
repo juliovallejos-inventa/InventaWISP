@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block titulo %}Envío único · Nueva factura{% endblock %}{% block cuerpo %}
+<style>.eu-k{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.eu-c{flex:1;min-width:170px;background:#fff;border:1px solid #e5eaf2;border-radius:8px;padding:10px 14px}
+.eu-c .a{font-size:12px;color:#5a6b85}.eu-c .v{font-size:24px;font-weight:700;color:#0f1b2e}.eu-c .s{font-size:11.5px;color:#5a6b85}.eu-p{border:1px solid #e5eaf2;border-radius:8px;padding:14px;margin-top:12px}</style>
+<div class="panel"><div class="panel-cab azul"><i class="fa-solid fa-paper-plane"></i>&nbsp; Envío único · aviso «Nueva factura»</div><div class="panel-cuerpo">
+{% if ok %}<div class="aviso ok">{{ ok }}</div>{% endif %}{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+<p style="font-size:12.5px;color:#5a6b85;margin:0 0 10px">Manda una sola vez el aviso de nueva factura de los recibos emitidos un día, por los canales marcados en
+<a href="/mensajeria/configuracion">Configuración de mensajes</a> y lo que diga la ficha de cada cliente. No enciende los avisos automáticos.
+A nadie le llega dos veces, se dejan fuera los recibos de S/ 0 y, justo antes de salir, se vuelve a revisar que el recibo siga sin pagar.</p>
+<form method="get" style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label style="font-size:12.5px">Recibos emitidos el</label><input class="f" type="date" name="fecha" value="{{ dia }}"><button class="btn"><i class="fa-solid fa-rotate"></i> Calcular</button></form>
+<div class="eu-k">
+<div class="eu-c" style="border-left:4px solid #2f6fd6"><div class="a">Recibos de ese día</div><div class="v">{{ '{:,}'.format(c.recibos) }}</div><div class="s">{{ c.cero }} de S/ 0 · {{ c.pagados }} ya pagados (no se avisan)</div></div>
+<div class="eu-c" style="border-left:4px solid #43a047"><div class="a">Clientes que reciben el aviso</div><div class="v">{{ '{:,}'.format(c.salen|length) }}</div><div class="s">{{ c.ningun }} con la ficha sin aviso · {{ c.ya }} envíos ya hechos antes</div></div>
+<div class="eu-c" style="border-left:4px solid #1f9d55"><div class="a"><i class="fa-brands fa-whatsapp"></i> WhatsApp</div><div class="v">{{ '{:,}'.format(c.canal.wa) }}</div><div class="s">{% if not c.regla.wa %}no marcado{% else %}≈ S/ {{ '%.2f'|format(c.canal.wa * 0.10) }} · {{ c.sin_dato.wa }} sin celular{% endif %}</div></div>
+<div class="eu-c" style="border-left:4px solid #e8710a"><div class="a"><i class="fa-solid fa-envelope"></i> Correo</div><div class="v">{{ '{:,}'.format(c.canal.correo) }}</div><div class="s">{% if not c.regla.correo %}no marcado{% else %}{{ c.sin_dato.correo }} sin correo{% endif %}</div></div>
+<div class="eu-c" style="border-left:4px solid #2f6fd6"><div class="a"><i class="fa-solid fa-comment-sms"></i> SMS · <i class="fa-brands fa-telegram"></i> Telegram</div><div class="v">{{ c.canal.sms }} · {{ c.canal.telegram }}</div><div class="s">{{ 'SMS no marcado' if not c.regla.sms else 'SMS marcado' }} · {{ 'Telegram no marcado' if not c.regla.telegram else 'Telegram marcado' }}</div></div></div>
+<div style="font-size:12.5px;color:#5a6b85">WhatsApp {{ 'activo' if wa_on else 'APAGADO: no saldría' }} · tope diario {{ tope }} números ({{ usados }} usados en 24 h; lo que pase del tope espera al día siguiente) ·
+Correo {{ 'activo' if correo_on else 'APAGADO: no saldría' }}.{% if tanda %} <b>Ya se lanzó un envío de este día</b> ({{ tanda.creado.strftime('%d/%m %H:%M') }}, {{ tanda.total }} clientes): solo saldrían los que falten.{% endif %}</div>
+
+<div class="eu-p"><b>1. Prueba</b> <span style="color:#5a6b85;font-size:12.5px">— arma el aviso con el recibo de {{ ejemplo.nombre if ejemplo else '—' }}{% if ejemplo %} (N° {{ ejemplo.fid }}){% endif %} y lo manda <b>solo</b> a estos datos, no al cliente.</span>
+<form method="post" action="/mensajeria/envio-unico/prueba" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input type="hidden" name="fecha" value="{{ dia }}">
+<input class="f" name="movil" placeholder="Celular (9 dígitos)" inputmode="numeric" style="width:170px"><input class="f" name="correo" placeholder="Correo" style="width:240px">
+<button class="btn prim" {{ 'disabled' if not ejemplo }}><i class="fa-solid fa-flask"></i> Enviar prueba</button>
+<a href="/mensajeria/enviados?tipo=prueba" style="font-size:12.5px">ver pruebas enviadas</a></form></div>
+
+<div class="eu-p" style="border-color:#f3c7c4"><b>2. Enviar a los clientes</b> <span style="color:#5a6b85;font-size:12.5px">— un mensaje enviado no se puede recuperar. Sale por la cola, de a poco y respetando los topes; lo sigues en Mensajes enviados › Por envío.</span>
+<form method="post" action="/mensajeria/envio-unico/enviar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input type="hidden" name="fecha" value="{{ dia }}">
+<label style="font-size:12.5px">Para confirmar, escribe la cantidad de clientes ({{ c.salen|length }}):</label><input class="f" name="confirma" inputmode="numeric" style="width:110px" autocomplete="off">
+<button class="btn" style="background:#e05545;color:#fff;border-color:#e05545" {{ 'disabled' if not c.salen }}><i class="fa-solid fa-paper-plane"></i> Enviar a {{ c.salen|length }} clientes</button></form></div>
+</div></div>
+{% endblock %}

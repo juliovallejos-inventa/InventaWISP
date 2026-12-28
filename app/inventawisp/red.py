@@ -44,7 +44,7 @@ CAMPOS_ROUTER = [
         Campo("secret_radius", "Contraseña Radius", "clave"),
     ]),
     ("API MikroTik", [
-        Campo("user", "Usuario API", "clave", ayuda="MikroWISP lo guarda cifrado; escribe uno nuevo solo si lo cambias"),
+        Campo("user", "Usuario API", "clave", ayuda="Se guarda cifrado; escribe uno nuevo solo si lo cambias"),
         Campo("pass", "Contraseña API", "clave"),
         Campo("port_api", "Puerto API"),
         Campo("api_ssl", "API SSL", "select", [("", "No"), ("on", "Sí")]),
@@ -82,6 +82,7 @@ def routers(request: Request):
         "SELECT sv.id, sv.nodo, sv.ip, sv.port_web, sv.modelo, sv.version, sv.estado, sv.mantenimiento, sv.seguridad, sv.velocidad, "
         " (SELECT COUNT(*) FROM tblservicios s WHERE s.nodo=sv.id) clientes FROM server sv ORDER BY sv.nodo")
     from .proteger import corazones
+    from .temas_usuarios import _es_admin
     cz = corazones([int(x["id"]) for x in lista])
     for x in lista:
         x["nombre_html"] = (f'<a href="/red/routers/{x["id"]}">{x["nodo"]}</a> {cz[int(x["id"])]}<br>'
@@ -98,10 +99,9 @@ def routers(request: Request):
                              {"url": "/red/routers/{id}/proteger", "titulo": "Proteger Router (Bloquea el acceso externo del webproxy y DNS caché)",
                               "icono": "fa-solid fa-shield-halved", "modal": "lg"},
                              {"url": "/red/routers/{id}/mantenimiento", "titulo": "Activar/Desactivar modo mantenimiento",
-                              "icono": "fa-solid fa-screwdriver-wrench"},
-                             {"url": "/red/routers/comandos-api?router={id}", "titulo": "Comandos para habilitar la API en el MikroTik",
-                              "icono": "fa-solid fa-terminal", "modal": "lg"}],
-                   barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>',
+                              "icono": "fa-solid fa-screwdriver-wrench"}],
+                   barra='<a class="btn" href="/red/routers/comandos-api" data-modal="lg"><i class="fa-solid fa-circle-info"></i> Comandos de API</a>'
+                         + (' <a class="btn" href="/red/routers/usuarios"><i class="fa-solid fa-users-gear"></i> Usuarios de routers</a>' if _es_admin(request) else ""),
                    nota="Estado: se revisa cada minuto (con 3 fallas seguidas queda DESCONECTADO y avisa por la campana, Telegram y SMS). "
                         "Versión y modelo: se leen del router cada hora. <b>Reparar</b> compara los clientes con el MikroTik: explica qué falta, a quién afecta y las líneas exactas, y solo escribe al confirmar. "
                         "<b>Proteger</b> bloquea el web-proxy y el DNS en los enlaces que elijas: muestra las líneas exactas y solo escribe al confirmar. "
@@ -126,7 +126,6 @@ def _tabla_respaldo() -> str:
         f'<td class="acc" style="white-space:nowrap"><form method="post" action="/red/routers/respaldo/{x["id"]}/probar" style="display:inline">'
         f'<button class="ib" title="Probar conexión"><i class="fa-solid fa-plug-circle-check"></i></button></form>'
         f'<a class="ib" href="/red/routers/respaldo/{x["id"]}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></a>'
-        f'<a class="ib" href="/red/routers/comandos-api?respaldo={x["id"]}" data-modal="lg" title="Comandos para habilitar la API en el MikroTik"><i class="fa-solid fa-terminal"></i></a>'
         f'<form method="post" action="/red/routers/respaldo/{x["id"]}/eliminar" style="display:inline" onsubmit="return confirm(\'¿Quitar este router de los respaldos?\')">'
         f'<button class="ib" title="Eliminar"><i class="fa-regular fa-trash-can"></i></button></form></td></tr>' for x in filas_)
     if not cuerpo:
@@ -745,7 +744,7 @@ def trafico(request: Request, pop: int = 0, zona: int = 0, plan: int = 0, tab: s
                    columnas=[("n", "#", ""), ("cliente", "Cliente", "html"), ("ip", "IP", ""), ("bajada", "Descarga MB", "num"),
                              ("subida", "Subida MB", "num"), ("username", "User PPP/HS", ""), ("inicio", "Fecha", ""),
                              ("tiempo", "Tiempo", ""), ("mac", "MAC", ""), ("router", "Router", "")],
-                   nota="Sesiones guardadas en radacct (MikroWISP dejó de registrarlas en nov-2023). El tráfico en vivo llegará con la "
+                   nota="Sesiones guardadas en radacct (el sistema anterior dejó de registrarlas en nov-2023). El tráfico en vivo llegará con la "
                         "conexión a los MikroTik o con la migración a RADIUS.")
 
 

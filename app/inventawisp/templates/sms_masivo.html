@@ -57,7 +57,7 @@
 {% for l in lotes %}<tr><td style="white-space:nowrap">{{ l.fecha.strftime('%d/%m/%Y %H:%M') if l.fecha }}</td><td style="white-space:nowrap">{% if l.sms|int %}<span class="sm-tag s">SMS</span>{% endif %}{% if l.wa|int %}<span class="sm-tag w">WhatsApp</span>{% endif %}</td><td style="max-width:460px;white-space:normal">{{ l.muestra }}</td><td class="num">{{ l.n }}</td><td class="num">{{ l.pendientes|int }}</td><td class="num" style="color:#43a047">{{ l.enviados|int }}</td><td class="num" style="color:#e05545">{{ l.errores|int }}</td>
 <td style="white-space:nowrap">{% if l.pendientes|int %}<form method="post" action="/mensajeria/masivo/{{ l.lote }}/enviar" style="display:inline" onsubmit="return confirm('¿Enviar AHORA {{ l.pendientes|int }} mensajes? No se puede deshacer.')"><button class="btn prim" style="padding:3px 10px"><i class="fa-solid fa-paper-plane"></i> Enviar ahora</button></form>
 <form method="post" action="/mensajeria/masivo/{{ l.lote }}/cancelar" style="display:inline" onsubmit="return confirm('¿Cancelar los {{ l.pendientes|int }} mensajes pendientes de este lote?')"><button class="btn" style="padding:3px 10px">Cancelar</button></form>{% endif %}
-<a class="btn" style="padding:3px 10px" href="/mensajeria/enviados">Ver detalle</a></td></tr>{% endfor %}</table>
+<a class="btn" style="padding:3px 10px" href="/mensajeria/enviados?envio=m:{{ l.lote }}&desde=2020-01-01">Ver detalle</a></td></tr>{% endfor %}</table>
 {% else %}<p style="color:#777;margin:0">Aún no hay envíos masivos.</p>{% endif %}
 </div></div>
 <style>

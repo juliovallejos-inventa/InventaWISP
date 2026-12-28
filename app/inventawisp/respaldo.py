@@ -5,10 +5,13 @@ Respaldo diario (Ajustes › Cloud › Telegram):
   (unir con: cat archivo.part* > archivo.sql.gz).
 - Cada MikroTik: export completo CON contraseñas (.rsc, show-sensitive) y backup binario SIN contraseña (.backup),
   dos archivos separados por router. Se guardan también en /backups/mikrotik/<fecha>/ (14 días).
+- En Telegram quedan los últimos 7 días (Julio 23/12/2026): al llegar el respaldo nuevo se borran los anteriores.
+  Ver limpiar_telegram().
 
 Monitoreo: cada minuto se prueba la conexión API de cada router. Con 3 fallas seguidas queda DESCONECTADO: campana de
 notificaciones, registro, Telegram y SMS al «Nº móvil Emisor/Router Caído» (Ajustes › General). Al volver, CONECTADO.
 """
+import html
 import json
 import os
 import socket
@@ -22,10 +25,11 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from .db import engine, fila, filas, valor
+from .db import engine, fila, filas, una_vez, valor
 
 DIR = Path("/backups")
 LIMITE_TG = 48 * 1024 * 1024  # los bots de Telegram aceptan archivos de hasta 50 MB
+DIAS_TG = 7  # días de respaldos que quedan en Telegram, contando el de hoy
 
 
 # ---------------------------------------------------------------- configuración (tabla cloud, tipo 'telegram')
@@ -46,6 +50,17 @@ def tabla_grupos():
         if viejo:
             c.execute(text("INSERT IGNORE INTO iw_tg_grupos (nombre, chat_id) VALUES ('Respaldos', :g)"), {"g": viejo})
             c.execute(text("UPDATE cloud SET idcarpeta='' WHERE tipo='telegram'"))
+
+
+@una_vez
+def tabla_mensajes():
+    """Respaldos enviados a Telegram: sin el id de cada mensaje no se pueden borrar después. Un «lote» es un respaldo en un
+    grupo (varios mensajes si fue en partes); completo=1 si llegaron todas las partes."""
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_tg_mensajes (id INT AUTO_INCREMENT PRIMARY KEY, lote CHAR(32) NOT NULL, "
+                       "chat_id VARCHAR(40) NOT NULL, mensaje BIGINT NOT NULL, tipo VARCHAR(10) NOT NULL, archivo VARCHAR(160) NOT NULL DEFAULT '', "
+                       "routers TEXT, completo TINYINT NOT NULL DEFAULT 0, enviado DATETIME NOT NULL, borrado DATETIME NULL, "
+                       "KEY pendientes (chat_id, tipo, borrado))"))
 
 
 def grupos(para: str = "") -> list[dict]:
@@ -84,10 +99,26 @@ def tg_texto(texto: str, c: dict | None = None, chat: str = "") -> str:
     r = _tg(c["token"], "sendMessage", urllib.parse.urlencode({"chat_id": chat, "text": texto, "parse_mode": "HTML",
                                                                "disable_web_page_preview": "true"}).encode(),
             "application/x-www-form-urlencoded", 15)
+    nuevo = "" if r.get("ok") else _nuevo_id(chat, r)
+    if nuevo and nuevo != chat:
+        return tg_texto(texto, c, nuevo)
     return "" if r.get("ok") else (r.get("description") or "Telegram no aceptó el mensaje")
 
 
-def tg_archivo(nombre: str, datos: bytes, leyenda: str = "", c: dict | None = None, chat: str = "") -> str:
+def _nuevo_id(chat: str, r: dict) -> str:
+    """Un grupo básico pasa a supergrupo (y cambia de ID) al dar ciertos permisos de administrador. Telegram responde con el
+    ID nuevo: se actualiza el grupo para que los respaldos y alertas sigan llegando. Vacío si no es ese caso."""
+    nuevo = str((r.get("parameters") or {}).get("migrate_to_chat_id") or "")
+    if nuevo:
+        with engine.begin() as cx:
+            cx.execute(text("UPDATE IGNORE iw_tg_grupos SET chat_id=:n WHERE chat_id=:v"), {"n": nuevo, "v": chat})
+        from . import crud
+        crud.log(0, 0, f"Telegram: el grupo {chat} pasó a supergrupo; su nuevo Chat ID es {nuevo}")
+    return nuevo
+
+
+def tg_archivo(nombre: str, datos: bytes, leyenda: str = "", c: dict | None = None, chat: str = "", ids: list | None = None) -> str:
+    """Envía un archivo. En «ids» deja (chat, id del mensaje), para poder borrarlo después."""
     c = c or conf()
     chat = chat or c["chat"]
     lim = "----iw" + uuid.uuid4().hex
@@ -97,24 +128,184 @@ def tg_archivo(nombre: str, datos: bytes, leyenda: str = "", c: dict | None = No
     cuerpo += (f'--{lim}\r\nContent-Disposition: form-data; name="document"; filename="{nombre}"\r\n'
                f"Content-Type: application/octet-stream\r\n\r\n").encode() + datos + f"\r\n--{lim}--\r\n".encode()
     r = _tg(c["token"], "sendDocument", cuerpo, f"multipart/form-data; boundary={lim}", 300)
+    nuevo = "" if r.get("ok") else _nuevo_id(chat, r)
+    if nuevo and nuevo != chat:
+        return tg_archivo(nombre, datos, leyenda, c, nuevo, ids)
+    if r.get("ok") and ids is not None:
+        ids.append((chat, int(r["result"]["message_id"])))
     return "" if r.get("ok") else (r.get("description") or "Telegram no aceptó el archivo")
 
 
-def _enviar_grande(nombre: str, datos: bytes, leyenda: str, c: dict) -> list[str]:
-    """Manda el archivo a cada grupo de respaldos; si pasa el límite de Telegram, en partes .part1, .part2..."""
+def _enviar_grande(nombre: str, datos: bytes, leyenda: str, c: dict, tipo: str, routers: list[str] | None = None) -> list[str]:
+    """Manda el archivo a cada grupo de respaldos; si pasa el límite de Telegram, en partes .part1, .part2...
+    Cada mensaje queda anotado (tipo 'bd' o 'routers') y, si llegó completo, se borran los de más de DIAS_TG días."""
     errores = []
-    for g in grupos("respaldos"):
-        if len(datos) <= LIMITE_TG:
-            e = tg_archivo(nombre, datos, leyenda, c, g["chat_id"])
-            if e:
-                errores.append(f"{g['nombre']} · {nombre}: {e}")
-            continue
+    if len(datos) <= LIMITE_TG:
+        envios = [(nombre, datos, leyenda)]
+    else:
         partes = [datos[i:i + LIMITE_TG] for i in range(0, len(datos), LIMITE_TG)]
-        for i, p in enumerate(partes, 1):
-            e = tg_archivo(f"{nombre}.part{i}", p, f"{leyenda}\nParte {i} de {len(partes)} · unir: cat {nombre}.part* &gt; {nombre}", c, g["chat_id"])
+        envios = [(f"{nombre}.part{i}", p, f"{leyenda}\nParte {i} de {len(partes)} · unir: cat {nombre}.part* &gt; {nombre}")
+                  for i, p in enumerate(partes, 1)]
+    for g in grupos("respaldos"):
+        lote, chat, llegaron = uuid.uuid4().hex, g["chat_id"], 0
+        for arch, d, ley in envios:
+            ids: list = []
+            e = tg_archivo(arch, d, ley, c, chat, ids)
             if e:
-                errores.append(f"{g['nombre']} · {nombre}.part{i}: {e}")
+                errores.append(f"{g['nombre']} · {arch}: {e}")
+                continue
+            chat, mensaje = ids[0]
+            llegaron += 1
+            _anotar(lote, chat, mensaje, tipo, arch, routers)
+        if llegaron == len(envios):
+            errores += _completar_y_limpiar(lote, chat, tipo, g["nombre"], c)
     return errores
+
+
+def _anotar(lote: str, chat: str, mensaje: int, tipo: str, archivo: str, routers: list[str] | None):
+    tabla_mensajes()
+    with engine.begin() as cx:
+        cx.execute(text("INSERT INTO iw_tg_mensajes (lote, chat_id, mensaje, tipo, archivo, routers, enviado) VALUES (:l, :c, :m, :t, :a, :r, :f)"),
+                   {"l": lote, "c": chat, "m": mensaje, "t": tipo, "a": archivo[:160], "r": json.dumps(routers or []), "f": datetime.now()})
+
+
+def _completar_y_limpiar(lote: str, chat: str, tipo: str, grupo: str, c: dict) -> list[str]:
+    """El respaldo nuevo llegó entero: recién ahí se borran los antiguos. Un problema al borrar no detiene los respaldos."""
+    try:
+        with engine.begin() as cx:
+            cx.execute(text("UPDATE iw_tg_mensajes SET completo=1 WHERE lote=:l"), {"l": lote})
+        e = limpiar_telegram(chat, tipo, c)
+    except Exception as ex:  # noqa: BLE001
+        e = type(ex).__name__
+    return [f"{grupo} · no se pudieron borrar los respaldos antiguos: {e}"] if e else []
+
+
+def _routers_actuales() -> set[str]:
+    return ({f"clientes:{x['id']}" for x in filas("SELECT id FROM server")}
+            | {f"respaldo:{x['id']}" for x in filas("SELECT id FROM iw_routers_respaldo WHERE activo=1")})
+
+
+def _por_borrar(lotes: list[dict], actuales: set[str], hoy: date) -> list[dict]:
+    """Lotes (del más nuevo al más antiguo) que ya se pueden borrar: los de hace DIAS_TG días o más, solo si después hay uno
+    completo. Si un router vigente no salió en ningún respaldo posterior, se conserva el último que lo tiene."""
+    limite = hoy - timedelta(days=DIAS_TG)
+    cubiertos: set[str] = set()
+    hay_nuevo, out = False, []
+    for x in lotes:
+        suyos = set(x["routers"]) & actuales
+        if hay_nuevo and x["enviado"].date() <= limite and suyos <= cubiertos:
+            out.append(x)
+        if x["completo"]:
+            hay_nuevo = True
+            cubiertos |= suyos
+    return out
+
+
+def limpiar_telegram(chat: str, tipo: str, c: dict) -> str:
+    """Borra del grupo los respaldos antiguos de ese tipo. Solo toca mensajes anotados en iw_tg_mensajes (nunca alertas ni lo que
+    escriben las personas). Telegram exige que el bot sea administrador con «Eliminar mensajes» para borrar pasadas 48 horas;
+    lo que no se pudo borrar queda pendiente y se reintenta con el siguiente respaldo. Devuelve el error, o vacío."""
+    lotes: dict[str, dict] = {}
+    for m in filas("SELECT id, lote, mensaje, routers, completo, enviado FROM iw_tg_mensajes "
+                   "WHERE chat_id=:c AND tipo=:t AND borrado IS NULL ORDER BY id DESC", c=chat, t=tipo):
+        x = lotes.setdefault(m["lote"], {"routers": json.loads(m["routers"] or "[]"), "completo": m["completo"],
+                                         "enviado": m["enviado"], "mensajes": []})
+        x["mensajes"].append(m)
+    error = ""
+    for x in _por_borrar(list(lotes.values()), _routers_actuales() if tipo == "routers" else set(), date.today()):
+        for m in x["mensajes"]:
+            r = _tg(c["token"], "deleteMessage", urllib.parse.urlencode({"chat_id": chat, "message_id": m["mensaje"]}).encode(),
+                    "application/x-www-form-urlencoded", 15)
+            det = r.get("description") or ""
+            if r.get("ok") or "message to delete not found" in det:  # ya lo borró alguien a mano
+                with engine.begin() as cx:
+                    cx.execute(text("UPDATE iw_tg_mensajes SET borrado=:f WHERE id=:i"), {"f": datetime.now(), "i": m["id"]})
+            else:
+                error = det or "Telegram no aceptó el borrado"
+                if "can't be deleted" in error or "not enough rights" in error:
+                    error = "el bot debe ser administrador del grupo con permiso «Eliminar mensajes»"
+    return error
+
+
+_ESTADO: dict[tuple[str, str], tuple[float, str]] = {}
+FUERA = ("bot was kicked", "bot is not a member", "chat not found", "group chat was deactivated")
+
+
+def estado_bot(token: str, chat: str) -> str:
+    """Situación del bot en un grupo: 'admin' (administrador con «Eliminar mensajes»), 'miembro' (no puede borrar), 'fuera' (lo
+    expulsaron, o el Chat ID no existe) o '' si no se pudo consultar. Se recuerda un minuto para no frenar la página."""
+    k = (token, chat)
+    t, e = _ESTADO.get(k, (0, ""))
+    if e and time.time() - t < 60:
+        return e
+    try:
+        r = _tg(token, "getChatMember", urllib.parse.urlencode({"chat_id": chat, "user_id": token.split(":")[0]}).encode(),
+                "application/x-www-form-urlencoded", 5)
+    except (OSError, ValueError):
+        return ""
+    if r.get("ok"):
+        m = r["result"]
+        e = ("fuera" if m.get("status") in ("left", "kicked")
+             else "admin" if m.get("status") == "administrator" and m.get("can_delete_messages") else "miembro")
+    else:
+        e = "fuera" if any(x in (r.get("description") or "") for x in FUERA) else ""
+    if e:
+        _ESTADO[k] = (time.time(), e)
+    return e
+
+
+def detectar_grupos(token: str) -> tuple[dict[str, str], str]:
+    """Grupos donde está este bot: {chat_id: nombre} y el error, si hubo. Telegram entrega los mensajes pendientes de 100 en 100, del
+    más antiguo al más nuevo, y al pedir la página siguiente descarta la anterior: por eso se leen todas y lo visto se
+    guarda (iw_erp_tg_vistos, la misma lista de Ajustes › Alertas ventas), así una pantalla no le quita grupos a la otra."""
+    from . import crud
+    vistos = json.loads(crud.ajustes_leer(["iw_erp_tg_vistos"])["iw_erp_tg_vistos"] or "{}")
+    ahora: set[str] = set()
+    datos, error = b"", ""
+    try:
+        for _ in range(100):
+            r = _tg(token, "getUpdates", datos, "application/x-www-form-urlencoded", 15)
+            if not r.get("ok"):
+                error = r.get("description") or "Telegram no respondió"
+                break
+            lista = r.get("result") or []
+            for u in lista:
+                for k in ("message", "my_chat_member", "channel_post", "edited_message"):
+                    m = u.get(k) or {}
+                    ch = m.get("chat") or {}
+                    if ch.get("type") not in ("group", "supergroup", "channel"):
+                        continue
+                    gid = str(ch["id"])
+                    if m.get("migrate_to_chat_id"):  # pasó a supergrupo: llega también con su ID nuevo
+                        vistos.pop(gid, None)
+                        ahora.discard(gid)
+                    elif (m.get("new_chat_member") or {}).get("status") in ("left", "kicked"):  # sacaron al bot
+                        ahora.discard(gid)
+                    else:
+                        vistos[gid] = (ch.get("title") or "")[:80]
+                        ahora.add(gid)
+            if len(lista) < 100:
+                break
+            datos = urllib.parse.urlencode({"offset": int(lista[-1]["update_id"]) + 1}).encode()
+    except (OSError, ValueError) as e:
+        error = f"Sin conexión con Telegram: {type(e).__name__}"
+    finally:
+        crud.ajustes_guardar({"iw_erp_tg_vistos": json.dumps(vistos, ensure_ascii=False)})
+    # lo recordado de antes puede ser de otro bot, o ya haber salido: solo cuenta si este bot sigue adentro
+    return {g: n for g, n in vistos.items() if g in ahora or estado_bot(token, g) in ("admin", "miembro")}, error
+
+
+def _avisar_sin_envio(motivo: str, c: dict):
+    """El respaldo no llegó a Telegram: campana, registro y grupos de alertas."""
+    from . import crud
+    titulo = "Respaldo sin enviar a Telegram"
+    with engine.begin() as cx:
+        cx.execute(text("INSERT INTO noticenter (detalle, tipo, titulo, link, portal, idsoporte, idreporte, cliente) "
+                        "VALUES (:d, 0, :t, '/ajustes/cloud', 0, 0, 0, 0)"), {"d": f"{motivo} Revisa Ajustes › Cloud."[:250], "t": titulo})
+    crud.log(0, 0, f"{titulo}: {motivo}")
+    if c["alertas"]:
+        for g in grupos("alertas"):
+            tg_texto(f"🟠 <b>{titulo}</b>\n{html.escape(motivo)}", c, g["chat_id"])
 
 
 # ---------------------------------------------------------------- respaldos
@@ -139,7 +330,7 @@ def respaldar_routers(enviar: bool, c: dict) -> tuple[list[str], list[str]]:
     mk.tabla_respaldo()
     lista = ([("clientes", int(x["id"]), x["nodo"]) for x in filas("SELECT id, nodo FROM server ORDER BY id")]
              + [("respaldo", int(x["id"]), x["nombre"]) for x in filas("SELECT id, nombre FROM iw_routers_respaldo WHERE activo=1 ORDER BY id")])
-    hechos, errores = [], []
+    hechos, claves, errores = [], [], []
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for tipo, rid, nombre in lista:
@@ -156,6 +347,7 @@ def respaldar_routers(enviar: bool, c: dict) -> tuple[list[str], list[str]]:
             for arch, datos in archivos.items():
                 z.writestr(f"{_nombre(nombre)}/{arch}", datos)
             hechos.append(nombre)
+            claves.append(f"{tipo}:{rid}")
     zip_nombre = f"respaldo_routers_{hoy:%Y-%m-%d_%H%M}.zip"
     datos = buf.getvalue()
     if hechos:
@@ -164,7 +356,7 @@ def respaldar_routers(enviar: bool, c: dict) -> tuple[list[str], list[str]]:
             leyenda = (f"🛜 <b>Respaldo de {len(hechos)} router{'es' if len(hechos) != 1 else ''}</b> · {hoy:%d/%m/%Y %H:%M} · {len(datos) / 1048576:.1f} MB\n"
                        f"Cada carpeta: .rsc (export con contraseñas) y .backup (sin clave)\n{', '.join(hechos)}"
                        + (f"\n⚠️ Sin respaldo: {', '.join(e.split(':')[0] for e in errores)}" if errores else ""))
-            errores += _enviar_grande(zip_nombre, datos, leyenda, c)
+            errores += _enviar_grande(zip_nombre, datos, leyenda, c, "routers", claves)
     # se guardan 14 días (también las carpetas por día del formato anterior)
     for d in carpeta.iterdir():
         try:
@@ -184,13 +376,14 @@ def ejecutar(por: str = "automático") -> dict:
     """Respaldo completo: base de datos y MikroTik, a Telegram según los interruptores de Ajustes › Cloud › Telegram."""
     from . import crud
     c = conf()
-    enviar = c["activo"] and bool(c["token"]) and bool(grupos("respaldos"))
+    toca = c["activo"] and bool(c["token"]) and (c["bd"] or c["routers"])
+    enviar = toca and bool(grupos("respaldos"))
     res = {"bd": "", "routers": [], "errores": []}
     if enviar and c["bd"]:
         b = ultima_bd()
         if b:
             leyenda = f"🗄️ <b>Base de datos Inventa ISP</b> · {datetime.fromtimestamp(b.stat().st_mtime):%d/%m/%Y %H:%M} · {b.stat().st_size / 1048576:.1f} MB"
-            res["errores"] += _enviar_grande(b.name, b.read_bytes(), leyenda, c)
+            res["errores"] += _enviar_grande(b.name, b.read_bytes(), leyenda, c, "bd")
             res["bd"] = b.name
         else:
             res["errores"].append("No hay copia de la base de datos en /backups")
@@ -198,9 +391,15 @@ def ejecutar(por: str = "automático") -> dict:
         res["routers"], err = respaldar_routers(enviar, c)
         res["errores"] += err
     texto = (f"Respaldo {por}: " + (f"base {res['bd']}; " if res["bd"] else "") + f"{len(res['routers'])} MikroTik"
-             + (" enviados a Telegram" if enviar else " guardados en el servidor (Telegram desactivado)")
+             + (" enviados a Telegram" if enviar else " guardados en el servidor (" + ("ningún grupo de Telegram recibe respaldos" if toca else "Telegram desactivado") + ")")
              + (f" · ERRORES: {'; '.join(res['errores'])[:600]}" if res["errores"] else ""))
     crud.log(0, 0, texto)
+    fuera = [g["nombre"] for g in grupos("respaldos") if estado_bot(c["token"], g["chat_id"]) == "fuera"] if enviar else []
+    if toca and (not enviar or fuera):
+        try:
+            _avisar_sin_envio(f"El bot ya no está en: {', '.join(fuera)}." if fuera else "Ningún grupo está marcado para recibir respaldos.", c)
+        except Exception:  # noqa: BLE001 - el resultado del respaldo se guarda igual
+            pass
     if enviar and res["errores"]:
         for g in grupos("respaldos"):
             tg_texto("⚠️ Respaldo con errores:\n" + "\n".join(res["errores"])[:3500], c, g["chat_id"])
@@ -336,6 +535,12 @@ def _bucle():
             ult = json.loads(valor("SELECT valor FROM iw_ajustes WHERE clave='respaldo_ultimo'") or "{}").get("fecha", "")
             if (c["activo"] or c["routers"]) and datetime.now().strftime("%H:%M") >= c["hora"] and not ult.startswith(hoy):
                 ejecutar()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if vuelta % 15 == 0:  # usuarios de MikroTik desactivados por «Reemplazar»: intentos de ingreso y plazo
+                from . import router_retiro
+                router_retiro.vigilar()
         except Exception:  # noqa: BLE001
             pass
         vuelta += 1

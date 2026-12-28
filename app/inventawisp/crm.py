@@ -247,8 +247,14 @@ def _linea(rows, claves, w=920, h=300, px=52, pt=34, pb=46):
             "x": [round(px + (iw / 2 if n == 1 else iw / (n - 1) * i), 1) for i in range(n)]}
 
 
-def _datos_kpi(anio, mes: int):
+def _datos_kpi(anio, mes: int, tope: date | None = None):
+    """Todo lo de KPI clientes en el periodo. `tope` corta cada mes (o cada año) en el mismo día que esa fecha, para comparar
+    un periodo en curso con uno completo: con tope 26/12, un mes va del 1 al 26 y un año, del 1 de enero al 26 de diciembre."""
     cond, p = ["s.instalado IS NOT NULL", "s.instalado <> '0000-00-00'"], {}
+    hasta = lambda col: f"DAY({col})<=:t" if 1 <= mes <= 12 else f"MONTH({col})*100+DAY({col})<=:t"  # noqa: E731
+    if tope:
+        p["t"] = tope.day if 1 <= mes <= 12 else tope.month * 100 + tope.day
+        cond.append(hasta("s.instalado"))
     if anio != "all":
         cond.append("YEAR(s.instalado)=:a"); p["a"] = int(anio)
     if 1 <= mes <= 12:
@@ -266,6 +272,8 @@ def _datos_kpi(anio, mes: int):
         cr.append("YEAR(a.fecha_retirado)=:a"); pr["a"] = int(anio)
     if 1 <= mes <= 12:
         cr.append("MONTH(a.fecha_retirado)=:m"); pr["m"] = mes
+    if tope:
+        cr.append(hasta("a.fecha_retirado")); pr["t"] = p["t"]
     ret = {(int(x["anio"]), int(x["mes"])): int(x["n"]) for x in filas(
         f"SELECT YEAR(a.fecha_retirado) anio, MONTH(a.fecha_retirado) mes, COUNT(*) n FROM usuarios u JOIN tblavisouser a ON a.cliente=u.id "
         f"WHERE {' AND '.join(cr)} GROUP BY anio, mes", **pr)}
@@ -298,7 +306,7 @@ def _datos_kpi(anio, mes: int):
                     f"WHERE {w} GROUP BY COALESCE(u.estado,'SIN ESTADO') ORDER BY total DESC LIMIT 20", **p)
     planes = filas(f"SELECT COALESCE(pf.plan, CONCAT('Perfil ',s.idperfil)) plan, COALESCE(pf.costo,0) precio, COUNT(s.id) total, SUM(COALESCE(s.costo,0)) monto "
                    f"FROM tblservicios s LEFT JOIN perfiles pf ON pf.id=s.idperfil LEFT JOIN usuarios u ON u.id=s.idcliente WHERE {w} "
-                   f"GROUP BY COALESCE(pf.plan, CONCAT('Perfil ',s.idperfil)), COALESCE(pf.costo,0) ORDER BY total DESC LIMIT 15", **p)
+                   f"GROUP BY COALESCE(pf.plan, CONCAT('Perfil ',s.idperfil)), COALESCE(pf.costo,0) ORDER BY total DESC", **p)
     # el vendedor escrito a mano («tatiana asenjo») se suma a su DNI según ERP › Equivalencias de vendedor
     from . import vendedores as _vd
     m_ = _vd.mapa()
@@ -311,8 +319,8 @@ def _datos_kpi(anio, mes: int):
         det[k_].append(x)
         a_ = acum.setdefault(k_, {"vendedor": k_, "cl": set(), "servicios": 0, "monto": 0.0})
         a_["cl"].add(x["cliente_id"]); a_["servicios"] += 1; a_["monto"] += float(x["costo"] or 0)
-    vend = sorted(({"vendedor": a_["vendedor"], "clientes": len(a_["cl"]), "servicios": a_["servicios"], "monto": a_["monto"]} for a_ in acum.values()),
-                  key=lambda v: -v["servicios"])[:15]
+    vend_todos = sorted(({"vendedor": a_["vendedor"], "clientes": len(a_["cl"]), "servicios": a_["servicios"], "monto": a_["monto"]} for a_ in acum.values()),
+                        key=lambda v: -v["servicios"])
     pers = _personal_por_dni()
     # ventas por supervisor / jefe: las suyas más las de toda su rama (jefe_id)
     gente = filas("SELECT id, dni, nombre, rol, jefe_id FROM iw_crm_personal")
@@ -338,12 +346,14 @@ def _datos_kpi(anio, mes: int):
         if not miembros and (g_["rol"] or "") not in ("supervisor", "jefe_ventas"):
             continue
         miembros.sort(key=lambda m: -m["servicios"])
-        equipos.append({"nombre": g_["nombre"], "rol": (g_["rol"] or "").replace("_", " "), "personas": len(rama) - 1, "miembros": miembros,
+        equipos.append({"id": int(g_["id"]), "nombre": g_["nombre"], "rol": (g_["rol"] or "").replace("_", " "), "personas": len(rama) - 1, "miembros": miembros,
                         "propias": sum(m["servicios"] for m in miembros if m["propio"]),
                         "servicios": sum(m["servicios"] for m in miembros), "monto": sum(m["monto"] for m in miembros)})
     equipos.sort(key=lambda e: -e["servicios"])
-    for v in vend:
+    for v in vend_todos:
         v["nombre"] = _nombre_vendedor(v["vendedor"], pers)[0]
+    vend = vend_todos[:15]
+    for v in vend:
         v["detalle"] = det.get(v["vendedor"], [])
     routers = filas(f"SELECT {NODO} nodo, COUNT(s.id) servicios, SUM(CASE WHEN {E_ACT} THEN 1 ELSE 0 END) activos, SUM(COALESCE(s.costo,0)) monto "
                     f"FROM tblservicios s LEFT JOIN usuarios u ON u.id=s.idcliente LEFT JOIN server sr ON sr.id=s.nodo WHERE {w} GROUP BY {NODO} ORDER BY servicios DESC", **p)
@@ -356,7 +366,8 @@ def _datos_kpi(anio, mes: int):
     serv = int(tar.get("servicios") or 0)
     return {"tar": tar, "arpu": float(tar.get("monto") or 0) / serv if serv else 0, "pct": lambda n: f"{(int(n or 0) / serv * 100 if serv else 0):.1f}",
             "mensual": mensual, "g_cant": _linea(mensual, ["instalados", "suspendidos", "retirados"]), "g_costo": _linea(mensual, ["costo_mensual"]),
-            "semanal": list(semanal.values()), "estados": estados, "planes": planes, "vend": vend, "equipos": equipos, "routers": routers,
+            "semanal": list(semanal.values()), "estados": estados, "planes": planes[:15], "vend": vend,
+            "planes_todos": planes, "vend_todos": vend_todos, "equipos": equipos, "routers": routers,
             "r_meses": [{"k": k, "t": f"{MESES[k[1]][:3]} {str(k[0])[2:]}"} for k in r_meses] if len(r_meses) > 1 else [],
             "r_tabla": r_tabla, "todos_anios": anio == "all"}
 
@@ -369,21 +380,84 @@ def _param_kpi(anio: str, mes: str):
     return anio, (int(mes) if str(mes).isdigit() else 0), anios
 
 
+def _periodo_txt(anio, mes: int) -> str:
+    return ("Todos los años" if anio == "all" else str(anio)) + (f" · {MESES[mes]}" if 1 <= mes <= 12 else "")
+
+
+def _cruzar(la: list[dict], lb: list[dict], clave: str, nombre: str, cant: str) -> list[dict]:
+    """Une dos listas del KPI por `clave`: cantidad y monto de cada periodo (0 donde no aparece), de mayor a menor."""
+    u = {}
+    for lado, lista in (("a", la), ("b", lb)):
+        for x in lista:
+            y = u.setdefault(x[clave], {"nombre": x[nombre], "a": 0, "b": 0, "ma": 0.0, "mb": 0.0})
+            y[lado] += int(x[cant] or 0); y["m" + lado] += float(x["monto"] or 0)
+    return sorted((y for y in u.values() if y["a"] or y["b"]), key=lambda y: (-y["a"], -y["b"], str(y["nombre"])))
+
+
+def _comparar_kpi(k: dict, anio: int, mes: int, anio2: str, mes2: str, corte: bool) -> dict:
+    """Periodo elegido (A) frente a otro (B): mes con mes o año con año. Sin B, o si es el mismo, se usa el periodo anterior."""
+    mes = mes if 1 <= mes <= 12 else 0
+    ant = (anio - 1, 12) if mes == 1 else (anio, mes - 1) if mes else (anio - 1, 0)
+    a2 = int(anio2) if str(anio2).isdigit() and 1990 <= int(anio2) <= 2100 else 0
+    m2 = (int(mes2) if str(mes2).isdigit() and 1 <= int(mes2) <= 12 else mes) if mes else 0
+    b = (a2, m2) if a2 and (a2, m2) != (anio, mes) else ant
+    hoy = date.today()
+    en_curso = lambda y: y == ((hoy.year, hoy.month) if mes else (hoy.year, 0))  # noqa: E731
+    parcial = en_curso((anio, mes)) or en_curso(b)
+    tope = hoy if corte and parcial else None
+    ka = _datos_kpi(anio, mes, tope) if tope else k
+    kb = _datos_kpi(b[0], b[1], tope)
+    ret = lambda z: sum(x["retirados"] for x in z["mensual"])  # noqa: E731
+    dat = lambda z: {"clientes": int(z["tar"].get("clientes") or 0), "servicios": int(z["tar"].get("servicios") or 0),  # noqa: E731
+                     "monto": float(z["tar"].get("monto") or 0), "activos": int(z["tar"].get("activos") or 0),
+                     "suspendidos": int(z["tar"].get("suspendidos") or 0), "retirados": ret(z), "arpu": z["arpu"],
+                     "p_activos": z["pct"](z["tar"].get("activos")), "p_suspendidos": z["pct"](z["tar"].get("suspendidos"))}
+    # los que no están en Personal se distinguen por el DNI o nombre escrito en la ficha
+    quien = lambda z: [{**v, "quien": v["nombre"] + (f" ({v['vendedor']})" if v["nombre"] == "No encontrado en Personal" else "")} for v in z["vend_todos"]]  # noqa: E731
+    return {"anio": b[0], "mes": b[1], "ta": _periodo_txt(anio, mes), "tb": _periodo_txt(*b), "a": dat(ka), "b": dat(kb),
+            "parcial": parcial, "corte": bool(tope), "en_curso": _periodo_txt(hoy.year, hoy.month if mes else 0),
+            "hasta": f"el día {hoy.day}" if mes else f"el {hoy.day} de {MESES[hoy.month].lower()}",
+            "ant": ant, "pasado": (anio - 1, mes) if mes else None,
+            "tablas": [("Router / POP", _cruzar(ka["routers"], kb["routers"], "nodo", "nodo", "servicios")),
+                       ("Vendedor", _cruzar(quien(ka), quien(kb), "vendedor", "quien", "servicios")),
+                       ("Supervisor / jefe (con su equipo)", _cruzar(ka["equipos"], kb["equipos"], "id", "nombre", "servicios")),
+                       ("Plan", _cruzar(ka["planes_todos"], kb["planes_todos"], "plan", "plan", "total"))]}
+
+
+def _params_comparar(cmp: dict | None) -> dict:
+    return {"comp": 1, "anio2": cmp["anio"], "mes2": cmp["mes"] or "", **({"corte": 1} if cmp["corte"] else {})} if cmp else {}
+
+
 @r.get(BASE + "/kpi")
-def kpi(request: Request, anio: str = "", mes: str = ""):
+def kpi(request: Request, anio: str = "", mes: str = "", comp: str = "", anio2: str = "", mes2: str = "", corte: str = ""):
     anio, mes, anios = _param_kpi(anio, mes)
     k = _datos_kpi(anio, mes)
-    periodo = ("Todos los años" if anio == "all" else str(anio)) + (f" · {MESES[mes]}" if 1 <= mes <= 12 else "")
-    return _pagina(request, "crm_kpi.html", k=k, anio=anio, mes=mes, anios=anios, meses=MESES, periodo=periodo, exportar=_puede(request, "kpi/exportar"),
-                   csv=f"{BASE}/kpi.csv?{urlencode({'anio': anio, 'mes': mes or ''})}")
+    cmp = _comparar_kpi(k, anio, mes, anio2, mes2, corte == "1") if comp == "1" and anio != "all" else None
+    return _pagina(request, "crm_kpi.html", k=k, anio=anio, mes=mes, anios=anios, meses=MESES, periodo=_periodo_txt(anio, mes), exportar=_puede(request, "kpi/exportar"),
+                   mes_modo=mes if 1 <= mes <= 12 else date.today().month if anio == date.today().year else 12,  # al pasar de año completo a mes con mes
+                   cmp=cmp, sin_cmp=comp == "1" and not cmp, anios2=sorted({*anios, *([cmp["anio"]] if cmp else [])}, reverse=True),
+                   csv=f"{BASE}/kpi.csv?{urlencode({'anio': anio, 'mes': mes or '', **_params_comparar(cmp)})}")
 
 
 @r.get(BASE + "/kpi.csv")
-def kpi_csv(request: Request, anio: str = "", mes: str = ""):
+def kpi_csv(request: Request, anio: str = "", mes: str = "", comp: str = "", anio2: str = "", mes2: str = "", corte: str = ""):
     anio, mes, _ = _param_kpi(anio, mes)
     k = _datos_kpi(anio, mes)
-    periodo = ("Todos los años" if anio == "all" else str(anio)) + (f" {MESES[mes]}" if 1 <= mes <= 12 else "")
-    out = [["KPI clientes", periodo], [], ["Año", "Mes", "Instalados", "Suspendidos", "Retirados", "Neto", "Costo mensual"]]
+    cmp = _comparar_kpi(k, anio, mes, anio2, mes2, corte == "1") if comp == "1" and anio != "all" else None
+    periodo = _periodo_txt(anio, mes).replace(" · ", " ")
+    out = [["KPI clientes", periodo], []]
+    if cmp:
+        num = lambda v: f"{v:.2f}" if isinstance(v, float) else v  # noqa: E731
+        nota = f" (hasta {cmp['hasta']})" if cmp["corte"] else ""
+        out += [["Comparación" + nota], ["Indicador", cmp["ta"], cmp["tb"], "Diferencia"]]
+        out += [[t, num(cmp["a"][c]), num(cmp["b"][c]), num(cmp["a"][c] - cmp["b"][c])] for t, c in (
+            ("Clientes", "clientes"), ("Servicios instalados", "servicios"), ("Costo", "monto"), ("Activos", "activos"), ("Suspendidos", "suspendidos"),
+            ("Retirados en el periodo", "retirados"), ("Costo prom. por servicio (ARPU)", "arpu"))]
+        for t, lista in cmp["tablas"]:
+            out += [[], [t, f"Instalados {cmp['ta']}", f"Instalados {cmp['tb']}", "Diferencia", f"Monto {cmp['ta']}", f"Monto {cmp['tb']}", "Diferencia monto"]]
+            out += [[x["nombre"], x["a"], x["b"], x["a"] - x["b"], num(x["ma"]), num(x["mb"]), num(x["ma"] - x["mb"])] for x in lista]
+        out += [[], [f"Detalle de {periodo}"]]
+    out += [["Año", "Mes", "Instalados", "Suspendidos", "Retirados", "Neto", "Costo mensual"]]
     out += [[x["anio"], MESES[int(x["mes"])], x["instalados"], x["suspendidos"], x["retirados"], x["neto"], f"{float(x['costo_mensual'] or 0):.2f}"] for x in k["mensual"]]
     out += [[], ["Periodo", "Vendedor / DNI", "Nombre vendedor", "Cliente DNI", "Cliente nombre", "Plan", "Instalado", "Costo"]]
     for v in k["vend"]:

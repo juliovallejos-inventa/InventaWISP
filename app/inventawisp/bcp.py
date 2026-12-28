@@ -75,6 +75,9 @@ def preparar_tablas() -> None:
                 c.execute(text(sql))
             except Exception:  # noqa: BLE001
                 pass
+        # Julio 28/12: los registros ya guardados también dicen «Inventa ISP» en lugar del sistema anterior
+        c.execute(text("UPDATE iw_bcp_item SET detalle=REPLACE(detalle, :a, :n), respuesta=REPLACE(respuesta, :a, :n)"
+                       " WHERE estado='ya_procesado' AND (detalle=:a OR LOCATE(:a, respuesta)>0)"), {"a": MSG_YA_ANTES, "n": MSG_YA})
 
 
 def ajustes() -> dict:
@@ -307,7 +310,8 @@ ESTADOS = {
     "pendiente": "Pendiente", "exito": "Éxito", "ya_procesado": "Ya procesado", "err_duplicada": "Error: transacción duplicada",
     "err_factura": "Error: factura inexistente/pagada", "err_monto": "Error: monto insuficiente", "err_otro": "Otros errores",
 }
-MSG_YA = "Factura confirmada como pagada en MikroWisp; no se realizó un nuevo envío."
+MSG_YA = "Factura confirmada como pagada en Inventa ISP; no se registró un nuevo pago."
+MSG_YA_ANTES = "Factura confirmada como pagada en MikroWisp; no se realizó un nuevo envío."  # el que quedó guardado hasta 12/2026
 
 
 def _factura(fid: int):
@@ -368,7 +372,7 @@ def _estado_lotes(lotes):
 
 
 def validar_lotes(lotes: list[int]) -> dict:
-    """«Revalidar todo en MikroWisp»: marca como ya procesados los pagos cuya factura ya está pagada. No registra pagos."""
+    """«Revalidar todo en la base»: marca como ya procesados los pagos cuya factura ya está pagada. No registra pagos."""
     n = 0
     for it in filas("SELECT * FROM iw_bcp_item WHERE lote_id IN :l AND estado='pendiente'".replace(":l", "(" + ",".join(str(int(x)) for x in lotes) + ")")):
         r = _evaluar(it)
