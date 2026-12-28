@@ -14,7 +14,7 @@
 <div class="panel"><div class="panel-cab">Modo</div><div class="panel-cuerpo"><form method="post">
 <div class="au-m">{% for k, t in modos %}<label><input type="radio" name="modo" value="{{ k }}" {{ 'checked' if modo == k }}><span><b>{{ t.split(' (')[0] }}</b><small>{{ t.split(' (')[1][:-1] if ' (' in t else 'No hace nada' }}</small></span></label>{% endfor %}</div>
 <p style="margin:14px 0 6px"><label class="sw"><input type="checkbox" name="mk" {{ 'checked' if mk }}><span></span></label> &nbsp;<b>Aplicar el corte también en los MikroTik</b></p>
-<small style="color:var(--gris)">Apagado: solo cambia el estado a SUSPENDIDO en el sistema. Encendido: además corta en los routers autorizados. Déjalo apagado mientras MikroWISP siga cortando.</small>
+<small style="color:var(--gris)">Apagado: solo cambia el estado a SUSPENDIDO en el sistema. Encendido: además corta en los routers autorizados.</small>
 <p style="margin:14px 0 6px"><label class="sw"><input type="checkbox" name="ambos" {{ 'checked' if ambos }}><span></span></label> &nbsp;<b>Aviso de nueva factura siempre por correo y SMS</b></p>
 <small style="color:var(--gris)">Encendido: a cada cliente le llega la factura por correo (si tiene correo) y por SMS (si tiene celular), aunque su ficha diga solo uno. Apagado: se respeta lo que diga «Aviso nueva factura» en la ficha de cada cliente.</small>
 <div class="au-h">{% for t, (k, n) in tareas.items() %}<span><i class="fa-regular fa-clock"></i> {{ n }}: <b>{{ horas[t] or '—' }}</b></span>{% endfor %}<a href="/ajustes/crontab">Cambiar horas (Crontab)</a></div>
@@ -25,15 +25,15 @@
 <input class="f" type="date" name="fecha" value="{{ hoy }}">
 <select class="f" name="modo"><option value="simulacion">Simulación</option><option value="activo">Activo (solo hoy)</option></select>
 <button class="btn prim"><i class="fa-solid fa-play"></i> Ejecutar</button></form>
-<p style="font-size:12px;color:var(--gris);margin:12px 0 0">La simulación de un día pasado se compara con las facturas que MikroWISP creó ese día. Cada tarea corre una sola vez por día y modo; para repetir una simulación, elimínala del historial.</p>
+<p style="font-size:12px;color:var(--gris);margin:12px 0 0">La simulación de un día pasado se compara con las facturas reales de ese día. Cada tarea corre una sola vez por día y modo; para repetir una simulación, elimínala del historial.</p>
 </div></div></div>
 
 {% if det %}<div class="panel"><div class="panel-cab azul">{{ tareas[det.tarea][1] }} · {{ det.fecha.strftime('%d/%m/%Y') }} · {{ 'Simulación' if det.modo == 'simulacion' else 'Activo' }}<span class="der"><a class="btn" href="/ajustes/facturacion-automatica" style="height:24px">Cerrar</a></span></div><div class="panel-cuerpo">
 {% if det.error %}<div class="aviso err">{{ det.error }}</div>{% endif %}
-{% if comp %}<div class="aviso {{ 'ok' if not comp.distintos else '' }}"><b>Comparación con MikroWISP:</b> {{ comp.iguales }} iguales de {{ comp.filas|length }}.{% if comp.distintos %} {{ comp.distintos|length }} diferencia(s) abajo.{% endif %}</div>
-{% if comp.distintos %}<table class="t" data-dt="1"><tr><th>Cliente</th><th>Nombre</th><th class="num">MikroWISP</th><th class="num">Inventa ISP</th><th class="c">Estado</th></tr>
+{% if comp %}<div class="aviso {{ 'ok' if not comp.distintos else '' }}"><b>Comparación con lo facturado:</b> {{ comp.iguales }} iguales de {{ comp.filas|length }}.{% if comp.distintos %} {{ comp.distintos|length }} diferencia(s) abajo.{% endif %}</div>
+{% if comp.distintos %}<table class="t" data-dt="1"><tr><th>Cliente</th><th>Nombre</th><th class="num">Facturado</th><th class="num">Simulación</th><th class="c">Estado</th></tr>
 {% for f in comp.distintos %}<tr><td><a href="/clientes/{{ f.cliente }}">{{ f.cliente }}</a></td><td>{{ f.nombre }}</td><td class="num">{{ f.mw|soles if f.mw is not none else '—' }}</td><td class="num">{{ f.iw|soles if f.iw is not none else '—' }}</td>
-<td class="c"><span class="pill-e pe-{{ f.estado }}">{{ {'distinto':'Monto distinto','solo_mw':'Solo MikroWISP','solo_iw':'Solo Inventa ISP'}[f.estado] }}</span></td></tr>{% endfor %}</table>{% endif %}{% endif %}
+<td class="c"><span class="pill-e pe-{{ f.estado }}">{{ {'distinto':'Monto distinto','solo_mw':'Solo en lo facturado','solo_iw':'Solo en la simulación'}[f.estado] }}</span></td></tr>{% endfor %}</table>{% endif %}{% endif %}
 <table class="t" data-dt="1"><tr>{% if det.tarea == 'factura' %}<th>Cliente</th><th>Nombre</th><th>Vence</th><th class="num">Total</th><th>Detalle</th><th>Factura</th>{% else %}<th>Cliente</th><th>Nombre</th><th class="num">Facturas</th><th class="num">Deuda</th><th>MikroTik</th>{% endif %}</tr>
 {% for i in det["items"] %}<tr>{% if det.tarea == 'factura' %}<td><a href="/clientes/{{ i.cliente }}">{{ i.cliente }}</a></td><td>{{ i.nombre }}</td><td>{{ i.vence }}</td><td class="num">S/. {{ '%.2f'|format(i.total|float) }}</td>
 <td style="font-size:11px">{% for d, m in i.lineas %}{{ d }} · S/ {{ '%.2f'|format(m|float) }}<br>{% endfor %}</td><td>{% if i.factura %}<a href="/facturas/{{ i.factura }}">{{ i.factura }}</a>{% else %}—{% endif %}</td>

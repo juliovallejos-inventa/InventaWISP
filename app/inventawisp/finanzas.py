@@ -480,7 +480,7 @@ def plantilla():
     from pathlib import Path
     datos = (Path(__file__).parent / "static" / "plantillas" / "Registrar-Pagos-Excel-Mikrowisp.xlsx").read_bytes()
     return Response(datos, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": 'attachment; filename="Registrar-Pagos-Excel-Mikrowisp.xlsx"'})
+                    headers={"Content-Disposition": 'attachment; filename="Registrar-Pagos-Excel-InventaISP.xlsx"'})
 
 
 def _cliente_por(tipo, dato):
