@@ -128,6 +128,11 @@ def tablas():
                 c.execute(text("INSERT INTO formatos (html, tipoaviso, asuntofactura, tamano, ancho, alto, posicion, descripcion) "
                                "VALUES (:h, :t, :a, '', 0, 0, '', :d)"), {"h": txt, "t": k, "d": desc,
                                                                            "a": desc if not k.startswith("sms") else ""})
+        # una sola vez (Julio 28/12): pie de los correos de router/emisor, que decía «Mikrowisp Manager»
+        if not c.execute(text("SELECT COUNT(*) FROM iw_ajustes WHERE clave='pie_correos_inventaisp'")).scalar():
+            c.execute(text("UPDATE formatos SET html=REPLACE(html, 'Mikrowisp Manager', 'Inventa ISP') "
+                           "WHERE tipoaviso<>'contrato' AND html LIKE '%Mikrowisp Manager%'"))
+            c.execute(text("INSERT INTO iw_ajustes (clave, valor) VALUES ('pie_correos_inventaisp', NOW())"))
     _LISTO[0] = True
 
 
