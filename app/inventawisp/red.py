@@ -44,7 +44,7 @@ CAMPOS_ROUTER = [
         Campo("secret_radius", "Contraseña Radius", "clave"),
     ]),
     ("API MikroTik", [
-        Campo("user", "Usuario API", "clave", ayuda="MikroWISP lo guarda cifrado; escribe uno nuevo solo si lo cambias"),
+        Campo("user", "Usuario API", "clave", ayuda="Se guarda cifrado; escribe uno nuevo solo si lo cambias"),
         Campo("pass", "Contraseña API", "clave"),
         Campo("port_api", "Puerto API"),
         Campo("api_ssl", "API SSL", "select", [("", "No"), ("on", "Sí")]),
@@ -744,7 +744,7 @@ def trafico(request: Request, pop: int = 0, zona: int = 0, plan: int = 0, tab: s
                    columnas=[("n", "#", ""), ("cliente", "Cliente", "html"), ("ip", "IP", ""), ("bajada", "Descarga MB", "num"),
                              ("subida", "Subida MB", "num"), ("username", "User PPP/HS", ""), ("inicio", "Fecha", ""),
                              ("tiempo", "Tiempo", ""), ("mac", "MAC", ""), ("router", "Router", "")],
-                   nota="Sesiones guardadas en radacct (MikroWISP dejó de registrarlas en nov-2023). El tráfico en vivo llegará con la "
+                   nota="Sesiones guardadas en radacct (el sistema anterior dejó de registrarlas en nov-2023). El tráfico en vivo llegará con la "
                         "conexión a los MikroTik o con la migración a RADIUS.")
 
 

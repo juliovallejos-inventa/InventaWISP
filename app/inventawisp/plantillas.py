@@ -295,7 +295,7 @@ def lista(request: Request):
                 continue
             clave = _CLAVE_MW.get(c["tipo"], c["tipo"])
             act = diseno.activa(clave)
-            ops = [{"v": "mikrowisp", "nombre": "MikroWISP (original)", "vista": f"/ajustes/plantillas-formatos/{c['id']}/vista",
+            ops = [{"v": "mikrowisp", "nombre": "Clásico (original)", "vista": f"/ajustes/plantillas-formatos/{c['id']}/vista",
                     "editor": f"/ajustes/plantillas-formatos/{c['id']}", "usar": f"/ajustes/plantillas-modernas/{clave}/mikrowisp/usar",
                     "en_uso": act == "mikrowisp", "borrar": ""}]
             vers = ([{"id": 0, "nombre": "Moderno Inventa ISP (original)", "motor": "jinja"}] if clave in MODERNAS else []) + diseno.versiones(clave)
@@ -345,8 +345,8 @@ def vista(pid: int):
     out = render(p["html"], d)
     if p["tipoaviso"] in ("factura", "recibo") and _moderno_activo(p["tipoaviso"]):
         out = ('<div style="background:#fff4d6;border:1px solid #f0c36d;color:#7a5600;font:13px Arial;padding:8px 12px">'
-               'Formato heredado de MikroWISP (inactivo). Los recibos se imprimen y envían con el <b>diseño moderno</b>: '
-               'elige o crea el formato en uso en Ajustes edítalo en la tarjeta «RECIBO MODERNO».gt; Editor plantillas.</div>') + out
+               'Formato clásico (inactivo). Los recibos se imprimen y envían con el <b>diseño moderno</b>: '
+               'elige o crea el formato en uso en Ajustes &gt; Editor plantillas.</div>') + out
     return HTMLResponse(out)
 
 
@@ -704,7 +704,7 @@ async def plantilla_nueva(request: Request):
     tipo = _TIPO_DE.get(clave, clave)
     if base == "mikrowisp":
         p = fila("SELECT html, asuntofactura FROM formatos WHERE tipoaviso=:t ORDER BY id LIMIT 1", t=tipo) or {}
-        motor, html, asunto, origen = "mw", p.get("html") or "", p.get("asuntofactura") or "", "MikroWISP"
+        motor, html, asunto, origen = "mw", p.get("html") or "", p.get("asuntofactura") or "", "Clásico"
     elif base == "0" and clave in MODERNAS:
         motor, html, asunto, origen = "jinja", diseno.fuente_original(diseno.ARCHIVOS[clave]), "", "Moderno"
     else:

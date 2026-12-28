@@ -1537,7 +1537,7 @@ def ver_archivo(cid: int, nid: int):
     n = fila("SELECT adjuntos FROM notas WHERE id=:i AND idcliente=:c", i=nid, c=cid)
     ruta = _os.path.join(ARCHIVOS, "clientes", str(cid), (n or {}).get("adjuntos") or "")
     if not n or not n["adjuntos"] or not _os.path.isfile(ruta):
-        return _ir(f"/clientes/{cid}?tab=documentos", error="El archivo no está en Inventa ISP (los adjuntos de MikroWISP quedan en su servidor)")
+        return _ir(f"/clientes/{cid}?tab=documentos", error="El archivo no está en Inventa ISP (los adjuntos antiguos quedaron en el servidor anterior)")
     return FileResponse(ruta, filename=n["adjuntos"])
 
 

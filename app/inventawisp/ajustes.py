@@ -502,7 +502,7 @@ def pasarelas_online(request: Request):
                    columnas=[("id", "ID", ""), ("nombre", "Pasarela", "link"), ("pais", "País/Moneda", ""), ("modo", "Modo", ""),
                              ("com", "Comisión al cliente", ""), ("est", "Estado", "lbl")],
                    url_editar="/ajustes/pasarelas-online/{id}",
-                   nota="Pasarelas de pago en línea para el portal del cliente. Hoy ninguna está activa en MikroWISP.")
+                   nota="Pasarelas de pago en línea para el portal del cliente. Hoy ninguna está activa.")
 
 
 def _g_pasarela():
