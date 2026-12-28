@@ -400,7 +400,7 @@ async def cambiar_estado(request: Request, cid: int, accion: str):
     destino = crud.volver_ref(request, f"/clientes/{cid}") if _us(request.headers.get("referer", "")).path == "/clientes" else f"/clientes/{cid}"
     if _recupera and _cm._puede(request, "gestion"):
         destino = f"/clientes/{cid}?gc=recuperacion"
-        return _ir(destino, ok=f"{texto}. " + (mk_txt if mk_txt else "Aún no se aplica en el MikroTik."))
+    return _ir(destino, ok=f"{texto}. " + (mk_txt if mk_txt else "Aún no se aplica en el MikroTik."))
 
 
 @r.get("/clientes/{cid:int}/servicios.json")
