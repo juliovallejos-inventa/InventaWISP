@@ -924,6 +924,31 @@ async def conteo_item(request: Request, cid: int):
             "fecha": t["ult"].strftime("%d/%m/%Y %H:%M") if t.get("ult") else ""}
 
 
+@r.post("/almacen/conteos/{cid:int}/item/{iid:int}/cantidad")
+async def conteo_item_cantidad(request: Request, cid: int, iid: int):
+    """Corrige la cantidad de una línea ya contada (Julio 28/12). La nota guarda cuánto decía antes y quién la cambió."""
+    f = await request.form()
+    cant = round(_num(f.get("cantidad")), 2)
+    if cant <= 0:
+        return {"ok": False, "error": "Pon una cantidad mayor que cero; para quitar la línea usa la papelera"}
+    with engine.begin() as c:
+        x = c.execute(text("SELECT i.producto_id, i.serie, i.cantidad, k.estado FROM iw_alm_conteo_items i JOIN iw_alm_conteos k ON k.id=i.conteo_id "
+                           "WHERE i.id=:i AND i.conteo_id=:c FOR UPDATE"), {"i": iid, "c": cid}).mappings().first()
+        if not x:
+            return {"ok": False, "error": "Esa línea ya no existe: recarga la página"}
+        if x["estado"] != "abierto":
+            return {"ok": False, "error": "El conteo ya está cerrado"}
+        if x["serie"]:
+            return {"ok": False, "error": "Los equipos con serie se cuentan uno por uno"}
+        if abs(float(x["cantidad"]) - cant) > 0.001:
+            quien = (getattr(request.state, "op", None) or {}).get("nombre") or ""
+            nota = f"Antes {_cant(x['cantidad'])} · {quien[:40]} {datetime.now():%d/%m %H:%M}"
+            c.execute(text("UPDATE iw_alm_conteo_items SET cantidad=:q, nota=LEFT(CONCAT_WS(' | ', :n, NULLIF(nota,'')),150) WHERE id=:i"),
+                      {"q": cant, "n": nota, "i": iid})
+    tot = valor("SELECT SUM(cantidad) FROM iw_alm_conteo_items WHERE conteo_id=:c AND producto_id=:p", c=cid, p=x["producto_id"])
+    return {"ok": True, "pid": x["producto_id"], "cantidad": _cant(cant), "total": float(tot or 0)}
+
+
 @r.post("/almacen/conteos/{cid:int}/item/{iid:int}/eliminar")
 def conteo_item_eliminar(cid: int, iid: int):
     if (fila("SELECT estado FROM iw_alm_conteos WHERE id=:i", i=cid) or {}).get("estado") != "abierto":
