@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from sqlalchemy import text
 
 from . import ventas_campo as vc
@@ -229,19 +229,26 @@ async def subir(request: Request, tipo: str, ref: int):
     tablas()
     form = await request.form()
     volver = _volver(form, tipo, ref)
+    n = 0
+
+    def fin(ok="", error=""):
+        # la pantalla envía las fotos por tandas (límite del proxy, Julio 28/12) y pide la respuesta en JSON
+        if request.headers.get("x-fotos-json"):
+            return JSONResponse({"ok": not error, "error": error, "n": n, "volver": volver})
+        return vc._ir(volver, ok=ok, error=error)
     if tipo not in TIPOS or not permitido(request, tipo, ref, subir=True):
-        return vc._ir(volver, error="No puedes subir fotos a ese trabajo")
+        return fin(error="No puedes subir fotos a ese trabajo")
     cat = str(form.get("categoria") or "otro")
     cat = cat if cat in CATEGORIAS else "otro"
     nota = " ".join(str(form.get("nota") or "").split())[:250]
     archivos = [f for f in form.getlist("fotos") if getattr(f, "filename", "")]
     if not archivos:
-        return vc._ir(volver, error="Elige o toma al menos una foto")
+        return fin(error="Elige o toma al menos una foto")
     if len(archivos) > MAX_POR_VEZ:
-        return vc._ir(volver, error=f"Sube hasta {MAX_POR_VEZ} fotos a la vez")
+        return fin(error=f"Sube hasta {MAX_POR_VEZ} fotos a la vez")
     carpeta = os.path.join(CARPETA, tipo, str(ref))
     os.makedirs(carpeta, exist_ok=True)
-    n, antes, despues = 0, 0, 0
+    antes, despues = 0, 0
     import re as _re
     gps = str(form.get("gps") or "").strip()
     gps = gps if _re.fullmatch(r"-?\d{1,2}\.\d{3,8},-?\d{1,3}\.\d{3,8}", gps) else ""
@@ -265,7 +272,7 @@ async def subir(request: Request, tipo: str, ref: int):
             antes += len(datos)
             despues += len(jpg)
     except ValueError as e:
-        return vc._ir(volver, error=(f"Se subieron {n}. " if n else "") + str(e))
+        return fin(error=(f"Se subieron {n}. " if n and not request.headers.get("x-fotos-json") else "") + str(e))
     from . import crud
     cid = 0
     if tipo == "orden":
@@ -277,7 +284,7 @@ async def subir(request: Request, tipo: str, ref: int):
             vc._log(c, ref, vc._op(request), v.get("estado") or "", f"{n} foto(s) subida(s): {CATEGORIAS[cat]}" + (f" · {nota}" if nota else ""))
     crud.log(cid, vc._op(request), f"ERP: {n} foto(s) ({CATEGORIAS[cat]}) en {'orden de trabajo' if tipo == 'orden' else 'instalación'} Nº {ref}")
     kb = lambda b: f"{b / 1024 / 1024:.1f} MB" if b >= 1024 * 1024 else f"{b // 1024} KB"  # noqa: E731
-    return vc._ir(volver, ok=f"{n} foto(s) guardada(s) ({kb(despues)}" + (f", antes {kb(antes)}" if antes > despues * 1.2 else "") + ")")
+    return fin(ok=f"{n} foto(s) guardada(s) ({kb(despues)}" + (f", antes {kb(antes)}" if antes > despues * 1.2 else "") + ")")
 
 
 @una_vez
@@ -351,7 +358,6 @@ def puede_editar(request) -> bool:
 @r.post(BASE + "/{fid:int}/editar")
 async def editar(request: Request, fid: int):
     """Reemplaza la foto por la versión recortada/girada en el visor. El original queda como respaldo (.orig.jpg)."""
-    from fastapi.responses import JSONResponse
     from . import crud
     tablas()
     f = fila("SELECT * FROM iw_erp_fotos WHERE id=:i", i=fid)
