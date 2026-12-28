@@ -18,7 +18,8 @@
 <div><small>Técnico</small>{{ x.tecnico or '—' }}</div>
 <div><small>Cliente / lugar</small>{% if x.cliente_id %}<a href="/clientes/{{ x.cliente_id }}" target="_blank">{{ x.cliente }}</a> <small>Nº {{ x.cliente_id }}</small>{% else %}{{ x.cliente or '—' }}{% endif %}{% if x.direccion %}<br><small>{{ x.direccion }}</small>{% endif %}</div>
 <div><small>Materiales liquidados</small>{% for m in x.mats %}<span class="tr-m">{{ m.producto }} <b>{{ (m.n|round(2))|string|replace('.0', '') }}</b> {{ m.unidad }}{% if m.serie %} · {{ m.serie }}{% endif %}{% if m.etiqueta %} · {{ m.etiqueta }}{% endif %}</span>{% else %}<span style="color:#c27100;font-weight:600">Sin materiales</span>{% endfor %}
-{% if x.equipo %}<br><small style="color:#2e7d32">Equipo: {{ x.equipo }}</small>{% endif %}</div>
+{% if x.equipo %}<br><small style="color:#2e7d32">Equipo: {{ x.equipo }}</small>{% endif %}
+{% if x.clase == 'venta' %}<br>{% if x.serie %}<small style="color:#2e7d32">Equipo instalado: {{ x.serie }}</small>{% else %}<small>Equipo instalado: serie no registrada</small>{% endif %}{% endif %}</div>
 </div>
 {% if x.detalle %}<div class="tr-d">{{ x.detalle }}</div>{% endif %}
 {% if x.cierre %}<div class="tr-d" style="color:#00807f"><b>Cierre:</b> {{ x.cierre }}</div>{% endif %}
