@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+<div class="panel"><div class="panel-cab azul"><a href="/almacen/kardex/mov/{{ c.mov_id }}" style="color:inherit"><i class="fa-solid fa-arrow-left"></i></a>&nbsp; {{ titulo }}</div><div class="panel-cuerpo">
+{% include "_alm_pasos.html" %}
+{% if error %}<div class="aviso err">{{ error }}</div>{% endif %}
+{% if x.error_olt %}<div class="aviso err">InventaOLT no respondió ({{ x.error_olt }}): puede faltar el modelo de algunos equipos.</div>{% endif %}
+<p style="margin:0 0 12px">Equipos instalados desde que empezó el conteo que todavía no tienen su salida en el Kardex. Al registrarlos, cada uno queda con su cliente, trabajo, técnico y fecha. <b>El stock disponible no cambia.</b></p>
+<form method="post" action="/almacen/conteos/{{ c.id }}/instaladas" onsubmit="return confirm('¿Registrar la salida de los equipos marcados? El stock disponible no cambia.')">
+<div style="overflow-x:auto"><table class="t no-dt" data-dt="0"><thead><tr><th class="c">Registrar</th><th>Serie</th><th>Producto</th><th>Cliente</th><th>Trabajo</th><th>Técnico</th><th>Instalado el</th></tr></thead><tbody>
+{% for i in x.lista %}<tr><td class="c"><input type="checkbox" name="clave" value="{{ i.clave }}" {{ 'checked' if i.pid }} style="width:18px;height:18px" aria-label="Registrar {{ i.serie }}"></td>
+<td><code>{{ i.serie }}</code><br><small style="color:#707478">{{ 'del conteo' if i.contada else 'no estaba en el conteo' }}</small></td>
+<td>{% if i.contada %}{% for p, n in prods if p == i.pid %}{{ n }}{% endfor %}{% else %}<select class="f" name="pid_{{ i.clave }}" aria-label="Producto de {{ i.serie }}"><option value="">Elige…</option>{% for p, n in prods %}<option value="{{ p }}" {{ 'selected' if p == i.pid }}>{{ n }}</option>{% endfor %}</select>{% if i.modelo %}<br><small style="color:#707478">modelo en la OLT: {{ i.modelo }}</small>{% endif %}{% endif %}</td>
+<td>{% if i.cliente_id %}<a href="/clientes/{{ i.cliente_id }}?tab=servicios">{{ i.nombre or 'Nº %d' % i.cliente_id }}</a>{% else %}{{ i.nombre }}{% endif %}</td>
+<td>{{ i.trabajo }}</td><td>{{ i.tecnico or '—' }}</td><td>{{ i.fecha.strftime('%d/%m/%Y %H:%M') }}</td></tr>
+{% else %}<tr><td colspan="7" style="text-align:center;color:#707478">Todos los equipos instalados desde el conteo ya tienen su salida</td></tr>{% endfor %}</tbody></table></div>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><a class="btn" href="/almacen/kardex/mov/{{ c.mov_id }}">Volver</a>{% if x.lista %}<button class="btn prim"><i class="fa-solid fa-check"></i> Registrar salidas</button>{% endif %}</div>
+</form></div></div>{% endblock %}

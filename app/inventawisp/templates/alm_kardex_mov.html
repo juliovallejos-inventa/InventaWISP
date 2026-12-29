@@ -20,6 +20,7 @@
 {% if m.tipo in ('entrega', 'devolucion') %}<div class="vm-fir"><div><span></span>{{ 'Entregado por' if m.tipo == 'entrega' else 'Devuelto por' }}<br><small>{{ (m.origen or '')|replace('Móvil – ','') }}</small></div><div><span></span>Recibido por<br><small>{{ (m.dest_resp or m.destino or '')|replace('Móvil – ','') }} · DNI</small></div></div>{% endif %}
 <div class="vm-bts">
  {% if puede_recibir %}<form method="post" action="/almacen/kardex/mov/{{ m.id }}/recibir" onsubmit="return confirm('¿Confirmas que recibiste todo lo de este vale?')"><button class="btn verde vm-big"><i class="fa-solid fa-hand-holding"></i> Recibí todo</button></form>{% endif %}
+ {% if instaladas %}<a class="btn" href="/almacen/conteos/{{ m.conteo_id }}/instaladas"><i class="fa-solid fa-house-signal"></i> Equipos ya instalados</a>{% endif %}
  <button class="btn" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimir vale</button>
  {% if puede_anular %}<details class="vm-anu"><summary class="btn rojo"><i class="fa-solid fa-ban"></i> Anular</summary>
   <form method="post" action="/almacen/kardex/mov/{{ m.id }}/anular" onsubmit="return confirm('¿Anular {{ m.numero }}? El stock vuelve a como estaba antes.')"><input class="f" name="motivo" placeholder="Por qué se anula (obligatorio)" required maxlength="150">
