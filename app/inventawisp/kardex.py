@@ -596,7 +596,9 @@ def mov_ver(request: Request, mid: int):
         if k["carrete_id"]:
             x["carretes"].append(f"{k['etiqueta'] or k['carrete_id']} ({abs(q):g} m)")
     puede_recibir = m["estado"] == "por_recibir" and (lid == m["dest_login"] or _puede(request, "almacen/productos/editar"))
-    return inv._pagina(request, "alm_kardex_mov.html", paso="kardex", titulo=m["numero"], m=m, instaladas=bool(gestor and m["tipo"] == "inicial" and m["conteo_id"] and m["estado"] != "anulado"),
+    return inv._pagina(request, "alm_kardex_mov.html", paso="kardex", titulo=m["numero"], m=m,
+                       trabajo=f"/almacen/trabajos?ver={m['ref_tipo']}-{m['ref_id']}" if m["ref_tipo"] in ("venta", "orden") and _puede(request, "almacen/trabajos/menu") else "",
+                       instaladas=bool(gestor and m["tipo"] == "inicial" and m["conteo_id"] and m["estado"] != "anulado"),
                        items=list(res.values()), tipos=TIPOS,
                        estados=ESTADOS, gestor=gestor, puede_recibir=puede_recibir, puede_anular=gestor and m["estado"] != "anulado"
                        and _puede(request, "almacen/productos/eliminar"), total=round(sum(x["costo"] for x in res.values()), 2))

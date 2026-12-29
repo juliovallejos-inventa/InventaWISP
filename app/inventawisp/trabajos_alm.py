@@ -88,23 +88,27 @@ def trabajos(request: Request):
     tipo = q.get("tipo") if q.get("tipo") in TIPOS else ""
     tec = int(q.get("tec")) if str(q.get("tec") or "").isdigit() else 0
     solo_sin = q.get("sin") == "1"
+    clase, _, num = str(q.get("ver") or "").partition("-")  # ?ver=venta-3379: un solo trabajo, desde su vale (Julio 29/12)
+    uno = int(num) if clase in ("venta", "orden") and num.isdigit() else 0
+    if uno:
+        tipo, tec, solo_sin = "", 0, False
     d1, d2 = datetime.combine(desde, datetime.min.time()), datetime.combine(hasta + timedelta(days=1), datetime.min.time())
     items = []
-    if tipo in ("", "instalacion"):
-        ventas = filas(vc.SELECT + "WHERE v.estado='instalada' AND v.tecnico_id IS NOT NULL AND v.instalado>=:a AND v.instalado<:b"
-                       + (" AND v.tecnico_id=:t" if tec else "") + " ORDER BY v.instalado DESC LIMIT 300", a=d1, b=d2, t=tec)
-        series = series_instaladas(ventas)
+    if (clase == "venta") if uno else tipo in ("", "instalacion"):
+        ventas = filas(vc.SELECT + ("WHERE v.id=:i" if uno else "WHERE v.estado='instalada' AND v.tecnico_id IS NOT NULL AND v.instalado>=:a AND v.instalado<:b"
+                       + (" AND v.tecnico_id=:t" if tec else "") + " ORDER BY v.instalado DESC LIMIT 300"), a=d1, b=d2, t=tec, i=uno)
+        series = series_instaladas([v for v in ventas if v["instalado"]])
         for v in ventas:
             items.append({"clase": "venta", "id": int(v["id"]), "tipo": "instalacion", "tipo_txt": "Instalación", "fecha": v["instalado"],
                           "tecnico": ", ".join(x for x in (v.get("ntecnico") or "", vc._cuad(v["ncuadrilla"]) if v.get("ncuadrilla") else "") if x),
                           "cliente": v["nombre"] or "", "cliente_id": int(v["cliente_id"] or 0), "direccion": v.get("direccion") or "",
                           "detalle": " · ".join(x for x in (v.get("nplan") or "", (v.get("nota") or "")[:200]) if x), "cierre": "",
-                          "serie": series.get(int(v["id"]), ""),
+                          "serie": series.get(int(v["id"]), ""), "abierto": v["estado"] != "instalada",
                           "url": f"/erp/campo/{v['id']}"})
-    if tipo != "instalacion":
-        cond = "o.estado='cerrada' AND o.cerrado>=:a AND o.cerrado<:b" + (" AND o.tipo=:ti" if tipo else "") + (" AND t.operador_id=:t" if tec else "")
-        for o in filas(ordenes.SELECT + "WHERE " + cond + " ORDER BY o.cerrado DESC LIMIT 300", a=d1, b=d2, ti=tipo, t=tec):
-            items.append({"clase": "orden", "id": int(o["id"]), "tipo": o["tipo"], "tipo_txt": ordenes.TIPOS.get(o["tipo"], o["tipo"]),
+    if (clase == "orden") if uno else tipo != "instalacion":
+        cond = "o.id=:i" if uno else "o.estado='cerrada' AND o.cerrado>=:a AND o.cerrado<:b" + (" AND o.tipo=:ti" if tipo else "") + (" AND t.operador_id=:t" if tec else "")
+        for o in filas(ordenes.SELECT + "WHERE " + cond + " ORDER BY o.cerrado DESC LIMIT 300", a=d1, b=d2, ti=tipo, t=tec, i=uno):
+            items.append({"clase": "orden", "id": int(o["id"]), "tipo": o["tipo"], "abierto": o["estado"] != "cerrada", "tipo_txt": ordenes.TIPOS.get(o["tipo"], o["tipo"]),
                           "fecha": o["cerrado"], "tecnico": o["ntecnico"] or "", "cliente": o["nombre"] or "", "cliente_id": int(o["cliente_id"] or 0),
                           "direccion": o["direccion"] or "", "codigo": o.get("codigo") or "",
                           "detalle": (o["detalle"] or "")[:400], "cierre": o["nota_cierre"] or "",
@@ -124,6 +128,6 @@ def trabajos(request: Request):
         for m in x["mats"]:
             k = (m["producto"], m["unidad"])
             resumen[k] = resumen.get(k, 0) + float(m["n"] or 0)
-    return pagina(request, "alm_trabajos.html", titulo="Trabajos realizados", items=items, tipos=TIPOS, tipo=tipo, tec=tec, tecnicos=tecnicos,
+    return pagina(request, "alm_trabajos.html", titulo="Trabajos realizados", uno=uno, items=items, tipos=TIPOS, tipo=tipo, tec=tec, tecnicos=tecnicos,
                   desde=desde, hasta=hasta, solo_sin=solo_sin, f_cats=fotos.CATEGORIAS,
                   resumen=sorted(resumen.items(), key=lambda z: -z[1]), sin_mat=sum(1 for x in items if not x["mats"]))
