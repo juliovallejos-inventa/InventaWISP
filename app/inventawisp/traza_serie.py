@@ -85,6 +85,12 @@ def _sin_datos(t: str) -> str:
     return re.sub(r"[,.]?\s*PPPoE \S+@\S+( a configurar en la ONU nueva \(la OLT no lo tenía\))?", "", t).strip()
 
 
+def _cierre(t: str, k: str) -> str:
+    """Nota de cierre sin datos de acceso ni la señal de otra ONU."""
+    partes = [x for x in re.split(r"\s*·\s*", _sin_datos(t)) if x]
+    return " · ".join(x for x in partes if not (re.match(r"ONU \S+:", x) and k not in _k(x.split(":")[0])))
+
+
 def traza(serie: str, onus: list[dict], error_olt: str = "") -> dict:
     from . import ordenes, trabajos_alm
     k = _k(serie)
@@ -153,7 +159,7 @@ def traza(serie: str, onus: list[dict], error_olt: str = "") -> dict:
         suceso(o["reemplazado"], "instalada" if entra else "retirada", "Se instaló por cambio de equipo" if entra else "Se retiró por cambio de equipo",
                por=o["ntec"] or "", cliente_id=cid, nombre=o["nombre"], otra=otra, otra_txt="Reemplazó a" if entra else "La reemplazó",
                lineas=[z for z in (mot and f"Motivo: {mot}", o["cambio_nota"] and f"Nota: {o['cambio_nota']}", ok and f"Aprobó: {ok}",
-                                   o["nota_cierre"] and f"Cierre: {_sin_datos(o['nota_cierre'])}") if z],
+                                   o["nota_cierre"] and f"Cierre: {_cierre(o['nota_cierre'], k)}") if z],
                url=f"/almacen/trabajos?ver=orden-{o['id']}", enlace=f"Orden Nº {o['id']}")
 
     # ---- dónde está anotada hoy
@@ -223,6 +229,15 @@ def traza(serie: str, onus: list[dict], error_olt: str = "") -> dict:
         u = nombres.get(e["cliente_id"])
         e["nombre"] = (u["nombre"] if u else "") or e.get("nombre") or ""
     ev.sort(key=lambda e: e["fecha"])
+    # vales anotados después de instalarla (regularización): no volvió al stock, se registró tarde
+    puesta = False
+    for e in ev:
+        if e["anulado"]:
+            continue
+        if e["clase"] in ("instalada", "retirada"):
+            puesta = e["clase"] == "instalada"
+        elif e["clase"] == "almacen" and puesta and e.get("enlace", "")[:3] in ("INI", "ING", "SAL"):
+            e["lineas"] = e["lineas"] + ["Se anotó en el almacén después de instalarse; no volvió al stock."]
 
     return {"serie": serie, "sucesos": ev, "error_olt": error_olt, "producto": (alm or {}).get("producto") or next((str(o.get("tipo") or "") for o in en_olt), ""),
             **_hoy(k, ev, alm, alms, servicios, en_olt, nombres)}
@@ -237,26 +252,27 @@ def _hoy(k, ev, alm, alms, servicios, en_olt, nombres) -> dict:
     o = linea or (en_olt[0] if en_olt else None)
     red = {"lugar": f"{o.get('olt') or ''} {o.get('puerto') or ''}:{o.get('onu_id') or ''}".strip(), "en_linea": o.get("grupo") == "online",
            "senal": o.get("dbm")} if o else None
-    cid = int((o or {}).get("idcliente") or 0) or (int(servicios[0]["idcliente"]) if servicios else 0)
+    cid_olt = int((o or {}).get("idcliente") or 0)
+    cid = cid_olt or (int(servicios[0]["idcliente"]) if servicios else 0)
     vivos = [e for e in ev if not e["anulado"]]
     pasos = [e for e in vivos if e["clase"] in ("instalada", "retirada")]
     en_alm = bool(alm and alm["estado"] == "almacen")
     d = {"estado": "", "tono": "gris", "donde": "", "cliente_id": 0, "red": red}
-    if linea or (servicios and not en_alm):
-        d.update(estado="Instalada", tono="verde" if linea else "azul", cliente_id=cid, donde=nom(cid) or str((o or {}).get("nombre") or "Sin cliente vinculado"))
+    if linea or ((servicios or cid_olt) and not en_alm):
+        d.update(estado="Instalada" if linea or servicios else "Instalada, ONU apagada", tono="verde" if linea else "azul", cliente_id=cid, donde=nom(cid) or str((o or {}).get("nombre") or "Sin cliente vinculado"))
     elif en_alm:
         d.update(estado="En almacén", tono="azul", donde=alms.get(int(alm["almacen_id"]), "Sin almacén"))
     elif alm and alm["estado"] == "baja":
         d.update(estado="De baja", tono="rojo")
     elif pasos and pasos[-1]["clase"] == "retirada":
-        d.update(estado="Retirada, sin ubicación registrada", tono="rojo", donde=f"La última persona que la tuvo fue {pasos[-1]['por']}" if pasos[-1]["por"] else "")
+        d.update(estado="Retirada, sin ubicación registrada", tono="rojo", donde=f"La retiró {pasos[-1]['por']}" if pasos[-1]["por"] else "")
     elif alm:
         d.update(estado="Entregada a un cliente", tono="azul", cliente_id=int(alm["cliente_id"] or 0), donde=nom(int(alm["cliente_id"] or 0)))
     else:
         d.update(estado="Sin ubicación actual", tono="gris")
 
     avisos = []
-    if en_alm and (linea or any(s["estado"] == "ACTIVO" for s in servicios)):
+    if en_alm and (linea or cid_olt or any(s["estado"] == "ACTIVO" for s in servicios)):
         avisos.append(f"Figura en stock en {alms.get(int(alm['almacen_id']), 'un almacén')} y a la vez instalada en un cliente: falta su salida del almacén.")
     if alm and alm["estado"] == "cliente" and cid and int(alm["cliente_id"] or 0) not in (0, cid):
         avisos.append(f"El almacén la tiene entregada a {nom(int(alm['cliente_id'])) or 'otro cliente'}, pero hoy está en {nom(cid)}.")

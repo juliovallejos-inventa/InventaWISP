@@ -16,7 +16,7 @@
 {% if t.error_olt %}<p class="sr-av"><i class="fa-solid fa-plug-circle-xmark"></i> InventaOLT no respondió: falta saber si está en línea.</p>{% endif %}
 <h3 class="sr-h">Traza</h3>
 <ol class="sr-t">{% for e in t.sucesos|reverse %}{% set i = ic[e.clase] %}<li class="{{ 'anul' if e.anulado }}" style="--c:{{ i[1] }}"><span class="sr-i"><i class="fa-solid {{ i[0] }}"></i></span>
- <div><b>{{ e.titulo }}{% if e.anulado %} (anulado){% endif %}</b><time datetime="{{ e.fecha.isoformat() }}">{{ e.fecha.strftime('%d/%m/%Y %H:%M') }}{% if e.por %} · {{ e.por }}{% endif %}</time>
+ <div><b>{{ e.titulo }}{% if e.anulado %} (anulado){% endif %}</b><time datetime="{{ e.fecha.isoformat() }}">{{ e.fecha.strftime('%d/%m/%Y' if (e.fecha.hour, e.fecha.minute, e.fecha.second) == (0, 0, 0) else '%d/%m/%Y %H:%M') }}{% if e.por %} · {{ e.por }}{% endif %}</time>
  {% if e.nombre %}<p>Cliente: {% if e.cliente_id and t.abre_cliente %}<a href="/clientes/{{ e.cliente_id }}">{{ e.nombre }}</a>{% else %}{{ e.nombre }}{% endif %}</p>{% endif %}
  {% if e.otra %}<p>{{ e.otra_txt }}: <a href="/almacen/serie?s={{ e.otra }}" title="Ver la traza de este equipo"><code>{{ e.otra }}</code></a></p>{% endif %}
  {% for z in e.lineas %}<p>{{ z }}</p>{% endfor %}
