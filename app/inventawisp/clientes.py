@@ -599,7 +599,7 @@ def _campos_inst(nuevo: bool = True, actual: int = 0):
           Campo("telefono", "Telefono Casa", placeholder="telefono casa"), Campo("movil", "Telefono Móvil", placeholder="telefono celular"),
           Campo("email", "Correo", "correo", placeholder="correo cliente"), Campo("Vendedor", "Vendedor", placeholder="Vendedor"),
           Campo("Telefonos", "Telefonos", placeholder="Telefonos"), Campo("origen", "origen", placeholder="origen"),
-          Campo("fecha_instalacion", "Fecha y Hora de instalación", requerido=nuevo, placeholder="AAAA-MM-DD HH:MM"),
+          Campo("fecha_instalacion", "Fecha y Hora de instalación", "fechahora", requerido=nuevo),
           Campo("zona", "Ubicación", "select", _zonas()), Campo("idtecnico", "Asignar técnico", "select", tecnicos)]
     if not nuevo:  # en Inventa ISP se puede cambiar el estado desde aquí
         cs.append(Campo("estate", "Estado", "select", [(e, e) for e in ESTADOS_INST]))
@@ -703,21 +703,22 @@ def hoja_instalacion(request: Request, iid: int):
 
 
 # Julio 29/12: una instalación atrasada que se guarda con la misma fecha parecía reasignada. Al guardar con una fecha que ya pasó
-# se pregunta si se pasa a hoy (misma hora) o se deja.
+# se pregunta la nueva con un calendario (por defecto hoy, misma hora) o se deja la anterior. Si no tenía fecha y se elige técnico, se propone hoy.
 _JS_FECHA_VENCIDA = """(()=>{const i=document.querySelector('input[name=fecha_instalacion]'),t=document.querySelector('select[name=idtecnico]'),e=document.querySelector('select[name=estate]');
-if(!i||!i.form)return;let listo=false;const p=n=>String(n).padStart(2,'0');
-i.form.addEventListener('submit',ev=>{const m=i.value.trim().match(/^(\\d{4})-(\\d\\d)-(\\d\\d)(.*)$/);const h=new Date(),hoy=h.getFullYear()+'-'+p(h.getMonth()+1)+'-'+p(h.getDate());
-if(listo||!m||m[1]<'1901'||m[1]+'-'+m[2]+'-'+m[3]>=hoy||!t||!+t.value||(e&&e.value!=='PENDIENTE'&&e.value!=='INSTALADO'))return;
-ev.preventDefault();const f=i.form,b=ev.submitter,d=m[3]+'/'+m[2]+'/'+m[1];
-iwConfirmar({titulo:'LA FECHA YA PASÓ',html:'Sigue con fecha <b>'+d+'</b>: al técnico le sale en «Atrasadas». ¿La pasas a hoy?<br><br><input type="hidden" name="dejar" value=""><button type="button" class="btn" onclick="this.previousElementSibling.value=1;this.closest(\\'.jc\\').querySelector(\\'.jc-btn\\').click()">Guardar con '+d+'</button>',boton:'<i class="fa-regular fa-calendar-check"></i> Pasar a hoy'})
-.then(r=>{if(!r)return;if(!r.dejar)i.value=hoy+(m[4]||' 08:00:00');listo=true;f.requestSubmit?f.requestSubmit(b&&b.form===f?b:undefined):f.submit()})})})()"""
+if(!i||!i.form)return;let listo=false;const p=n=>String(n).padStart(2,'0'),dia=()=>{const h=new Date();return h.getFullYear()+'-'+p(h.getMonth()+1)+'-'+p(h.getDate())};
+if(t)t.addEventListener('change',()=>{if(+t.value&&!i.value)i.value=dia()+'T08:00'});
+i.form.addEventListener('submit',ev=>{const v=i.value,hoy=dia();
+if(listo||!v||v.slice(0,10)>=hoy||!t||!+t.value||(e&&e.value!=='PENDIENTE'&&e.value!=='INSTALADO'))return;
+ev.preventDefault();const f=i.form,b=ev.submitter,d=v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4);
+iwConfirmar({titulo:'LA FECHA YA PASÓ',html:'Sigue con fecha <b>'+d+'</b>: al técnico le sale en «Atrasadas».<br>Elige la nueva fecha (por defecto, hoy):<br><br><input class="f" type="date" name="dia" value="'+hoy+'" min="'+hoy+'" style="width:180px;font-size:15px" onclick="try{this.showPicker()}catch(e){}"><br><br><input type="hidden" name="dejar" value=""><a href="javascript:;" style="color:#fff;text-decoration:underline" onclick="this.previousElementSibling.value=1;this.closest(\\'.jc\\').querySelector(\\'.jc-btn\\').click()">Dejarla con '+d+'</a>',boton:'<i class="fa-regular fa-calendar-check"></i> Guardar con la nueva fecha'})
+.then(r=>{if(!r)return;if(!r.dejar)i.value=(r.dia>=hoy?r.dia:hoy)+(v.slice(10,16)||'T08:00');listo=true;f.requestSubmit?f.requestSubmit(b&&b.form===f?b:undefined):f.submit()})})})()"""
 
 
 @r.get("/instalaciones/nuevo")
 @r.get("/instalaciones/{iid:int}")
 def instalacion_form(request: Request, iid: int = 0):
     from . import ventas_campo as vc
-    v = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) if iid else {}
+    v = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) if iid else {"fecha_instalacion": f"{date.today()} 08:00"}
     vt = vc.de_instalacion(iid) if iid else None
     extra_js = _JS_FECHA_VENCIDA if vt and vt["estado"] in ("preventa", "asignada", "reprogramada") else ""
     return _pagina(request, "form.html", extra_js=extra_js, titulo="Editar Registro" if iid else "Nuevo Registro", valores=v, apilado=True,
@@ -744,6 +745,9 @@ async def instalacion_guardar(request: Request, iid: int = 0):
             crud.log(0, _op(request), f"Nuevo pre registro agregado ({d['cliente']})")
         else:
             antes = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) or {}
+            f0 = str(antes.get("fecha_instalacion") or "0000-00-00 00:00:00")
+            if not d["fecha_instalacion"] or d["fecha_instalacion"][:16] == f0[:16]:  # el calendario no lleva segundos: si no se tocó, queda la misma
+                d["fecha_instalacion"] = f0 if d["fecha_instalacion"] else "0000-00-00 00:00:00"
             vt = vc.de_instalacion(iid)
             v0 = vc._venta(int(vt["id"])) if vt else None
             crud.guardar("instalaciones", "id", iid, d)

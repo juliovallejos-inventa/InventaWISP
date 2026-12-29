@@ -15,7 +15,7 @@ from .db import engine
 class Campo:
     nombre: str              # columna en la tabla
     etiqueta: str
-    tipo: str = "texto"      # texto, numero, clave, select, area, check, fecha, color
+    tipo: str = "texto"      # texto, numero, clave, select, area, check, fecha, fechahora (calendario + «Hoy»), color
     opciones: list = field(default_factory=list)   # [(valor, texto)] para select
     ayuda: str = ""
     requerido: bool = False
@@ -44,6 +44,8 @@ def valores_form(campos: list[Campo], form) -> dict:
             continue  # se mantiene la clave guardada
         if c.tipo == "numero":
             v = v or "0"
+        if c.tipo == "fechahora":  # el calendario del navegador manda 2026-12-29T08:00
+            v = v.replace("T", " ")
         if c.requerido and not v:
             raise ValueError(f"Falta: {c.etiqueta}")
         datos[c.nombre] = v
