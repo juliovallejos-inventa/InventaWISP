@@ -120,7 +120,7 @@ _R = [
     (P, r"/erp/campo/dni", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar"]),
     (A, r"/erp/campo/nuevo", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura"]),
     (P, rf"/erp/campo/{N}/validar", ["crm/campo/validar"]),
-    (P, rf"/erp/campo/{N}/(asignar|iniciar|reprogramar|instalada)", ["crm/campo/asignar"]),
+    (P, rf"/erp/campo/{N}/(asignar|iniciar|reprogramar|instalada|avisar)", ["crm/campo/asignar"]),
     (P, rf"/erp/campo/{N}/eliminar-onu", ["crm/campo/anular"]),
     (P, rf"/erp/campo/{N}/anular", ["crm/campo/anular", "crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/admin"]),
     (A, rf"/erp/campo/{N}", ["crm/campo/vendedor", "crm/campo/supervisor", "crm/campo/jefatura", "crm/campo/validar", "crm/campo/asignar", "crm/campo/anular"]),

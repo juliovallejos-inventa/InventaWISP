@@ -702,12 +702,25 @@ def hoja_instalacion(request: Request, iid: int):
     return como_pdf(request, HTMLResponse(render((p or {}).get("html", "Sin plantilla 'instalacion'"), datos)), f"Hoja de instalación Nº {iid}")
 
 
+# Julio 29/12: una instalación atrasada que se guarda con la misma fecha parecía reasignada. Al guardar con una fecha que ya pasó
+# se pregunta si se pasa a hoy (misma hora) o se deja.
+_JS_FECHA_VENCIDA = """(()=>{const i=document.querySelector('input[name=fecha_instalacion]'),t=document.querySelector('select[name=idtecnico]'),e=document.querySelector('select[name=estate]');
+if(!i||!i.form)return;let listo=false;const p=n=>String(n).padStart(2,'0');
+i.form.addEventListener('submit',ev=>{const m=i.value.trim().match(/^(\\d{4})-(\\d\\d)-(\\d\\d)(.*)$/);const h=new Date(),hoy=h.getFullYear()+'-'+p(h.getMonth()+1)+'-'+p(h.getDate());
+if(listo||!m||m[1]<'1901'||m[1]+'-'+m[2]+'-'+m[3]>=hoy||!t||!+t.value||(e&&e.value!=='PENDIENTE'&&e.value!=='INSTALADO'))return;
+ev.preventDefault();const f=i.form,b=ev.submitter,d=m[3]+'/'+m[2]+'/'+m[1];
+iwConfirmar({titulo:'LA FECHA YA PASÓ',html:'Sigue con fecha <b>'+d+'</b>: al técnico le sale en «Atrasadas». ¿La pasas a hoy?<br><br><input type="hidden" name="dejar" value=""><button type="button" class="btn" onclick="this.previousElementSibling.value=1;this.closest(\\'.jc\\').querySelector(\\'.jc-btn\\').click()">Guardar con '+d+'</button>',boton:'<i class="fa-regular fa-calendar-check"></i> Pasar a hoy'})
+.then(r=>{if(!r)return;if(!r.dejar)i.value=hoy+(m[4]||' 08:00:00');listo=true;f.requestSubmit?f.requestSubmit(b&&b.form===f?b:undefined):f.submit()})})})()"""
+
+
 @r.get("/instalaciones/nuevo")
 @r.get("/instalaciones/{iid:int}")
 def instalacion_form(request: Request, iid: int = 0):
     from . import ventas_campo as vc
     v = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) if iid else {}
-    return _pagina(request, "form.html", titulo="Editar Registro" if iid else "Nuevo Registro", valores=v, apilado=True,
+    vt = vc.de_instalacion(iid) if iid else None
+    extra_js = _JS_FECHA_VENCIDA if vt and vt["estado"] in ("preventa", "asignada", "reprogramada") else ""
+    return _pagina(request, "form.html", extra_js=extra_js, titulo="Editar Registro" if iid else "Nuevo Registro", valores=v, apilado=True,
                    volver="/instalaciones", grupos=[("", _campos_inst(not iid, int((v or {}).get("idtecnico") or 0)))], boton="Guardar" if iid else "Registrar",
                    entre_html=vc.aviso_sin_acceso(request, vc.tecnicos_erp()[1], f"/instalaciones/{iid or 'nuevo'}" + ("?modal=1" if request.query_params.get("modal") == "1" else "")))
 
@@ -730,7 +743,11 @@ async def instalacion_guardar(request: Request, iid: int = 0):
             iid = crud.guardar("instalaciones", "id", 0, crud.completar("instalaciones", d))
             crud.log(0, _op(request), f"Nuevo pre registro agregado ({d['cliente']})")
         else:
+            antes = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) or {}
+            vt = vc.de_instalacion(iid)
+            v0 = vc._venta(int(vt["id"])) if vt else None
             crud.guardar("instalaciones", "id", iid, d)
+            return _ir("/instalaciones", ok=vc.tras_editar_instalacion(iid, antes, v0, {c.nombre: c.etiqueta for c in _campos_inst(False, prev)}, _op(request)))
     except Exception as e:  # noqa: BLE001
         return _ir(f"/instalaciones/{iid or 'nuevo'}", error=str(e))
     return _ir("/instalaciones", ok="Instalación guardada")

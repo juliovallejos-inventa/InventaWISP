@@ -63,7 +63,8 @@
 
 {% if v.estado in agenda and p_asignar %}<div class="panel"><div class="panel-cab azul">Instalación</div><div class="panel-cuerpo">
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">{% if v.estado != 'en_curso' %}<form method="post" action="/erp/campo/{{ vid }}/iniciar"><button class="btn"><i class="fa-solid fa-person-walking-arrow-right"></i> Marcar en curso</button></form>{% endif %}
-<form method="post" action="/erp/campo/{{ vid }}/instalada"><button class="btn prim" {{ 'disabled title="Primero se asignan los recursos"' if (para and not recursos) or not cliente and not (inst and inst.estate == 'INSTALADO') }}><i class="fa-regular fa-circle-check"></i> Confirmar instalada</button></form></div>
+<form method="post" action="/erp/campo/{{ vid }}/instalada"><button class="btn prim" {{ 'disabled title="Primero se asignan los recursos"' if (para and not recursos) or not cliente and not (inst and inst.estate == 'INSTALADO') }}><i class="fa-regular fa-circle-check"></i> Confirmar instalada</button></form>
+{% if tg and (v.tecnico_id or v.cuadrilla_id) %}<form method="post" action="/erp/campo/{{ vid }}/avisar"><button class="btn" title="Manda otra vez el aviso al grupo de técnicos en Telegram, aunque no haya cambiado nada"><i class="fa-regular fa-bell"></i> Volver a avisar al técnico</button></form>{% endif %}</div>
 {% if (para and not recursos) or not cliente and not (inst and inst.estate == 'INSTALADO') %}<small class="ec-ay" style="color:#a86b00">Para confirmarla primero el operador asigna los recursos.</small>
 {% else %}<small class="ec-ay">La venta queda Instalada solo cuando el técnico la confirma. Usa este botón si confirmas por él.</small>{% endif %}
 <details class="ec-det"><summary><i class="fa-regular fa-calendar"></i> Reprogramar</summary><form method="post" action="/erp/campo/{{ vid }}/reprogramar" class="ec-f">

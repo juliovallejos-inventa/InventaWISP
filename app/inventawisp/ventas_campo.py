@@ -238,13 +238,15 @@ def _puede_ver(request, v) -> bool:
 
 
 # ---------------------------------------------------------------- enlace con Instalaciones (MikroWISP)
-def sincronizar(forzar: bool = False):
-    """Lleva a la venta lo que pasó en Clientes › Instalaciones y enlaza los pre registros nuevos escritos allí."""
+def sincronizar(forzar: bool = False, quien: tuple[int, int] = (0, 0)):
+    """Lleva a la venta lo que pasó en Clientes › Instalaciones y enlaza los pre registros nuevos escritos allí.
+    quien: (pre registro, operador) cuando se llama justo después de guardarlo, para que el historial lleve el nombre (Julio 29/12)."""
     global _ULTIMA_SINC
     tablas()
     if not forzar and time.time() - _ULTIMA_SINC < 15:
         return
     _ULTIMA_SINC = time.time()
+    autor = lambda iid: quien[1] if iid and int(iid) == quien[0] else 0  # noqa: E731
     avisos_inst = []  # (venta, título): asignaciones hechas en Instalaciones también van al grupo de técnicos (Julio 19/12)
     with engine.begin() as c:
         # 1. el operador aceptó el pre registro en Instalaciones: el cliente quedó creado con su PPPoE (recursos asignados).
@@ -261,7 +263,7 @@ def sincronizar(forzar: bool = False):
                                 "AND NOT EXISTS (SELECT 1 FROM iw_erp_ventas_log g WHERE g.venta_id=v.id AND g.texto LIKE 'Marcada INSTALADO%')")).mappings().all():
             _log(c, x["id"], 0, "", "Marcada INSTALADO en Clientes › Instalaciones: falta que el técnico confirme la instalación")
         # 1c. el operador asignó o cambió técnico / fecha en Instalaciones (Asignar técnico, Fecha y Hora de instalación)
-        for x in c.execute(text("SELECT v.id, v.estado, v.tecnico_id, v.fecha_prog, i.idtecnico, i.fecha_instalacion, l.nombre ntec "
+        for x in c.execute(text("SELECT v.id, v.estado, v.tecnico_id, v.fecha_prog, i.id iid, i.idtecnico, i.fecha_instalacion, l.nombre ntec "
                                 "FROM iw_erp_ventas v JOIN instalaciones i ON i.id=v.instalacion_id LEFT JOIN login l ON l.id=i.idtecnico "
                                 "WHERE i.estate IN ('PENDIENTE','INSTALADO') AND v.estado IN ('preventa','asignada','en_curso','reprogramada')")).mappings().all():
             fi = x["fecha_instalacion"] if isinstance(x["fecha_instalacion"], datetime) and x["fecha_instalacion"].year > 1900 else None
@@ -269,14 +271,14 @@ def sincronizar(forzar: bool = False):
             if x["estado"] == "preventa" and tec:
                 c.execute(text("UPDATE iw_erp_ventas SET estado='asignada', tecnico_id=:t, fecha_prog=COALESCE(:f, fecha_prog), "
                                "prog_franja=IF(:f IS NULL, prog_franja, 'hora'), actualizado=NOW() WHERE id=:i"), {"t": tec, "f": fi, "i": x["id"]})
-                _log(c, x["id"], 0, "asignada", f"Asignada en Clientes › Instalaciones a {x['ntec'] or 'técnico Nº ' + str(tec)}"
+                _log(c, x["id"], autor(x["iid"]), "asignada", f"Asignada en Clientes › Instalaciones a {x['ntec'] or 'técnico Nº ' + str(tec)}"
                      + (f" para el {fi:%d/%m/%Y %H:%M}" if fi else ""))
                 avisos_inst.append((int(x["id"]), "Instalación asignada"))
             elif x["estado"] != "preventa" and tec and (tec != int(x["tecnico_id"] or 0) or (fi and fi != x["fecha_prog"])):
                 c.execute(text("UPDATE iw_erp_ventas SET tecnico_id=:t, fecha_prog=COALESCE(:f, fecha_prog), "
                                "prog_franja=IF(:f IS NULL OR :f=fecha_prog, prog_franja, 'hora'), actualizado=NOW() WHERE id=:i"),
                           {"t": tec, "f": fi, "i": x["id"]})
-                _log(c, x["id"], 0, "", f"Cambiado en Clientes › Instalaciones: técnico {x['ntec'] or tec}" + (f", {fi:%d/%m/%Y %H:%M}" if fi else ""))
+                _log(c, x["id"], autor(x["iid"]), "", f"Cambiado en Clientes › Instalaciones: técnico {x['ntec'] or tec}" + (f", {fi:%d/%m/%Y %H:%M}" if fi else ""))
                 avisos_inst.append((int(x["id"]), "Instalación reasignada" if tec != int(x["tecnico_id"] or 0) else "Instalación reprogramada"))
         # 2. marcada NO INSTALADO allí, o el pre registro fue eliminado → anulada
         for x in c.execute(text("SELECT v.id, i.id iid FROM iw_erp_ventas v LEFT JOIN instalaciones i ON i.id=v.instalacion_id "
@@ -284,7 +286,7 @@ def sincronizar(forzar: bool = False):
                                 "AND (i.id IS NULL OR i.estate IN ('NO INSTALADO','RETIRADO'))")).mappings().all():
             motivo = "Pre registro eliminado en Clientes › Instalaciones" if x["iid"] is None else "Marcada NO INSTALADO en Clientes › Instalaciones"
             c.execute(text("UPDATE iw_erp_ventas SET estado='anulada', motivo=:m, anulado=NOW(), actualizado=NOW() WHERE id=:i"), {"m": motivo, "i": x["id"]})
-            _log(c, x["id"], 0, "anulada", motivo)
+            _log(c, x["id"], autor(x["iid"]), "anulada", motivo)
         # 3. pre registros escritos directo en Instalaciones → aparecen aquí
         #    (solo los posteriores al último reinicio del ERP: ajuste erp_inst_desde_id)
         desde = int(c.execute(text("SELECT valor FROM iw_ajustes WHERE clave='erp_inst_desde_id'")).scalar() or 0)
@@ -918,8 +920,14 @@ def _paso(vid: int, desde: tuple, op: int, nuevo: str, texto: str, extra: dict |
         c.execute(text("UPDATE iw_erp_ventas SET " + ", ".join(f"{k}=:{k}" for k in sets) + " WHERE id=:__i AND estado=:__e"),
                   {**sets, "__i": vid, "__e": v["estado"]})
         if inst and v["instalacion_id"]:
-            c.execute(text("UPDATE instalaciones SET " + ", ".join(f"{k}=:{k}" for k in inst) + " WHERE id=:__i AND estate='PENDIENTE'"),
-                      {**inst, "__i": int(v["instalacion_id"])})
+            # técnico y fecha también con el pre registro ya INSTALADO (cliente creado): si no, sincronizar() devolvía la venta
+            # al técnico y la fecha anteriores. Lo demás (estado, notas) solo mientras siga PENDIENTE.
+            agenda = {k: x for k, x in inst.items() if k in ("idtecnico", "fecha_instalacion")}
+            resto = {k: x for k, x in inst.items() if k not in agenda}
+            for d, est in ((agenda, "'PENDIENTE','INSTALADO'"), (resto, "'PENDIENTE'")):
+                if d:
+                    c.execute(text("UPDATE instalaciones SET " + ", ".join(f"{k}=:{k}" for k in d) + f" WHERE id=:__i AND estate IN ({est})"),
+                              {**d, "__i": int(v["instalacion_id"])})
         _log(c, vid, op, nuevo, texto)
     return v
 
@@ -987,6 +995,17 @@ async def asignar(request: Request, vid: int):
     except ValueError as e:
         return _ir(f"{BASE}/{vid}", error=str(e))
     return _ir(f"{BASE}/{vid}", ok="Asignada" + (f". {aviso}" if aviso else ""))
+
+
+@r.post(BASE + "/{vid:int}/avisar")
+def avisar(request: Request, vid: int):
+    """Volver a avisar al técnico por el grupo de Telegram, aunque no haya cambiado nada (Julio 29/12)."""
+    v = _venta(vid)
+    if not v or v["estado"] not in AGENDA or not (v["tecnico_id"] or v["cuadrilla_id"]):
+        return _ir(f"{BASE}/{vid}", error="Solo se avisa de una instalación pendiente que ya tiene técnico")
+    aviso = avisar_telegram(request, v, "Recordatorio de instalación")
+    return _ir(f"{BASE}/{vid}", ok="Se está enviando el aviso al grupo de Telegram: el resultado queda en la línea de tiempo") if aviso else _ir(
+        f"{BASE}/{vid}", error="El aviso por Telegram no está configurado (ERP › Ventas (jefatura))")
 
 
 def _programa(form):
@@ -1506,6 +1525,49 @@ def de_instalacion(iid: int):
         return fila("SELECT id, perfil_id, coordenadas, tipo, cliente_id, servicio_id, estado FROM iw_erp_ventas WHERE instalacion_id=:i", i=iid)
     except Exception:  # noqa: BLE001
         return None
+
+
+def agenda_txt(v) -> str:
+    """«Nolberto Santiago para el 28/12/2026 en la mañana»."""
+    quien = ", ".join(x for x in (v.get("ntecnico") or "", _cuad(v["ncuadrilla"]) if v.get("ncuadrilla") else "") if x) or "sin técnico"
+    return quien + (f" para el {_cuando(v['fecha_prog'], v.get('prog_franja'))}" if v.get("fecha_prog") else ", sin fecha")
+
+
+def tras_editar_instalacion(iid: int, antes: dict, v0: dict | None, etiquetas: dict, op: int) -> str:
+    """Después de guardar «Editar Registro» en Clientes › Instalaciones (Julio 29/12): pasa el cambio a la venta en el momento,
+    anota en su historial quién guardó y qué cambió, y devuelve el mensaje con lo que de verdad pasó con la asignación."""
+    igual = lambda a, b: str(a if a is not None else "").strip().replace("\r\n", "\n") == str(b if b is not None else "").strip().replace("\r\n", "\n")  # noqa: E731
+    ahora = fila("SELECT * FROM instalaciones WHERE id=:i", i=iid) or {}
+    otros = [n for k, n in etiquetas.items() if k not in ("idtecnico", "fecha_instalacion") and not igual(antes.get(k), ahora.get(k))]
+    if not v0 or v0["estado"] not in ("preventa",) + tuple(AGENDA):
+        return "Instalación guardada"
+    sincronizar(True, (iid, op))
+    v = _venta(int(v0["id"]))
+    if not v:
+        return "Instalación guardada"
+    movio = (int(v["tecnico_id"] or 0), v["fecha_prog"]) != (int(v0["tecnico_id"] or 0), v0["fecha_prog"]) or v["estado"] != v0["estado"]
+    quito = v["estado"] in AGENDA and int(antes.get("idtecnico") or 0) and not int(ahora.get("idtecnico") or 0)
+    cambios = "cambió " + ", ".join(otros) if otros else ""
+    if not movio or otros or quito:
+        t = "Guardado en Clientes › Instalaciones" + (f": {cambios}" if cambios else "")
+        if quito:
+            t += f". Se dejó vacío el técnico, pero la venta sigue con {agenda_txt(v)}"
+        elif not movio:
+            t += (". " if cambios else ": ") + ("Técnico y fecha sin cambios" if v["estado"] in AGENDA else "Sigue sin técnico") \
+                + (f" ({agenda_txt(v)})" if v["estado"] in AGENDA else "")
+        with engine.begin() as c:
+            _log(c, int(v["id"]), op, "", t)
+    if v["estado"] == "anulada":
+        return "Guardada: la venta quedó anulada"
+    if v["estado"] not in AGENDA:
+        return "Instalación guardada. Todavía no tiene técnico asignado"
+    if quito:
+        return f"Guardada, pero la venta sigue con {agenda_txt(v)}. Para cambiarlo elige otro técnico"
+    msg = (f"Asignada a {agenda_txt(v)}" if movio else
+           ("Datos guardados. Técnico y fecha sin cambios" if otros else "Sin cambios") + f": ya está asignada a {agenda_txt(v)}")
+    if v["estado"] != "en_curso" and v["fecha_prog"] and v["fecha_prog"].date() < date.today():
+        msg += ". Esa fecha ya pasó: al técnico le sale en «Atrasadas»"
+    return msg
 
 
 def vincular_servicio(vt: dict, iid: int, cid: int, sid: int, op: int):
