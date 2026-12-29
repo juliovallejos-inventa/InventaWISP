@@ -271,7 +271,7 @@ def movimientos(request: Request, tipo: str = "", alm: int = 0, estado: str = ""
         "(SELECT COUNT(DISTINCT k.producto_id) FROM iw_alm_kardex k WHERE k.mov_id=m.id AND k.tipo<>'anulacion') productos "
         "FROM iw_alm_movs m LEFT JOIN iw_almacenes o ON o.id=m.origen_id LEFT JOIN iw_almacenes d ON d.id=m.destino_id "
         "LEFT JOIN login l ON l.id=m.op LEFT JOIN proveedores pv ON pv.id=m.proveedor_id "
-        f"WHERE {' AND '.join(cond)} ORDER BY m.id DESC LIMIT 500", **p)]
+        f"WHERE {' AND '.join(cond)} ORDER BY m.creado DESC, m.id DESC LIMIT 500", **p)]
     return inv._pagina(request, "alm_kardex.html", paso="kardex", titulo="Movimientos", tab="movs", movs=lista, alms=_almacenes(),
                        tipo=tipo, alm=alm, estado=estado, tipos=TIPOS, estados=ESTADOS)
 
@@ -596,7 +596,8 @@ def mov_ver(request: Request, mid: int):
         if k["carrete_id"]:
             x["carretes"].append(f"{k['etiqueta'] or k['carrete_id']} ({abs(q):g} m)")
     puede_recibir = m["estado"] == "por_recibir" and (lid == m["dest_login"] or _puede(request, "almacen/productos/editar"))
-    return inv._pagina(request, "alm_kardex_mov.html", paso="kardex", titulo=m["numero"], m=m, items=list(res.values()), tipos=TIPOS,
+    return inv._pagina(request, "alm_kardex_mov.html", paso="kardex", titulo=m["numero"], m=m, instaladas=bool(gestor and m["tipo"] == "inicial" and m["conteo_id"] and m["estado"] != "anulado"),
+                       items=list(res.values()), tipos=TIPOS,
                        estados=ESTADOS, gestor=gestor, puede_recibir=puede_recibir, puede_anular=gestor and m["estado"] != "anulado"
                        and _puede(request, "almacen/productos/eliminar"), total=round(sum(x["costo"] for x in res.values()), 2))
 
@@ -755,6 +756,70 @@ def aplicar_conteo(request: Request, cid: int, vista: list[int] = Form([]), alma
         return inv._ir(f"/almacen/conteos/{cid}", error=str(e))
     return inv._ir(f"/almacen/kardex/mov/{mid}", ok=f"{numero}: el conteo ya es el stock de {cn.get('almacen') or 'este almacén'}"
                    + (f". {len(fuera)} series ya instaladas quedaron «En cliente»" if fuera else ""))
+
+
+# ---------------------------------------------------------------- equipos instalados antes de aplicar el conteo: su vale de salida
+@r.get("/almacen/conteos/{cid:int}/instaladas")
+def instaladas_ver(request: Request, cid: int):
+    """Equipos ya instalados que pueden pasar a su propio vale de salida (no cambia nada)."""
+    tablas()
+    cn = fila("SELECT c.*, a.nombre almacen FROM iw_alm_conteos c LEFT JOIN iw_almacenes a ON a.id=c.almacen_id WHERE c.id=:i", i=cid)
+    if not cn or not int(cn["mov_id"] or 0):
+        return inv._ir(f"/almacen/conteos/{cid}" if cn else "/almacen/conteos", error="Primero aplica el conteo" if cn else "Ese conteo no existe")
+    return inv._pagina(request, "alm_instaladas.html", paso="kardex", titulo="Equipos ya instalados", c=cn, x=series_uso.historial(cid),
+                       prods=sorted(((i, p["producto"]) for i, p in _prods().items() if p["control"] == "serie" and p["activo"]), key=lambda z: z[1]))
+
+
+@r.post("/almacen/conteos/{cid:int}/instaladas")
+async def instaladas_pasar(request: Request, cid: int):
+    """Cada equipo queda con su salida: cliente, trabajo, técnico y fecha real. El stock disponible no cambia: los contados ya habían
+    salido dentro del saldo inicial y los que no se contaron entran y salen."""
+    tablas()
+    f = await request.form()
+    op, volver = inv._op(request), f"/almacen/conteos/{cid}/instaladas"
+    elegidas = {str(k) for k in f.getlist("clave")}
+    lista = [z for z in series_uso.historial(cid)["lista"] if z["clave"] in elegidas]
+    for z in lista:
+        if not z["contada"]:
+            pid = str(f.get(f"pid_{z['clave']}") or "")
+            z["pid"] = int(pid) if pid.isdigit() else 0
+            if not z["pid"]:
+                return inv._ir(volver, error=f"Elige el producto de la serie {z['serie']}")
+    if not lista:
+        return inv._ir(volver, error="Marca al menos un equipo")
+    try:
+        with engine.begin() as c:
+            cn = c.execute(text("SELECT almacen_id, mov_id FROM iw_alm_conteos WHERE id=:i FOR UPDATE"), {"i": cid}).mappings().first()
+            a, ini = int(cn["almacen_id"]), int(cn["mov_id"] or 0)
+            if not ini:
+                raise Error("El conteo ya no está aplicado")
+            nuevos: dict[int, list[str]] = {}
+            for z in lista:
+                if not z["contada"]:
+                    nuevos.setdefault(z["pid"], []).append(z["serie"])
+                    continue
+                n = c.execute(text("DELETE FROM iw_alm_kardex WHERE mov_id=:m AND serie=:s AND tipo='salida'"), {"m": ini, "s": z["serie"]}).rowcount
+                n2 = c.execute(text("UPDATE iw_alm_series SET estado='almacen', cliente_id=0 WHERE serie=:s AND estado='cliente' AND mov_id=:m"),
+                               {"m": ini, "s": z["serie"]}).rowcount
+                if n != 1 or n2 != 1:
+                    raise Error(f"La serie {z['serie']} tuvo otro movimiento: vuelve a cargar la lista")
+            if nuevos:
+                registrar(c, "ingreso", {"destino": a, "motivo": "otro", "documento": "Fuera del conteo",
+                                         "notas": "Equipos que no estaban en el conteo y ya se habían instalado: entran para registrar su salida"},
+                          [{"pid": p, "series": s} for p, s in nuevos.items()], op)
+            for z in lista:
+                mid, _n = registrar(c, "salida", {
+                    "origen": a, "referencia": z["trabajo"] + (f" · {z['nombre']}" if z["nombre"] else ""), "motivo": series_uso.AUTO,
+                    "ref_tipo": z["tipo"], "ref_id": z["id"], "cliente": z["cliente_id"],
+                    "notas": f"Instalado antes de llevar el almacén; registrado el {datetime.now():%d/%m/%Y}"},
+                    [{"pid": z["pid"], "series": [z["serie"]]}], z["login"] or op)
+                # el vale lleva la fecha real; la línea del libro queda en la fecha de hoy para no dejar saldos negativos hacia atrás
+                c.execute(text("UPDATE iw_alm_movs SET creado=:f WHERE id=:m"), {"f": z["fecha"], "m": mid})
+                c.execute(text("UPDATE iw_alm_kardex SET detalle=LEFT(CONCAT(detalle,:d),255) WHERE mov_id=:m"),
+                          {"d": f" · instalado el {z['fecha']:%d/%m/%Y}", "m": mid})
+    except Error as e:
+        return inv._ir(volver, error=str(e))
+    return inv._ir("/almacen/kardex/movimientos?tipo=salida", ok=f"{len(lista)} equipos instalados ya tienen su salida. El stock disponible no cambió")
 
 
 # ---------------------------------------------------------------- el técnico: mi stock

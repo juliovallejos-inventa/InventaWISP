@@ -88,6 +88,54 @@ def cruce(cid: int) -> dict:
     return {"lista": lista, "repetidas": repetidas, "error_olt": err, "series": n}
 
 
+def historial(cid: int) -> dict:
+    """Equipos instalados entre el inicio del conteo y su aplicación, con su trabajo, técnico y fecha, que todavía no tienen
+    vale de salida (Julio 29/12/2026). Solo los que siguen puestos por un trabajo del ERP: de los anteriores no se sabe el técnico."""
+    cn = filas("SELECT DATE(c.creado) desde, m.creado hasta, c.mov_id FROM iw_alm_conteos c JOIN iw_alm_movs m ON m.id=c.mov_id WHERE c.id=:c", c=cid)
+    if not cn:
+        return {"lista": [], "error_olt": ""}
+    rango = {"d": cn[0]["desde"]}
+    trabajos = [dict(x, tipo="orden") for x in filas(
+        "SELECT o.id, o.onu_nueva sn, o.tipo_nuevo modelo, o.reemplazado f, o.cliente_id, o.nombre, COALESCE(p.operador_id,0) login "
+        "FROM iw_erp_ordenes o LEFT JOIN iw_crm_personal p ON p.id=o.tecnico_id WHERE o.onu_nueva<>'' AND o.reemplazado>=:d ORDER BY o.reemplazado DESC", **rango)]
+    trabajos += [dict(x, tipo="venta") for x in filas(
+        "SELECT v.id, s.onu_sn sn, '' modelo, v.instalado f, v.cliente_id, v.nombre, v.tecnico_id login FROM iw_erp_ventas v "
+        "JOIN tblservicios s ON s.id=v.servicio_id WHERE v.estado='instalada' AND v.tecnico_id>0 AND COALESCE(s.onu_sn,'')<>'' AND v.instalado>=:d "
+        "ORDER BY v.instalado DESC", **rango)]
+    olts, err = {}, ""
+    try:
+        from . import olt
+        olts = {clave(o.get("sn")): str(o.get("tipo") or "") for o in olt.datos()["onus"]}
+    except Exception as e:  # noqa: BLE001
+        err = str(e)[:150] or "sin respuesta"
+    modelos = {str(x["modelo"]).strip().upper(): int(x["producto_id"]) for x in filas(
+        "SELECT producto_id, modelo FROM iw_alm_productos WHERE control='serie' AND activo=1 AND modelo<>''")}
+    quien = {int(x["id"]): x["nombre"] for x in filas("SELECT id, nombre FROM login")}
+    lista, vistas = [], set()
+    for t in trabajos:
+        k = clave(t["sn"])
+        if not k or k in vistas:  # si el equipo de una venta se cambió después, vale la orden del cambio
+            continue
+        vistas.add(k)
+        with engine.connect() as c:
+            x = _buscar(c, t["sn"])
+        if x:
+            # del conteo y «En cliente» sin vale propio; con cualquier otro movimiento ya tiene su historia
+            if x["estado"] != "cliente" or int(x["mov_id"]) != int(cn[0]["mov_id"]):
+                continue
+        elif t["f"] > cn[0]["hasta"] and valor("SELECT 1 FROM iw_alm_movs WHERE ref_tipo=:t AND ref_id=:i AND motivo=:m AND estado<>'anulado'",
+                                               t=t["tipo"], i=t["id"], m=AUTO):
+            continue
+        modelo = t["modelo"] or olts.get(k, "")
+        lista.append({"clave": k, "serie": x["serie"] if x else "".join(ch for ch in str(t["sn"]).upper() if ch.isalnum()), "contada": bool(x),
+                      "pid": int(x["producto_id"]) if x else modelos.get(modelo.strip().upper(), 0), "modelo": modelo, "tipo": t["tipo"],
+                      "id": int(t["id"]), "trabajo": f"{'Instalación' if t['tipo'] == 'venta' else 'Orden'} Nº {t['id']}", "fecha": t["f"],
+                      "cliente_id": int(t["cliente_id"] or 0), "nombre": t["nombre"] or "", "login": int(t["login"] or 0),
+                      "tecnico": quien.get(int(t["login"] or 0), "")})
+    lista.sort(key=lambda z: z["fecha"])
+    return {"lista": lista, "error_olt": err}
+
+
 def _buscar(c, sn: str):
     """La serie en el almacén: exacta, o la única que termina igual."""
     k = clave(sn)
