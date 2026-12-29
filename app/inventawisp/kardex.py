@@ -302,7 +302,8 @@ def tarjeta(request: Request, pid: int, alm: int = 0):
                 "AND c.estado IN ('disponible','en_uso')" + (" AND c.almacen_id=:a" if alm else "") + " ORDER BY c.etiqueta", **p) \
         if d["control"] == "metros" else []
     return inv._pagina(request, "alm_kardex_prod.html", paso="kardex", titulo=f"Kardex · {d['producto']}", d=d, pid=pid, alm=alm,
-                       alms=_almacenes(), lineas=lineas[:1000], saldo=saldo, series=series, car=car, tipos=TIPOS, est_serie=EST_SERIE)
+                       alms=_almacenes(), lineas=lineas[:1000], saldo=saldo, series=series, car=car, tipos=TIPOS, est_serie=EST_SERIE,
+                       traza=_puede(request, "almacen/productos/editar"))
 
 
 # ---------------------------------------------------------------- registrar un movimiento

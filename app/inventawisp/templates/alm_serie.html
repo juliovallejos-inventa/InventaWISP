@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% set ic = {'conteo': ('fa-barcode', '#727cb6'), 'almacen': ('fa-warehouse', '#348fe2'), 'instalada': ('fa-house-signal', '#00acac'), 'retirada': ('fa-arrow-right-from-bracket', '#c9372c'), 'red': ('fa-tower-broadcast', '#8a96a3'), 'otro': ('fa-file-lines', '#8a96a3')} %}
+<div class="panel sr"><div class="panel-cab azul">Buscar serie</div><div class="panel-cuerpo">
+<form method="get" action="/almacen/serie" class="sr-f"><label for="sr-q">Serie del equipo</label><div>
+ <input class="f" id="sr-q" name="q" value="{{ q }}" placeholder="Completa o solo el final, ej. 2384B640" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" {{ 'autofocus' if not t }}>
+ <button class="btn azul"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button></div></form>
+{% if corta %}<p class="sr-msg">Escribe al menos {{ minimo }} letras o números de la serie.</p>
+{% elif q and not halladas %}<p class="sr-msg"><b>No encontré «{{ q }}».</b> No figura en el almacén, los servicios, las órdenes ni InventaOLT. Revisa si hay una letra cambiada (B por 8, O por 0) o prueba solo con los últimos 4 a 6 caracteres.</p>
+{% elif halladas|length > 1 %}<p class="sr-msg">{{ halladas|length }}{{ ' o más' if halladas|length >= 40 }} equipos coinciden. Elige uno:</p>
+<div class="sr-l">{% for h in halladas %}<a href="/almacen/serie?s={{ h }}"><code>{{ h }}</code></a>{% endfor %}</div>{% endif %}
+{% if t %}
+<div class="sr-hoy t-{{ t.tono }}"><div><small>Serie</small><b><code>{{ t.serie }}</code></b>{% if t.producto %}<span>{{ t.producto }}</span>{% endif %}</div>
+ <div><small>Dónde está hoy</small><b>{{ t.estado }}</b><span>{% if t.cliente_id and t.abre_cliente %}<a href="/clientes/{{ t.cliente_id }}">{{ t.donde }}</a>{% else %}{{ t.donde }}{% endif %}</span></div>
+ {% if t.red %}<div><small>En InventaOLT</small><b>{{ 'En línea' if t.red.en_linea else 'Sin conexión' }}</b><span>{{ t.red.lugar }}{% if t.red.senal is not none %} · {{ t.red.senal }} dBm{% endif %}</span></div>{% endif %}</div>
+{% for a in t.avisos %}<p class="sr-av"><i class="fa-solid fa-triangle-exclamation"></i> {{ a }}</p>{% endfor %}
+{% if t.error_olt %}<p class="sr-av"><i class="fa-solid fa-plug-circle-xmark"></i> InventaOLT no respondió: falta saber si está en línea.</p>{% endif %}
+<h3 class="sr-h">Traza</h3>
+<ol class="sr-t">{% for e in t.sucesos|reverse %}{% set i = ic[e.clase] %}<li class="{{ 'anul' if e.anulado }}" style="--c:{{ i[1] }}"><span class="sr-i"><i class="fa-solid {{ i[0] }}"></i></span>
+ <div><b>{{ e.titulo }}{% if e.anulado %} (anulado){% endif %}</b><time datetime="{{ e.fecha.isoformat() }}">{{ e.fecha.strftime('%d/%m/%Y' if (e.fecha.hour, e.fecha.minute, e.fecha.second) == (0, 0, 0) else '%d/%m/%Y %H:%M') }}{% if e.por %} · {{ e.por }}{% endif %}</time>
+ {% if e.nombre %}<p>Cliente: {% if e.cliente_id and t.abre_cliente %}<a href="/clientes/{{ e.cliente_id }}">{{ e.nombre }}</a>{% else %}{{ e.nombre }}{% endif %}</p>{% endif %}
+ {% if e.otra %}<p>{{ e.otra_txt }}: <a href="/almacen/serie?s={{ e.otra }}" title="Ver la traza de este equipo"><code>{{ e.otra }}</code></a></p>{% endif %}
+ {% for z in e.lineas %}<p>{{ z }}</p>{% endfor %}
+ {% if e.enlace %}<p>{% if e.url %}<a href="{{ e.url }}">{{ e.enlace }}</a>{% else %}{{ e.enlace }}{% endif %}</p>{% endif %}</div></li>
+{% else %}<li><div><p>No hay movimientos registrados de esta serie.</p></div></li>{% endfor %}</ol>
+<p class="sr-pie">Lo más reciente va arriba. Si un paso no se anotó en el sistema, no aparece aquí.</p>
+{% endif %}
+</div></div>
+<style>.sr{max-width:900px}.sr-f label{display:block;font-size:12px;color:#5a6b85;margin-bottom:4px}.sr-f>div{display:flex;gap:8px;max-width:560px}.sr-f .f{flex:1;min-width:0;height:40px;font-size:15px}.sr-f .btn{height:40px;white-space:nowrap}
+.sr-msg{margin:14px 0 8px;font-size:13px}.sr-l{display:flex;flex-wrap:wrap;gap:6px}.sr-l a{padding:7px 10px;border:1px solid var(--borde,#e2e7eb);border-radius:8px;text-decoration:none}
+.sr-hoy{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 22px;margin:18px 0 10px;padding:14px 16px;border-radius:10px;background:rgba(120,135,155,.1)}
+.sr-hoy small,.sr-hoy span{display:block;font-size:12px;opacity:.85}.sr-hoy b{font-size:16px}.sr-hoy.t-verde>div:nth-child(2) b{color:#00807f}.sr-hoy.t-rojo>div:nth-child(2) b{color:#c9372c}
+.sr-av{margin:0 0 8px;padding:9px 12px;border-radius:8px;background:#fff3e0;color:#8a5200;font-size:13px}
+.sr-h{font-size:15px;margin:20px 0 10px}.sr-t{list-style:none;margin:0;padding:0}.sr-t li{display:flex;gap:12px;position:relative;padding-bottom:18px}
+.sr-t li:not(:last-child)::before{content:"";position:absolute;left:15px;top:32px;bottom:0;width:2px;background:var(--borde,#e2e7eb)}
+.sr-i{width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px}
+.sr-t div{min-width:0;font-size:13px}.sr-t b{font-size:14px;display:block}.sr-t time{font-size:12px;opacity:.75}.sr-t p{margin:3px 0 0;overflow-wrap:anywhere}.sr-t li.anul{opacity:.55}.sr-pie{font-size:12px;opacity:.75;margin:4px 0 0}
+body.tm-oscuro .sr-av{background:#3a2c12;color:#ffcf87}</style>
+{% endblock %}

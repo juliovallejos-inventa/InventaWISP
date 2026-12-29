@@ -1436,6 +1436,8 @@ from . import rrhh_docs as _rrhh_docs  # noqa: E402
 app.include_router(_rrhh_docs.r)
 from . import trabajos_alm as _trabajos_alm  # noqa: E402
 app.include_router(_trabajos_alm.r)
+from . import traza_serie as _traza_serie  # noqa: E402
+app.include_router(_traza_serie.r)
 from . import comisiones as _comisiones  # noqa: E402
 app.include_router(_comisiones.r)
 from . import corporativo as _corporativo  # noqa: E402

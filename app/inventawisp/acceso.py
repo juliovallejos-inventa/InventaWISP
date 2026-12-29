@@ -348,6 +348,7 @@ _R = [
     (P, rf"/almacen/(catalogo|almacenes|catalogo/carretes)/{N}/eliminar", ["almacen/productos/eliminar", "almacen/categorias/eliminar"]),
     (A, rf"/almacen/(catalogo|almacenes|catalogo/carretes)/{N}(/fotos|/descargar|/terminar|/foto/{N}/(principal|eliminar))?", ["almacen/productos/editar", "almacen/categorias/editar"]),
     (G, r"/almacen/trabajos", ["almacen/trabajos/menu"]),
+    (G, r"/almacen/serie", ["almacen/productos/editar"]),  # Julio 29/12: solo Almacén y admin (coordinación ve el almacén, pero no lo edita)
     (G, r"/almacen/kardex(/movimientos)?", ["almacen/productos/menu", "almacen/categorias/menu"]),
     (G, r"/almacen/kardex/disponible\.json", ["almacen/productos/menu", "crm/campo/tecnico"]),
     (G, rf"/almacen/kardex/producto/{N}", ["almacen/productos/menu", "almacen/categorias/menu"]),
