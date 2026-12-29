@@ -7,7 +7,7 @@
  {% if m.origen %}<div><small>Sale de</small><b>{{ m.origen }}</b></div>{% endif %}{% if m.destino %}<div><small>{{ 'Recibe' if m.dtipo == 'movil' else 'Entra a' }}</small><b>{{ m.destino }}</b></div>{% endif %}
  {% if m.proveedor %}<div><small>Proveedor</small><b>{{ m.proveedor }}</b></div>{% endif %}{% if m.documento %}<div><small>Guía / factura</small><b>{{ m.documento }}</b></div>{% endif %}
  <div><small>Estado</small><b class="kx-est e-{{ m.estado }}">{{ estados[m.estado] }}</b></div></div>
-{% if m.referencia %}<p class="vm-ref"><b>{{ {'salida':'Usado en','baja':'Motivo','ajuste':'Motivo'}.get(m.tipo, 'Referencia') }}:</b> {{ m.referencia }}</p>{% endif %}
+{% if m.referencia %}<p class="vm-ref"><b>{{ {'salida':'Usado en','baja':'Motivo','ajuste':'Motivo'}.get(m.tipo, 'Referencia') }}:</b> {% if trabajo %}<a href="{{ trabajo }}" title="Ver el trabajo realizado">{{ m.referencia }} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px"></i></a>{% else %}{{ m.referencia }}{% endif %}</p>{% endif %}
 {% if m.motivo == 'recupero' %}<p class="vm-ref"><b>Motivo:</b> equipos recuperados de clientes</p>{% endif %}
 {% if m.notas %}<p class="vm-ref"><b>Notas:</b> {{ m.notas }}</p>{% endif %}
 <table class="t no-dt vm-t" data-dt="0"><tr><th>Producto</th><th class="c">{{ 'Ajuste' if m.tipo == 'ajuste' else 'Cantidad' }}</th>{% if gestor %}<th class="c">Valor S/</th>{% endif %}</tr>
