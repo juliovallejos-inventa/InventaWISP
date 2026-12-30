@@ -353,6 +353,7 @@ _R = [
     (G, r"/almacen/kardex/disponible\.json", ["almacen/productos/menu", "crm/campo/tecnico"]),
     (G, rf"/almacen/kardex/producto/{N}", ["almacen/productos/menu", "almacen/categorias/menu"]),
     (A, r"/almacen/kardex/nuevo", ["almacen/productos/nuevo"]),
+    (P, r"/almacen/kardex/costos", ["almacen/productos/editar"]),
     (P, rf"/almacen/kardex/mov/{N}/anular", ["almacen/productos/eliminar"]),
     (P, rf"/almacen/conteos/{N}/(aplicar|instaladas)", ["almacen/productos/editar"]),
     (G, rf"/almacen/kardex/mov/{N}", ["almacen/productos/menu", "crm/campo/tecnico"]),

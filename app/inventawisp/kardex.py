@@ -253,6 +253,7 @@ def stock(request: Request, alm: int = 0, cat: str = "", ver: str = "con"):
     lista.sort(key=lambda z: (z["categoria"] or "zz", z["producto"]))
     return inv._pagina(request, "alm_kardex.html", paso="kardex", titulo="Kardex y stock", tab="stock", lista=lista, alms=list(alms.values()),
                        alm=alm, cat=cat, ver=ver, cats=inv._categorias(), tipos=TIPOS, valor_total=round(sum(z["valor"] for z in lista), 2),
+                       sin_costo=_con_precio_sin_costo() if _puede(request, "almacen/productos/editar") else [],
                        pendientes=int(valor("SELECT COUNT(*) FROM iw_alm_movs WHERE estado='por_recibir'") or 0))
 
 
@@ -533,6 +534,35 @@ def _costo_prom(c, pid: int, q: float, costo: float) -> None:
     nuevo = costo if tot <= 0 or prom <= 0 else (tot * prom + q * costo) / (tot + q)
     c.execute(text("INSERT INTO iw_alm_productos (producto_id, control, costo_prom) VALUES (:p, 'cantidad', :k) "
                    "ON DUPLICATE KEY UPDATE costo_prom=:k"), {"p": pid, "k": round(nuevo, 4)})
+
+
+def precio_referencial(c, pid: int, costo: float, antes: float = 0) -> bool:
+    """El precio del catálogo valoriza el stock y los movimientos (Julio 30/12/2026) mientras ningún Ingreso traiga su propio costo.
+    Desde que hay un costo de compra manda el promedio y aquí no se toca nada. `antes`: el precio que tenía, para poder corregirlo."""
+    if costo <= 0:
+        return False
+    prom = float(c.execute(text("SELECT COALESCE(costo_prom,0) FROM iw_alm_productos WHERE producto_id=:p FOR UPDATE"), {"p": pid}).scalar() or 0)
+    if prom and abs(prom - antes) > 0.005:
+        return False
+    if c.execute(text("SELECT 1 FROM iw_alm_kardex WHERE producto_id=:p AND costo>0 AND ABS(costo-:k)>0.005 LIMIT 1"), {"p": pid, "k": prom}).first():
+        return False
+    c.execute(text("UPDATE iw_alm_productos SET costo_prom=:k WHERE producto_id=:p"), {"k": round(costo, 4), "p": pid})
+    c.execute(text("UPDATE iw_alm_kardex SET costo=:k WHERE producto_id=:p"), {"k": round(costo, 4), "p": pid})
+    return True
+
+
+def _con_precio_sin_costo() -> list[dict]:
+    """Productos con precio en el catálogo cuyo stock sigue en S/ 0.00 porque el precio se puso después de registrarlos."""
+    return filas("SELECT p.id, p.producto, p.costo FROM productos p JOIN iw_alm_productos e ON e.producto_id=p.id WHERE p.costo>0 AND e.costo_prom=0 "
+                 "AND EXISTS (SELECT 1 FROM iw_alm_kardex k WHERE k.producto_id=p.id) ORDER BY p.producto")
+
+
+@r.post("/almacen/kardex/costos")
+def costos_aplicar(request: Request):
+    tablas()
+    with engine.begin() as c:
+        n = sum(precio_referencial(c, int(x["id"]), float(x["costo"])) for x in _con_precio_sin_costo())
+    return inv._ir("/almacen/kardex", ok=f"Precio aplicado a {n} producto{'s' if n != 1 else ''}. Las cantidades no cambiaron")
 
 
 @r.post("/almacen/kardex/nuevo")
