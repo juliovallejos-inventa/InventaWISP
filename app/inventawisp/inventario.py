@@ -285,6 +285,9 @@ async def producto_guardar(request: Request, pid: int = 0):
         return _ir(f"/almacen/catalogo/{pid or 'nuevo'}", error="Elige una categoría de la lista (se crean en la pestaña Categorías)")
     if ext["codigo"] and valor("SELECT producto_id FROM iw_alm_productos WHERE codigo=:c AND producto_id<>:p", c=ext["codigo"], p=pid):
         return _ir(f"/almacen/catalogo/{pid or 'nuevo'}", error=f"El código {ext['codigo']} ya lo tiene otro producto")
+    from . import kardex
+    antes = float(valor("SELECT costo FROM productos WHERE id=:i", i=pid) or 0) if pid else 0.0
+    con_kardex = kardex.listo()
     with engine.begin() as c:
         if pid:
             c.execute(text("UPDATE productos SET producto=:producto, medida=:medida, tipo=:tipo, costo=:costo, impuesto=:impuesto, "
@@ -297,6 +300,8 @@ async def producto_guardar(request: Request, pid: int = 0):
                        "categoria=VALUES(categoria), control=VALUES(control), unidad=VALUES(unidad), codigo=VALUES(codigo), marca=VALUES(marca), "
                        "modelo=VALUES(modelo), stock_min=VALUES(stock_min), activo=VALUES(activo), actualizado=NOW()"),
                   {**ext, "p": pid, "o": _op(request)})
+        if con_kardex and (base["costo"] != antes or not valor("SELECT costo_prom FROM iw_alm_productos WHERE producto_id=:p", p=pid)):
+            kardex.precio_referencial(c, pid, base["costo"], antes)
     archivos = [x for x in f.getlist("fotos") if getattr(x, "filename", "")]
     n = 0
     try:
