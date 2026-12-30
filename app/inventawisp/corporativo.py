@@ -76,6 +76,8 @@ def tablas():
         c.execute(text("CREATE TABLE IF NOT EXISTS iw_corp_contratos (documento_id INT PRIMARY KEY, proforma_id INT NOT NULL DEFAULT 0, "
                        "plantilla_version INT NOT NULL DEFAULT 1, datos MEDIUMTEXT, clausulas MEDIUMTEXT, condiciones MEDIUMTEXT, "
                        "actualizado DATETIME DEFAULT CURRENT_TIMESTAMP, KEY k_p (proforma_id)) DEFAULT CHARSET=utf8mb4"))  # contratos.py
+        c.execute(text("CREATE TABLE IF NOT EXISTS iw_corp_actas (documento_id INT PRIMARY KEY, datos MEDIUMTEXT, "
+                       "actualizado DATETIME DEFAULT CURRENT_TIMESTAMP) DEFAULT CHARSET=utf8mb4"))  # actas.py
         for col, tipo in (("direccion", "VARCHAR(200) NOT NULL DEFAULT ''"), ("telefonos", "VARCHAR(150) NOT NULL DEFAULT ''"),
                           ("correos", "VARCHAR(250) NOT NULL DEFAULT ''"), ("web", "VARCHAR(120) NOT NULL DEFAULT ''"),
                           ("logo", "VARCHAR(255) NOT NULL DEFAULT ''"), ("factura_modo", "VARCHAR(10) NOT NULL DEFAULT 'inventa'"),
@@ -158,6 +160,8 @@ def situacion(d: dict, hoy: date | None = None) -> tuple[str, str]:
     est = d.get("estado") or "vigente"
     if est in ("anulado", "terminado", "por_firmar"):
         return est, ESTADOS[est]
+    if d.get("tipo") == "acta":
+        return est, "Conforme"
     v = d.get("vence")
     if v:
         if v < hoy:
@@ -225,11 +229,13 @@ def documentos(cid: int = 0, hoy: date | None = None) -> list[dict]:
         "SELECT d.*, u.nombre cliente, e.nombre_corto emp_corto, e.razon_social emp_razon, e.ruc emp_ruc, "
         "(SELECT COUNT(*) FROM iw_corp_doc_archivos a WHERE a.documento_id=d.id) n_archivos, "
         "(SELECT COUNT(*) FROM iw_corp_doc_servicios s WHERE s.documento_id=d.id) n_servicios, "
-        "(SELECT COUNT(*) FROM iw_corp_contratos k WHERE k.documento_id=d.id) hecho, p.numero padre_numero, p.tipo padre_tipo "
+        "(SELECT COUNT(*) FROM iw_corp_contratos k WHERE k.documento_id=d.id) hecho, "
+        "(SELECT COUNT(*) FROM iw_corp_actas k WHERE k.documento_id=d.id) hecha, p.numero padre_numero, p.tipo padre_tipo "
         "FROM iw_corp_documentos d LEFT JOIN usuarios u ON u.id=d.cliente_id LEFT JOIN iw_rrhh_empresas e ON e.id=d.empresa_id "
         f"LEFT JOIN iw_corp_documentos p ON p.id=d.padre_id {cond} ORDER BY (d.vence IS NULL), d.vence, d.id DESC", **p)]
     for d in docs:
         d["sit"], d["sit_txt"] = situacion(d, hoy)
+        d["ver"] = f"{BASE}/contratos/{d['id']}" if d["hecho"] else f"{BASE}/actas/{d['id']}" if d["hecha"] else ""
         d["tipo_txt"] = TIPOS.get(d["tipo"], d["tipo"])
         d["emp"] = (d.get("emp_corto") or d.get("emp_razon") or "").strip()
         d["dias"] = (d["vence"] - hoy).days if d.get("vence") else None
@@ -668,6 +674,7 @@ def doc_eliminar(request: Request, did: int):
         c.execute(text("DELETE FROM iw_corp_doc_archivos WHERE documento_id=:d"), {"d": did})
         c.execute(text("DELETE FROM iw_corp_doc_servicios WHERE documento_id=:d"), {"d": did})
         c.execute(text("DELETE FROM iw_corp_contratos WHERE documento_id=:d"), {"d": did})
+        c.execute(text("DELETE FROM iw_corp_actas WHERE documento_id=:d"), {"d": did})
         c.execute(text("UPDATE iw_corp_documentos SET padre_id=0 WHERE padre_id=:d"), {"d": did})
         c.execute(text("DELETE FROM iw_corp_documentos WHERE id=:d"), {"d": did})
     for a in arch:

@@ -1448,6 +1448,8 @@ from . import proformas as _proformas  # noqa: E402
 app.include_router(_proformas.r)
 from . import contratos as _contratos  # noqa: E402
 app.include_router(_contratos.r)
+from . import actas as _actas  # noqa: E402
+app.include_router(_actas.r)
 from . import mensajeria_cfg as _mensajeria_cfg  # noqa: E402
 app.include_router(_mensajeria_cfg.r)
 from . import mensajes_enviados as _mensajes_enviados  # noqa: E402
