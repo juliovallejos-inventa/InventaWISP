@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block titulo %}{{ titulo }}{% endblock %}{% block cuerpo %}
+{% macro i(n, t, w='', o=False, tipo='text', ph='', doc='') %}<label class="{{ w }}">{{ t }}{% if o %} <span style="color:#c9372c">*</span>{% endif %}<input class="f" type="{{ tipo }}" name="{{ n }}" value="{{ d[n] or '' }}" placeholder="{{ ph }}"{% if doc %} data-doc="{{ doc }}" data-doc-dni{% endif %}></label>{% endmacro %}
+{% macro x(e, n, t, ph='', w='') %}<label{% if w %} style="grid-column:span {{ w }}"{% endif %}>{{ t }}<input class="f" name="e_{{ n }}" value="{{ e[n] or '' }}" placeholder="{{ ph }}"></label>{% endmacro %}
+{% macro xs(e, n, t, ops) %}<label>{{ t }}<select class="f" name="e_{{ n }}">{% for k, tx in ops.items() %}<option value="{{ k }}" {{ 'selected' if (e[n] or '') == k }}>{{ tx }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro enlace(e) %}<div class="cp-c ac-e"><h3><i class="fa-solid fa-location-dot"></i> <input class="f" name="e_sede" value="{{ e.sede or '' }}" placeholder="Nombre de la sede" aria-label="Nombre de la sede" style="max-width:260px"><button type="button" class="ib der" data-quitar title="Quitar sede"><i class="fa-regular fa-trash-can"></i></button></h3>
+<div class="cp-f">{% if servs %}<label style="grid-column:span 2">Servicio en el sistema<select class="f" name="e_servicio_id"><option value="0">Sin servicio, escribir a mano</option>{% for s in servs %}<option value="{{ s.id }}" {{ 'selected' if e.servicio_id == s.id }}>Nº {{ s.id }} · {{ s.plan or '' }}{% if s.ip %} · {{ s.ip }}{% endif %}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="e_servicio_id" value="0">{% endif %}
+{{ x(e, 'direccion', 'Dirección de instalación', w=2) }}{{ x(e, 'coord', 'Coordenadas') }}{{ x(e, 'ancho', 'Ancho de banda', '1000 Mbps') }}</div>
+<h4 class="ac-h">Recursos de red</h4><div class="cp-f">{{ xs(e, 'medio', 'Medio', MEDIOS) }}{{ xs(e, 'entrega', 'Forma de entrega', ENTREGAS) }}{{ x(e, 'vlan', 'VLAN') }}{{ x(e, 'red', 'Red IPv4', '170.81.240.8/29') }}{{ x(e, 'gw', 'Puerta de enlace') }}{{ x(e, 'rango', 'IP para el cliente') }}{{ x(e, 'mask', 'Máscara') }}{{ x(e, 'dns', 'DNS', '1.1.1.1, 8.8.8.8') }}{{ x(e, 'ipv6', 'Red IPv6') }}{{ x(e, 'pppoe', 'Usuario PPPoE') }}
+{{ x(e, 'nodo', 'Nodo / router') }}{{ x(e, 'olt', 'OLT, puerto y ONU') }}{{ x(e, 'nap', 'Caja NAP / hilo') }}{{ x(e, 'interfaz', 'Puerto de entrega', 'ETH1, SFP1…') }}</div>
+<h4 class="ac-h">Pruebas de entrega</h4><div class="cp-f">{{ x(e, 'potencia', 'Potencia óptica', '-19.5 dBm') }}{{ x(e, 'bajada', 'Bajada medida', '998 Mbps') }}{{ x(e, 'subida', 'Subida medida', '995 Mbps') }}{{ x(e, 'latencia', 'Latencia', '4 ms') }}{{ x(e, 'perdida', 'Pérdida de paquetes', '0 %') }}</div></div>{% endmacro %}
+{% macro equipo(q) %}<tr>{% for n, t, w in [('tipo', 'Equipo', 130), ('modelo', 'Marca y modelo', 170), ('serie', 'Serie', 150), ('mac', 'MAC', 140), ('cant', 'Cantidad', 60)] %}<td><input class="f" name="q_{{ n }}" value="{{ q[n] or ('1' if n == 'cant' else '') }}" aria-label="{{ t }}" style="min-width:{{ w }}px;width:100%"{% if n == 'tipo' %} list="ac-tipos"{% endif %}>{% if n == 'serie' %}<small class="ac-av" role="status"></small>{% endif %}</td>{% endfor %}
+<td><select class="f" name="q_dueno" aria-label="Propiedad">{% for k, t in DUENOS.items() %}<option value="{{ k }}" {{ 'selected' if q.dueno == k }}>{{ t }}</option>{% endfor %}</select></td><td><input class="f" name="q_ubicacion" value="{{ q.ubicacion or '' }}" aria-label="Ubicación" placeholder="Sede, rack…" style="min-width:120px;width:100%"></td><td><button type="button" class="ib" data-quitar title="Quitar equipo"><i class="fa-regular fa-trash-can"></i></button></td></tr>{% endmacro %}
+<div class="panel"><div class="panel-cab azul">{{ titulo }} · {{ d.cli_razon }}</div><div class="panel-cuerpo">{% include "_corp_css.html" %}
+<style>.ac-h{margin:14px 0 6px;font-size:12.5px;color:#1f3b66}.ac-av{display:block;color:#9a6200;max-width:190px}</style>
+{% if err %}<div class="aviso err">{{ err }}</div>{% endif %}{% if faltan %}<div class="aviso">Falta completar: {{ faltan|join(', ') }}. Lo vacío sale en blanco para llenarlo a mano.</div>{% endif %}
+{% if not did %}<p class="cp-ay">Lo que dejes vacío sale en blanco para llenarlo en el sitio. También puedes imprimir el <a href="/corporativo/actas/blanco/pdf" target="_blank" data-vista="Formato de acta de instalación">formato en blanco</a>.</p>{% endif %}
+<form method="post" id="ac" {% if did %}{% else %}action="/corporativo/actas/nuevo"{% endif %}><input type="hidden" name="cliente" value="{{ cid }}">
+<div class="cp-c"><h3><i class="fa-solid fa-clipboard-check"></i> 1. Acta</h3><div class="cp-f">{{ i('numero', 'Número', o=True) }}
+<label>Contrato<select class="f" name="padre_id" id="ac-ct"><option value="0">Sin contrato</option>{% for c in docs %}<option value="{{ c.id }}" {{ 'selected' if d.padre_id == c.id }}>{{ TIPOS[c.tipo] }} {{ c.numero or c.titulo }}</option>{% endfor %}</select></label>
+<label>Empresa de INVENTA<select class="f" name="empresa_id">{% for e in emps %}<option value="{{ e.id }}" {{ 'selected' if d.empresa_id == e.id }}>{{ e.nombre }}</option>{% endfor %}</select></label>
+<label>Trabajo<select class="f" name="trabajo">{% for k, t in TRABAJOS.items() %}<option value="{{ k }}" {{ 'selected' if d.trabajo == k }}>{{ t }}</option>{% endfor %}</select></label>
+{{ i('fecha', 'Fecha del acta', tipo='date', o=True) }}{{ i('hora_ini', 'Hora de inicio', tipo='time') }}{{ i('hora_fin', 'Hora de término', tipo='time') }}{{ i('activacion', 'Activación efectiva', tipo='date') }}{{ i('ciudad', 'Ciudad') }}</div>
+<p class="cp-ay" style="margin-bottom:0">Según el contrato, el plazo y la facturación corren desde la activación efectiva.</p></div>
+<div class="cp-c"><h3><i class="fa-solid fa-building"></i> 2. Cliente y responsables</h3><div class="cp-f">{{ i('cli_razon', 'Razón social', o=True) }}{{ i('cli_ruc', 'RUC / documento', o=True) }}</div>
+<h4 class="ac-h">Recibe por el cliente</h4><div class="cp-f">{{ i('con_nombre', 'Nombres y apellidos') }}{{ i('con_dni', 'DNI / CE', doc='con_nombre') }}{{ i('con_cargo', 'Cargo') }}{{ i('con_telefono', 'Teléfono') }}{{ i('con_correo', 'Correo') }}</div>
+<h4 class="ac-h">Instala por INVENTA</h4><div class="cp-f"><label>Técnico responsable<input class="f" name="tec_nombre" value="{{ d.tec_nombre or '' }}" list="ac-ops"></label>{{ i('tec_dni', 'DNI', doc='tec_nombre') }}{{ i('tec_cargo', 'Cargo') }}{{ i('tec_telefono', 'Teléfono') }}</div></div>
+<div class="cp-c"><h3><i class="fa-solid fa-network-wired"></i> 3. Sedes y recursos de red<span class="der"><button type="button" class="btn" id="ac-mas-e"><i class="fa-solid fa-plus"></i> Agregar sede</button></span></h3><p class="cp-ay">Al elegir el servicio se llenan los datos que el sistema ya tiene. Al escribir la red (por ejemplo, 170.81.240.8/29) se calculan puerta de enlace, IP del cliente y máscara. La clave PPPoE no se incluye. <span id="ac-est" role="status"></span></p>
+<div id="ac-es">{% for e in d.enlaces %}{{ enlace(e) }}{% endfor %}</div></div>
+<div class="cp-c"><h3><i class="fa-solid fa-hard-drive"></i> 4. Equipos instalados<span class="der"><button type="button" class="btn" id="ac-mas-q"><i class="fa-solid fa-plus"></i> Agregar equipo</button></span></h3>
+<div class="cp-w"><table class="cp-t no-dt"><thead><tr><th>Equipo</th><th>Marca y modelo</th><th>Serie</th><th>MAC</th><th>Cant.</th><th>Propiedad</th><th>Ubicación</th><th></th></tr></thead><tbody id="ac-qs">{% for q in d.equipos %}{{ equipo(q) }}{% endfor %}</tbody></table></div>
+<p class="cp-ay" style="margin-bottom:0">El acta no descuenta stock: la salida se registra en Almacén.</p></div>
+<div class="cp-c"><h3><i class="fa-solid fa-list-check"></i> 5. Materiales, conformidad y observaciones</h3><div class="cp-f"><label class="full">Materiales usados<textarea class="f" name="materiales" rows="3" placeholder="Fibra drop 120 m, 2 patch cord SC/APC…">{{ d.materiales or '' }}</textarea></label>
+<div class="full cp-chk" style="flex-direction:column;gap:6px">{% for k, t in CHECKS.items() %}<label><input type="checkbox" name="checks" value="{{ k }}" {{ 'checked' if k in (d.checks or []) }}> {{ t }}</label>{% endfor %}</div>
+<label class="full">Observaciones y pendientes<textarea class="f" name="observaciones" rows="3">{{ d.observaciones or '' }}</textarea></label></div></div>
+<button class="btn prim"><i class="fa-solid fa-floppy-disk"></i> Guardar acta</button></form>
+<datalist id="ac-tipos">{% for t in TIPOS_EQ %}<option value="{{ t }}">{% endfor %}</datalist><datalist id="ac-ops">{% for o in operadores if o.nombre %}<option value="{{ o.nombre }}">{% endfor %}</datalist>
+<template id="ac-te">{{ enlace({}) }}</template><template id="ac-tq"><table><tbody>{{ equipo({}) }}</tbody></table></template>
+<script>(()=>{const $=x=>document.getElementById(x),es=$('ac-es'),qs=$('ac-qs'),est=$('ac-est'),cid={{ cid }},nueva={{ 'false' if did or err else 'true' }};
+const nEnl=()=>{es.append($('ac-te').content.cloneNode(true));return es.lastElementChild},nEq=()=>{qs.append($('ac-tq').content.querySelector('tr').cloneNode(true));return qs.lastElementChild};
+const c=(b,n)=>b.querySelector('[name="'+n+'"]'),k=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(-8);
+$('ac-mas-e').addEventListener('click',nEnl);$('ac-mas-q').addEventListener('click',nEq);
+es.addEventListener('click',e=>{if(e.target.closest('[data-quitar]')&&es.children.length>1)e.target.closest('.ac-e').remove()});
+qs.addEventListener('click',e=>{if(e.target.closest('[data-quitar]'))e.target.closest('tr').remove()});
+const ip=n=>[24,16,8,0].map(s=>(n>>>s)&255).join('.');
+const calc=b=>{const m=c(b,'e_red').value.trim().match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)\/(\d+)$/);if(!m||m.slice(1,5).some(x=>+x>255)||+m[5]<8||+m[5]>30)return;
+ const p=+m[5],mk=(0xffffffff<<(32-p))>>>0,red=((((+m[1]<<24)|(+m[2]<<16)|(+m[3]<<8)|+m[4])>>>0)&mk)>>>0,fin=(red|~mk)>>>0,a=ip(red+2),z=ip(fin-1);
+ // solo pisa lo vacío o lo que calculó antes; lo escrito a mano se respeta
+ for(const [n,v] of [['gw',ip(red+1)],['rango',a===z?a:a+' - '+z],['mask',ip(mk)]]){const i=c(b,'e_'+n);if(!i.value||i.value===i.dataset.auto){i.value=v;i.dataset.auto=v}}};
+const servicio=async b=>{const s=c(b,'e_servicio_id').value;if(s==='0')return;est.textContent='Trayendo los datos del servicio…';
+ try{const r=await fetch('/corporativo/actas/servicio.json?cliente='+cid+'&servicio='+s);if(!r.ok)throw 0;const j=await r.json();if(!b.isConnected||c(b,'e_servicio_id').value!==s)return;
+  for(const [n,v] of Object.entries(j.enlace||{})){const i=c(b,'e_'+n);if(i&&(!i.value||i.value===i.dataset.auto)){i.value=v;i.dataset.auto=v}}calc(b);
+  const ya=new Set([...qs.querySelectorAll('[name=q_serie]')].map(x=>k(x.value)));
+  for(const q of j.equipos||[]){if(ya.has(k(q.serie)))continue;ya.add(k(q.serie));const t=nEq();for(const [n,v] of Object.entries(q))c(t,'q_'+n).value=v}est.textContent=''}
+ catch(_){est.textContent='No se pudieron traer los datos del servicio; escríbelos a mano.'}};
+es.addEventListener('change',e=>{const b=e.target.closest('.ac-e');if(e.target.name==='e_red')calc(b);if(e.target.name==='e_servicio_id')servicio(b)});
+qs.addEventListener('change',async e=>{if(e.target.name!=='q_serie')return;const t=e.target.closest('tr'),s=e.target.value.trim(),a=t.querySelector('.ac-av');a.textContent='';if(s.length<8)return;
+ try{const r=await fetch('/corporativo/actas/serie.json?cliente='+cid+'&s='+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(e.target.value.trim()!==s)return;
+  if(j.modelo&&!c(t,'q_modelo').value)c(t,'q_modelo').value=j.modelo;if(j.onu&&!c(t,'q_tipo').value)c(t,'q_tipo').value='ONU / ONT';a.textContent=j.aviso}catch(_){}});
+if(nueva){$('ac-ct').addEventListener('change',e=>{location.href='/corporativo/actas/nuevo?cliente='+cid+'&contrato='+e.target.value});
+ (async()=>{for(const b of [...es.children])await servicio(b);if(!qs.children.length)nEq()})()}})();</script>
+</div></div>{% endblock %}

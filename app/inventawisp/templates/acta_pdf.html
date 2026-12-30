@@ -1,0 +1,35 @@
+{% macro c(l, v, n=1) %}<div style="grid-column:span {{ n }}"><small>{{ l }}</small><b>{{ v or '' }}</b></div>{% endmacro %}
+{% macro ck(x) %}<span class="ck">{% if x %}X{% else %}&nbsp;{% endif %}</span>{% endmacro %}{% set blanco = not d.cli_razon %}
+{% macro marcas(ops, v) %}{% for k, t in ops.items() if k %}<span>{{ ck(v == k) }} {{ t }}</span>{% endfor %}{% endmacro %}
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Acta {{ d.numero }}</title><style>
+@page{size:A4;margin:15mm 16mm 16mm;@bottom-left{content:"{{ (d.emp_razon or 'INVENTA')|replace('\\', '')|replace('"', '') }}{% if d.emp_ruc %} · RUC {{ d.emp_ruc|replace('\\', '')|replace('"', '') }}{% endif %}";font:8px Helvetica,Arial,sans-serif;color:#6b7280}
+@bottom-right{content:"{% if d.numero %}Acta {{ d.numero|replace('\\', '')|replace('"', '') }} · {% endif %}Página " counter(page) " de " counter(pages);font:8px Helvetica,Arial,sans-serif;color:#6b7280}}
+{% include "_doc_pdf_css.html" %}
+.sede{break-inside:avoid}.sub{background:#e8eefb;color:#0f2b6b;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;padding:3px 8px;border:1px solid #cfd6e2;border-bottom:0;border-top:0}
+.eq td{font-size:9px}.eq td b{overflow-wrap:anywhere}.libre{white-space:pre-line;min-height:34px}.ff{margin-top:66px}
+</style></head><body>
+<div class="top">{% if logo %}<img src="{{ logo }}">{% endif %}<h1>ACTA DE INSTALACIÓN Y CONFORMIDAD DEL SERVICIO</h1><div class="n">ACTA N.°<b>{{ d.numero or '____________' }}</b></div></div>
+<h3>Datos generales</h3><div class="g">{{ c('Contrato N.°', d.contrato, 2) }}{{ c('Fecha del acta', fecha.strftime('%d/%m/%Y') if fecha, 2) }}{{ c('Hora de inicio', d.hora_ini) }}{{ c('Hora de término', d.hora_fin) }}
+{{ c('Razón social / Nombre del cliente', d.cli_razon, 4) }}{{ c('RUC / Documento', d.cli_ruc, 2) }}
+{{ c('Recibe por el cliente', d.con_nombre, 4) }}{{ c('DNI / CE', d.con_dni, 2) }}{{ c('Cargo', d.con_cargo, 2) }}{{ c('Teléfono', d.con_telefono, 2) }}{{ c('Correo', d.con_correo, 2) }}
+{{ c('Técnico responsable de INVENTA', d.tec_nombre, 4) }}{{ c('DNI', d.tec_dni, 1) }}{{ c('Teléfono', d.tec_telefono, 1) }}</div>
+<div class="caja"><span class="ops"><b>Trabajo:</b>{{ marcas(TRABAJOS, d.trabajo) }}</span></div>
+<h3>Equipos instalados</h3><table class="eq"><thead><tr><th style="width:15%">Equipo</th><th style="width:21%">Marca y modelo</th><th style="width:19%">Serie</th><th style="width:16%">MAC</th><th style="width:6%">Cant.</th><th style="width:11%">Propiedad</th><th>Ubicación</th></tr></thead><tbody>
+{% for q in equipos %}<tr><td>{{ q.tipo }}</td><td>{{ q.modelo }}</td><td><b>{{ q.serie }}</b></td><td>{{ q.mac }}</td><td>{{ q.cant }}</td><td>{{ 'Cliente' if q.dueno == 'cliente' else 'INVENTA' }}</td><td>{{ q.ubicacion }}</td></tr>{% endfor %}
+{% for _ in range([(6 if blanco else 3) - equipos|length, 0]|max) %}<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}</tbody></table>
+<p class="nota">Los equipos instalados por INVENTA son de su propiedad; EL CLIENTE responde por su cuidado, según lo establecido en el contrato.</p>
+{% for e in enlaces %}<div class="sede"><h3>Recursos de red{% if e.sede %} · {{ e.sede }}{% elif enlaces|length > 1 %} · Sede {{ loop.index }}{% endif %}</h3>
+<div class="g">{{ c('Dirección de instalación', e.direccion, 4) }}{{ c('Coordenadas', e.coord, 2) }}{{ c('Ancho de banda contratado', e.ancho, 2) }}{{ c('Medio', MEDIOS[e.medio] if e.medio, 2) }}{{ c('Forma de entrega', ENTREGAS[e.entrega] if e.entrega, 2) }}
+{{ c('Red IPv4', e.red, 2) }}{{ c('Puerta de enlace', e.gw, 2) }}{{ c('Máscara', e.mask, 2) }}{{ c('IP para el cliente', e.rango, 3) }}{{ c('DNS', e.dns, 3) }}
+{{ c('VLAN', e.vlan) }}{{ c('Red IPv6', e.ipv6, 3) }}{{ c('Usuario PPPoE', e.pppoe, 2) }}
+{{ c('Nodo / router', e.nodo, 2) }}{{ c('OLT, puerto y ONU', e.olt, 2) }}{{ c('Caja NAP / hilo', e.nap) }}{{ c('Puerto de entrega', e.interfaz) }}</div>
+<div class="sub">Pruebas de entrega</div><div class="g">{{ c('Potencia óptica', e.potencia, 2) }}{{ c('Bajada', e.bajada) }}{{ c('Subida', e.subida) }}{{ c('Latencia', e.latencia) }}{{ c('Pérdida', e.perdida) }}</div></div>{% endfor %}
+<div style="break-inside:avoid"><h3>Materiales usados</h3><div class="caja libre">{{ d.materiales or '' }}</div></div>
+<div style="break-inside:avoid"><h3>Verificación en la entrega</h3><div class="caja">{% for k, t in CHECKS.items() %}<p>{{ ck(k in (d.checks or [])) }} &nbsp;{{ t }}</p>{% endfor %}</div></div>
+<div style="break-inside:avoid"><h3>Observaciones y pendientes</h3><div class="caja libre">{{ d.observaciones or '' }}</div></div>
+<div class="fir"><h3>Activación y conformidad</h3><div class="caja"><p>El servicio quedó activo y a disposición de EL CLIENTE el <b>{{ activacion.strftime('%d/%m/%Y') if activacion else '____ / ____ / ________' }}</b>, fecha de activación efectiva desde la que se computan el plazo contratado y la facturación.</p>
+<p>EL CLIENTE declara haber recibido los equipos y recursos de red detallados en esta acta y da su conformidad a la instalación, salvo lo anotado en Observaciones y pendientes.</p></div>
+<p>Firmado en dos ejemplares en la ciudad de {{ d.ciudad or '______________' }}, a los {{ fecha_larga or '____ días del mes de ______________ de ______' }}.</p>
+<div class="ff"><div>Recibí conforme<b>{{ d.con_nombre or '' }}</b>DNI: {{ d.con_dni or '________________' }}<br>{{ d.con_cargo or '' }}<b>{{ d.cli_razon or 'EL CLIENTE' }}</b></div>
+<div>Por INVENTA<b>{{ d.tec_nombre or '' }}</b>DNI: {{ d.tec_dni or '________________' }}<br>{{ d.tec_cargo or '' }}<b>{{ d.emp_razon or '' }}</b></div></div></div>
+</body></html>
