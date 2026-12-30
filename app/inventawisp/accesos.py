@@ -137,6 +137,29 @@ def olvidar(login_id: int | None = None):
         _cache.pop(int(login_id), None)
 
 
+REFRESCO_TECNICOS = 60  # segundos sin actividad (Julio 30/12)
+_tecnico: dict[int, tuple[float, bool]] = {}
+
+
+def segundos_refresco(request, op) -> int:
+    """Las pantallas de los técnicos se vuelven a cargar solas tras 1 minuto sin actividad (static/refresco.js); 0 = no.
+    Solo páginas abiertas con GET: recargar la respuesta de un envío lo repetiría."""
+    if not op or request.method != "GET" or request.query_params.get("modal") == "1":
+        return 0
+    lid = int(op.get("id") or 0)
+    t = _tecnico.get(lid)
+    if not t or time.time() - t[0] > 60:
+        try:
+            tablas()
+            es = bool(valor("SELECT COUNT(*) FROM login l LEFT JOIN iw_erp_acceso a ON a.login_id=l.id "
+                            "LEFT JOIN iw_crm_personal p ON p.operador_id=l.id AND p.interno=0 "
+                            "WHERE l.id=:i AND COALESCE(NULLIF(a.perfil, ''), p.rol) IN ('tecnico','lider_cuadrilla')", i=lid))
+        except Exception:  # noqa: BLE001  (el refresco nunca impide abrir una pantalla)
+            es = False
+        t = _tecnico[lid] = (time.time(), es)
+    return REFRESCO_TECNICOS if t[1] else 0
+
+
 def guardia(request, op) -> RedirectResponse | None:
     """Middleware: cambio de clave obligatorio y usuarios que solo entran al ERP."""
     if not op or int(op.get("id") or 0) == 1:

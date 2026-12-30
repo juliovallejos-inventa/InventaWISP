@@ -54,6 +54,7 @@ def _v_estatico(nombre):
     except OSError:
         return "0"
 plantillas.env.globals["v_base"] = _v_estatico("base.js")
+plantillas.env.globals["v_refresco"] = _v_estatico("refresco.js")
 
 
 def _cpe_de(fid) -> dict | None:
@@ -317,7 +318,7 @@ def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     op = getattr(request.state, "op", None)
     from . import acceso
     status = ctx.pop("status_code", 200)
-    from .accesos import menu_de
+    from .accesos import menu_de, segundos_refresco
     if op:  # solo devuelve algo en las pantallas de Ajustes
         from .ajustes import navegacion
         ctx["aj_nav"] = navegacion(request, nombre, ctx)
@@ -327,6 +328,7 @@ def pagina(request: Request, nombre: str, **ctx) -> HTMLResponse:
     return plantillas.TemplateResponse(request, nombre, {"op": op, "menu": _contadores(filtrar(menu_de(op, marcar(request.url.path, request.url.query)), op), op),
                                                          "tema": tema_de(op) if op else TEMA_DEF, "temas_ok": temas_permitidos(), "acceso_js": acceso.reglas_js(op),
                                                          "puede": lambda p: acceso.puede_permiso(op, p),
+                                                         "refresco": segundos_refresco(request, op) if status == 200 else 0,
                                                          "ver_como": _ver_como(request), **ctx}, status_code=status)
 
 
