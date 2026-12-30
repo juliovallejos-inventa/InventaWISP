@@ -49,7 +49,7 @@
 .b-amarillo{background:#f5c518;color:#4a3b00}.b-celeste{background:#49b6d6}
 .ec-mes{display:inline-flex;align-items:center;gap:8px;margin-right:10px}.ec-mes b{min-width:110px;text-align:center}.ec-mes .btn{height:30px}</style>
 <script>/* en vivo: se recarga cada minuto si no se está escribiendo */
-setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))return;location.reload()},60000);</script>
+document.body.dataset.refresco||setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))return;location.reload()},60000);</script>
 <style>.ec-nueva{background:#00acac!important;border-color:#00acac!important;color:#fff!important;font-weight:700;height:32px!important;padding:0 16px!important;
 font-size:13.5px;border-radius:6px;box-shadow:0 2px 8px rgba(0,172,172,.45);display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
 .ec-nueva:hover{background:#008a8a!important;box-shadow:0 3px 12px rgba(0,172,172,.6)}.ec-nueva i{font-size:15px}</style>

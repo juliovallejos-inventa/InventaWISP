@@ -129,7 +129,7 @@
 .tk-l2{font-size:12.5px;color:#555;margin:2px 0}.tk-l2 i{width:14px;color:#6b7785}.tk-l3{font-size:12px;color:#6b7785;margin-top:4px}
 </style>
 <script>
-window.tkOcupado=false;setTimeout(function re(){window.tkOcupado||document.querySelector('.ft-n:not(:empty)')?setTimeout(re,30000):location.reload()},120000);
+window.tkOcupado=false;document.body.dataset.refresco||setTimeout(function re(){window.tkOcupado||document.querySelector('.ft-n:not(:empty)')?setTimeout(re,30000):location.reload()},120000);
 function tkGps(b){if(!navigator.geolocation){alert('Este navegador no da la ubicación');return}
 window.tkOcupado=true;const t=b.innerHTML;b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Buscando GPS…';
 navigator.geolocation.getCurrentPosition(p=>{const f=b.form;f.coordenadas.value=p.coords.latitude.toFixed(7)+','+p.coords.longitude.toFixed(7);if(f.precision)f.precision.value=Math.round(p.coords.accuracy);
