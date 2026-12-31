@@ -383,7 +383,7 @@ def instaladas_por_conexion(forzar: bool = False) -> int:
     from . import mikrotik as mk
     # la conexión que cuenta es la del servicio DE LA VENTA: en un adicional el servicio anterior ya está conectado, y en una migración
     # también el mismo, así que esa la confirma el técnico o la oficina (Julio 22/12)
-    pend = filas("SELECT v.id, s.pppuser, s.nodo FROM iw_erp_ventas v JOIN tblservicios s ON s.idcliente=v.cliente_id AND (s.id=v.servicio_id "
+    pend = filas("SELECT v.id, v.cliente_id, v.nombre, v.tecnico_id, s.pppuser, s.nodo, s.onu_sn FROM iw_erp_ventas v JOIN tblservicios s ON s.idcliente=v.cliente_id AND (s.id=v.servicio_id "
                  "OR (v.servicio_id=0 AND v.tipo<>'adicional')) WHERE v.tipo<>'migracion' AND v.cliente_id>0 AND v.estado IN ('preventa','asignada','en_curso','reprogramada') AND COALESCE(s.pppuser,'')<>''")
     por_router = defaultdict(list)
     for x in pend:
@@ -401,6 +401,9 @@ def instaladas_por_conexion(forzar: bool = False) -> int:
                         _paso(int(x["id"]), ABIERTOS, 0, "instalada", f"Instalada: el PPPoE {x['pppuser']} ya está conectado en el router",
                               {"instalado": datetime.now(), "motivo": ""})
                         n += 1
+                        # la ONU sale del almacén igual que cuando el técnico confirma (XPON23812A00, 31/12: quedó en su móvil)
+                        from . import series_uso
+                        series_uso.instalar(x["onu_sn"] or "", "venta", int(x["id"]), int(x["cliente_id"]), x["nombre"] or "", int(x["tecnico_id"] or 0))
                 except Exception:  # noqa: BLE001
                     pass
         finally:

@@ -65,7 +65,9 @@ def buscar(q: str, onus: list[dict]) -> list[str]:
         if por:
             return sorted(por.values())[:40]
     # un equipo que se cambió durante la instalación puede haber quedado solo en el registro de actividad
-    if len(q) >= 8 and any(re.search(rf"\b(\w*{q[-8:]})\b", _t["log"], re.I) for _t in filas("SELECT log FROM logsistema WHERE log LIKE :p LIMIT 20", p=f"%{q[-8:]}%")):
+    # (la palabra debe ser más larga que lo escrito: un DNI de 8 cifras no es una serie)
+    if len(q) >= 8 and any(len(m) > 8 for _t in filas("SELECT log FROM logsistema WHERE log LIKE :p LIMIT 20", p=f"%{q[-8:]}%")
+                           for m in re.findall(rf"\b(\w*{q[-8:]})\b", _t["log"], re.I)):
         return [q]
     return []
 
@@ -258,7 +260,8 @@ def _hoy(k, ev, alm, alms, servicios, en_olt, nombres) -> dict:
     pasos = [e for e in vivos if e["clase"] in ("instalada", "retirada")]
     en_alm = bool(alm and alm["estado"] == "almacen")
     d = {"estado": "", "tono": "gris", "donde": "", "cliente_id": 0, "red": red}
-    if linea or ((servicios or cid_olt) and not en_alm):
+    activo = any(sv["estado"] == "ACTIVO" for sv in servicios)
+    if linea or activo or ((servicios or cid_olt) and not en_alm):
         d.update(estado="Instalada" if linea or servicios else "Instalada, ONU apagada", tono="verde" if linea else "azul", cliente_id=cid, donde=nom(cid) or str((o or {}).get("nombre") or "Sin cliente vinculado"))
     elif en_alm:
         d.update(estado="En almacén", tono="azul", donde=alms.get(int(alm["almacen_id"]), "Sin almacén"))
